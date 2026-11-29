@@ -8,12 +8,14 @@ import { RESELL_GIFT_BLOCK, resellBlock, resellKindBlock, resellPrice } from "./
 
 const IDS = ["wr_shirt", "wr_puffer", "wr_robe", "wr_apron", "wr_coat"];
 const PRICES = [140, 200, 180, 120, 220];
+// 11/29 겨울 출근룩 여섯 벌 (officeWearGear — 같은 옷 칸 진열에 이어진다)
+const OFFICE = ["wo_vest", "wo_cardi", "wo_duffle", "wo_chester", "wo_turtle", "wo_ceo"];
 const PERM = 9_999_999_999_999;
 
 describe("잡화점 옷 다섯 벌", () => {
-  it("잡화점 진열: 옷 칸 필터에 다섯 벌이 카탈로그 순서로, 칸 수 5", () => {
-    expect(shopCosmetics("back").map((i) => i.id)).toEqual(IDS);
-    expect(slotCounts(SHOP_COSMETICS).back).toBe(5);
+  it("잡화점 진열: 옷 칸 필터에 다섯 벌 + 11/29 겨울 출근룩 여섯 벌이 카탈로그 순서로, 칸 수 11", () => {
+    expect(shopCosmetics("back").map((i) => i.id)).toEqual([...IDS, ...OFFICE]);
+    expect(slotCounts(SHOP_COSMETICS).back).toBe(11);
     for (const id of IDS) expect(isShopListed(itemById(id)!), id).toBe(true);
   });
 

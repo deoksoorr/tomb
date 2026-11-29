@@ -75,6 +75,13 @@ export const GEAR_DYE_REGIONS: Readonly<Record<string, DyeRegion>> = {
   wr_robe: { colors: [0xe496b0, 0xc46a8a, 0x9a4e6a, 0x6e3049], main: 0xc46a8a },
   wr_apron: { colors: [0x5fb48a, 0x3f8f6a, 0x2e6e50, 0x1f4c37], main: 0x3f8f6a },
   wr_coat: { colors: [0x6a5c80, 0x4a3f5c, 0x372e46, 0x241e30], main: 0x4a3f5c },
+  // 11/29 잡화점 「옷」 겨울 출근룩 여섯 벌: 천 4톤 (officeWearGear OFFICE_WEAR_TONES와 같아야 한다 — 셔츠·넥타이·토글·머플러·터틀넥·바지·금단추·볼펜 자국은 그대로)
+  wo_vest: { colors: [0x6a90d6, 0x3e64ac, 0x2c4a88, 0x1c3062], main: 0x3e64ac },
+  wo_cardi: { colors: [0xf2cc6a, 0xd8a63a, 0xae7e22, 0x7c5614], main: 0xd8a63a },
+  wo_duffle: { colors: [0x4e9a72, 0x2e7452, 0x1e5a3e, 0x123c28], main: 0x2e7452 },
+  wo_chester: { colors: [0xb6b2aa, 0x8c8880, 0x68645e, 0x46433f], main: 0x8c8880 },
+  wo_turtle: { colors: [0x9a9aa6, 0x50505a, 0x3c3c46, 0x28282e], main: 0x50505a },
+  wo_ceo: { colors: [0xf2d4a2, 0xd4a870, 0xa87c48, 0x72502c], main: 0xd4a870 },
   // 11/22 날개 5종 (시트 밖 그림 — wingDye.ts가 날개 그림·아이콘을 이 묶음으로 다시 칠한다. 외곽선·흰 반짝 점·아이콘 가운데 등은 그대로)
   // 작은 날개: 깃 세 톤 + 아이콘 깃 세 톤. 기준은 가운데 톤 → 윗깃이 밝은 빛으로 남아 흰 천도 칠하면 명암이 산다
   back_wings: { colors: [0xf4f1ff, 0xe2ddf6, 0xb9b2dc, 0xf4f8ff, 0xc8d8f0, 0xa8bcdc], main: 0xe2ddf6 },

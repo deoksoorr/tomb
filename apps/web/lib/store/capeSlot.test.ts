@@ -13,11 +13,11 @@ const PACK_CAPES = ["back_cape", "back_milkcape", "xm_cape", "fr_cloak", "q_back
 // 11/22 잡화점 「옷」 다섯 벌(wr_*)도 옷 칸
 // 11/27 캠핑장 좌대 전용 좌대 낚시 조끼·물빛 가슴장화도 옷 칸 (황금 월척 망토·월척 뜰채는 등 — protocol raft.ts RAFT_GEAR)
 // 11/28 비밀 수레 「밤의 셀렉트숍」 실버 퍼 코트·화이트 스키 수트도 옷 칸 (금장 하드 캐리어·벨벳 케이프는 등) · 11/29 2차 와인 벨벳 수트·네이비 블레이저도 옷 칸
-const CLOTHES = ["kc_hoodie", "kd_coat", "kn_cable", "kn_fleece", "sc_padding", "staff_robe", "wr_shirt", "wr_puffer", "wr_robe", "wr_apron", "wr_coat", "jw_vest", "jw_waders", "ns_fur", "ns_ski", "ns_vsuit", "ns_blazer"];
+const CLOTHES = ["kc_hoodie", "kd_coat", "kn_cable", "kn_fleece", "sc_padding", "staff_robe", "wr_shirt", "wr_puffer", "wr_robe", "wr_apron", "wr_coat", "jw_vest", "jw_waders", "ns_fur", "ns_ski", "ns_vsuit", "ns_blazer", "wo_vest", "wo_cardi", "wo_duffle", "wo_chester", "wo_turtle", "wo_ceo"];
 const DAY = 86_400_000;
 
 describe("11/22 망토·걸친 재킷·숄 = 등(pack) 칸", () => {
-  it("카탈로그: 망토류 일곱은 pack, 옷 칸에는 몸에 입는 옷만 (한정 여섯 + 잡화점 다섯)", () => {
+  it("카탈로그: 망토류 일곱은 pack, 옷 칸에는 몸에 입는 옷만 (한정 여섯 + 잡화점 다섯 + 겨울 출근룩 여섯)", () => {
     for (const id of PACK_CAPES) expect(itemById(id)?.slot, id).toBe("pack");
     for (const id of CLOTHES) expect(itemById(id)?.slot, id).toBe("back");
     const back = ITEMS.filter((i) => i.kind === "cosmetic" && i.slot === "back").map((i) => i.id);
