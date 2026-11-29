@@ -60,6 +60,13 @@ export type ItemDef = {
    * 영구 값 = price × 영구 배율 (꾸미기 점수도 같은 셈 — BUNGEO_PRICES)
    */
   alley?: true;
+  /**
+   * 11/28 비밀 수레 「밤의 셀렉트숍」 한정 (이스터에그 둘째): 상점·계절 보따리상·상자·물에 빠진 꾸미기·유령선·출석·관리자 선물 어디에도 없고,
+   * 수레에서만 영구로 산다 (판매처는 아직 없음 — 운영자 시안 대기). price = 영구 값 ÷ 4 (꾸미기 점수도 같은 셈 — selectPrice)
+   */
+  select?: true;
+  /** 11/28 셀렉트숍 코디 한 벌 id (SELECT_SETS — 한 벌 덤 칭호 + 세트 연출) */
+  selectSet?: string;
   /** 11/22 붕어빵 수레 코디 한 벌 id (ALLEY_SETS — 한 벌 덤 칭호. 계절 보따리상 세트와 같은 틀이지만 그 노점에선 안 판다) */
   alleySet?: string;
   /**
@@ -688,6 +695,44 @@ export const ITEMS: readonly ItemDef[] = [
     { id: "jw_waders", slot: "back", grade: "legend", name: "물빛 가슴장화", desc: "가슴까지 올라오는 낚시 장화 바지. 노란 고무장화를 신어요.", price: 600 },
     { id: "jw_cape", slot: "pack", grade: "legend", name: "황금 월척 망토", desc: "등에 금 월척을 수놓은 물빛 망토. 밑단이 꼬리지느러미처럼 갈라져요.", price: 600 },
   ] as const).map((it): ItemDef => ({ ...it, kind: "cosmetic", durationMs: COSMETIC_DURATION_MS, raft: true })),
+  // 11/28 비밀 수레 「밤의 셀렉트숍」 한정 (select — 상점·보따리상·상자·유령선·물에 빠진 꾸미기·출석·선물 어디에도 없다. 판매처는 아직 없음).
+  //  price = 영구 값 ÷ 4 (selectPrice). 그림 web game/sprites/selectGear.ts · 발자국·세트 연출 selectFx.ts. 실제 브랜드·로고 없음
+  ...([
+    // 세트 ① 「겨울 런웨이」 (다 입으면 칭호 「런웨이 모델」 + 레드카펫·카메라 플래시)
+    { id: "ns_cateye", slot: "head", name: "캣아이 선글라스", desc: "검정 광택 테 끝이 위로 살짝 치켜 올라간 선글라스. 장밋빛 렌즈에 금 징이 반짝여요.", price: 3750, selectSet: "winter-runway" },
+    { id: "ns_fur", slot: "back", name: "실버 퍼 코트", desc: "무릎 아래까지 오는 은회색 털 코트. 어깨를 감싼 털 숄 깃이 포근해요.", price: 8000, selectSet: "winter-runway" },
+    { id: "ns_chain", slot: "neck", name: "골드 체인 목걸이", desc: "굵은 금 체인을 두 줄 겹쳐 걸었어요. 가슴께에 루비빛 펜던트가 달려 있어요.", price: 3500, selectSet: "winter-runway" },
+    { id: "ns_quilt", slot: "hand", name: "미니 퀼팅 백", desc: "와인빛 마름모 퀼팅에 금 체인 손잡이를 단 작은 가방이에요.", price: 6250, selectSet: "winter-runway" },
+    { id: "ns_heels", slot: "feet", name: "또각또각 하이힐", desc: "걸음마다 뾰족한 하이힐 자국이 찍히고, 굽 자리에 금빛이 반짝해요.", price: 3500, selectSet: "winter-runway" },
+    // 세트 ③ 「스키 리조트」 (다 입으면 칭호 「파우더 데이」 + 스키 자국·가루눈)
+    { id: "ns_goggle", slot: "head", name: "미러 스키 고글", desc: "금빛에서 보랏빛으로 비치는 큰 미러 렌즈 고글. 뒤통수에 금 조임쇠가 있어요.", price: 3750, selectSet: "ski-resort" },
+    { id: "ns_ski", slot: "back", name: "화이트 스키 수트", desc: "몸에 붙는 흰 스키복. 금 지퍼와 검정 벨트, 금 버클로 마무리했어요.", price: 8000, selectSet: "ski-resort" },
+    { id: "ns_warmer", slot: "neck", name: "캐시미어 넥워머", desc: "목을 두 겹으로 감싸는 캐멀색 캐시미어 넥워머예요.", price: 3500, selectSet: "ski-resort" },
+    { id: "ns_pole", slot: "hand", name: "금장 스키 폴", desc: "가죽 손잡이를 단 금빛 스키 폴 두 자루예요.", price: 5500, selectSet: "ski-resort" },
+    { id: "ns_powder", slot: "feet", name: "파우더 스노우 자국", desc: "걸음마다 눈이 푹 꺼진 자국이 남고, 발끝에서 가루눈이 포슬 튀어요.", price: 3500, selectSet: "ski-resort" },
+    // 낱개
+    { id: "ns_carrier", slot: "pack", name: "금장 하드 캐리어", desc: "금 테를 두른 남색 미니 하드 캐리어를 등에 메요. 손잡이가 머리 뒤로 쏙 올라와요.", price: 7000 },
+    { id: "ns_velvet", slot: "pack", name: "벨벳 케이프", desc: "허리까지 오는 에메랄드 벨벳 케이프. 밑단에 금 술이 찰랑여요.", price: 6500 },
+    // 11/29 2차 (SELECT_WAVE2_IDS — 수레 판매는 web lib/selectShop/cart SELECT_WAVE2_OPEN을 켤 때부터). 세트 ② 「호텔 라운지」 · ④ 「요트 클럽」 (발 칸 대신 오라)
+    { id: "ns_fedora", slot: "head", name: "벨벳 페도라", desc: "가운데가 눌린 블랙 벨벳 페도라. 샴페인 금 리본 띠에 와인 보석 핀을 꽂았어요.", price: 3750, selectSet: "hotel-lounge" },
+    { id: "ns_vsuit", slot: "back", name: "와인 벨벳 수트", desc: "와인빛 벨벳 재킷과 바지. 검정 공단 깃에 금 단추 두 줄, 가슴엔 샴페인 행커치프예요.", price: 8000, selectSet: "hotel-lounge" },
+    { id: "ns_silk", slot: "neck", name: "실크 스카프", desc: "목에 감아 매듭 짓고 앞으로 부풀린 사파이어 실크 스카프. 매듭에 진주 핀을 꽂았어요.", price: 3500, selectSet: "hotel-lounge" },
+    { id: "ns_flute", slot: "hand", name: "샴페인 잔", desc: "금빛 샴페인이 찰랑이는 가는 플루트 잔. 기포가 보글보글 올라와요.", price: 5500, selectSet: "hotel-lounge" },
+    { id: "ns_chand", slot: "aura", name: "샹들리에 오라", desc: "크리스탈 물방울 다섯이 몸 둘레를 천천히 돌고, 가끔 무지개 빛이 반짝여요. 밤엔 금빛이 은은해요.", price: 6250, selectSet: "hotel-lounge" },
+    { id: "ns_ycap", slot: "head", name: "화이트 요트 캡", desc: "흰 크라운에 남색 띠, 금 배지와 검정 광택 챙을 단 요트 캡이에요.", price: 3750, selectSet: "yacht-club" },
+    { id: "ns_blazer", slot: "back", name: "네이비 블레이저", desc: "금 단추 두 줄 남색 블레이저에 흰 바지. 가슴엔 빨간 행커치프, 발엔 보트 슈즈예요.", price: 8000, selectSet: "yacht-club" },
+    { id: "ns_knit", slot: "neck", name: "스트라이프 니트 숄", desc: "크림과 빨강 줄무늬 니트를 어깨에 걸치고 소매를 가슴 앞에서 묶었어요.", price: 3500, selectSet: "yacht-club" },
+    { id: "ns_scope", slot: "hand", name: "황동 망원경", desc: "가죽을 감은 황동 접이식 망원경. 렌즈 끝이 푸르게 반짝여요.", price: 5500, selectSet: "yacht-club" },
+    { id: "ns_spray", slot: "aura", name: "물보라 오라", desc: "발밑에 흰 거품이 찰랑이고, 몸 옆에서 물보라가 튀어 물방울이 흩어져요. 가끔 작은 무지개가 떠요.", price: 6250, selectSet: "yacht-club" },
+  ] as const).map((it): ItemDef => ({ ...it, kind: "cosmetic", grade: "legend", durationMs: COSMETIC_DURATION_MS, select: true })),
+  // 11/29 셀렉트숍 펫 둘 (select — 수레에서만 영구로. price = 영구 값 ÷ 4 = selectPrice). 그림 web game/sprites/selectPets.ts · 백마 mountArt horse
+  //  ns_horse는 타는 펫 (SELECT_RIDES — 속도 1.35, 가장 빠른 사슴과 같다)
+  ...([
+    { id: "ns_maltese", name: "리본 말티즈", desc: "바닥까지 찰랑이는 흰 생머리에 장미빛 실크 리본을 묶고, 진주 목걸이를 한 말티즈예요.", price: 6250 },
+    { id: "ns_horse", name: "금빛 갈기 백마", desc: "금빛 갈기와 꼬리를 휘날리는 백마. 자줏빛 안장에 올라타면 바람처럼 달려요. (타고 다닐 수 있어요)", price: 13750 },
+    // 11/29 2차 펫 (SELECT_WAVE2_IDS)
+    { id: "ns_persian", name: "진주 목걸이 페르시안", desc: "샴페인 크림빛 긴 털에 납작한 얼굴, 구리빛 눈. 진주 목걸이를 한 도도한 페르시안 고양이예요.", price: 7000 },
+  ] as const).map((it): ItemDef => ({ ...it, kind: "cosmetic", slot: "pet", grade: "legend", durationMs: COSMETIC_DURATION_MS, select: true })),
   // 긴급 의뢰 100% 보상 상자: 받으면 가방(소모품)에 들어가고 [열기]로 연다. 내용물은 (의뢰, 계정)으로 미리 정해진다 (web lib/forage/quests/urgent openBox)
   { id: "u_box_pocket", kind: "box", grade: "rare", name: "수집가의 뒷주머니", desc: "수집가 유령이 슬쩍 건넨 주머니. 열면 도장이나 염색권, 희귀 물고기가 나와요.", price: 0, urgent: true },
 
@@ -771,11 +816,12 @@ export function styleItemId(id: string): string | null {
  * 상점에서 파는 종류 (F8: 묘비 꾸미기는 당분간 상점 목록에서 숨긴다 — 데이터·API·가방의 묘비에 놓기는 그대로).
  */
 // 11/21 확성기는 판매 중지 (마을 소식으로 바뀜 — 아이템·API는 그대로, 가진 것은 가방에 남는다)
-export const SHOP_KINDS: readonly ItemKind[] = ["firework", "cosmetic", "graveStyle", "dye"];
+/** 11/28 폭죽은 상점에서 내렸다 (운영자 「어차피 안 써서」 — 가진 것은 그대로 쏘고, 꾸러미·초대·선물상자 보상도 그대로) */
+export const SHOP_KINDS: readonly ItemKind[] = ["cosmetic", "graveStyle", "dye"];
 /** 상점 목록에 나오는지. 펫은 상점에서 팔지 않는다 (동물원 사육사에게서 영구로만 — ZOO_PETS) */
 /** 11/19 계절 한정 세트(seasonSet)도 잡화점에 없다 (계절 보따리상에서만 — SEASON_SETS). 11/22 붕어빵 수레 한정(alley)도 */
-export function isShopListed(item: Pick<ItemDef, "kind"> & { slot?: CosmeticSlot; staff?: true; champ?: true; chair?: true; quest?: true; urgent?: true; ghost?: true; event?: true; invite?: true; stargaze?: true; seasonSet?: string; alley?: true; raft?: true }): boolean {
-  return SHOP_KINDS.includes(item.kind) && item.slot !== "pet" && !item.staff && !item.champ && !item.chair && !item.quest && !item.urgent && !item.ghost && !item.event && !item.invite && !item.stargaze && !item.seasonSet && !item.alley && !item.raft;
+export function isShopListed(item: Pick<ItemDef, "kind"> & { slot?: CosmeticSlot; staff?: true; champ?: true; chair?: true; quest?: true; urgent?: true; ghost?: true; event?: true; invite?: true; stargaze?: true; seasonSet?: string; alley?: true; raft?: true; select?: true }): boolean {
+  return SHOP_KINDS.includes(item.kind) && item.slot !== "pet" && !item.staff && !item.champ && !item.chair && !item.quest && !item.urgent && !item.ghost && !item.event && !item.invite && !item.stargaze && !item.seasonSet && !item.alley && !item.raft && !item.select;
 }
 /** 12월 크리스마스 이벤트 한정인지 (상점·포인트로 살 수 없다 — 선물상자에서만) */
 export function isEventItem(id: unknown): boolean {
@@ -835,7 +881,31 @@ export const ALLEY_SETS: readonly SeasonSetDef[] = [
 export function isAlleyItem(id: unknown): boolean {
   return typeof id === "string" && !!byId.get(id)?.alley;
 }
-const seasonSetById = new Map([...SEASON_SETS, ...ALLEY_SETS].map((s) => [s.id, s]));
+/**
+ * 11/28 비밀 수레 「밤의 셀렉트숍」 코디 한 벌 (계절 세트와 같은 틀 — 칭호·꾸미기 점수 덤 + 세트 연출 web game/sprites/selectFx.ts).
+ * 영구로만 판다 (selectPrice). 11/29 네 벌 칭호를 모두 얻으면 「셀렉트숍 VIP」 (SELECT_VIP_TITLES)
+ */
+export const SELECT_SETS: readonly SeasonSetDef[] = [
+  { id: "winter-runway", name: "겨울 런웨이", items: ["ns_cateye", "ns_fur", "ns_chain", "ns_quilt", "ns_heels"], title: "t_ssRunway", look: 200, fx: "다 입으면 걸을 때 발밑에 레드카펫이 펼쳐지고 카메라 플래시가 터져요. 앉아 있거나 서 있을 때도 작은 레드카펫이 깔려요." },
+  { id: "ski-resort", name: "스키 리조트", items: ["ns_goggle", "ns_ski", "ns_warmer", "ns_pole", "ns_powder"], title: "t_ssPowder", look: 200, fx: "다 입으면 걸음마다 스키 자국이 이어지고 점프하면 가루눈이 터져요. 앉아 있거나 서 있을 때는 발 둘레에 눈 결정이 반짝여요." },
+  // 11/29 2차 (발 칸 대신 오라 — 한 벌 다섯 점)
+  { id: "hotel-lounge", name: "호텔 라운지", items: ["ns_fedora", "ns_vsuit", "ns_silk", "ns_flute", "ns_chand"], title: "t_ssLounge", look: 200, fx: "다 입으면 머리 위에 작은 금 샹들리에가 떠서 빙글 돌고, 발밑에 따뜻한 빛과 금빛 반짝이가 내려앉아요. 앉아 있거나 서 있을 때도 그대로예요." },
+  { id: "yacht-club", name: "요트 클럽", items: ["ns_ycap", "ns_blazer", "ns_knit", "ns_scope", "ns_spray"], title: "t_ssYacht", look: 200, fx: "다 입으면 걸을 때 배가 지나간 듯 물길과 흰 물마루가 퍼지고 금빛 윤슬이 반짝여요. 멈춰 있거나 앉아 있으면 발밑에 바다 한 조각이 찰랑여요." },
+];
+/** 11/29 셀렉트숍 2차 (세트 ② 호텔 라운지 · ④ 요트 클럽 · 진주 목걸이 페르시안) — 11/29 1차와 같이 상시 판매 (스위치 web lib/selectShop/cart SELECT_WAVE2_OPEN = true) */
+export const SELECT_WAVE2_IDS: readonly string[] = ["ns_fedora", "ns_vsuit", "ns_silk", "ns_flute", "ns_chand", "ns_ycap", "ns_blazer", "ns_knit", "ns_scope", "ns_spray", "ns_persian"];
+/** 11/29 4세트 칭호 「셀렉트숍 VIP」에 필요한 셀렉트숍 한 벌 칭호 넷 (그 넷을 모두 얻으면 — web lib/titlesServer) */
+export const SELECT_VIP_TITLES: readonly string[] = ["t_ssRunway", "t_ssPowder", "t_ssLounge", "t_ssYacht"];
+/** 11/28 셀렉트숍 한정인지 */
+export function isSelectItem(id: unknown): boolean {
+  return typeof id === "string" && !!byId.get(id)?.select;
+}
+/** 11/28 셀렉트숍 영구 값 (price × 영구 배율, 셀렉트숍 물건이 아니면 null) */
+export function selectPrice(id: string): number | null {
+  const it = byId.get(id);
+  return it?.select ? it.price * PERMANENT_MULTIPLIER : null;
+}
+const seasonSetById = new Map([...SEASON_SETS, ...ALLEY_SETS, ...SELECT_SETS].map((s) => [s.id, s]));
 /** 계절 한정 세트 정의 (없으면 undefined) */
 export function seasonSetDef(id: string | null | undefined): SeasonSetDef | undefined {
   return id ? seasonSetById.get(id) : undefined;
@@ -847,8 +917,8 @@ export function isSeasonItem(id: unknown): boolean {
 /** 착용 목록에서 다 입은 계절 한정 세트들 (한 벌 다섯 점이 모두 있어야) */
 export function seasonSetsOfLook(look: readonly string[] | null | undefined): SeasonSetDef[] {
   if (!look?.length) return [];
-  // 11/22 붕어빵 수레 두 벌(ALLEY_SETS)도 같은 덤 (칭호·꾸미기 점수)
-  return [...SEASON_SETS, ...ALLEY_SETS].filter((s) => s.items.every((id) => look.includes(id)));
+  // 11/22 붕어빵 수레 두 벌(ALLEY_SETS)도 같은 덤 (칭호·꾸미기 점수). 11/28 셀렉트숍 두 벌(SELECT_SETS)도
+  return [...SEASON_SETS, ...ALLEY_SETS, ...SELECT_SETS].filter((s) => s.items.every((id) => look.includes(id)));
 }
 /**
  * 계절 한정 아이템 값: day = 하루권(24시간) 값 (펫은 하루권이 없어 null), perm = 영구 값 (하루권 × 영구 배율, 10P 단위 — 펫은 price 그대로).
@@ -1059,7 +1129,9 @@ export function zooShopPrice(id: string): number | null {
 export const QUEST_RIDES: readonly PetDef[] = [{ id: "q_ride_carp", price: 0, ride: { speed: 1.3 } }];
 /** 12월 크리스마스 선물상자 전용 타는 펫 (사육사에게서 팔지 않는다 — event). 같은 1.35 이하 규칙 */
 export const EVENT_RIDES: readonly PetDef[] = [{ id: "xm_sleigh", price: 0, ride: { speed: 1.3 } }];
-const rideMap = new Map([...ZOO_PETS, ...QUEST_RIDES, ...EVENT_RIDES].filter((p) => p.ride).map((p) => [p.id, p.ride!]));
+/** 11/29 비밀 수레 「밤의 셀렉트숍」 타는 펫 (사육사에게서 팔지 않는다 — select). 같은 1.35 이하 규칙 */
+export const SELECT_RIDES: readonly PetDef[] = [{ id: "ns_horse", price: 0, ride: { speed: 1.35 } }];
+const rideMap = new Map([...ZOO_PETS, ...QUEST_RIDES, ...EVENT_RIDES, ...SELECT_RIDES].filter((p) => p.ride).map((p) => [p.id, p.ride!]));
 /** 동물원 펫이면 그 정의 */
 export function petDef(id: string): PetDef | undefined {
   return petMap.get(id);
@@ -1126,6 +1198,11 @@ export const PET_FALLBACK: Readonly<Record<string, string>> = {
   pet_pom: "pet_dog",
   pet_bichon: "pet_dog",
   pet_dachs: "pet_dog",
+  // 11/29 셀렉트숍 펫: 리본 말티즈 → 퇴근 강아지 · 금빛 갈기 백마 → 달빛 사슴 (타는 펫은 타는 펫으로)
+  ns_maltese: "pet_dog",
+  ns_horse: "pet_deer",
+  // 11/29 2차: 진주 목걸이 페르시안 → 사무실 고양이
+  ns_persian: "pet_cat",
 };
 /** 다른 사람에게 보낼 착용 목록: 새 펫이면 옛 화면용 비슷한 펫을 칭호 앞(없으면 끝)에 덧붙인다. 해당 없으면 그대로 */
 export function lookWithPetFallback(look: readonly string[]): string[] {
@@ -1305,6 +1382,13 @@ export const TITLE_IDS = [
   "t_raftReg",
   "t_raftNight",
   "t_raftLegend",
+  // 11/28 비밀 수레 「밤의 셀렉트숍」 두 벌 (SELECT_SETS): 「런웨이 모델」 · 「파우더 데이」 — 게임에서 가장 화려한 칭호 (web game/entities/TitleView 셀렉트숍 모양)
+  "t_ssRunway",
+  "t_ssPowder",
+  // 11/29 2차 두 벌 「VIP 라운지」 · 「요트 클럽 회원」 + 네 벌 칭호를 모두 얻으면 「셀렉트숍 VIP」 (금 도금 이름표)
+  "t_ssLounge",
+  "t_ssYacht",
+  "t_ssVip",
 ] as const;
 export type TitleId = (typeof TITLE_IDS)[number];
 const titleSet = new Set<string>(TITLE_IDS);

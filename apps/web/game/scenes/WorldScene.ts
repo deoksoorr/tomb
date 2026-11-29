@@ -82,6 +82,7 @@ import { Riding } from "../world/zoo/Riding";
 import { ZOO_ARCH_AT, ZooView } from "../world/zoo/ZooView";
 import { SeasonStallView } from "../world/SeasonStallView";
 import { BungeoCartView } from "../world/BungeoCartView";
+import { SelectShopView } from "../world/SelectShopView";
 import { MungnyangView } from "../world/MungnyangView";
 import { OfficeStallView } from "../world/OfficeStallView";
 import { Expressions } from "../world/Expressions";
@@ -171,6 +172,8 @@ export class WorldScene extends Phaser.Scene {
   private season!: SeasonStallView;
   /** 11/22 골목 붕어빵 수레 (밤에 가끔 — world/BungeoCartView) */
   private bungeo!: BungeoCartView;
+  /** 11/29 비밀 수레 「밤의 셀렉트숍」 (game/world/SelectShopView) */
+  private selectShop!: SelectShopView;
   /** 11/19 동물원 정문 왼쪽 「분양사 보리」: 분양사·발치 펫·방석·간식 상자·이름표·밤 등불 (world/MungnyangView) */
   private mungnyang!: MungnyangView;
   /** 11/20 야근 빌딩 오른쪽 「총무팀 문대리」: 사무실 가구 카트·문대리·이름표·밤 불빛 (world/OfficeStallView) */
@@ -475,8 +478,16 @@ export class WorldScene extends Phaser.Scene {
       map: "village",
       reduced: this.reduced,
       colliders: this.map.colliders,
-      clock: () => this.net?.serverNow() ?? Date.now(),
       setItems: (items) => this.map.setCartItems(items.map((t) => ({ id: `portal:${t.id}`, kind: "portal", portal: "bungeo", x: t.x, y: t.y, r: t.r, ax: t.x, ay: t.y, label: t.label }))),
+    });
+    this.selectShop = new SelectShopView({
+      scene: this,
+      map: "village",
+      reduced: this.reduced,
+      colliders: this.map.colliders,
+      concept: () => this.concept,
+      setItems: (items) => this.map.setCartItems(items.map((t) => ({ id: `portal:${t.id}`, kind: "portal", portal: "selectshop", x: t.x, y: t.y, r: t.r, ax: t.x, ay: t.y, label: t.label })), "selectshop"),
+      talk: { atlas: this.atlas, player: () => this.player ?? null, labelScale: () => this.rig.labelScale },
     });
     this.mungnyang = new MungnyangView({ scene: this, atlas: this.atlas, reduced: this.reduced, colliders: this.map.colliders });
     this.office = new OfficeStallView({ scene: this, atlas: this.atlas, reduced: this.reduced, colliders: this.map.colliders });
@@ -1489,7 +1500,8 @@ export class WorldScene extends Phaser.Scene {
         } else if (o.portal) {
           if (pl.sitting) pl.stand(now, this.seatReq);
           // 11/23 붕어빵 수레: 말을 건 자리를 같이 (서버가 수레 가까이인지 본다)
-          bridge.emit("portal:open", { kind: o.portal, ...(o.portal === "bungeo" ? { at: { map: "village" as const, x: Math.round(pl.x), y: Math.round(pl.y) } } : {}) });
+          // 11/29 셀렉트숍도 같다
+          bridge.emit("portal:open", { kind: o.portal, ...(o.portal === "bungeo" || o.portal === "selectshop" ? { at: { map: "village" as const, x: Math.round(pl.x), y: Math.round(pl.y) } } : {}) });
         }
         break;
       case "door":
@@ -2240,6 +2252,7 @@ export class WorldScene extends Phaser.Scene {
     this.season.update(now);
     this.season.scaleLabels(s);
     this.bungeo.update(now);
+    this.selectShop.update(now);
     this.mungnyang.update(now);
     this.mungnyang.scaleLabels(s);
     this.office.update(now);
@@ -2321,6 +2334,7 @@ export class WorldScene extends Phaser.Scene {
       this.sky.addLights(lit);
       this.season.addLights(lit);
       this.bungeo.addLights(lit);
+      this.selectShop.addLights(lit);
       this.mungnyang.addLights(lit);
       this.office.addLights(lit);
       this.lighthouse.addLights(lit); // 11/20 등대 빛 웅덩이

@@ -4,8 +4,9 @@ import { isPermanentUntil } from "@tomb/protocol";
 import { kstDay } from "@/lib/store/accounts";
 import { getAccounts } from "@/lib/store";
 import { setStaff } from "@/lib/staff";
-import { BUNGEO_CART, BUNGEO_SPOTS, bungeoDays, bungeoOpenSpot, bungeoSpotOf } from "@/lib/bungeo/cart";
+import { BUNGEO_CART, BUNGEO_SPOTS, bungeoDays, bungeoOpenSpot, bungeoSpotOf } from "@/lib/bungeo/schedule";
 import type { BungeoBuyResult, BungeoSchedule, BungeoStatus } from "@/lib/bungeo/service";
+import type { CartView } from "@/lib/carts/view";
 import * as bungeo from "./bungeo/route";
 import * as schedule from "./bungeo/schedule/route";
 import * as reshape from "./dye/body/route";
@@ -187,3 +188,54 @@ describe("11/23 수레 자리 확인 (그 회차 맵 · 수레에서 64px 안 �
     expect(ok.status).toBe(200);
   });
 });
+
+describe("11/29 화면용 지금 상태 GET /api/bungeo?view=1 (일정은 서버에만)", () => {
+  const VIEW_KEYS = ["calls", "closesAt", "last", "next" + "Check", "now", "open", "spot"].sort();
+  const view = async (v: Visitor) => (await (await bungeo.GET(req("/api/bungeo?view=1", v))).json()) as CartView;
+  it("닫힌 동안: 자리·닫는 시각 없음, 다음에 물어볼 때는 여는 시각과 상관없이 1분 30초 뒤 · 바퀴 자국은 지난 회차 자리", async () => {
+    const t = kst(2026, 11, 25, 21, 50);
+    at(t);
+    const v = await newVisitor();
+    const r = await view(v);
+    expect(Object.keys(r).sort()).toEqual(VIEW_KEYS);
+    expect(r.open).toBe(false);
+    expect(r.spot).toBeNull();
+    expect(r.closesAt).toBeNull();
+    expect(r.calls).toEqual([]);
+    expect(r.nextCheck).toBe(t + 90_000);
+    const last = bungeoSpotOf("20261122");
+    expect(r.last).toMatchObject({ map: last.map, x: last.x, y: last.y });
+    // 응답 어디에도 자리 이름·id·다음 회차가 없다
+    const raw = JSON.stringify(r);
+    for (const s of BUNGEO_SPOTS) {
+      expect(raw.includes(s.name)).toBe(false);
+      expect(raw.includes(`"${s.id}"`)).toBe(false);
+    }
+    expect(raw).not.toMatch(/opensAt|upcoming|"day"/);
+  });
+  it("열린 동안: 그 회차 자리 좌표 · 닫는 시각 · 막 연 때의 외침 (바퀴 자국은 없음)", async () => {
+    const t = kst(2026, 11, 25, 22, 0) + 30_000;
+    at(t);
+    const v = await newVisitor();
+    const r = await view(v);
+    const s = bungeoSpotOf("20261125");
+    expect(r.open).toBe(true);
+    expect(r.spot).toEqual({ map: s.map, x: s.x, y: s.y, ...(s.vendor ? { vendor: s.vendor } : {}) });
+    expect(r.closesAt).toBe(kst(2026, 11, 26, 2, 0));
+    expect(r.last).toBeNull();
+    expect(r.calls.map((c) => c.key)).toEqual(["bungeo:20261125:0"]);
+    // 열린 동안은 5분마다 (다음 외침·닫는 시각이 그보다 가까우면 그때)
+    expect(r.nextCheck).toBe(t + 5 * 60_000);
+    at(kst(2026, 11, 25, 23, 58));
+    expect((await view(v)).nextCheck).toBe(kst(2026, 11, 26, 0, 0));
+    // 판매 목록·포인트는 안 싣는다 (저장소를 읽지 않는 계산만)
+    expect(JSON.stringify(r)).not.toMatch(/items|points/);
+  });
+  it("일반 GET(창)은 그대로 — 열린 밤 목록·포인트, 자리·일정 없음", async () => {
+    at(kst(2026, 11, 25, 22, 30));
+    const v = await newVisitor();
+    const st = (await (await bungeo.GET(req("/api/bungeo", v))).json()) as BungeoStatus;
+    expect(Object.keys(st).sort()).toEqual(["items", "open", "points"]);
+  });
+});
+

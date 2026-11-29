@@ -1,4 +1,4 @@
-import { checkName, isAvatarBody, isAvatarColor, isGraveStyle, isStarterBody, itemById, ROOM_ID_RE, type CosmeticSlot } from "@tomb/protocol";
+import { checkName, isAvatarBody, isAvatarColor, isGraveStyle, isShopListed, isStarterBody, itemById, ROOM_ID_RE, type CosmeticSlot } from "@tomb/protocol";
 import { SrcInputSchema } from "./signupSource";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
@@ -236,8 +236,20 @@ export const ShopBuySchema = z.object({
     .refine((id) => !itemById(id)?.stargaze, "유성우 오라는 망원경에서만 나와요.")
     .refine((id) => !itemById(id)?.raft, "좌대 전용 코디는 좌대 자동 낚시에서만 나와요.")
     .refine((id) => !itemById(id)?.seasonSet, "계절 한정은 계절 보따리상에서만 팔아요.")
+    // 11/28 골목 수레 한정은 상점으로 살 수 없다 (영구 구매는 permanentPrice가 이미 막지만 하루짜리 사기가 열려 있었다)
+    .refine((id) => !itemById(id)?.alley, "수레에서만 살 수 있어요.")
+    // 11/28 비밀 수레 「밤의 셀렉트숍」 한정도 상점으로는 못 산다
+    .refine((id) => !itemById(id)?.select, "수레에서만 살 수 있어요.")
+    // 11/28 폭죽은 상점에서 내렸다 (가진 것은 그대로 쏜다 — SHOP_KINDS)
+    .refine((id) => itemById(id)?.kind !== "firework", "폭죽은 이제 팔지 않아요.")
     // 11/21 확성기는 「마을 소식」으로 바뀌어 더 팔지 않는다 (상점 목록에서도 빠짐)
-    .refine((id) => itemById(id)?.kind !== "megaphone", "확성기는 이제 팔지 않아요."),
+    .refine((id) => itemById(id)?.kind !== "megaphone", "확성기는 이제 팔지 않아요.")
+    // 11/29 마지막 그물: 위 줄들은 막는 목록이라 새 한정 표시를 빠뜨리면 하루짜리로 샀다 (붕어빵 수레 사건).
+    //  상점 목록에 나오는 것(isShopListed)과 묘비 꾸미기(F8 — 목록에서만 숨김, 사기는 그대로)만 판다
+    .refine((id) => {
+      const it = itemById(id);
+      return !!it && (isShopListed(it) || it.kind === "decor");
+    }, "상점에서 파는 물건이 아니에요."),
 });
 export const ShopUseSchema = z.object({
   itemId: shopItem,

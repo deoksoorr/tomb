@@ -2,11 +2,12 @@ import { nanoid } from "nanoid";
 import { questHook, todoTickOf } from "../retainQuest";
 import { campOpen } from "../camp";
 import { seaOpen } from "../sea";
-import { anyFishingWaterOf, SEA_DIG_CLOSED_MSG, seaDigOpen, seaFishDryAt, seaFishingSpotById, seaFishWet, SEA_TIDE_OUT_MSG, tideLevel, RAFT_AUTO_EVERY_MS } from "@tomb/protocol";
+import { anyFishingWaterOf, type MapId, type PeerWhere, SEA_DIG_CLOSED_MSG, seaDigOpen, seaFishDryAt, seaFishingSpotById, seaFishWet, SEA_TIDE_OUT_MSG, tideLevel, RAFT_AUTO_EVERY_MS } from "@tomb/protocol";
 import { WALLET_MAX, type EarnSource } from "../economy";
 import { env } from "../env";
 import { peerOf, whereOf } from "../ban";
 import { HttpError } from "../http";
+import { mapOfWhere } from "../housing/visitGate";
 import { isStaff } from "../staff";
 import { earnPointsOnly, getAccounts } from "../store";
 import { kstDay, kstWeek, loadMe } from "../store/accounts";
@@ -52,7 +53,7 @@ import {
   type NodeUrgent,
 } from "./rules";
 import { beatAuto, isRaftAutoOnly, newAutoSession, parseAutoSession, RAFT_AUTO_ONLY_MSG } from "./auto";
-import { autoLeftSpot } from "./autoSpot";
+import { autoLeftSpot, autoSpotMap } from "./autoSpot";
 import { logMoves } from "../opsLog";
 import type { MoveVia } from "../moveLog";
 import { raftAutoGate } from "../raft/service";
@@ -180,6 +181,33 @@ async function claimOrThrow(store: ForageStore, acct: string, nonce: string): Pr
   return c.payload;
 }
 
+// ── 11/29 보안: 직접 낚시·채집은 그 자리가 있는 맵에 접속해 있을 때만 ──
+// API만 부르는 스크립트(게임에 접속하지 않음)를 막는다. 던질 때·캐기 시작할 때 한 번만 묻는다 (감기·끝내기·자동 낚시 신호마다 묻지 않는다).
+// 실시간 서버 위치는 10초 기억한 값을 먼저 보고, 없거나 다른 맵이면 새로 한 번 더 묻는다 (방금 버스를 탔다).
+// 실시간 서버에 닿지 못하면 막지 않는다 (계정마다 한 시간에 한 번 로그).
+
+export const NOT_IN_GAME_MSG = "게임에 접속해 그 자리에 있을 때만 할 수 있어요.";
+const presenceOpenLogged = new Map<string, string>();
+
+function presenceFailOpen(acct: string, now: number): void {
+  const hour = hourBucket(now);
+  if (presenceOpenLogged.get(acct) === hour) return;
+  if (presenceOpenLogged.size > 5_000) presenceOpenLogged.clear();
+  presenceOpenLogged.set(acct, hour);
+  console.warn(`[forage] 실시간 서버 위치를 몰라 접속 확인 없이 진행 (${acct.slice(0, 8)})`);
+}
+
+/** 그 계정이 지금 map에 접속해 있는지 (map null = 맵은 보지 않고 접속만). 아니면 409 NOT_IN_GAME */
+export async function assertInMap(acct: string, map: MapId | null, now: number): Promise<void> {
+  const inMap = (w: PeerWhere | undefined) => !!w && (map === null || mapOfWhere(w) === map);
+  const cached = await whereOf([acct]).catch(() => null);
+  if (cached === null) return presenceFailOpen(acct, now);
+  if (inMap(cached[acct])) return;
+  const fresh = await whereOf([acct], true).catch(() => null);
+  if (fresh === null) return presenceFailOpen(acct, now);
+  if (!inMap(fresh[acct])) throw new HttpError(409, "NOT_IN_GAME", NOT_IN_GAME_MSG);
+}
+
 // ── 낚시 ──
 
 /** 11/16 바닷가 갯바위 자리: 찌 자리(자리 앞)가 지금 물때에 물속이 아니면 못 던져요 (protocol seaFishWet — 클라이언트와 같은 계산) */
@@ -199,6 +227,7 @@ export async function castLine(acct: string, spotId: string, now = Date.now(), i
   // 11/28 좌대 자리는 자동 낚시만 (켜 둔 자동 낚시도 건드리지 않는다 — 정산·끄기보다 먼저 막는다)
   if (isRaftAutoOnly(spotId)) throw new HttpError(409, "RAFT_AUTO_ONLY", RAFT_AUTO_ONLY_MSG);
   tideGate(spotId, now);
+  await assertInMap(acct, autoSpotMap(spotId), now);
   // 직접 던지면 자동 낚시는 끝난다 (둘을 한꺼번에 할 수 없다). 그때까지 낚은 것은 정산해 넣는다 (처음 등록 보상도 조용히 지급)
   if (await store.autoGet(acct)) {
     const r = await settleAuto(store, acct, now, true);
@@ -437,6 +466,7 @@ export async function startGather(acct: string, nodeId: string, now = Date.now()
   const store = getForageStore();
   // 11/16 갯벌 구멍: 물이 빠져 구멍이 드러났을 때만 (protocol seaDigOpen — 화면과 같은 계산, 저장소를 읽기 전에 막는다)
   if (n.kind === "clam" && !seaDigOpen(n, now)) throw new HttpError(409, "TIDE_IN", SEA_DIG_CLOSED_MSG);
+  await assertInMap(acct, n.map ?? "village", now);
   // 오늘 기록·이번 묶음의 캔 자리 기록만 (명령 2개). 11/22 긴급 의뢰는 서버가 스스로 본다 (일정은 기억 — 의뢰 중에만 30초에 한 번 저장소)
   const [snap, ev] = await Promise.all([store.today(acct, kstDay(now), nodeWindow(now)), urgentNodeEvent(now)]);
   // 11/22 지점마다 자기 규칙 창 (긴급 의뢰 종류면 5분 창·음수 id) — 티켓·캔 자리 기록도 이 창으로

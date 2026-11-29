@@ -184,6 +184,8 @@ export type SnowOccludersOpts = {
   solid: (x: number, y: number) => boolean;
   /** 빼야 할 그림 (NPC 그림 등 움직이는 것 — 묶을 때 한 번 묻는다) */
   skip?: () => ReadonlySet<unknown>;
+  /** 밑동(그림 x, 깊이 줄)이 이 자리인 그림은 공을 막지 않는다 (11/28 캠핑장 좌대 — 오두막·의자·낚싯대) */
+  pass?: (x: number, y: number) => boolean;
 };
 
 /**
@@ -220,6 +222,7 @@ export class SnowOccluders {
       if (!(img.depth >= 0 && img.depth < 0xffff)) continue;
       if (img.displayHeight < 8 || img.displayWidth < 3) continue;
       if (skip?.has(img)) continue;
+      if (this.o.pass?.(img.x, img.depth)) continue;
       const key = img.texture?.key ?? "";
       // 사람이 세운 묘비(grave-*)와 묘역의 옛 묘비(gy-old-*) — 맵 충돌이 없어도 공을 막는다
       const grave = GRAVE_KEY.test(key);

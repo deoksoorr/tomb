@@ -132,3 +132,15 @@
     color: var(--candle);
   }
 }
+
+/* 11/29 세트 머리줄의 「한 벌 입어 보기」 (셀렉트숍 — components/bungeo/CartShopDialog setPreview) */
+.setTry {
+  min-height: 26px;
+  padding: 2px 10px;
+  font-size: 12px;
+}
+
+.setTry[aria-pressed="true"] {
+  border-color: var(--candle);
+  color: var(--candle);
+}

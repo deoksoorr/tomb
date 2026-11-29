@@ -37,7 +37,7 @@ import { BALL_FRAME, ensureSnowFightTextures, MARK_VARIANTS, PUFF_FRAMES, SNOWFI
 //    바로 그 자리에 퍽·눈을 그리고 서버에 한 번(snowHit, 맞은 높이 h) → 서버가 같은 맵 모두에게 알려 다른 화면에도 같은 높이에 퍽
 //    (던진 사람 화면엔 「명중!」)
 //  - 사용자 「모든 사람이 다 맞아야 함, NPC도」: 앉은 사람·탄 사람·놀이기구·해먹·그네도 맞는다 (보이는 그림 자리로 — 의자 높이·관람차 띄운 높이를 따른다).
-//    안 맞는 건 화면에 안 보이는 사람뿐 (잠수, 실내 — 장면이 live를 끈다). 앉거나 탄 사람은 휘청 없이 퍽·눈만 (자리에서 떨어뜨리지 않는다)
+//    안 맞는 건 화면에 안 보이는 사람(잠수, 실내 — 장면이 live를 끈다)과 11/28 캠핑장 좌대 위 사람(safe)뿐. 앉거나 탄 사람은 휘청 없이 퍽·눈만 (자리에서 떨어뜨리지 않는다)
 //  - NPC(주민·강아지·고양이·사육사·관리소 사람)도 맞는다: 퍽 + 얼굴(머리)에 눈 + 놀람(「!」·가끔 한마디) + 걷던 NPC는 잠깐 멈칫.
 //    NPC 위치는 각 화면이 계산하니 맞음도 각 화면이 판정한다 (서버에 보내지 않는다)
 //  - 사용자 「건물에도 박게」: 길을 막는 것(맵 충돌 — solid)에 닿으면 거기서 멈춰 퍽 + 벽면에 납작한 눈 자국 WALL_MS.
@@ -69,6 +69,8 @@ export type SnowFightDeps = {
   /** 떨어진 자리가 물인지 (물이면 눈 자국 대신 물방울) */
   water?: (x: number, y: number) => boolean;
   targets?: SnowTargets;
+  /** 11/28 이 자리(바닥 x,y·앉은 자리)의 사람은 안 맞는다 (캠핑장 좌대 — protocol snowSafeSpot). 공은 그 사람을 지나간다 */
+  safe?: (x: number, y: number, seatId: string | null) => boolean;
   /** 길을 막는 자리인지 (맵 충돌 칸 — snowNpc SnowGrid). 없으면 아무것도 안 막는다 */
   solid?: (x: number, y: number) => boolean;
   /** 공을 막는 그림 (마을의 건물·나무·벤치·묘비 — 그 그림 앞면에 박힌다, 낮은 것은 위로 넘어간다). 없으면 맵 충돌 칸만 */
@@ -183,10 +185,10 @@ export class SnowFight {
     return snowFightState(STATE[pl.state]) && !pl.view.ridingOn && !pl.inBoat && !pl.inCar && !pl.anchored;
   }
 
-  /** 내가 지금 맞을 수 있나: 화면에 보이면 다 (잠수만 아니다 — 앉음·탄 것·놀이기구·해먹·그네도) */
+  /** 내가 지금 맞을 수 있나: 화면에 보이면 다 (잠수만 아니다 — 앉음·탄 것·놀이기구·해먹·그네도). 11/28 좌대 위는 아니다 (safe) */
   private hittable(): boolean {
     const pl = this.d.player();
-    return this.d.live() && pl.state !== "dive" && pl.view.visible;
+    return this.d.live() && pl.state !== "dive" && pl.view.visible && !this.d.safe?.(pl.x, pl.y, pl.seat?.id ?? null);
   }
 
   private tip(m: string): void {
@@ -244,7 +246,8 @@ export class SnowFight {
       bx = x;
       by = y;
     };
-    for (const r of this.d.remotes().values()) if (r.visible && !r.away && r.stateId !== STATE.dive) consider(r.x, r.y);
+    // 11/28 안 맞는 자리(좌대 위) 사람 쪽으로는 겨누지 않는다
+    for (const r of this.d.remotes().values()) if (r.visible && !r.away && r.stateId !== STATE.dive && !this.d.safe?.(r.x, r.y, r.seatId)) consider(r.x, r.y);
     // 그쪽에 사람이 없으면 화면 안 NPC 쪽으로 (지난 프레임에 모아 둔 상자)
     if (bd === Infinity) for (let k = 0; k < this.npcN; k++) consider(this.npcBoxes[k].x, this.npcBoxes[k].y);
     let reach = SNOWBALL_RANGE;

@@ -50,6 +50,8 @@ export const MOVE_VIAS = [
   "fishRestart",
   "fishTide",
   "fishRaftEnd",
+  // 11/29 방 입장(POST /api/join/room)에서 서버가 막음 (houseNo — 서버만 적는다)
+  "joinRoom",
 ] as const;
 export type MoveVia = (typeof MOVE_VIAS)[number];
 export const isMoveVia = (v: unknown): v is MoveVia => typeof v === "string" && (MOVE_VIAS as readonly string[]).includes(v);
@@ -131,7 +133,7 @@ export function parseMoveWire(raw: unknown, accountId: string, now: number): Mov
     const to = typeof o.to === "string" && SPOT_RE.test(o.to) ? o.to : undefined;
     const no = (MOVE_NOS as readonly unknown[]).includes(o.no) ? (o.no as MoveNo) : undefined;
     const tgt = clean(o.tgt, 40);
-    out.push({ a: accountId, k: "mv", at, m: o.m as MoveKind, ...(from ? { from } : {}), ...(to ? { to } : {}), ...(isMoveVia(o.via) ? { via: o.via } : {}), ...(tgt ? { tgt } : {}), ...(no ? { no } : {}), src: "c" });
+    out.push({ a: accountId, k: "mv", at, m: o.m as MoveKind, ...(from ? { from } : {}), ...(to ? { to } : {}), ...(isMoveVia(o.via) && o.via !== "joinRoom" ? { via: o.via } : {}), ...(tgt ? { tgt } : {}), ...(no ? { no } : {}), src: "c" });
   }
   return out.sort((x, y) => x.at - y.at);
 }

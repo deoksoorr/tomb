@@ -199,15 +199,17 @@ export async function startChair(acct: string, mode: ChairMode, practice: boolea
 }
 
 /**
- * 11/22 시작 전(브리핑) 나가기: 티켓을 버린다 (다시 끝낼 수 없다). 유료 판이고 싸움 시간 0 · 판 시작 90초 안 · 같은 게임 날이면
- * 그 모드 오늘 판을 하나 돌려준다 — 하루 한 번 (두 모드 합쳐). 이미 끝났거나 시간이 지난 티켓은 410
+ * 11/22 시작 전(브리핑) 나가기: 티켓을 버린다 (다시 끝낼 수 없다). 유료 판이고 판 시작(티켓의 서버 시각) CHAIR_REFUND_MS 안 · 같은 게임 날이면
+ * 그 모드 오늘 판을 하나 돌려준다 — 하루 한 번 (두 모드 합쳐). 이미 끝났거나 시간이 지난 티켓은 410.
+ * 11/29 화면이 보낸 싸운 시간(durationMs)은 돌려받을지를 정하지 않는다 — 0이 아니면(싸웠다고 스스로 밝힘) 돌려주지 않을 뿐
  */
 export async function abortChair(acct: string, ticket: string, durationMs: number, now = Date.now()): Promise<ChairAbortResponse> {
   const t = await verifyChair(ticket);
   if (!t || t.a !== acct) throw new HttpError(400, "BAD_TICKET", "판 정보가 맞지 않아요.");
   const day = gameDay(now);
   const age = now - t.t;
-  const refund = t.p !== 1 && durationMs === 0 && age >= -CHAIR_FINISH_SLACK_MS && age <= CHAIR_REFUND_MS && gameDay(t.t) === day;
+  const inBrief = age >= -CHAIR_FINISH_SLACK_MS && age <= CHAIR_REFUND_MS;
+  const refund = t.p !== 1 && inBrief && durationMs === 0 && gameDay(t.t) === day;
   const r = await getChairStore().abort({ acct, nonce: t.n, mode: t.m, day, refund });
   if (!r.ok) throw new HttpError(410, "RUN_GONE", "이미 끝났거나 시간이 지난 판이에요.");
   return { ok: true, refunded: r.refunded, remaining: remainingOf(r.used, (await runsFor(acct, now)).max), refundLeft: r.refundUsed ? 0 : 1 };

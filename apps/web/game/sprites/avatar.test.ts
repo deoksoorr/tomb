@@ -97,7 +97,9 @@ describe("above-head stack (NEXT 21/20)", () => {
     for (const b of AVATAR_BODIES) {
       const plain = avatarArtTop(b.id);
       expect(plain).toBeGreaterThanOrEqual(BODY_METRICS[b.id].top);
-      expect(avatarArtTop(b.id, ["hat_halo"])).toBeGreaterThan(plain);
+      // 11/28 칸 둘레 1px 여백: 맨몸이 이미 칸 맨 위 여백 줄까지 닿는 외형(우산)은 후광도 그 위로 못 올라간다
+      if (plain >= AV_H - 2) expect(avatarArtTop(b.id, ["hat_halo"])).toBe(plain);
+      else expect(avatarArtTop(b.id, ["hat_halo"])).toBeGreaterThan(plain);
       // 모자가 두건 끝을 덮어도 몸 기준 높이 밑으로는 내려가지 않는다
       expect(avatarArtTop(b.id, ["hat_straw", "pet_ghost"])).toBeGreaterThanOrEqual(BODY_METRICS[b.id].top);
       expect(avatarArtTop(b.id, ["hat_halo"])).toBeLessThan(AV_H);

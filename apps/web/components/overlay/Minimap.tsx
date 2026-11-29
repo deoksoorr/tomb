@@ -162,6 +162,9 @@ function heart(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, l
   ctx.fill();
 }
 
+/** 11/29 운영자 전용: 셀렉트숍 자리 (운영자 일정 API를 받은 화면만 bridge staff:selectMark로 받는다 — MapLabels가 금빛 핀 + 이름표로) */
+type StaffMark = { map: string; x: number; y: number };
+
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** 11/16 처음엔 폰(터치)은 접어 둔다 (화면을 가린다). 한 번 펴거나 접으면 그 뒤로는 이 브라우저가 기억한다 */
@@ -241,6 +244,8 @@ export default function Minimap() {
   const [map, setMap] = useState<MapId>(() => bridge.last("map:changed")?.map ?? "village");
   /** 나에게 피어 있는 채집 지점 (forage:nodes) */
   const nodes = useRef<string[]>(bridge.last("forage:nodes")?.ids ?? []);
+  /** 11/29 운영자 전용 셀렉트숍 자리 (운영자 화면만 받는다 — StaffSelectWatch) */
+  const [staffMark, setStaffMark] = useState<StaffMark | null>(() => bridge.last("staff:selectMark")?.mark ?? null);
 
   /** 11/25 크게 보기 창 (폰은 [지도] 단추·작은 지도 누르기, 데스크톱은 작은 지도 누르기) */
   const [big, setBig] = useState(false);
@@ -367,6 +372,8 @@ export default function Minimap() {
     draw();
   });
 
+  useBridgeEvent("staff:selectMark", ({ mark }) => setStaffMark(mark));
+
   useBridgeEvent("minimap:dots", (d) => {
     last.current = d;
     const now = d.map ?? "village";
@@ -471,7 +478,7 @@ export default function Minimap() {
                 onClick={() => setBig(true)}
               />
             </div>
-            <MapLabels map={map} corner coarse={coarse} crop={crop} />
+            <MapLabels map={map} corner coarse={coarse} crop={crop} mark={staffMark} />
             {/* 바닷가 정류장이 오른쪽 위 끝이라 [크게]도 왼쪽 위 이름 딱지 옆에 */}
             <div className={styles.mapChips}>
               <span className={styles.mapName}>{PLACE_TITLE[map]}</span>
@@ -482,7 +489,7 @@ export default function Minimap() {
           </div>
         )}
       </div>
-      {big && <MapPanel map={map} canvasRef={bigCanvas} onClose={() => setBig(false)} coarse={coarse} />}
+      {big && <MapPanel map={map} canvasRef={bigCanvas} onClose={() => setBig(false)} coarse={coarse} mark={staffMark} />}
     </>
   );
 }
@@ -564,7 +571,25 @@ function useBoxSize(ref: RefObject<HTMLElement | null>): { w: number; h: number 
  * 11/25 지도 이름표 (캔버스 위에 글자로): corner = 작은 지도 (다른 맵 가는 정류장만), 아니면 크게 보기 (MAP_LABELS 전부, 겹치면 앞 순위만).
  * focus = 목록에서 고른 장소 (맨 먼저 자리를 잡고 깜빡이는 고리)
  */
-function MapLabels({ map, corner = false, focus = null, coarse = false, crop = NO_CROP }: { map: MapId; corner?: boolean; focus?: string | null; coarse?: boolean; crop?: Crop }) {
+/** 11/29 운영자 전용 셀렉트숍 이름표 id (MAP_LABELS에는 없다) */
+const STAFF_MARK_ID = "__staffSelect";
+const STAFF_MARK_TEXT = "셀렉트숍";
+
+function MapLabels({
+  map,
+  corner = false,
+  focus = null,
+  coarse = false,
+  crop = NO_CROP,
+  mark = null,
+}: {
+  map: MapId;
+  corner?: boolean;
+  focus?: string | null;
+  coarse?: boolean;
+  crop?: Crop;
+  mark?: StaffMark | null;
+}) {
   const ref = useRef<HTMLDivElement | null>(null);
   const box = useBoxSize(ref);
   // 글꼴이 늦게 들어오면 폭을 다시 잰다
@@ -580,7 +605,7 @@ function MapLabels({ map, corner = false, focus = null, coarse = false, crop = N
   const [snowy, setSnowy] = useState(() => isSnowy(bridge.last("map:concept")?.concept ?? "default"));
   useBridgeEvent("map:concept", ({ concept }) => setSnowy(isSnowy(concept)));
   const layout = useMemo(() => {
-    if (!box.w || !box.h) return { placed: [], anchors: new Map<string, { x: number; y: number }>() };
+    if (!box.w || !box.h) return { placed: [], anchors: new Map<string, { x: number; y: number }>(), pin: null };
     const size = mapSize(map);
     // 이름표 칸 = 보이는 지도 (큰 지도는 가장자리 담장 줄을 잘라 낸 만큼 당겨 놓는다)
     const unit = box.w / (size.w - crop.l - crop.r);
@@ -606,22 +631,36 @@ function MapLabels({ map, corner = false, focus = null, coarse = false, crop = N
       const g = on ? 0 : Math.max(3, Math.round((l.kind in BUS_TINT ? busMark(unit).r : 3) * unit));
       items.push({ id: l.id, x, y, w: textWidth(labelText(lab, snowy)) + LABEL_PAD_X * 2, h: LABEL_H, g, pri: l.id === focus ? -1 : lab.pri, hard: lab.group === "bus", on, group: lab.group });
     }
+    // 11/29 운영자 전용 셀렉트숍 핀 + 이름표 (가장 앞 순위 — 운영자 화면만 mark가 있다)
+    let pin: { x: number; y: number } | null = null;
+    if (mark && mark.map === map) {
+      const p = to(mark.x, mark.y);
+      pin = { x: (p.x - crop.l) * unit, y: (p.y - crop.t) * unit };
+      items.push({ id: STAFF_MARK_ID, x: pin.x, y: pin.y, w: textWidth(STAFF_MARK_TEXT) + LABEL_PAD_X * 2, h: LABEL_H, g: 7, pri: -2, group: "shop" });
+    }
     // 작은 지도: 왼쪽 위 맵 이름 딱지·[크게] 단추 자리는 비운다 (딱지 둘 = 글자 + 좌우 여백 12px씩, 사이 4px, 바깥 4px — 폰 [크게]는 손가락 크기라 더 크게)
     const obstacles: Rect[] = corner && !coarse ? [{ x: 0, y: 0, w: textWidth(PLACE_TITLE[map]) + textWidth("크게") + (coarse ? 44 : 36), h: coarse ? 30 : 24 }] : [];
-    return { placed: placeLabels(items, box.w, box.h, obstacles, 2, soft), anchors };
+    return { placed: placeLabels(items, box.w, box.h, obstacles, 2, soft), anchors, pin };
     // fontsTick: 글꼴이 들어오면 다시 잰다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [box.w, box.h, map, corner, focus, fontsTick, coarse, crop, snowy]);
+  }, [box.w, box.h, map, corner, focus, fontsTick, coarse, crop, snowy, mark]);
   const labels = MAP_LABELS[map];
   const f = focus ? layout.anchors.get(focus) : undefined;
   return (
     <div ref={ref} className={styles.labels} data-corner={corner || undefined} aria-hidden="true">
       {f && <span className={styles.focusRing} style={{ left: f.x, top: f.y }} />}
-      {layout.placed.map((p) => (
-        <span key={p.id} className={styles.label} data-group={labels[p.id].group} data-dest={labels[p.id].group === "bus" ? p.id : undefined} data-focus={p.id === focus || undefined} style={{ left: p.left, top: p.top }}>
-          {labelText(labels[p.id], snowy)}
-        </span>
-      ))}
+      {layout.pin && <span className={styles.staffPin} style={{ left: layout.pin.x, top: layout.pin.y }} />}
+      {layout.placed.map((p) =>
+        p.id === STAFF_MARK_ID ? (
+          <span key={p.id} className={styles.label} data-group="staff" style={{ left: p.left, top: p.top }}>
+            {STAFF_MARK_TEXT}
+          </span>
+        ) : (
+          <span key={p.id} className={styles.label} data-group={labels[p.id].group} data-dest={labels[p.id].group === "bus" ? p.id : undefined} data-focus={p.id === focus || undefined} style={{ left: p.left, top: p.top }}>
+            {labelText(labels[p.id], snowy)}
+          </span>
+        ),
+      )}
     </div>
   );
 }
@@ -633,7 +672,7 @@ function MapLabels({ map, corner = false, focus = null, coarse = false, crop = N
  * 데스크톱은 오른쪽에 붙어 캐릭터를 가리지 않고 Esc·M·×로 닫는다. 폰은 화면 가운데 카드 (아래 조이스틱·버튼, 위 HUD는 보이게),
  * 11/25 장소 목록·안내 글은 뺐다. 판을 눌러도 아래 화면으로 넘어가지 않는다 (캐릭터가 안 움직인다)
  */
-function MapPanel({ map, canvasRef, onClose, coarse }: { map: MapId; canvasRef: RefObject<HTMLCanvasElement | null>; onClose: () => void; coarse: boolean }) {
+function MapPanel({ map, canvasRef, onClose, coarse, mark }: { map: MapId; canvasRef: RefObject<HTMLCanvasElement | null>; onClose: () => void; coarse: boolean; mark: StaffMark | null }) {
   const size = mapSize(map);
   // 11/25 가장자리 검은 담장 줄은 잘라 내고 보이는 칸만큼의 비율로 (캔버스는 통째로 그리고 잘린 만큼 바깥으로 밀어 둔다 — 점 좌표는 그대로)
   const crop = edgeCrop(map);
@@ -652,7 +691,7 @@ function MapPanel({ map, canvasRef, onClose, coarse }: { map: MapId; canvasRef: 
           <div className={styles.bigCrop} style={{ left: `${(-crop.l / vw) * 100}%`, top: `${(-crop.t / vh) * 100}%`, width: `${(size.w / vw) * 100}%`, height: `${(size.h / vh) * 100}%` }}>
             <canvas ref={canvasRef} className={styles.bigMap} width={size.w * BIG_SCALE} height={size.h * BIG_SCALE} role="img" aria-label={`${PLACE_TITLE[map]} 큰 지도 (노란 점이 나, 분홍 하트가 친구)`} />
           </div>
-          <MapLabels map={map} focus={null} crop={crop} />
+          <MapLabels map={map} focus={null} crop={crop} mark={mark} />
         </div>
         <div className={styles.legendRow}>
           <p className={styles.legend}>

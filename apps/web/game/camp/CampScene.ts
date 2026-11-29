@@ -49,7 +49,7 @@ import type { KeyAction } from "../input/Keyboard";
 import { keyJosa } from "../input/keyHint";
 import { besideFriend, FRIEND_ARRIVED } from "../logic/friendSpot";
 import { playTeleportFx } from "../fx/teleportFx";
-import { STAFF_TP_ARRIVED, STAFF_TP_INSIDE_MSG, WELCOME_POS_SNAP_PX } from "@tomb/protocol";
+import { STAFF_TP_ARRIVED, STAFF_TP_INSIDE_MSG, WELCOME_POS_SNAP_PX, snowSafeSpot } from "@tomb/protocol";
 import { DEADZONE_ENTER, type MoveInput } from "../logic/movement";
 import { sideIntent, standPoint } from "../logic/sit";
 import { inReach, reachDist } from "../logic/reach";
@@ -83,6 +83,7 @@ import { friendRoute, nextAfterVillage } from "@/lib/friendRoute";
 import { CAMP_BBQ } from "./campLayout";
 import { CampForage } from "./campForage";
 import { BungeoCartView } from "../world/BungeoCartView";
+import { SelectShopView } from "../world/SelectShopView";
 import { CampLife } from "./campLife";
 import { CampSnowmen } from "./CampSnowmen";
 import { CAMP_SCENE, type CampFriend, type CampHost, type CampSceneData } from "./campHost";
@@ -94,7 +95,7 @@ import { CampRowboats } from "./CampRowboats";
 import { CampRafts } from "./CampRafts";
 import { CampPlay } from "./CampPlay";
 import { CampFootbath } from "./campFootbath";
-import { RAFT_LADDERS, type RaftLadder } from "./campLayout";
+import { RAFT_LADDERS, raftSnowOpen, type RaftLadder } from "./campLayout";
 import { campWalkGrid } from "./campLayout";
 import { AwayRoute, gridOfCells } from "../world/AwayRoute";
 import { campGoblin } from "./campGoblin";
@@ -146,6 +147,8 @@ export class CampScene extends Phaser.Scene {
   private forage!: CampForage;
   /** 11/23 골목 붕어빵 수레 (그 회차 자리가 이 맵일 때만 — world/BungeoCartView) */
   private bungeo: BungeoCartView | null = null;
+  /** 11/29 비밀 수레 「밤의 셀렉트숍」 (game/world/SelectShopView) */
+  private selectShop: SelectShopView | null = null;
   /** 11/26 황금 고블린 (캠핑장에 나오면 그리기·잡기 — game/camp/campGoblin, 장면이 꺼지면 스스로 치운다) */
   private goblin: ReturnType<typeof campGoblin> | null = null;
   /** 11/26 윤슬 낚시터 2인 나룻배 (game/camp/CampRowboats) */
@@ -171,6 +174,10 @@ export class CampScene extends Phaser.Scene {
   /** 눈싸움 막힌 칸 (맵 충돌 — 계곡 물은 뺀다) */
   private campSolid(x: number, y: number): boolean {
     return (this.snowGrid ??= new SnowGrid(CAMP_WIDTH, CAMP_HEIGHT).fillGroups([this.map.colliders, this.map.furnitureColliders], (cx, cy) => campWet(cx, cy))).blocked(x, y);
+  }
+  /** 눈싸움 공을 막는 자리: 맵 충돌에서 좌대 한 채 자리(raftSnowOpen)는 뺀다 */
+  private snowSolid(x: number, y: number): boolean {
+    return !raftSnowOpen(x, y) && this.campSolid(x, y);
   }
   private snowNpcs: { life: readonly SnowNpc[]; all: SnowNpc[] } | null = null;
   /** 11/26 폭포 멍 (폭포 다리 의자 — 시점 바꾸기) */
@@ -329,8 +336,16 @@ export class CampScene extends Phaser.Scene {
       map: "camp",
       reduced: h.reduced,
       colliders: this.map.colliders,
-      clock: () => h.net.serverNow(),
       setItems: (items) => this.map.setCartItems(items.map((t): CampInteractable => ({ id: t.id, kind: "bungeo", x: t.x, y: t.y, r: t.r, label: t.label }))),
+    });
+    this.selectShop = new SelectShopView({
+      scene: this,
+      map: "camp",
+      reduced: h.reduced,
+      colliders: this.map.colliders,
+      concept: () => campConceptNow(),
+      setItems: (items) => this.map.setCartItems(items.map((t): CampInteractable => ({ id: t.id, kind: "selectshop", x: t.x, y: t.y, r: t.r, label: t.label })), "selectshop"),
+      talk: { atlas: h.atlas, player: () => this.player ?? null, labelScale: () => this.rig.labelScale },
     });
     this.forage = new CampForage({ scene: this, atlas: h.atlas, reduced: h.reduced, colliders: this.map.colliders, player: () => this.player, net: () => h.net, seats: () => this.seats, remotes: () => this.remotes, toast: (m) => this.toast(m), blocked: (spot) => this.rafts?.spotBlocked(spot.id) ?? null, hideRod: (id) => this.rafts?.rigOn(id) ?? false });
     this.rafts = new CampRafts({
@@ -455,12 +470,16 @@ export class CampScene extends Phaser.Scene {
       live: () => !!this.snow?.on && !this.covered && !this.locked && !this.parked,
       blocked: () => (this.snow?.holding ? "눈덩이를 내려놓고 던져요." : null),
       water: (x, y) => campWet(x, y),
-      solid: (x, y) => this.campSolid(x, y),
+      // 11/28 좌대 위 사람은 안 맞는다 (protocol snowSafeSpot — 서버 맞음 확인과 같은 규칙)
+      safe: (x, y, seatId) => snowSafeSpot("camp", x, y, seatId),
+      // 11/28 좌대 둘레 막이·오두막·입장권 막이는 공을 막지 않는다 (좌대 안팎으로 어느 쪽이든 날아간다 — campLayout raftSnowOpen)
+      solid: (x, y) => this.snowSolid(x, y),
       // 11/18 마을과 같은 규칙: 나무·소품 그림 앞면에 박히고, 자국은 그림의 불투명 픽셀 위에만
       occluders: new SnowOccluders({
         scene: this,
-        solid: (x, y) => this.campSolid(x, y),
+        solid: (x, y) => this.snowSolid(x, y),
         skip: () => new Set<unknown>([...(this.snowNpcs?.all ?? [])].map((n) => n.img?.()).filter(Boolean)),
+        pass: (x, y) => raftSnowOpen(x, y),
       }),
       npcs: () => {
         const life = this.life?.snowNpcs() ?? [];
@@ -1148,6 +1167,13 @@ export class CampScene extends Phaser.Scene {
         pl.faceTo(o.x, o.y - 10, now);
         bridge.emit("portal:open", { kind: "bungeo", at: { map: "camp", x: Math.round(pl.x), y: Math.round(pl.y) } });
         break;
+      case "selectshop":
+        // 11/29 비밀 수레 「밤의 셀렉트숍」 — 말을 건 자리를 같이 (서버가 수레 가까이인지 본다)
+        this.closeTalk();
+        if (pl.sitting) pl.stand(now, this.seatReq);
+        pl.faceTo(o.x, o.y - 10, now);
+        bridge.emit("portal:open", { kind: "selectshop", at: { map: "camp", x: Math.round(pl.x), y: Math.round(pl.y) } });
+        break;
       default:
         // 11/26 집터·집 문·나룻배 (집 화면 담당 campHousing · CampRowboats가 끼워 넣는 것)
         this.useExtra(o);
@@ -1402,6 +1428,7 @@ export class CampScene extends Phaser.Scene {
     const view = this.rig.frameView(this.view);
     this.expr.update(now);
     this.bungeo?.update(now);
+    this.selectShop?.update(now);
     this.meScreen.update(pl.x, pl.y);
     this.play?.update(this.move, dt);
     pl.view.sync(now, s);
@@ -1489,8 +1516,8 @@ export class CampScene extends Phaser.Scene {
     }
     // 11/26 트램펄린·워터 슬라이드: 다 찼거나 누가 타고 있으면 그 안내, 겨울엔 눈썰매
     if (other && obj && (obj.kind === "tramp" || obj.kind === "slide")) other = this.play?.hint(this.seatHint.prefix, obj.kind) ?? other;
-    // A-6 낚시 자리·채집 지점 안내 ("E 낚시하기"·"E 약초 캐기")
-    const fo = !pl.sitting && !this.locked && !pl.anchored ? this.forage.nearest(pl.x, pl.y) : null;
+    // A-6 낚시 자리·채집 지점 안내 ("E 낚시하기"·"E 약초 캐기"). 11/29 헤엄치는 동안은 안 띄운다 (E는 잠수라 눌러도 낚시가 안 됐다)
+    const fo = !pl.sitting && !this.locked && !pl.anchored && !pl.inWater ? this.forage.nearest(pl.x, pl.y) : null;
     if (fo && Math.hypot(fo.x - pl.x, fo.y - pl.y) <= Math.min(objSd, objOd)) other = { x: fo.x, y: fo.y + 2, text: `${this.seatHint.prefix}${fo.label}` };
     const bench = pl.state === "sitChair" && pl.seat && CAMP_MULTI_SEAT.has(pl.seat.furnitureId);
     const keys = this.seatHint.prefix === "E ";
@@ -1573,6 +1600,7 @@ export class CampScene extends Phaser.Scene {
       this.forage.f.addLights(lit);
       this.homes?.addLights(lit);
       this.bungeo?.addLights(lit);
+      this.selectShop?.addLights(lit);
       this.life?.addLights(lit);
       this.goblin?.addLights(lit);
       this.rafts?.addLights(lit);
@@ -1761,6 +1789,8 @@ export class CampScene extends Phaser.Scene {
     this.forage?.f.destroy();
     this.bungeo?.destroy();
     this.bungeo = null;
+    this.selectShop?.destroy();
+    this.selectShop = null;
     this.life?.destroy();
     this.life = null;
     // 게임째 닫힐 때(DESTROY)는 물리 세계가 충돌 묶음을 먼저 비워 집 충돌 정리가 실패할 수 있다 — 장면 정리는 끝까지 간다

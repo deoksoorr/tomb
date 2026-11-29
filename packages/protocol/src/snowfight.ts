@@ -1,4 +1,5 @@
 import type { MapId } from "./camp";
+import { campRaftAt, campRaftOfSpot } from "./raft";
 import { STATE, type StateId } from "./types";
 
 // 11/18 마을·캠핑장 「눈싸움」 (겨울·크리스마스 판에서만 — 판은 웹이 정하고 서버는 모른다).
@@ -46,6 +47,18 @@ export const snowFightMap = (m: MapId): boolean => m === "village" || m === "cam
 /** 던지고 맞을 수 있는 자세 (서기·걷기·뛰기·점프). 앉기·자리·배·놀이기구·물속은 아니다 */
 export function snowFightState(s: StateId): boolean {
   return s === STATE.idle || s === STATE.walk || s === STATE.run || s === STATE.jump;
+}
+
+/**
+ * 11/28 운영자 「좌대 안에서는 눈에 안 맞게」: 캠핑장 좌대(1~6) 마루 위에 서거나 좌대 의자에 앉은 사람은 어디서 던진 눈에도 맞지 않는다
+ * (공은 그 사람을 지나간다). 좌대 위에서 던지는 것은 된다 — 밖의 사람은 맞는다. false로 바꾸면 좌대 위 사람도 맞는다 (서버 맞음 확인·웹 판정이 같이 본다)
+ */
+export const SNOW_RAFT_SAFE = true;
+
+/** 이 자리(맵·바닥 x,y·앉은 자리)의 사람은 눈에 안 맞는다 — 좌대 마루(판자 다리·사다리 칸은 아니다, 입장권 막기와 같은 campRaftAt)·좌대 의자 */
+export function snowSafeSpot(map: MapId, x: number, y: number, seatId?: string | null): boolean {
+  if (!SNOW_RAFT_SAFE || map !== "camp") return false;
+  return campRaftAt(x, y) !== null || (!!seatId && campRaftOfSpot(seatId) !== null);
 }
 
 /** 날아가는 시간 (거리에 따라, 140px이면 0.53초쯤) */

@@ -335,9 +335,12 @@ export function heldSprite(id: string, view: "down" | "side" | "up", phase: numb
   return { rows: rowsOf(a, phase), grip: a.grip, art: a };
 }
 
-/** 손 꾸미기를 놓는 칸 안 범위 (둘레에 외곽선 한 칸이 들어가야 한다 — seasonSetBounds 테스트와 같다) */
-export const HELD_X0 = 1;
-export const HELD_X1 = 18;
+/**
+ * 손 꾸미기를 놓는 칸 안 범위. 그림 둘레에 외곽선 한 칸이 붙고, 그 외곽선도 칸 둘레 1px(x 0·19)에는 닿지 않아야 한다
+ * (11/28 잘림 검사 avatarEdge*.test — 예전 1~18은 외곽선이 x 0·19에 닿아 칸 둘레 지킴이 그림 한 줄을 깎았다 → 한 칸 안으로 민다)
+ */
+export const HELD_X0 = 2;
+export const HELD_X1 = 17;
 export const HELD_Y0 = 3;
 export const HELD_Y1 = 26;
 

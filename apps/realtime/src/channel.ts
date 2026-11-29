@@ -86,6 +86,7 @@ import {
   SNOWBALL_START_SLACK,
   snowFightMap,
   snowFightState,
+  snowSafeSpot,
   snowSegDist,
   type SnowBall,
   type SnowHold,
@@ -286,6 +287,8 @@ export interface ChannelHost<C> {
   verifyGrant(token: string): Promise<Grant | null>;
   /** 폭죽 nonce를 until(ms)까지 "사용됨"으로 기록. 이미 쓴 nonce면 false */
   claimNonce(nonce: string, until: number): boolean;
+  /** 11/29 증서 nonce를 채널을 건너 한 번만 (로비 DO). 이미 다른 채널에서 썼으면 false, 닿지 못하면 true. 없으면(테스트·옛 구성) 채널 기록만 */
+  claimGlobal?(key: string, until: number): Promise<boolean>;
   // ── 22번 황금 고블린 (없으면 고블린 기능이 꺼진다: 방·테스트) ──
   /** 보상 증서 서명 (JOIN_SECRET). 비동기(HMAC) */
   signGrant?(g: Grant): Promise<string | null>;
@@ -1421,7 +1424,7 @@ export class ChannelCore<C extends object> {
   }
 
   /**
-   * 11/18 눈싸움 맞음 신고 (판정은 맞은 사람 화면 — 사용자 「모든 사람이 다 맞아야 함」: 앉은 사람·탄 사람도, 실내만 아니면): 던진 사람이 같은 맵에 있고 그 번호가 최근 던지기이며 아직 아무도 안 맞았고,
+   * 11/18 눈싸움 맞음 신고 (판정은 맞은 사람 화면 — 사용자 「모든 사람이 다 맞아야 함」: 앉은 사람·탄 사람도, 실내·11/28 좌대 위만 아니면): 던진 사람이 같은 맵에 있고 그 번호가 최근 던지기이며 아직 아무도 안 맞았고,
    * 맞은 사람 서버 위치가 날아간 길 근처면 같은 맵 모두(맞은 사람·던진 사람 포함)에게 알린다. 한 번 던진 눈은 한 사람만 맞는다
    */
   private onSnowHit(p: Peer<C>, by: number, n: number, h: number | undefined, now: number): void {
@@ -1433,6 +1436,8 @@ export class ChannelCore<C extends object> {
     const th = q.throws?.find((x) => x.n === n);
     if (!th || th.hit || th.map !== map || now - th.at > SNOWBALL_HIT_WINDOW_MS) return;
     if (snowSegDist(p.x, p.y, th.x, th.y, th.tx, th.ty) > SNOWBALL_HIT_SLACK) return;
+    // 11/28 좌대 위(마루·좌대 의자 — 가는 곳까지) 사람은 안 맞는다 (protocol snowSafeSpot). 옛 화면이 신고해도 아무에게도 알리지 않는다
+    if (snowSafeSpot(map, p.x, p.y, p.seatId) || snowSafeSpot(map, p.tx, p.ty)) return;
     p.lastSnowHitAt = now;
     th.hit = true;
     this.broadcastMap(map, encodeEvent({ t: "snowHit", sid: p.sid, by, n, ...(h !== undefined ? { h } : {}) }));
@@ -1809,41 +1814,69 @@ export class ChannelCore<C extends object> {
     if (g.kind === "raft") {
       const ch = this.host.channelNo?.();
       if (this.cfg.room || (ch !== undefined && ch !== g.ch)) return;
-      return this.setRaft(p.visitorId, p.name, g.n, g.until, Date.now());
+      // 11/29 nonce가 있는 증서(새 웹)는 한 번만 — 옛 웹 증서는 예전처럼 덮어쓴다
+      if (!g.nonce) return this.setRaft(p.visitorId, p.name, g.n, g.until, Date.now());
+      const once = `r:${g.nonce}`;
+      return this.claimOnce(p, [once, g.exp * 1000], [once, g.exp * 1000], () => this.setRaft(p.visitorId, p.name, g.n, g.until, Date.now()));
     }
     if (g.kind === "bbq") {
-      // 한 접시는 한 번만 (같은 증서를 다시 보내도 늘어나지 않는다)
-      if (!this.host.claimNonce(`b:${g.nonce}`, Math.max(g.until, g.exp * 1000))) return;
-      // 효과는 갈래마다 따로 겹친다 (커지기·빨라지기·취기) — 같은 갈래만 새 것이 덮어쓴다
-      const kind = bbqItem(g.item)?.kind;
-      const tipsy = kind === "drunk" || kind === "sober";
-      if (tipsy && g.lv !== undefined && g.at !== undefined) p.drunk = g.lv > 0 ? { lv: g.lv, at: g.at } : undefined;
-      else if (kind === "speed") p.spd = { i: g.item, u: g.until };
-      else p.bbq = { i: g.item, u: g.until };
-      this.save(p);
-      this.host.liveChanged?.(true);
-      this.broadcastMap(mapOfPeer(p), encodeEvent({ t: "bbq", sid: p.sid, i: g.item, u: g.until, ...(tipsy && g.lv !== undefined && g.at !== undefined ? { lv: g.lv, at: g.at } : {}) }));
-      // 커졌으면 타고 있던 것에서 내린다 (클라이언트는 타는 동안 못 먹게 막지만, 서버도 "커진 채로 타기"가 없게 맞춘다)
-      if (kind === "grow" && (bbqItem(g.item)?.scale ?? 1) > 1) {
-        this.clearRide(p);
-        const seat = p.seatId ? seatSlotIn(mapOfPeer(p), p.seatId) : undefined;
-        if (seat && isRideSpotKind(seat.kind)) {
-          this.releaseSeat(p, "big");
-          if (p.state === seat.state) p.state = STATE.idle;
-          this.markDirty(p);
-        }
-      }
-      return;
+      // 한 접시는 한 번만 (같은 증서를 다시 보내도 늘어나지 않는다). 11/29 다른 채널에서도
+      const once = `b:${g.nonce}`;
+      return this.claimOnce(p, [once, Math.max(g.until, g.exp * 1000)], [once, g.exp * 1000], () => this.applyBbq(p, g));
     }
     if (g.kind !== "firework") return; // 고블린 증서는 실시간 서버가 내주기만 한다 (받지 않는다)
-    const map = mapOfPeer(p);
     const showMs = fireworkShowMs(g.item);
-    const now = Date.now();
-    const wait = showMs > 0 ? Math.max(0, (this.showUntil.get(map) ?? 0) - now) : 0;
+    const wait = showMs > 0 ? Math.max(0, (this.showUntil.get(mapOfPeer(p)) ?? 0) - Date.now()) : 0;
     if (wait > FIREWORK_SHOW_QUEUE_MS) return this.sendTo(p, { t: "fireworkBusy", left: wait }); // nonce는 남겨 둔다
-    if (!this.host.claimNonce(g.nonce, g.exp * 1000)) return; // 이미 쏜 폭죽
-    if (showMs > 0) this.showUntil.set(map, now + wait + showMs);
-    this.broadcastMap(map, encodeEvent({ t: "firework", sid: p.sid, item: g.item, x: p.x, y: p.y, ...(wait > 0 ? { w: wait } : {}) }));
+    // 이미 쏜 폭죽이면 아무 일도 없다 (11/29 다른 채널에서 쏜 것도)
+    this.claimOnce(p, [g.nonce, g.exp * 1000], [`f:${g.nonce}`, g.exp * 1000], () => {
+      const map = mapOfPeer(p);
+      const now = Date.now();
+      const w = showMs > 0 ? Math.max(0, (this.showUntil.get(map) ?? 0) - now) : 0;
+      if (showMs > 0) this.showUntil.set(map, now + w + showMs);
+      this.broadcastMap(map, encodeEvent({ t: "firework", sid: p.sid, item: g.item, x: p.x, y: p.y, ...(w > 0 ? { w } : {}) }));
+    });
+  }
+
+  /**
+   * 11/29 증서 한 번만: 이 채널 기록(claimNonce) → 로비 기록(claimGlobal, 채널을 건너) 둘 다 처음일 때만 go.
+   * 로비를 기다리는 사이 그 사람이 나갔으면(자리가 바뀜) 하지 않는다. local·global = [키, 기억할 시각 ms]
+   */
+  private claimOnce(p: Peer<C>, local: [string, number], global: [string, number], go: () => void): void {
+    if (!this.host.claimNonce(local[0], local[1])) return;
+    const claim = this.host.claimGlobal;
+    if (!claim) return go();
+    claim(global[0], global[1]).then(
+      (ok) => {
+        if (ok && this.peers.get(p.sid) === p) go();
+      },
+      () => {
+        if (this.peers.get(p.sid) === p) go();
+      },
+    );
+  }
+
+  /** 바베큐 한 접시·한 잔 효과 (증서 한 번만 확인을 지난 뒤) */
+  private applyBbq(p: Peer<C>, g: Extract<Grant, { kind: "bbq" }>): void {
+    // 효과는 갈래마다 따로 겹친다 (커지기·빨라지기·취기) — 같은 갈래만 새 것이 덮어쓴다
+    const kind = bbqItem(g.item)?.kind;
+    const tipsy = kind === "drunk" || kind === "sober";
+    if (tipsy && g.lv !== undefined && g.at !== undefined) p.drunk = g.lv > 0 ? { lv: g.lv, at: g.at } : undefined;
+    else if (kind === "speed") p.spd = { i: g.item, u: g.until };
+    else p.bbq = { i: g.item, u: g.until };
+    this.save(p);
+    this.host.liveChanged?.(true);
+    this.broadcastMap(mapOfPeer(p), encodeEvent({ t: "bbq", sid: p.sid, i: g.item, u: g.until, ...(tipsy && g.lv !== undefined && g.at !== undefined ? { lv: g.lv, at: g.at } : {}) }));
+    // 커졌으면 타고 있던 것에서 내린다 (클라이언트는 타는 동안 못 먹게 막지만, 서버도 "커진 채로 타기"가 없게 맞춘다)
+    if (kind === "grow" && (bbqItem(g.item)?.scale ?? 1) > 1) {
+      this.clearRide(p);
+      const seat = p.seatId ? seatSlotIn(mapOfPeer(p), p.seatId) : undefined;
+      if (seat && isRideSpotKind(seat.kind)) {
+        this.releaseSeat(p, "big");
+        if (p.state === seat.state) p.state = STATE.idle;
+        this.markDirty(p);
+      }
+    }
   }
 
   /**

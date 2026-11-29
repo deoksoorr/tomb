@@ -1,5 +1,6 @@
 import { padArt, type ArtPad } from "./artPad";
 import { Grid, type Color } from "./pixel";
+import { HORSE_SEAT, HORSE_SIDE_SHIFT, HORSE_VIEWS, HORSE_W } from "./selectHorse";
 
 // 동물원 펫 그림 (타는 펫 3종 + 달빛 여우). 그림 규칙은 cosmeticFx.ts의 펫과 같다: 옆모습은 오른쪽을 본다(왼쪽은 좌우 반전).
 //
@@ -13,16 +14,17 @@ import { Grid, type Color } from "./pixel";
 export const MOUNT_W = 24;
 export const MOUNT_H = 22;
 export const MOUNT_FRAMES = 10;
-export type MountKind = "hound" | "goose" | "deer" | "carp" | "alpaca" | "polar" | "sleigh";
+export type MountKind = "hound" | "goose" | "deer" | "carp" | "alpaca" | "polar" | "sleigh" | "horse";
 /** 탄 사람의 발바닥이 오는 줄 (그림 맨 위에서) → 들어 올리는 높이 = MOUNT_H - 1 - 이 값 */
 /**
  * 11/17 옆모습에서 탈것을 보는 쪽(앞)으로 미는 칸 — 탄 사람이 탈것 가운데보다 뒤쪽에 앉아 보이게.
  * 루돌프 썰매는 앞에 루돌프가 있어 가운데에 앉으면 너무 앞으로 쏠려 보였다 (사용자 피드백)
  */
-export const MOUNT_SIDE_SHIFT: Partial<Record<MountKind, number>> = { sleigh: 13 };
+// 11/29 금빛 갈기 백마: 앞으로 3칸 밀어 탄 사람이 안장 위에 앉고 목·머리가 앞으로 보이게 (selectHorse HORSE_SIDE_SHIFT)
+export const MOUNT_SIDE_SHIFT: Partial<Record<MountKind, number>> = { sleigh: 13, horse: HORSE_SIDE_SHIFT };
 // 11/19 월척 잉어 9 → 11: 몸이 얇고 낮아(등 맨 윗줄 8~9) 등 꼭대기에 앉히면 엉덩이가 등에 1~2줄만 걸쳐(걸으며 출렁이면 1줄) 둥둥 떠 보였다 (사용자 제보).
 // 몸통 안으로 옆모습 4줄·앞뒤 6줄 앉힌다 (더 내리면 얇은 몸이 탄 사람에 거의 가려진다. 앞·뒷모습 엉덩이는 머리·꼬리 덧그림 뒤로 들어간다)
-export const MOUNT_SEAT: Record<MountKind, number> = { hound: 10, goose: 11, deer: 9, carp: 11, alpaca: 10, polar: 9, sleigh: 15 };
+export const MOUNT_SEAT: Record<MountKind, number> = { hound: 10, goose: 11, deer: 9, carp: 11, alpaca: 10, polar: 9, sleigh: 15, horse: HORSE_SEAT };
 /** 탄 사람을 들어 올리는 높이 (px) */
 export function mountLift(kind: MountKind): number {
   return MOUNT_H - 1 - MOUNT_SEAT[kind];
@@ -1003,6 +1005,8 @@ const VIEWS: Record<MountKind, Views> = {
     extra: [sleighRest("stand"), sleighRest("blink"), { draw: sleighRest("paw"), after: (g) => sleighScrapeSnow(g, 0) }, { draw: sleighRest("scrape"), after: (g) => sleighScrapeSnow(g, 1) }],
     sideOver: (g) => sleighPanel(g),
   },
+  // 11/29 비밀 수레 「밤의 셀렉트숍」 금빛 갈기 백마 (너비 28 — selectHorse.ts)
+  horse: { ...HORSE_VIEWS, extra: [...HORSE_VIEWS.extra], w: HORSE_W },
 };
 
 /** 타는 펫 시트 (MOUNT_W × MOUNT_H × mountFrames(kind)) */

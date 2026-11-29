@@ -18,9 +18,9 @@ import { showToast, useToasts } from "@/lib/hooks/useToasts";
 import { useRideBlocked } from "@/lib/hooks/useRideBlocked";
 import { rideGateAlert } from "@/lib/rideStop";
 import { HUNT_NO_PATH_TOAST, huntPress, huntWalkHint, walkingAfter } from "@/lib/huntWalk";
-import { SHOP_NO_PATH_TOAST, shopPress, shopWalkHint } from "@/lib/shopWalk";
+import { SHOP_NO_PATH_TOAST, shopWalkHint } from "@/lib/shopWalk";
 import { HOUSING_NO_PATH_TOAST, housingWalkHint } from "../noHouse/noHouseText";
-import { openShopTab, takeShopTab } from "../shop/shopTab";
+import { takeShopTab } from "../shop/shopTab";
 import { readItem, UI_KEYS, writeItem } from "@/lib/storage";
 import { onBackgroundChange } from "@/lib/background";
 import { onVisibleAgain, tabHidden } from "@/lib/hooks/visibleAgain";
@@ -81,7 +81,7 @@ import { hopChannel } from "@/components/housing/channelHop";
 import { houseChannelFullMsg } from "@/game/net/switchPolicy";
 import { graveChannelFor } from "@/game/world/graveChannel";
 import type { PublicHouse } from "@/lib/housing/types";
-import { isRideablePet, type CampHomeKind, type ItemKind, type MapId } from "@tomb/protocol";
+import { isRideablePet, type CampHomeKind, type MapId } from "@tomb/protocol";
 import HuntLobby from "@/components/rpg/HuntLobby";
 import { towerTaunt } from "@/lib/rpg/tower";
 import ForageLayer from "@/components/forage/ForageLayer";
@@ -97,6 +97,9 @@ import GhostLayer, { GhostStaffButton } from "@/components/sea/GhostLayer";
 import SeasonShopDialog from "@/components/seasonShop/SeasonShopDialog";
 import BungeoCalls from "../bungeo/BungeoCalls";
 import BungeoCartDialog from "../bungeo/BungeoCartDialog";
+import SelectCalls from "../selectShop/SelectCalls";
+import StaffSelectWatch from "../selectShop/StaffSelectWatch";
+import SelectShopDialog from "../selectShop/SelectShopDialog";
 import MungnyangDialog from "@/components/mungnyang/MungnyangDialog";
 import OfficeShopDialog from "@/components/office/OfficeShopDialog";
 import OddsLayer from "@/components/odds/OddsLayer";
@@ -271,7 +274,9 @@ type Panel =
   /** 11/19 어디서든 보는 의뢰판 (납품은 마을 의뢰 게시판에서) */
   | "quests"
   /** 11/22 골목 붕어빵 수레 (밤에 가끔 — components/bungeo) */
-  | "bungeo";
+  | "bungeo"
+  /** 11/29 비밀 수레 「밤의 셀렉트숍」 (밤에 가끔 — components/selectShop) */
+  | "selectshop";
 
 /**
  * 11/16 창 단축키 (데스크톱): 마을·사냥·미니게임·집 어디에서도 쓰지 않는 글자만 골랐다 (B·G·L·N·O·P·U).
@@ -331,6 +336,8 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
   const [housingIntent, setHousingIntent] = useState<HousingIntent>(null);
   /** 11/23 붕어빵 수레에 말을 건 맵·자리 (구매 때 서버로) */
   const [bungeoAt, setBungeoAt] = useState<{ map: MapId; x: number; y: number } | null>(null);
+  /** 11/29 셀렉트숍 주인에게 말을 건 맵·자리 (구매 때 서버로) */
+  const [selectAt, setSelectAt] = useState<{ map: MapId; x: number; y: number } | null>(null);
   const coarse = useMediaQuery("(pointer: coarse)");
   // 11/22 큰 데스크톱 화면(27인치 등): HTML HUD·창 전체를 화면 크기만큼 키운다 (html[data-uiz] + zoom — lib/uiScale, 터치는 그대로)
   useUiScale(coarse);
@@ -417,6 +424,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
   }, [onlineChannel]);
   useBridgeEvent("portal:open", ({ kind, houseId, lot, zone, camp, at }) => {
     if (kind === "bungeo") setBungeoAt(at ?? null);
+    if (kind === "selectshop") setSelectAt(at ?? null);
     setHousingIntent(kind === "housing" && (houseId || lot || zone) ? { houseId, lot, zone, ...(camp ? { camp } : {}) } : null);
     setPanel(kind);
     // 집으로 바로 들어갈 때(친구 창 [집 놀러 가기]·[친구한테 가기]·집 문): 떠 있던 다른 창·목록은 닫는다
@@ -807,25 +815,6 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
     bridge.emit("portal:walkTo", { kind: "hunt" });
   }
 
-  /**
-   * 11/19 외치기 창 [상점에서 사기]: 그 자리에서 상점 창을 띄우지 않고 내 캐릭터가 마을 유령 잡화점까지 걸어가 들어간 뒤
-   * 상점 창을 확성기 탭(고른 확성기)으로 연다 (lib/shopWalk). 잡화점 안이면 바로, 마을 밖·실내면 안내만
-   */
-  // 11/19 kind = 열 탭 (외치기 창은 확성기, 폭죽 창은 폭죽). 어디서든 상점 창을 바로 열지 않고 잡화점까지 걸어간다
-  function goShopFor(itemId: string, kind: ItemKind = "megaphone") {
-    const act = shopPress({ map: mapNow, scene, riding });
-    if (act.do === "toast") return showToast(act.message);
-    openShopTab(kind, itemId || undefined);
-    if (act.do === "open") return setPanel("shop");
-    // 11/22 탈것이면 가운데 알림 ([내리고 가기]는 내린 뒤 그대로 걸어간다, [확인]이면 열려던 탭을 버린다)
-    const walk = () => {
-      setPanel(null);
-      bridge.emit("portal:walkTo", { kind: "shop" });
-    };
-    if (rideGateAlert("잡화점에 갈", { label: "내리고 가기", run: walk }, () => void takeShopTab())) return setPanel(null);
-    walk();
-  }
-
   /** 터치 메뉴 시트에서 고른 것 열기 */
   function pickFromMenu(target: MenuTarget) {
     if (target === "hunt") {
@@ -881,7 +870,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
       {ready && <CampTalk />}
       {ready && <CampBgm />}
       {ready && <CampBbq />}
-      {/* 11/27 좌대 매표소 창 · 끝나기 1분 전 연장 칸 */}
+      {/* 11/27 좌대 매표소 창 · 끝나기 10분 전부터 연장 칸 */}
       {ready && <RaftBooth avatar={{ color: options.color, body: options.body }} />}
       {ready && <RaftRenew />}
       {/* 4·32·51번 낚시·채집·판매·도감 (자기 창·HUD를 스스로 연다) */}
@@ -1279,7 +1268,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
           <RaceWindow />
         </Dialog>
       )}
-      {panel === "fireworks" && <FireworkDialog onClose={closePanel} onOpenShop={() => goShopFor("", "firework")} />}
+      {panel === "fireworks" && <FireworkDialog onClose={closePanel} />}
       {panel === "passed" && <PassedDialog onClose={closePanel} footer={<GraveyardNow graves={graves.graves} channel={graves.channel} onPick={lookAtGrave} />} />}
       {panel === "shrine" && (
         <ShrineDialog
@@ -1315,6 +1304,10 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
       {/* 11/22 수레가 열린 밤 마을 채팅의 「붕어빵 사세요~」 (화면마다, 서버 없이) */}
       <BungeoCalls />
       {panel === "bungeo" && <BungeoCartDialog onClose={closePanel} at={bungeoAt} avatar={{ color: options.color, body: options.body }} />}
+      <SelectCalls />
+      {/* 11/29 운영자 계정만: 셀렉트숍 10분 전·열림 알림 + 미니맵 자리 표시 (운영자 전용 일정 API — 일반 계정 화면에는 안 붙는다) */}
+      {ready && iAmStaff && <StaffSelectWatch />}
+      {panel === "selectshop" && <SelectShopDialog onClose={closePanel} at={selectAt} avatar={{ color: options.color, body: options.body }} />}
       {panel === "office" && <OfficeShopDialog onClose={closePanel} />}
       {panel === "telescope" && <Telescope onClose={closePanel} />}
       {panel === "haunt" && <HauntDialog onClose={closePanel} />}

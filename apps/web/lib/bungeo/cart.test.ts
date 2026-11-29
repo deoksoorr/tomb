@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isShopListed, ITEMS, itemById, permanentPrice, seasonSetsOfLook, ALLEY_SETS, ALLEY_BODIES, isAvatarBody } from "@tomb/protocol";
 import { readFileSync } from "node:fs";
-import { BUNGEO_BUY_RADIUS, BUNGEO_CALLS, BUNGEO_GOODS, BUNGEO_LAST_DAY, BUNGEO_SPOTS, bungeoCalls, bungeoCallsDue, bungeoDays, bungeoLastSpot, bungeoNear, bungeoOpen, bungeoOpenSpot, bungeoSpotOf, bungeoUpcoming, isBungeoDay, BUNGEO_FIXED_DAYS, BUNGEO_MAP_RULE_AFTER } from "./cart";
+import { BUNGEO_BUY_RADIUS, BUNGEO_CALLS, BUNGEO_GOODS, BUNGEO_LAST_DAY, BUNGEO_SPOTS, bungeoCalls, bungeoCallsDue, bungeoDays, bungeoLastSpot, bungeoNear, bungeoOpen, bungeoOpenSpot, bungeoSpotOf, bungeoUpcoming, isBungeoDay, BUNGEO_FIXED_DAYS, BUNGEO_MAP_RULE_AFTER } from "./schedule";
 import { SUNKEN_POOL } from "../forage/sunken";
 import { CHEST_COSMETICS } from "../rpg/setGearRoll";
 import { COSMETIC_DROPS } from "../rpg/catalog";
@@ -12,6 +12,19 @@ import { ghostStock } from "../sea/ghostShip";
 import { addDays } from "../gameDay";
 
 // 11/22 골목 붕어빵 수레: 일정 순수 함수 · 판매 목록 · 다른 판매처에 안 섞이는지
+
+/** 11/29 씨앗 비밀값을 바꿔 끼워 본다 (CART_SEED_SECRET — lib/carts/seed) */
+const SECRETS = Array.from({ length: 20 }, (_, i) => `test-secret-${i}`);
+function withSecret<T>(sec: string, fn: () => T): T {
+  const old = process.env.CART_SEED_SECRET;
+  process.env.CART_SEED_SECRET = sec;
+  try {
+    return fn();
+  } finally {
+    if (old === undefined) delete process.env.CART_SEED_SECRET;
+    else process.env.CART_SEED_SECRET = old;
+  }
+}
 
 /** 한국 시각 → ms */
 const kst = (y: number, mo: number, d: number, h: number, mi = 0, sec = 0) => Date.UTC(y, mo - 1, d, h - 9, mi, sec);
@@ -89,13 +102,20 @@ describe("11/23 회차마다 무작위 자리 (씨앗 = 게임 날짜)", () => {
   it("바로 앞 회차와 같은 자리는 안 나온다", () => {
     for (let i = 1; i < days.length; i++) expect(bungeoSpotOf(days[i]).id, `${days[i - 1]} → ${days[i]}`).not.toBe(bungeoSpotOf(days[i - 1]).id);
   });
-  it("시즌 전체로 자리가 고루 (자리마다 3번 이상 — 나중에 더한 자리는 2번 이상, 한 자리가 40%를 넘지 않음) · 바닷가도 나온다", () => {
-    const count = new Map<string, number>();
-    for (const d of days) count.set(bungeoSpotOf(d).id, (count.get(bungeoSpotOf(d).id) ?? 0) + 1);
-    for (const s of BUNGEO_SPOTS) expect(count.get(s.id) ?? 0, s.id).toBeGreaterThanOrEqual(s.from ? 2 : 3);
-    for (const [id, n] of count) expect(n / days.length, id).toBeLessThanOrEqual(0.4);
-    expect(days.some((d) => bungeoSpotOf(d).map === "sea")).toBe(true);
-    expect(days.some((d) => bungeoSpotOf(d).map === "village")).toBe(true);
+  it("시즌 전체로 자리가 고루 (11/29 씨앗 비밀값 20가지로 — 자리마다 평균 3번 이상·나중에 더한 자리는 2번 이상, 한 자리가 40%를 넘지 않음) · 바닷가도 나온다", () => {
+    const total = new Map<string, number>();
+    for (const sec of SECRETS)
+      withSecret(sec, () => {
+        const count = new Map<string, number>();
+        for (const d of days) count.set(bungeoSpotOf(d).id, (count.get(bungeoSpotOf(d).id) ?? 0) + 1);
+        for (const [id, n] of count) {
+          expect(n / days.length, `${sec} ${id}`).toBeLessThanOrEqual(0.4);
+          total.set(id, (total.get(id) ?? 0) + n);
+        }
+        expect(days.some((d) => bungeoSpotOf(d).map === "sea")).toBe(true);
+        expect(days.some((d) => bungeoSpotOf(d).map === "village")).toBe(true);
+      });
+    for (const s of BUNGEO_SPOTS) expect((total.get(s.id) ?? 0) / SECRETS.length, s.id).toBeGreaterThanOrEqual(s.from ? 2 : 3);
   });
   it("운영자 일정: 회차마다 그 회차 자리 이름, 다섯 회차에 두 곳 이상", () => {
     const next = bungeoUpcoming(kst(2026, 11, 23, 12, 0), 5);
@@ -115,14 +135,23 @@ describe("11/23 회차마다 무작위 자리 (씨앗 = 게임 날짜)", () => {
     expect(BUNGEO_MAP_RULE_AFTER).toBe("20261125");
     expect(["20261121", "20261122", "20261125"].map((d) => bungeoSpotOf(d).id)).toEqual(["fence", "seaRocks", "fence"]);
   });
-  it("그 뒤로는 맵이 고르게 (마을·바닷가·캠핑장 1/3쯤) · 바로 앞 회차와 같은 맵은 안 나온다", () => {
+  it("그 뒤로는 맵이 고르게 (마을·바닷가·캠핑장 1/3쯤 — 11/29 비밀값 20가지 평균, 하나하나는 15% 넘게) · 바로 앞 회차와 같은 맵은 안 나온다", () => {
     const later = days.filter((d) => d > BUNGEO_MAP_RULE_AFTER);
-    const maps = later.map((d) => bungeoSpotOf(d).map);
-    for (let i = 1; i < later.length; i++) expect(maps[i], `${later[i - 1]} → ${later[i]}`).not.toBe(maps[i - 1]);
+    const sum = new Map<string, number>();
+    for (const sec of SECRETS)
+      withSecret(sec, () => {
+        const maps = later.map((d) => bungeoSpotOf(d).map);
+        for (let i = 1; i < later.length; i++) expect(maps[i], `${sec} ${later[i - 1]} → ${later[i]}`).not.toBe(maps[i - 1]);
+        for (const m of ["village", "sea", "camp"]) {
+          const share = maps.filter((x) => x === m).length / maps.length;
+          expect(share, `${sec} ${m}`).toBeGreaterThan(0.15);
+          sum.set(m, (sum.get(m) ?? 0) + share);
+        }
+      });
     for (const m of ["village", "sea", "camp"]) {
-      const share = maps.filter((x) => x === m).length / maps.length;
-      expect(share, m).toBeGreaterThan(0.25);
-      expect(share, m).toBeLessThan(0.42);
+      const share = (sum.get(m) ?? 0) / SECRETS.length;
+      expect(share, m).toBeGreaterThan(0.28);
+      expect(share, m).toBeLessThan(0.39);
     }
   });
   it("자리를 새로 더해도(from) 그 전 회차 자리는 그대로 — from 이전 날짜는 뽑기에 안 들어간다", () => {
@@ -166,7 +195,7 @@ describe("11/23 외침은 맵을 가리지 않는다 (마을·바닷가·캠핑�
   it("화면 컴포넌트(BungeoCalls)가 맵으로 거르지 않는다", () => {
     const src = readFileSync(new URL("../../components/bungeo/BungeoCalls.tsx", import.meta.url), "utf8");
     expect(src).not.toMatch(/map:changed|=== "village"|!== "village"/);
-    expect(src).toContain("bungeoCallsDue");
+    expect(src).toContain("cartWatch.bungeo");
   });
 });
 

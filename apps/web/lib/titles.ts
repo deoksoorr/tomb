@@ -193,6 +193,14 @@ export const TITLE_PERK_GROUP: Readonly<Record<TitleId, PerkGroup>> = {
   t_raftReg: "fish",
   t_raftNight: "fish",
   t_raftLegend: "none",
+  // 11/28 비밀 수레 「밤의 셀렉트숍」 두 벌 (신화 등급 — 운영자 「칭호 효과도 제일 좋게」): 런웨이 모델 = 상점·염색 할인, 파우더 데이 = 머무르기 보상
+  //  머리 위 모양은 TITLE_STYLE
+  t_ssRunway: "look",
+  t_ssPowder: "stay",
+  // 11/29 2차 (운영자 위임 — 다섯 칭호 능력이 모두 다르게): VIP 라운지 = 의뢰 도장 · 요트 클럽 회원 = 큰 물고기 · 셀렉트숍 VIP(네 벌 칭호를 모두 얻으면) = 가구 할인
+  t_ssLounge: "quest",
+  t_ssYacht: "fish",
+  t_ssVip: "house",
 };
 
 /** 칭호 능력 한 벌 (갈래가 아닌 칸은 0). 서버(보상·확률)와 화면(속도·표시)이 같이 쓴다 */
@@ -336,6 +344,13 @@ export type TitleMetric =
   | "rafts"
   | "raftMin"
   | "raftSet"
+  // 11/28 셀렉트숍 두 벌 (1/0 — 지금 입은 것으로 재고, 한 번 얻은 칭호는 남는다)
+  | "ssRunway"
+  | "ssPowder"
+  // 11/29 2차 두 벌 (1/0 — 지금 입은 것으로) · 셀렉트숍 VIP (셀렉트숍 한 벌 칭호 넷을 모두 얻었음 1/0 — 서버가 알림 기록과 함께 센다)
+  | "ssLounge"
+  | "ssYacht"
+  | "ssVip"
   | `dex_${DexCat}`;
 
 export type TitleDef = {
@@ -475,6 +490,15 @@ const STEP_ROWS: readonly StepRow[] = [
     ["t_raftReg", "좌대 단골", "silver", "좌대 입장권을 20번 사면 (연장 포함)", "rafts", 20, "fish"],
     ["t_raftNight", "밤낚시 장인", "gold", "좌대 입장권으로 모두 합쳐 50시간을 쓰면", "raftMin", 3000, "fish"],
     ["t_raftLegend", "좌대의 전설", "legend", "좌대 영구 코디 네 가지를 함께 입으면", "raftSet", 1, "fish"],
+    // 11/28 비밀 수레 「밤의 셀렉트숍」 (protocol SELECT_SETS): 한 벌 다섯 점을 함께 입으면. 운영자 11/28 「칭호 효과도 제일 좋게, 메리트 있게」 →
+    //  신화 등급 능력 (이동 속도 1.06 — 기존 신화와 같은 상한 안 · 갈래 능력은 신화 값). 서버에 한 사람(holder)이 아니라 산 사람 누구나 —
+    //  holder·transient 표시가 없어 한 번 얻으면 남는다. 머리 위 모양은 TITLE_STYLE (레드카펫 마키 · 눈 덮인 얼음판)
+    ["t_ssRunway", "런웨이 모델", "mythic", "「겨울 런웨이」 다섯 점을 함께 입으면", "ssRunway", 1, "look"],
+    ["t_ssPowder", "파우더 데이", "mythic", "「스키 리조트」 다섯 점을 함께 입으면", "ssPowder", 1, "look"],
+    // 11/29 2차 두 벌 + 네 벌 칭호를 모두 얻으면 「셀렉트숍 VIP」 (금 도금 이름표 — game/entities/AvatarView). 모두 신화 등급 능력
+    ["t_ssLounge", "VIP 라운지", "mythic", "「호텔 라운지」 다섯 점을 함께 입으면", "ssLounge", 1, "look"],
+    ["t_ssYacht", "요트 클럽 회원", "mythic", "「요트 클럽」 다섯 점을 함께 입으면", "ssYacht", 1, "look"],
+    ["t_ssVip", "셀렉트숍 VIP", "mythic", "셀렉트숍 네 벌 칭호(런웨이 모델 · 파우더 데이 · VIP 라운지 · 요트 클럽 회원)를 모두 얻으면", "ssVip", 1, "look"],
 ];
 const STEP_OF = new Map(STEP_ROWS.map((r) => [r[0], r]));
 
@@ -560,6 +584,20 @@ export function titleLabel(id: string | null | undefined): string | null {
  * 일반 계정은 달 수도, 착용 목록으로 흉내 낼 수도 없다 (가방 칭호 칸에도 운영자에게만 보인다). 칭호 능력은 없다 (낀 칭호의 능력은 그대로)
  */
 /** 11/15: 이름은 정직한 "운영자" 대신 운영자다운 농담으로 (저승사자 차림과 같이 보면 누군지 안다) */
+/**
+ * 11/28 머리 위 칭호의 특별 모양 (등급 모양 대신 — game/entities/TitleView). 비밀 수레 「밤의 셀렉트숍」 한 벌 칭호는 게임에서 가장 화려하다:
+ *  runway = 레드카펫 마키 (와인 벨벳 판 + 금 테 + 차례로 켜지는 전구 + 금속 금 글자에 흰 빛줄기 + 모서리 카메라 플래시 + 양끝 금 별)
+ *  powder = 눈 덮인 얼음판 (밤하늘 유리판 + 윗변 소복한 눈 + 아랫변 고드름 + 양끝 눈 결정 + 얼음빛 글자에 흰 빛줄기 + 흩날리는 눈)
+ * 칭호 창(TitlesPane)도 같은 이름으로 따로 꾸민다 (data-style)
+ */
+// 11/29 2차: lounge = 아르데코 샴페인 판 (블랙 플럼 옻칠판 + 금 두 겹 테 + 모서리 아르데코 부채 + 판 위 작은 샹들리에 + 양끝 샴페인 기포)
+//  yacht = 로프 테 해군 판 (남색 판 + 꼬임이 흐르는 흰 로프 테 + 양끝 펄럭이는 신호기 + 판 아래 물결·금빛 윤슬)
+//  vip = 블랙 다이아 왕관 판 (검정 옻칠판 + 금 두 겹 테 + 금 날개 + 뒤로 도는 금빛 햇살 + 네 보석 왕관 + 모서리 다이아 + 보석 펜던트) — 이름표도 금 도금 (VIP_NAMEPLATE_TITLE)
+export type TitleStyle = "runway" | "powder" | "lounge" | "yacht" | "vip";
+export const TITLE_STYLE: Readonly<Partial<Record<TitleId, TitleStyle>>> = { t_ssRunway: "runway", t_ssPowder: "powder", t_ssLounge: "lounge", t_ssYacht: "yacht", t_ssVip: "vip" };
+/** 11/29 이 칭호를 단 사람은 이름표가 금 도금 판 (game/entities/AvatarView) */
+export const VIP_NAMEPLATE_TITLE: TitleId = "t_ssVip";
+
 export const STAFF_TITLE = { name: "서버비 내는 사람", gradeName: "신화", how: "운영자 계정에만 보여요. 칭호 능력은 없어요." } as const;
 
 /**

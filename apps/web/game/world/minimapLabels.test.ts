@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAMP_FALL_X, CAMP_LOTS, CAMP_NPCS, CAMP_RES, CAMP_WIDTH, CAMP_HEIGHT, campPoolD, inCampStream, onCampDeck } from "@tomb/protocol";
-import { BUNGEO_SPOTS } from "@/lib/bungeo/cart";
+import { BUNGEO_SPOTS } from "@/lib/bungeo/schedule";
 import { campStandable } from "../camp/campLayout";
 import { CAMP_LANDMARKS, CAMP_MINIMAP_H, CAMP_MINIMAP_W, toCampMinimap } from "../camp/campMinimap";
 import { SEA_LANDMARKS, SEA_MINIMAP_H, SEA_MINIMAP_W, toSeaMinimap } from "../sea/seaMinimap";

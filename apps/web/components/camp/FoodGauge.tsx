@@ -14,7 +14,7 @@ import styles from "./FoodGauge.module.css";
 // 마을·캠핑장에서만 보이고(사냥터·상점·집·미니게임에서는 숨김) 걸린 효과가 없으면 아무것도 그리지 않는다.
 // PC는 왼쪽 위 음악 줄 아래(흐름 배치라 다른 HUD와 겹치지 않는다), 터치는 compact로 오른쪽 지도 아래에 작은 세로 줄.
 // 11/27 좌대 입장권도 같은 판 맨 위에 남은 시간 막대로 (운영자 「6번 사서 낚시하는데 남은 시간 게이지도 없다」 — game/camp/CampRafts가 camp:raft:ticket).
-// 끝나기 1분 전(연장 칸이 뜨는 때)부터 막대·시간이 경고 색.
+// 끝나기 10분 전(연장 칸이 뜨는 때)부터 막대·시간이 주황 경고 색, 마지막 1분은 빨강 (data-warn soon·end).
 
 function useIcon(id: BbqItemId): string {
   return useMemo(() => {
@@ -82,6 +82,9 @@ function Row({ r, compact }: { r: GaugeRow; compact: boolean }) {
   );
 }
 
+/** 좌대 게이지가 빨강이 되는 마지막 구간 (그 전 연장 창 동안은 주황) */
+const RAFT_LAST_MS = 60_000;
+
 /** 좌대 남은 시간: 1시간 넘으면 「1:42:05」, 아래면 「42:05」 (터치 좁은 줄은 「102분」·「42초」) */
 function raftClock(ms: number, compact: boolean): string {
   const sec = Math.max(0, Math.ceil(ms / 1000));
@@ -93,10 +96,10 @@ function raftClock(ms: number, compact: boolean): string {
 
 function RaftRow({ t, now, compact }: { t: RaftTicket; now: number; compact: boolean }) {
   const left = t.until - now;
-  const warn = left <= RAFT_RENEW_WINDOW_MS;
+  const warn = left <= RAFT_LAST_MS ? "end" : left <= RAFT_RENEW_WINDOW_MS ? "soon" : undefined;
   const label = `${t.n}번 좌대 입장권, 남은 시간 ${raftClock(left, false)}`;
   return (
-    <li className={styles.row} data-kind="raft" data-warn={warn || undefined} aria-label={label} title={label}>
+    <li className={styles.row} data-kind="raft" data-warn={warn} aria-label={label} title={label}>
       <span className={styles.badge} aria-hidden="true">
         {t.n}
       </span>

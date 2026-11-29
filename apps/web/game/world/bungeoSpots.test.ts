@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CAMP_ARRIVE, CAMP_FISHING_SPOTS, CAMP_HOME_SEATS, CAMP_LOTS, CAMP_SEATS, GRAVEYARD_CAPACITY, graveSlot, HOUSE_LOTS, SEA_ARRIVE, SEA_LOTS, SPAWN } from "@tomb/protocol";
 type Rect = { x: number; y: number; w: number; h: number };
-import { BUNGEO_SPOTS, bungeoColliders, bungeoTalks, bungeoVendorAt, type BungeoSpot } from "@/lib/bungeo/cart";
+import { BUNGEO_SPOTS, bungeoColliders, bungeoTalks, bungeoVendorAt, type BungeoSpot } from "@/lib/bungeo/schedule";
 import { CAMP_GATHER_NODES } from "@/lib/forage/catalog";
 import { CART_CX, CART_FOOT } from "../sprites/bungeoCart";
 import { campFurnitureColliders, campStaticColliders, campWalkGrid, CAMP_DECOR, CAMP_INTERACTABLES, CAMP_TREES, LAMPS, pathEdgeDist } from "../camp/campLayout";

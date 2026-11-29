@@ -194,18 +194,21 @@ export class SeaMap implements SeaMapApi {
   lampLit = false;
   private baseItems: readonly SeaInteractable[] = Lay.SEA_INTERACTABLES;
   private cartItems: readonly SeaInteractable[] = [];
+  private readonly cartBy = new Map<string, readonly SeaInteractable[]>();
   private allItems: readonly SeaInteractable[] = Lay.SEA_INTERACTABLES;
   /** E로 쓰는 것 (고정 목록 — 터 상호작용은 하우징이 바꿔 끼운다) + 11/23 붕어빵 수레 말 걸기 (열린 동안만 — game/world/BungeoCartView) */
   get interactables(): readonly SeaInteractable[] {
     return this.allItems;
   }
   set interactables(v: readonly SeaInteractable[]) {
-    this.baseItems = v.filter((o) => o.kind !== "bungeo");
+    this.baseItems = v.filter((o) => o.kind !== "bungeo" && o.kind !== "selectshop");
     this.allItems = this.cartItems.length ? [...this.baseItems, ...this.cartItems] : this.baseItems;
   }
-  setCartItems(items: readonly SeaInteractable[]): void {
-    this.cartItems = items;
-    this.allItems = items.length ? [...this.baseItems, ...items] : this.baseItems;
+  /** 11/29 수레마다 따로 (key — 붕어빵 수레 · 셀렉트숍) */
+  setCartItems(items: readonly SeaInteractable[], key = "bungeo"): void {
+    this.cartBy.set(key, items);
+    this.cartItems = [...this.cartBy.values()].flat();
+    this.allItems = this.cartItems.length ? [...this.baseItems, ...this.cartItems] : this.baseItems;
   }
   readonly staticLights: readonly SeaLight[] = Lay.SEA_LIGHTS;
 

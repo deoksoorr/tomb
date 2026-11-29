@@ -6,6 +6,8 @@ import { GEAR3, ICONS3 } from "./seasonSetGear3";
 import { GEAR4, ICONS4, setBungeoCtx } from "./bungeoGear";
 import { GEAR5, ICONS5 } from "./shopWearGear";
 import { GEAR6, ICONS6, raftGearBeginFrame } from "./raftGear";
+import { GEAR7, ICONS7, selectGearBeginFrame } from "./selectGear";
+import { boutiqueBeginFrame, GEAR8, setBoutiqueCtx } from "./boutiqueGear";
 
 // 11/19 계절 한정 세트 중 "아바타 시트에 같이 그려지는 것" (avatar.ts drawFrame이 부른다 — 코디 기획안 시안 코드를 그대로 옮겼다).
 //  「첫눈 출근길」 귀달이 털모자 · 무릎까지 롱패딩 · 군고구마 봉투
@@ -19,6 +21,7 @@ import { GEAR6, ICONS6, raftGearBeginFrame } from "./raftGear";
 // 11/22 골목 붕어빵 수레 한정 꾸미기 열 점 + 외형 「붕어빵 장수 유령」 덧그림(bd_*)은 bungeoGear.ts (여기서 함께 부른다).
 // 11/22 잡화점 「옷」 다섯 벌(wr_*)은 shopWearGear.ts (GEAR5 — 여기서 함께 부른다).
 // 11/27 캠핑장 좌대 전용 코디 일곱 점(jw_*)은 raftGear.ts (GEAR6 — 여기서 함께 부른다).
+// 11/28 비밀 수레 「밤의 셀렉트숍」 시트 그림 열 점(ns_* — 발자국 둘은 selectFx)은 selectGear.ts (GEAR7 — 여기서 함께 부른다).
 
 type FB = string;
 type V = GearView;
@@ -27,11 +30,13 @@ type V = GearView;
 const SHEET_IDS_1 = ["sc_earflap", "sc_padding", "sc_goguma", "si_elfhat", "si_sack", "si_cookie"] as const;
 /** 시트에 그려지는 계절 한정 꾸미기 (시트 키에 들어간다) — 11/20 나머지 여섯 벌(seasonSetGear2 GEAR2)까지 */
 //  11/22 붕어빵 수레(GEAR4)까지 — 외형 덧그림 bd_*는 착용 목록에 오지 않으니 뺀다 (avatarCore drawFrame이 vendor 몸이면 붙인다)
-export const SEASON_SHEET_IDS: readonly string[] = [...SHEET_IDS_1, ...Object.keys(GEAR2), ...Object.keys(GEAR3), ...Object.keys(GEAR4).filter((id) => !id.startsWith("bd_")), ...Object.keys(GEAR5), ...Object.keys(GEAR6)];
+export const SEASON_SHEET_IDS: readonly string[] = [...SHEET_IDS_1, ...Object.keys(GEAR2), ...Object.keys(GEAR3), ...Object.keys(GEAR4).filter((id) => !id.startsWith("bd_")), ...Object.keys(GEAR5), ...Object.keys(GEAR6), ...Object.keys(GEAR7)]; // 11/29 GEAR8(셀렉트숍 주인 외형 덧그림 bd_*)은 착용 목록에 오지 않는다
 
 type SsItem = {
   /** 두건 꼭지·새싹을 덮는 모자 */
   covers?: boolean;
+  /** 11/28 고양이·토끼 귀까지 덮는다 (seasonSetKit SsItem과 같다) */
+  hidesEars?: boolean;
   /** 머리에 무언가 쓴 것으로 본다 (기본: head가 있으면 true) */
   headWorn?: boolean;
   head?(g: Grid, v: V, m: GearM, fb: FB, top: number, body: string): void;
@@ -651,6 +656,9 @@ const ITEMS: Readonly<Record<string, SsItem>> = {
   ...GEAR4,
   ...GEAR5,
   ...GEAR6,
+  ...GEAR7,
+  // 11/29 외형 「셀렉트숍 주인 유령」 덧그림 (avatarCore drawFrame이 boutique 몸이면 붙인다 — boutiqueGear.ts)
+  ...GEAR8,
 };
 
 const ICONS: Readonly<Record<string, () => Grid>> = {
@@ -666,6 +674,7 @@ const ICONS: Readonly<Record<string, () => Grid>> = {
   ...ICONS4,
   ...ICONS5,
   ...ICONS6,
+  ...ICONS7,
 };
 
 /** 착용 목록 → 시트에 그릴 계절 한정 꾸미기 id (부위 순서는 상관없다 — 자리마다 따로 부른다) */
@@ -678,6 +687,8 @@ const each = (ids: readonly string[]) => ids.map((id) => ITEMS[id]).filter((x): 
 export const ssHeadWorn = (ids: readonly string[]) => each(ids).some((i) => i.headWorn ?? !!i.head);
 /** 두건 꼭지·새싹을 덮는 모자인지 */
 export const ssCovers = (ids: readonly string[]) => each(ids).some((i) => !!i.covers);
+/** 11/28 고양이·토끼 귀까지 덮는 머리 꾸미기인지 (avatarCore가 귀를 그리지 않는다) */
+export const ssHidesEars = (ids: readonly string[]) => each(ids).some((i) => !!i.hidesEars);
 
 export function drawSsBack(g: Grid, v: V, ids: readonly string[], m: GearM, fb: FB, layer: "back" | "front", hem: number, sit: number, body: string): void {
   for (const i of each(ids)) i.back?.(g, v, m, fb, layer, hem, sit, body);
@@ -700,6 +711,8 @@ export function drawSsGlow(g: Grid, v: V, ids: readonly string[], m: GearM, fb: 
  *  (좌대 코디가 몸·동작마다 크기를 맞춘다 — raftGear) */
 export function ssBeginFrame(body: string, group: string, ids: readonly string[]): void {
   raftGearBeginFrame(body, group, ids);
+  selectGearBeginFrame(body, group, ids);
+  boutiqueBeginFrame(group);
 }
 
 /** 프레임 하나를 그리기 전에 avatarCore drawFrame이 넘기는 상태 (붕어빵 장수 유령 덧그림: 앞치마·조끼 색, 수건·집게·깃을 벗을지) */
@@ -716,6 +729,13 @@ export type SsFrameCtx = {
   handBusy: boolean;
   /** 계절 꾸미기 밖의 목 꾸미기·목도리·갑옷을 했다 */
   neckBusy: boolean;
+  /** 11/29 셀렉트숍 주인 유령: 머리(털) 색 · 옷 칸 꾸미기를 입었다(재킷 대신) · 등에 망토류(꼬리를 망토 속에) · 눈을 가리는 머리 꾸미기(선글라스를 벗는다) */
+  head?: Color;
+  outfit?: boolean;
+  cape?: boolean;
+  face?: boolean;
+  /** 11/29 목 칸 꾸미기를 했다 (아스콧을 푼다 — 옷 깃은 그대로 둔다) */
+  neckItem?: boolean;
 };
 export function ssFrameCtx(c: SsFrameCtx): void {
   const mine = (id: string) => !id.startsWith("bd_");
@@ -727,6 +747,15 @@ export function ssFrameCtx(c: SsFrameCtx): void {
     headBusy: c.headBusy || its.some((i) => (i.headWorn ?? !!i.head) && !!i.head),
     handBusy: c.handBusy || its.some((i) => !!i.hand),
     neckBusy: c.neckBusy || its.some((i) => !!i.neck),
+  });
+  setBoutiqueCtx({
+    head: c.head ?? 0xefe6d8,
+    body: c.body,
+    accent: c.accent,
+    outfit: !!c.outfit,
+    cape: !!c.cape,
+    faceBusy: !!c.face,
+    neckBusy: !!c.neckItem,
   });
 }
 

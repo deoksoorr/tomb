@@ -64,6 +64,17 @@
   white-space: nowrap;
 }
 
+/* 11/29 운영자 전용 알림 줄 (셀렉트숍 자리): 운영자 딱지와 같은 보랏빛 바탕 금색 꼬리표 */
+.staffNote .noticeTag {
+  padding: 0 3px;
+  background: #2a1838;
+  color: #ffd36a;
+}
+
+.staffNote .text {
+  color: #ffe08a;
+}
+
 /* 지난 줄(5분 넘음) 옆 작은 시각 "N분 전" */
 /* 11/16 다른 맵에서 쓴 줄 표시 [캠핑장]·[마을] */
 .place {

@@ -14,7 +14,7 @@ export const CAMP_TEX_PREFIX = "camp-";
  * (11/26 분양 입간판 sale은 뺐다 — 캠핑장 분양은 언젠가 씨·소슬댁·순이 할머니에게 말을 걸어서만) · rowboat = 윤슬 낚시터 나룻배 타기 · lot·house = 집 화면 담당(campHousing)이 끼워 넣는 집터·집 문
  * agungi = 11/26 촌캉스 아궁이 불 켜기·끄기 (campHousing) · tramp·slide = 11/26 놀이터 대형 트램펄린(매트 둘레)·워터 슬라이드 사다리 밑 (game/camp/CampPlay)
  */
-export type CampInteractKind = "bus" | "npc" | "board" | "sign" | "bbq" | "vending" | "bungeo" | "rowboat" | "lot" | "house" | "tramp" | "slide" | "agungi" | "hammock" | "raftBooth";
+export type CampInteractKind = "bus" | "npc" | "board" | "sign" | "bbq" | "vending" | "bungeo" | "selectshop" | "rowboat" | "lot" | "house" | "tramp" | "slide" | "agungi" | "hammock" | "raftBooth";
 export type CampInteractable = {
   id: string;
   kind: CampInteractKind;
@@ -25,7 +25,7 @@ export type CampInteractable = {
   r: number;
   /** 11/18 바닥 영역 (있으면 반지름 대신 이 상자 안이 닿는 곳 — 버스 정차 칸, game/logic/reach) */
   zone?: ReachZone;
-  /** 11/27 바닥 영역이 있을 때 안내 글자 자리 (없으면 내 발밑) — 좌대 매표소는 부스 전체가 닿는 곳이지만 안내는 창구 왼쪽 앞에 (낚시터 사장님 이름표와 안 겹치게) */
+  /** 11/27 바닥 영역이 있을 때 안내 글자 자리 (없으면 내 발밑) — 좌대 매표소는 부스 전체가 닿는 곳이지만 안내는 창구 앞 한자리에 */
   promptAt?: { x: number; y: number };
   /** 화면 안내 ("E 버스 타기") */
   label: string;

@@ -1,3 +1,4 @@
+import "server-only";
 import { alleyBody, bodyLabel, itemById, PERMANENT_UNTIL, type CosmeticSlot } from "@tomb/protocol";
 import { changed } from "../dye/service";
 import { HttpError } from "../http";
@@ -6,9 +7,9 @@ import { getAccounts } from "../store";
 import { loadMe } from "../store/accounts";
 import { getStyleStore } from "../store/style";
 import type { Me } from "../types";
-import { BUNGEO_CLOSED_MSG, BUNGEO_FAR_MSG, BUNGEO_GOODS, bungeoGoods, bungeoNear, bungeoOpen, bungeoUpcoming, type BungeoKind, type BungeoSlot } from "./cart";
+import { BUNGEO_CLOSED_MSG, BUNGEO_FAR_MSG, BUNGEO_GOODS, bungeoGoods, bungeoNear, bungeoOpen, bungeoUpcoming, type BungeoKind, type BungeoSlot } from "./schedule";
 
-// 11/22 골목 붕어빵 수레 (서버). 일정·목록은 lib/bungeo/cart (순수).
+// 11/22 골목 붕어빵 수레 (서버). 일정은 lib/bungeo/schedule (서버 전용), 목록·문구는 lib/bungeo/cart.
 // 사기: ① 열려 있는지 (밤 10시~새벽 2시, 사흘에 한 번 — 아니면 409 BUNGEO_CLOSED, 포인트 그대로) ② 판매 목록에 있는지
 //  ③ 이미 가졌는지 ④ 차감 + 소장 — 꾸미기 = 영구 꾸미기 저장소 한 번 (style buyPermanent: 이미 영구 → owned · 부족 → insufficient, 원자적)
 //     외형 = 외형 선택권과 같은 reshape(unlock) 한 번 (값을 내고 소장 기록에 더하며 그 모습으로 바뀐다, 원자적)

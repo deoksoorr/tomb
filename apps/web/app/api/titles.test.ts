@@ -313,6 +313,24 @@ describe("운영자 · 칭호 능력 · 누적 접속 시간", () => {
   });
 });
 
+describe("11/29 셀렉트숍 VIP (네 벌 칭호를 모두 얻으면)", () => {
+  it("런웨이 모델 · 파우더 데이 · VIP 라운지 · 요트 클럽 회원을 모두 얻었으면(예전에 알린 것 포함) 「셀렉트숍 VIP」, 하나라도 없으면 아니다", async () => {
+    const v = await newVisitor();
+    const t0 = Date.parse("2026-12-03T12:00:00+09:00");
+    await getTitleMarks().add(v.visitorId, "announced", ["t_ssRunway", "t_ssPowder", "t_ssLounge"]);
+    forgetTitles(v.visitorId);
+    let r = await titleStatus(v.visitorId, t0);
+    expect(r.earned).toEqual(expect.arrayContaining(["t_ssRunway", "t_ssPowder", "t_ssLounge"]));
+    expect(r.earned).not.toContain("t_ssVip");
+    await getTitleMarks().add(v.visitorId, "announced", ["t_ssYacht"]);
+    forgetTitles(v.visitorId);
+    r = await titleStatus(v.visitorId, t0 + 1);
+    expect(r.earned).toContain("t_ssVip");
+    expect(r.fresh).toContain("t_ssVip");
+    expect(titlePerk("t_ssVip").houseDiscount).toBe(PERK_VALUES.house.mythic);
+  });
+});
+
 describe("칭호 사실 기억 (Redis 명령 절약)", () => {
   it("한 번 읽은 칭호 사실은 몇 분 기억하고, 칭호를 달거나 알림 기록을 남기면 그 계정 기억을 지운다", async () => {
     const v = await newVisitor();

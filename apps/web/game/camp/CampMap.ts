@@ -92,18 +92,21 @@ export class CampMap implements CampMapApi {
   readonly furnitureColliders: Phaser.Physics.Arcade.StaticGroup;
   private baseItems: readonly CampInteractable[] = Lay.CAMP_INTERACTABLES;
   private cartItems: readonly CampInteractable[] = [];
+  private readonly cartBy = new Map<string, readonly CampInteractable[]>();
   private allItems: readonly CampInteractable[] = Lay.CAMP_INTERACTABLES;
   /** E로 쓰는 것 (고정 목록 — 터 상호작용은 집 화면 담당이 바꿔 끼운다) + 11/23 붕어빵 수레 말 걸기 (열린 동안만 — game/world/BungeoCartView) */
   get interactables(): readonly CampInteractable[] {
     return this.allItems;
   }
   set interactables(v: readonly CampInteractable[]) {
-    this.baseItems = v.filter((o) => o.kind !== "bungeo");
+    this.baseItems = v.filter((o) => o.kind !== "bungeo" && o.kind !== "selectshop");
     this.allItems = this.cartItems.length ? [...this.baseItems, ...this.cartItems] : this.baseItems;
   }
-  setCartItems(items: readonly CampInteractable[]): void {
-    this.cartItems = items;
-    this.allItems = items.length ? [...this.baseItems, ...items] : this.baseItems;
+  /** 11/29 수레마다 따로 (key — 붕어빵 수레 · 셀렉트숍) */
+  setCartItems(items: readonly CampInteractable[], key = "bungeo"): void {
+    this.cartBy.set(key, items);
+    this.cartItems = [...this.cartBy.values()].flat();
+    this.allItems = this.cartItems.length ? [...this.baseItems, ...this.cartItems] : this.baseItems;
   }
   /** 밤 빛 (판마다 그리면서 모은다 — 모닥불·등·창·자판기·폭포 달빛) + 집 화면 담당이 더한 빛 */
   private lights: CampLight[] = [];
@@ -782,7 +785,8 @@ export class CampMap implements CampMapApi {
     this.flat(this.vt("buoys"), B.x0, B.y - 4, FLAT + 2700, (B.x0 + B.x1) / 2, B.y);
     // 달그늘 소 양옆 낚시 바위 여섯
     // 11/26 바위 위에 앉아 낚시하는 사람(발 = 바위 − 8)이 바위 그림 위에 오게 바위를 그 아래 깊이로 (전에는 바위가 몸을 덮었다)
-    for (const r of Lay.POOL_ROCKS) this.prop(this.vt("fishRock"), r.x, r.y, r.y - 14).setFlipX(r.side > 0);
+    // 11/29 바위 윗면 어디에 서도(발 = 바위 − 15.5까지, protocol CAMP_POOL_ROCK_TOP) 몸이 바위 위에 오게 윗면 뒤 끝 깊이로
+    for (const r of Lay.POOL_ROCKS) this.prop(this.vt("fishRock"), r.x, r.y, r.y + Lay.POOL_ROCK_TOP.dy - Lay.POOL_ROCK_TOP.ry - 1).setFlipX(r.side > 0);
     // 이름 팻말 · 수영 안내 (미끼·대여 부스와 「낚시터 사장님」은 world/forage/Foraging이 그린다)
     this.cprop(Art.CAMP_TEX.board, Lay.POND_SIGN.x, Lay.POND_SIGN.y);
     this.prop(this.vt("swimSign"), Lay.SWIM_SIGN.x, Lay.SWIM_SIGN.y);

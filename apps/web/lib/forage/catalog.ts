@@ -722,7 +722,7 @@ export const gatherNodeById = (id: string): GatherNode | undefined => NODE_BY_ID
 // ── NPC ── 물고기는 어부, 나머지는 수집가에게 판다 (NPC 앞에서만 — UI가 NPC 창에서만 판매를 연다)
 // 11/16 r11 사용자: 포구 시장을 뺐어요 → 바다 고기는 어부 영감, 갯벌에서 캔 것은 수집가 유령이 사요 (같은 판매 API)
 // 11/20 달물결 포구 「해녀 할망」 좌판: 물고기·채집물을 한자리에서 다 사요 (값은 마을과 같아요 — 정류장 길 끝 모퉁이, game/sea/seaLayout SEA_BUYER)
-// 11/26 캠핑장 「낚시터 사장님」(trader): 해녀 할망처럼 물고기·채집물을 다 사요 (값도 마을과 같아요 — 미끼·대여 부스 앞, protocol CAMP_TRADER·CAMP_TRADER_STALL)
+// 11/26 캠핑장 「낚시터 사장님」(trader): 해녀 할망처럼 물고기·채집물을 다 사요 (값도 마을과 같아요 — 미끼·대여 부스 옆, protocol CAMP_TRADER·CAMP_TRADER_STALL)
 export type NpcId = "fishmonger" | "collector" | "haenyeo" | "trader";
 export type NpcMap = "village" | "camp" | "sea";
 export type Npc = { id: NpcId; name: string; title: string; x: number; y: number; buys: readonly LifeCat[]; hello: string; map?: "sea" | "camp"; where?: Where };

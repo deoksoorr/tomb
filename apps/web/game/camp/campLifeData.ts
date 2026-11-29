@@ -61,7 +61,9 @@ function roomy(s: FolkSpot, rx = 20, ry = 8): boolean {
 const VAN_YARD = VAN_YARD_RAW.filter((p) => roomy(p));
 /** 산책길 한 바퀴 (윤슬 낚시터 둑길 · 계곡 둑 · 통나무 다리) */
 const TRAIL = many([
-  [958, 200],
+  // 11/28 낚시터 사장님이 부스 오른쪽 앞 둑길 가장자리(protocol CAMP_TRADER 946,194)로 와서, 둑길 첫 자리(958,200)는 사장님에게 붙어 서고
+  // 이름표가 겹쳤다 → 둑길 위쪽 등 옆으로
+  [962, 122],
   [1100, 70],
   [1242, 300],
   [1100, 498],

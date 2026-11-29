@@ -218,14 +218,13 @@ describe("묘비 코멘트", () => {
 });
 
 describe("코디 중복 구매 금지", () => {
-  it("캐릭터 꾸미기는 가방에 있으면 409 ALREADY_OWNED, 폭죽은 여러 개", async () => {
+  it("캐릭터 꾸미기는 가방에 있으면 409 ALREADY_OWNED, 폭죽은 11/28부터 상점에서 안 판다", async () => {
     const v = await newVisitor();
     setPoints(v, 500);
     const buyItem = (itemId: string) => buy.POST(call("/api/shop/buy", { visitor: v, body: { itemId } }));
     expect((await buyItem("hat_cat")).status).toBe(200);
     expect(await errorOf(await buyItem("hat_cat"))).toEqual({ code: "ALREADY_OWNED", message: "이미 가지고 있거나 착용 중이에요." });
-    expect((await buyItem("fw_small")).status).toBe(200);
-    expect((await buyItem("fw_small")).status).toBe(200);
-    expect((await getMe(v)).inventory).toEqual({ hat_cat: 1, fw_small: 2 });
+    expect((await buyItem("fw_small")).status).toBe(400);
+    expect((await getMe(v)).inventory).toEqual({ hat_cat: 1 });
   });
 });

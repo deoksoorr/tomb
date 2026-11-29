@@ -57,7 +57,7 @@ export default function ShopDialog({ onClose, avatar }: Props) {
   const { me, error } = useMe();
   // 다른 창에서 고른 탭·물건으로 연다 (가방 염색권 → 염색 탭, 11/19 외치기 창 → 확성기 탭의 그 확성기)
   const [start] = useState(takeShopTab);
-  const [tab, setTab] = useState<ItemKind>(start?.kind ?? "firework");
+  const [tab, setTab] = useState<ItemKind>(start?.kind && TABS.includes(start.kind) ? start.kind : "cosmetic");
   const [slotFilter, setSlotFilter] = useState<SlotFilter>("all");
   const [pending, setPending] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

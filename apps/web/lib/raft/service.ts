@@ -1,3 +1,4 @@
+import { nanoid } from "nanoid";
 import {
   campRaftOfSpot,
   GRANT_TTL_SEC,
@@ -5,6 +6,7 @@ import {
   RAFT_NUMS,
   RAFT_REBUY_WAIT_MS,
   RAFT_RENEW_MAX,
+  RAFT_RENEW_WINDOW_MIN,
   raftGrantMin,
   raftPriceFor,
   signGrant,
@@ -65,7 +67,7 @@ function failOf(d: Extract<RaftDeal, { ok: false }>, ch: number, n: number, now:
     case "POINTS":
       return new HttpError(409, "NOT_ENOUGH_POINTS", "포인트가 모자라요.");
     case "EARLY":
-      return new HttpError(409, "RAFT_EARLY", "끝나기 1분 전부터 연장할 수 있어요.");
+      return new HttpError(409, "RAFT_EARLY", `끝나기 ${RAFT_RENEW_WINDOW_MIN}분 전부터 연장할 수 있어요.`);
     case "MAX":
       return new HttpError(409, "RAFT_MAX", RAFT_RENEW_MAX === 1 ? "연장은 한 장에 한 번만 할 수 있어요." : `연장은 한 장에 ${RAFT_RENEW_MAX}번까지예요.`);
     default:
@@ -74,7 +76,8 @@ function failOf(d: Extract<RaftDeal, { ok: false }>, ch: number, n: number, now:
 }
 
 async function grantOf(visitorId: string, own: { ch: number; n: number; until: number }, now: number): Promise<string> {
-  return signGrant(env.joinSecret(), { kind: "raft", visitorId, ch: own.ch, n: own.n, until: own.until, exp: Math.floor(now / 1000) + GRANT_TTL_SEC });
+  // 11/29 nonce: 실시간 서버가 같은 증서를 채널을 건너 한 번만 받는다 (다시 받기는 새 증서 = 새 nonce)
+  return signGrant(env.joinSecret(), { kind: "raft", visitorId, ch: own.ch, n: own.n, until: own.until, exp: Math.floor(now / 1000) + GRANT_TTL_SEC, nonce: nanoid(12) });
 }
 
 export async function buyRaft(acct: string, ch: number, n: number, now: number): Promise<RaftDealResponse> {
@@ -87,7 +90,7 @@ export async function buyRaft(acct: string, ch: number, n: number, now: number):
   return { me, grant, status, min: d.min, price: d.price };
 }
 
-/** 연장: 끝나기 1분 전부터, 한 장에 두 번, 오늘 남은 좌대 시간만큼 (2시간까지). 켜 둔 좌대 자동 낚시도 같이 늘린다 */
+/** 연장: 끝나기 10분 전부터(RAFT_RENEW_WINDOW_MS), 한 장에 한 번(RAFT_RENEW_MAX), 오늘 남은 좌대 시간만큼 (2시간까지). 켜 둔 좌대 자동 낚시도 같이 늘린다 */
 export async function renewRaft(acct: string, now: number): Promise<RaftDealResponse> {
   const store = getRaftStore();
   const d = await store.renew(acct, now);

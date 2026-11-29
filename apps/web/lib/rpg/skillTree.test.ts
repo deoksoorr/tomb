@@ -227,11 +227,25 @@ describe("테스트 서버 슈퍼 계정 환경 검사", () => {
     // 모르는 값도 끈다
     expect(testServerEnv({ VERCEL_ENV: "staging", NODE_ENV: "production" })).toBe(false);
   });
-  it("미리보기·개발 배포와 로컬 개발·테스트에서는 켜진다", () => {
-    expect(testServerEnv({ VERCEL_ENV: "preview", NODE_ENV: "production" })).toBe(true);
-    expect(testServerEnv({ VERCEL_ENV: "development", NODE_ENV: "production" })).toBe(true);
+  it("운영은 TEST_SERVER=1이 있어도 켜지지 않는다", () => {
+    expect(testServerEnv({ VERCEL_ENV: "production", NODE_ENV: "production", TEST_SERVER: "1" })).toBe(false);
+    expect(testServerEnv({ VERCEL_ENV: "staging", NODE_ENV: "production", TEST_SERVER: "1" })).toBe(false);
+    expect(testServerEnv({ NODE_ENV: "production", TEST_SERVER: "1" })).toBe(false);
+  });
+  it("11/29 미리보기·개발 배포는 운영 데이터를 같이 써서 TEST_SERVER=1일 때만 켜진다", () => {
+    for (const v of ["preview", "development"]) {
+      expect(testServerEnv({ VERCEL_ENV: v, NODE_ENV: "production" })).toBe(false);
+      expect(testServerEnv({ VERCEL_ENV: v, NODE_ENV: "production", TEST_SERVER: "" })).toBe(false);
+      expect(testServerEnv({ VERCEL_ENV: v, NODE_ENV: "production", TEST_SERVER: "0" })).toBe(false);
+      expect(testServerEnv({ VERCEL_ENV: v, NODE_ENV: "production", TEST_SERVER: "true" })).toBe(false);
+      expect(testServerEnv({ VERCEL_ENV: v, NODE_ENV: "production", TEST_SERVER: "1" })).toBe(true);
+      expect(testServerEnv({ VERCEL_ENV: v, NODE_ENV: "production", TEST_SERVER: " 1 " })).toBe(true);
+    }
+  });
+  it("로컬 개발·테스트(VERCEL_ENV 없음)는 TEST_SERVER 없이도 켜진다", () => {
     expect(testServerEnv({ NODE_ENV: "development" })).toBe(true);
     expect(testServerEnv({ NODE_ENV: "test" })).toBe(true);
+    expect(testServerEnv({ VERCEL_ENV: "", NODE_ENV: "development" })).toBe(true);
   });
   it("슈퍼 계정 레벨·능력치: 요구 레벨 검사에 넘긴 레벨을 쓰고, 능력치는 예산 안에서, 실제 레벨로 되돌리면 정리된다", () => {
     expect(statPointsEarned(1)).toBe(5);

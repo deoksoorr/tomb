@@ -204,6 +204,9 @@ describe("11/16 다른 맵 채팅 표시 [캠핑장]·[마을]", () => {
     expect(chatPlaceTag({ m: "hunt" }, "camp")).toBe("[사냥터]");
     expect(chatPlaceTag({ m: "hunt" }, "hunt")).toBeNull();
     expect(chatPlaceTag({}, "hunt")).toBe("[마을]");
+    // 11/29 지나가는 사람 외침(붕세권주민 등)은 어디서 봐도 장소 딱지가 없다
+    expect(chatPlaceTag({ npc: true }, "camp")).toBeNull();
+    expect(chatPlaceTag({ npc: true }, "hunt")).toBeNull();
     expect(chatPlaceTag({ m: "sea" }, "hunt")).toBe("[바닷가]");
     expect(chatPlaceTag({ m: "hunt" }, null)).toBeNull();
     const got = readChatLog(10_000, [{ id: "h.1", at: 9_000, name: "사냥꾼", text: "보스", m: "hunt" }], 50_000);

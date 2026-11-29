@@ -37,6 +37,8 @@ export function itemLookValue(itemId: string): number {
   if (it.seasonSet && it.slot === "pet") return Math.round(it.price / PET_PRICE_UP);
   // 11/19 멍냥 분양소 품종 펫: price가 곧 영구 값 → 동물원 펫과 같은 규칙 (1,700P → 850점)
   if (it.petShop && it.slot === "pet") return Math.round(it.price / PET_PRICE_UP);
+  // 11/29 셀렉트숍 펫: 영구 값(price × 영구 배율)을 동물원 펫과 같은 값 올림 배수로 (말티즈 25,000P → 12,500 · 백마 55,000P → 18,333)
+  if (it.select && it.slot === "pet") return Math.round((it.price * PERMANENT_MULTIPLIER) / (isRideablePet(itemId) ? PET_RIDE_PRICE_UP : PET_PRICE_UP));
   return it.price * PERMANENT_MULTIPLIER;
 }
 

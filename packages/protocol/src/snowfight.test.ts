@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { parseC2S, encodeEvent } from "./events";
 import { STATE } from "./types";
+import { CAMP_PIER, CAMP_RAFTS, campRaftDeck } from "./camp";
+import { campRaftSpots } from "./raft";
 import {
+  SNOW_RAFT_SAFE,
+  snowSafeSpot,
   SNOWBALL_HAND_Z,
   SNOWBALL_RANGE,
   SNOWBALL_RANGE_MAX,
@@ -66,5 +70,20 @@ describe("snowfight", () => {
     expect(parseSnowballMsg({ sid: 2, n: 1, x: 0, y: 0, tx: 100, ty: 0 })).toEqual({ sid: 2, n: 1, x: 0, y: 0, tx: 100, ty: 0 });
     expect(parseSnowballMsg({ sid: 2, n: 1, x: 0, y: 0, tx: SNOWBALL_RANGE_MAX + 40, ty: 0 })).toBeNull();
     expect(parseSnowballMsg({ sid: 2, n: 1, x: 0, y: 0, tx: 100 })).toBeNull();
+  });
+
+  it("11/28 좌대 마루·좌대 의자 사람만 안 맞는다 (판자 다리·잔교·물·마을은 맞는다)", () => {
+    expect(SNOW_RAFT_SAFE).toBe(true);
+    for (const r of CAMP_RAFTS) {
+      const d = campRaftDeck(r);
+      expect(snowSafeSpot("camp", d.x + 1, d.y + 1)).toBe(true);
+      expect(snowSafeSpot("camp", d.x + d.w - 1, d.y + d.h - 1)).toBe(true);
+      expect(snowSafeSpot("camp", d.x - 2, d.y + 4)).toBe(false);
+      expect(snowSafeSpot("camp", r.x, d.y + d.h + 3)).toBe(false);
+      expect(snowSafeSpot("village", r.x, r.y - 20)).toBe(false);
+      for (const id of campRaftSpots(r.n)) expect(snowSafeSpot("camp", -100, -100, id)).toBe(true);
+    }
+    expect(snowSafeSpot("camp", 1150, CAMP_PIER.y)).toBe(false);
+    expect(snowSafeSpot("camp", 1150, CAMP_PIER.y, "s_nope")).toBe(false);
   });
 });

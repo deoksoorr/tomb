@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { campRaftSpots, RAFT_AUTO_EVERY_MS, RAFT_REBUY_WAIT_MS, RAFT_RENEW_MAX, RAFT_TICKET_MS, verifyGrant } from "@tomb/protocol";
+import { campRaftSpots, RAFT_AUTO_EVERY_MS, RAFT_REBUY_WAIT_MS, RAFT_RENEW_MAX, RAFT_RENEW_WINDOW_MS, RAFT_TICKET_MS, verifyGrant } from "@tomb/protocol";
 import { env } from "../env";
 import { autoCatchTimes, autoTriesTotal, beatAuto, newAutoSession, parseAutoSession, AUTO_FISH_EVERY_MS, AUTO_NO_END } from "../forage/auto";
 import { startAutoFish, syncAutoFish } from "../forage/service";
@@ -66,14 +66,21 @@ describe("좌대 입장권 사기·연장", () => {
     expect(await pts(a)).toBe(100);
   });
 
-  it("연장은 끝나기 1분 전부터 · 2시간 늘고 270P · 한 장에 한 번 · 켜 둔 좌대 자동 낚시도 같이 늘린다", async () => {
+  it("연장은 끝나기 10분 전부터 · 2시간 늘고 270P · 한 장에 한 번 · 켜 둔 좌대 자동 낚시도 같이 늘린다", async () => {
     const a = await account(5000);
     await buyRaft(a, 4, 2, T0);
+    expect(RAFT_RENEW_WINDOW_MS).toBe(10 * 60_000);
     expect((await err(renewRaft(a, T0 + 60_000)))?.code).toBe("RAFT_EARLY");
-    const t1 = T0 + RAFT_TICKET_MS - 30_000;
+    // 11분 남음 → 아직, 10분 남음 → 된다
+    const early = await err(renewRaft(a, T0 + RAFT_TICKET_MS - 11 * 60_000));
+    expect(early).toMatchObject({ code: "RAFT_EARLY", message: "끝나기 10분 전부터 연장할 수 있어요." });
+    const t1 = T0 + RAFT_TICKET_MS - 10 * 60_000;
     const r1 = await renewRaft(a, t1);
     expect(r1.price).toBe(270);
     expect(r1.status.mine).toMatchObject({ until: T0 + 2 * RAFT_TICKET_MS, renews: 1, renewLeft: 0 });
+    // 연장 증서 끝 = 지금 + 10분 + 2시간 — 실시간 서버가 쓰는 검증(verifyGrant)이 받아야 내려보내지지 않는다
+    const g = await verifyGrant(env.joinSecret(), r1.grant, Math.floor(t1 / 1000));
+    expect(g).toMatchObject({ kind: "raft", visitorId: a, ch: 4, n: 2, until: t1 + RAFT_RENEW_WINDOW_MS + RAFT_TICKET_MS });
     // 한 장에 연장은 한 번 (하루 4시간도 다 썼다)
     const t2 = T0 + 2 * RAFT_TICKET_MS - 10_000;
     expect((await err(renewRaft(a, t2)))?.code).toBe("RAFT_MAX");

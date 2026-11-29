@@ -9,7 +9,11 @@ describe("seaOpen (바닷가를 여는 서버)", () => {
     expect(seaOpen({ VERCEL_ENV: "production", SEA_ENABLED: "true" })).toBe(false);
   });
   it("테스트 서버·로컬은 늘 열려 있어요", () => {
-    expect(seaOpen({ VERCEL_ENV: "preview" })).toBe(true);
+    expect(seaOpen({ VERCEL_ENV: "preview", TEST_SERVER: "1" })).toBe(true);
     expect(seaOpen({ NODE_ENV: "development" })).toBe(true);
+  });
+  it("11/29 미리 보기는 TEST_SERVER=1이 없으면 운영처럼 SEA_ENABLED를 따라요", () => {
+    expect(seaOpen({ VERCEL_ENV: "preview" })).toBe(false);
+    expect(seaOpen({ VERCEL_ENV: "preview", SEA_ENABLED: "1" })).toBe(true);
   });
 });

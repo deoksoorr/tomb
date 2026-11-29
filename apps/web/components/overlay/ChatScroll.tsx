@@ -41,8 +41,9 @@ export const ChatLineItem = memo(function ChatLineItem({ line, opacity, ago, her
   // 11/19 마을 소식 줄 (황금 고블린을 누가 잡았다): "[소식] 진순님이 황금 고블린을 잡았어요! +800P"
   if (line.sys)
     return (
-      <li className={cx(styles.line, styles.notice)} style={opacity === undefined ? undefined : { opacity }}>
-        <span className={styles.noticeTag}>[소식] </span>
+      <li className={cx(styles.line, styles.notice, line.sys === "staff" && styles.staffNote)} style={opacity === undefined ? undefined : { opacity }}>
+        {/* 11/29 운영자 전용 알림 (셀렉트숍 자리 — 운영자 화면에만) */}
+        <span className={styles.noticeTag}>{line.sys === "staff" ? "[운영자] " : "[소식] "}</span>
         <span className={styles.text}>{line.text}</span>
         {ago && <span className={styles.ago}> · {ago}</span>}
       </li>

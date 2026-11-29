@@ -168,7 +168,7 @@ describe("자격 · 하루 판 수 · 연습", () => {
 describe("11/22 시작 전 나가기 (판 돌려받기 하루 한 번)", () => {
   const SEC = 1000;
 
-  it("유료 판: 90초 안·싸움 0이면 돌려준다 → 두 모드 합쳐 하루 한 번, 티켓은 다시 못 쓴다", async () => {
+  it("유료 판: 50초 안·싸움 0이면 돌려준다 → 두 모드 합쳐 하루 한 번, 티켓은 다시 못 쓴다", async () => {
     const p = await player("refund");
     const t = at(W1, 1, 10);
     const s1 = await startChair(p.id, "normal", false, t);
@@ -191,16 +191,16 @@ describe("11/22 시작 전 나가기 (판 돌려받기 하루 한 번)", () => {
     expect((await chairStatus(p.id, t + 4 * MIN)).remaining).toEqual({ normal: 1, hell: 1 });
   });
 
-  it("끝난 판 · 시간이 지난 티켓은 410, 90초 넘김 · 싸운 시간이 있으면 돌려주지 않고 티켓만 버린다", async () => {
+  it("끝난 판 · 시간이 지난 티켓은 410, 50초 넘김 · 싸운 시간이 있으면 돌려주지 않고 티켓만 버린다", async () => {
     const p = await player("late");
     const t = at(W1, 2, 10);
     // 끝난 판
     const s1 = await startChair(p.id, "normal", false, t);
     await finishChair(p.id, s1.ticket, 1, 1000, t + 5 * SEC);
     await expect(abortChair(p.id, s1.ticket, 0, t + 6 * SEC)).rejects.toMatchObject({ status: 410, code: "RUN_GONE" });
-    // 90초 넘김
+    // 50초 넘김 (11/29 보안: 싸우다 나가며 「싸운 시간 0」이라고 보내도 서버 시각으로 자른다 — 예전 90초 창의 60초에도 이제 안 돌려준다)
     const s2 = await startChair(p.id, "normal", false, t + MIN);
-    expect(await abortChair(p.id, s2.ticket, 0, t + MIN + 91 * SEC)).toMatchObject({ refunded: false, remaining: { normal: 0 }, refundLeft: 1 });
+    expect(await abortChair(p.id, s2.ticket, 0, t + MIN + 60 * SEC)).toMatchObject({ refunded: false, remaining: { normal: 0 }, refundLeft: 1 });
     await expect(finishChair(p.id, s2.ticket, 1, 1000, t + 3 * MIN)).rejects.toMatchObject({ status: 410 });
     // 싸운 시간이 있다
     const s3 = await startChair(p.id, "hell", false, t + 4 * MIN);

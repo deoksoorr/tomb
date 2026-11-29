@@ -11,6 +11,8 @@ export type V = GearView;
 export type SsItem = {
   /** 두건 꼭지·새싹을 덮는 모자 */
   covers?: boolean;
+  /** 11/28 고양이·토끼 귀까지 덮는다 (avatarCore가 귀를 그리지 않는다 — 셀렉트숍 머리 꾸미기, 운영자 「귀 안 나오게 다 가려 줘」) */
+  hidesEars?: boolean;
   /** 머리에 무언가 쓴 것으로 본다 (기본: head가 있으면 true) */
   headWorn?: boolean;
   head?(g: Grid, v: V, m: GearM, fb: FB, top: number, body: string): void;

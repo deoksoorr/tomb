@@ -35,6 +35,7 @@ import {
   CAMP_POND_SIGN,
   CAMP_POOL,
   CAMP_POOL_ROCKS,
+  CAMP_POOL_ROCK_TOP,
   CAMP_RAFTS,
   CAMP_RAFT_ART_H,
   CAMP_RES,
@@ -325,14 +326,15 @@ export const PIER = CAMP_PIER;
 export const RAFTS = CAMP_RAFTS;
 export const BOOTH = CAMP_TRADER_STALL;
 /**
- * 11/27 좌대 매표소 창구 앞 (말 걸기 자리 — 부스 왼쪽 모서리 앞). 안내 글자(「E 좌대 입장권 사기」 — 자리 + 6에서 아래로)가
- * 낚시터 사장님 이름표·칭호(부스 앞 가운데 — 사장님 발 − 27 위로)와 겹치지 않게 왼쪽·아래로 비켰다 (전에는 BOOTH.x − 8, + 8이라 이름표에 얹혔다)
+ * 11/27 좌대 매표소 창구 앞 (말 걸기 자리). 안내 글자(「E 좌대 입장권 사기」 — 자리 + 6에서 아래로).
+ * 11/28 낚시터 사장님을 부스 오른쪽 앞 모서리 옆 둑길 가장자리로 옮겨서(protocol CAMP_TRADER) 부스 밑이 비었다 →
+ * 이름표를 피해 왼쪽 모서리(BOOTH.x − 30)로 비켜 있던 안내를 창구(매표소 직원) 바로 앞으로 (BOOTH.x − 12)
  */
-export const RAFT_BOOTH_SPOT = { x: BOOTH.x - 30, y: BOOTH.y + 12 } as const;
+export const RAFT_BOOTH_SPOT = { x: BOOTH.x - 12, y: BOOTH.y + 12 } as const;
 /**
  * 11/27 운영자 「닿는 곳이 너무 작다」: 매표소 건물 전체(그림 52칸 폭 — 벽·낚싯대 걸이, 앞 계단까지)가 「E 좌대 입장권 사기」.
- * 앞·양옆에서 다가가면 닿는다 (가장자리 여유 ZONE_PAD). 아래 끝은 부스 밑동 + 8 — 낚시터 사장님(발 − 부스 밑동 = 42 아래, 닿는 곳 반지름 20)과는 겹치지 않고
- * 가운데 틈에서는 가까운 쪽이 이긴다 (CampScene — 사장님 쪽 판정은 그대로)
+ * 앞·양옆에서 다가가면 닿는다 (가장자리 여유 ZONE_PAD). 아래 끝은 부스 밑동 + 8.
+ * 11/28 낚시터 사장님(부스 오른쪽 앞 — 닿는 곳 = 발 + 10, 반지름 20)의 닿는 곳과는 가장자리 여유까지 안 겹친다 (그래도 겹치면 가까운 쪽이 이긴다 — CampScene)
  */
 export const RAFT_BOOTH_ZONE = { x: BOOTH.x - 28, y: BOOTH.y - 24, w: 56, h: 32 } as const;
 export const POND_SIGN = CAMP_POND_SIGN;
@@ -360,6 +362,7 @@ export const SCREE: readonly (Pt & { seed: number; flip: boolean })[] = [
   { x: 836, y: 206, seed: 2, flip: true },
 ];
 export const POOL_ROCKS = CAMP_POOL_ROCKS;
+export const POOL_ROCK_TOP = CAMP_POOL_ROCK_TOP;
 export const VENDING_ROW = CAMP_VENDING_ROW;
 /** 계곡 족욕탕 (바닥 가운데 기준) · 아래 쉼 벤치 둘 */
 export const FOOTBATH_AT = { x: CAMP_FOOTBATH.x, y: CAMP_FOOTBATH.y } as const;
@@ -658,6 +661,8 @@ export const ROCKS: readonly (Pt & { v: number; s: number })[] = (() => {
       pathEdgeDist(p.x, p.y) > 4 &&
       !FISH_SPOTS.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 14) &&
       !POOL_ROCKS.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 22) &&
+      // 11/29 낚시 바위 옆(물가 쪽 올라가는 곳)에 붙은 돌은 뺀다 (바위 그림에 겹치고 막이가 올라가는 길을 막았다 — 위쪽 절벽 밑 돌은 그대로)
+      !POOL_ROCKS.some((f) => Math.abs(f.x - p.x) < 30 && p.y > f.y - 16 && p.y < f.y + 14) &&
       !(p.x > 818 && p.x < 912 && p.y > 220 && p.y < 278) &&
       !(Math.abs(p.x - FALL_X) < 74 && p.y < POOL.y),
   );
@@ -731,8 +736,17 @@ export function cliffColliders(): Rect[] {
     let b = -1;
     for (let k = 0; k < 4; k++) b = Math.max(b, cliffBase(x + k));
     if (b <= 0) continue;
-    // 소 낚시 바위 가까이는 밑동 바로 위까지만 (바위에 앉고 일어설 자리를 남긴다)
-    out.push({ x, y: 0, w: 4, h: Math.max(4, b - 6) });
+    // 소 낚시 바위 가까이는 밑동 바로 위까지만 (바위에 앉고 일어설 자리를 남긴다).
+    // 11/29 위쪽 두 바위는 윗면 뒤쪽(의자 자리)이 절벽 막이 밑에 깔려 바위 반쪽에 못 올라갔고, 오른쪽 위 바위는 물가 쪽(오른쪽) 눈밭까지 막이가 내려와
+    // 옆에서 못 올라갔다 → 바위 윗면 띠와 물가 쪽 14px 띠에서는 윗면 뒤 끝 위에서 끝낸다 (바위 그림이 절벽 밑동을 덮고, 물가 쪽은 그림이 눈밭이다)
+    let h = Math.max(4, b - 6);
+    for (const r of POOL_ROCKS) {
+      const cx = r.x + r.side * POOL_ROCK_TOP.dx;
+      const x0 = cx - POOL_ROCK_TOP.rx - (r.side < 0 ? 14 : 0);
+      const x1 = cx + POOL_ROCK_TOP.rx + (r.side > 0 ? 14 : 0);
+      if (x + 4 > x0 && x < x1) h = Math.min(h, Math.floor(r.y + POOL_ROCK_TOP.dy - POOL_ROCK_TOP.ry) - 6);
+    }
+    out.push({ x, y: 0, w: 4, h });
   }
   for (const r of SCREE) out.push({ x: r.x - 28, y: r.y - 16, w: 56, h: 14 });
   return out;
@@ -809,6 +823,22 @@ export function raftRimColliders(): Rect[] {
     else out.push({ x: d.x, y: by, w: gap.x - d.x, h: y1 - by }, { x: gap.x + gap.w, y: by, w: d.x + d.w - gap.x - gap.w, h: y1 - by });
   }
   return out;
+}
+
+/**
+ * 11/28 좌대 한 채가 차지하는 곳 (둘레 막이·판자 다리·오두막까지 — 잔교에 붙은 좌대는 잔교 아래 끝부터, 물 건너 좌대는 지붕 꼭대기부터).
+ * 눈싸움 공은 이 안의 막이·오두막·입장권 막이(CampRafts)·좌대 그림에 막히지 않는다 (운영자 「좌대 안으로 다 들어가게, 밖으로도 넘어가게」 —
+ * 전에는 둘레 막이 칸·오두막 그림 앞면에 박혀 일자로 던지면 막히고 대각선은 들어갔다)
+ */
+const RAFT_SNOW_BOXES: readonly Rect[] = RAFTS.map((r) => {
+  const d = campRaftDeck(r);
+  const x0 = d.x - RAFT_RIM - 2;
+  const y0 = r.link ? PIER.y + PIER.w / 2 : r.y - CAMP_RAFT_ART_H;
+  return { x: x0, y: y0, w: d.w + (RAFT_RIM + 2) * 2, h: r.y + 6 - y0 };
+});
+export function raftSnowOpen(x: number, y: number): boolean {
+  for (const b of RAFT_SNOW_BOXES) if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return true;
+  return false;
 }
 
 /** 저수지 시설: 좌대 오두막(오른쪽 뒤 모서리)·둘레 막이 · 관리 부스 · 팻말 */
@@ -949,7 +979,7 @@ export const CAMP_INTERACTABLES: readonly CampInteractable[] = [
   { id: "bus:village", kind: "bus", x: CAMP_BOARD.x, y: CAMP_BOARD.y, r: 22, zone: CAMP_BUS_BAY, label: "마을행 버스 타기" },
   ...CAMP_NPCS.map((n): CampInteractable => ({ id: `npc:${n.id}`, kind: "npc", npc: n.id, x: n.x, y: n.y + 10, r: 26, label: `${n.name}에게 말 걸기` })),
   { id: "board", kind: "board", x: CAMP_BOARD_SPOT.x, y: CAMP_BOARD_SPOT.y + 12, r: 20, label: "의뢰판 보기" },
-  // 11/27 좌대 매표소: 미끼·대여 부스 창구 앞 (창구 안 매표소 직원 — game/camp/CampRafts). 낚시터 사장님(팔기)은 부스 앞 그대로
+  // 11/27 좌대 매표소: 미끼·대여 부스 창구 앞 (창구 안 매표소 직원 — game/camp/CampRafts). 11/28 낚시터 사장님(팔기)은 부스 오른쪽 앞 둑길 가장자리
   { id: "raftBooth", kind: "raftBooth", x: RAFT_BOOTH_SPOT.x, y: RAFT_BOOTH_SPOT.y, r: 16, zone: RAFT_BOOTH_ZONE, promptAt: RAFT_BOOTH_SPOT, label: "좌대 입장권 사기" },
   { id: "sign", kind: "sign", x: CAMP_BUS_SIGN.x, y: CAMP_BUS_SIGN.y + 12, r: 18, label: "표지판 보기" },
   // 11/26 카라반·펜션 분양 입간판은 뺐다 (운영자 「헷갈려한다」 → 「카라반, 촌캉스도 NPC만으로 통일」) — 분양은 언젠가 씨·소슬댁·순이 할머니에게 말을 걸어서만

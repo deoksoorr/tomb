@@ -257,7 +257,7 @@ export function onCampDeck(x: number, y: number): boolean {
   if (x >= P.x0 && x <= P.x1 && Math.abs(y - P.y) <= P.w / 2) return true;
   if (inR(CAMP_ROW_DOCK_RECT)) return true;
   for (const r of CAMP_RAFTS) if (inR(campRaftDeck(r)) || campRaftWalks(r).some(inR)) return true;
-  for (const r of CAMP_POOL_ROCKS) if (Math.hypot(x - r.x, (y - r.y) * 1.3) <= 13) return true;
+  if (campPoolRockAt(x, y)) return true;
   return false;
 }
 /** 11/26 헤엄치는 물 (소·계곡·저수지 — 다리·징검다리·잔교·좌대·바위 위는 빼고). 마을 강·호수처럼 걸어 들어가면 헤엄쳐요 */
@@ -298,14 +298,40 @@ export function campRowboatDismount(p: Pt): Pt {
 }
 
 // ── 낚시 바위 여섯 (달그늘 소 양옆 — 왼쪽 셋은 오른쪽 물을, 오른쪽 셋은 왼쪽 물을 본다) ──
-export const CAMP_POOL_ROCKS: readonly (Pt & { side: -1 | 1 })[] = [
-  { x: 488, y: 246, side: -1 },
-  { x: 482, y: 276, side: -1 },
-  { x: 492, y: 306, side: -1 },
-  { x: 792, y: 246, side: 1 },
-  { x: 798, y: 276, side: 1 },
-  { x: 788, y: 306, side: 1 },
+/**
+ * x·y = 바위 그림 받침 (game/camp/valleyExtraArt fishRockArt 34×26, 아래 가운데). spot = 낚시 자리 id.
+ * 11/29 운영자 「폭포 앞 낚시 바위 올라가는 곳·낚시하기 뜨는 범위가 이상해」: 여섯 중 셋(왼쪽 아래·오른쪽 가운데·오른쪽 아래)은 물가와 8~18px 물로 떨어져
+ * 헤엄쳐야만 올라갔다 → 물가 쪽으로 붙여 바위 물가 쪽 끝이 땅에 닿게 했다 (반쯤 잠긴 그대로). 자리 id는 옮기기 전 것을 그대로 쓴다 (서버 좌석·로그·옛 화면)
+ */
+export type CampPoolRock = Pt & { side: -1 | 1; spot: string };
+export const CAMP_POOL_ROCKS: readonly CampPoolRock[] = [
+  { x: 488, y: 246, side: -1, spot: "f_484_238" },
+  { x: 482, y: 276, side: -1, spot: "f_478_268" },
+  { x: 474, y: 306, side: -1, spot: "f_488_298" },
+  { x: 792, y: 246, side: 1, spot: "f_796_238" },
+  { x: 814, y: 276, side: 1, spot: "f_802_268" },
+  { x: 806, y: 306, side: 1, spot: "f_792_298" },
 ];
+/**
+ * 11/29 바위 윗면 (걷는 곳 — 그림의 바위 타원 가운데(받침 위 8.5, 물 쪽 반대로 1.5)에 맞춘다). 전에는 받침 가운데 반지름 13 원이라
+ * 그림보다 8px 아래로 내려가 바위 윗면(의자 쪽)은 헤엄치고 바위 앞 물 위를 걸었다
+ */
+export const CAMP_POOL_ROCK_TOP = { dy: -8.5, dx: 1.5, rx: 12, ry: 7 } as const;
+/** (x,y) 발이 올라선 낚시 바위 (없으면 null) */
+export function campPoolRockAt(x: number, y: number): CampPoolRock | null {
+  const T = CAMP_POOL_ROCK_TOP;
+  for (const r of CAMP_POOL_ROCKS) if (Math.hypot((x - (r.x + r.side * T.dx)) / T.rx, (y - (r.y + T.dy)) / T.ry) <= 1) return r;
+  return null;
+}
+/** 낚시 자리 id → 그 자리가 있는 낚시 바위 (바위 자리가 아니면 null) */
+export function campPoolRockOfSpot(id: string): CampPoolRock | null {
+  return CAMP_POOL_ROCKS.find((r) => r.spot === id) ?? null;
+}
+/** 11/29 낚시 자리 안내(「E 낚시하기」)가 (x,y) 발에서 닿는지 — 낚시 바위 자리는 그 바위 윗면에 올라섰을 때만 (물가·물속에서는 안 뜬다). 반지름은 화면이 따로 본다 */
+export function campFishSpotReach(id: string, x: number, y: number): boolean {
+  const rock = campPoolRockOfSpot(id);
+  return !rock || campPoolRockAt(x, y) === rock;
+}
 /** 자판기 셋 (소 오른쪽 둑, 동쪽 길을 보고 나란히 — 빨강 음료·파랑 커피·초록 간식) */
 export const CAMP_VENDING_ROW: readonly Pt[] = [842, 866, 890].map((x) => ({ x, y: 264 }));
 /** 계곡 족욕탕 (바닥 가운데 기준 — 80×122 데크) */
@@ -407,7 +433,7 @@ export const CAMP_PIER_SPOT_XS: readonly number[] = [998, 1036, 1086, 1124, 1156
 const R0 = CAMP_RES;
 export const CAMP_FISHING_SPOTS: readonly FishingSpot[] = [
   // 달그늘 소 낚시 바위 여섯
-  ...CAMP_POOL_ROCKS.map((r) => spot("pool", r.x + r.side * 4, r.y - 8, r.side < 0 ? DIR.right : DIR.left)),
+  ...CAMP_POOL_ROCKS.map((r) => ({ ...spot("pool", r.x + r.side * 4, r.y - 8, r.side < 0 ? DIR.right : DIR.left), id: r.spot })),
   // 옛길 계곡 둑 여덟
   ...[452, 548, 640, 690].map((y) => campBank(y, -1)),
   ...[420, 520, 620, 690].map((y) => campBank(y, 1)),
@@ -662,7 +688,11 @@ export function mapSpawn(map: MapId, villageSpawn: { x: number; y: number }): { 
 }
 
 // ── 11/26 캠핑장 개편 계약 (다른 작업이 미리 쓰는 자리 — 맵 개편 때 좌표만 다듬고 이름은 그대로 둔다) ──
-/** 캠핑장 상인 「낚시터 사장님」 (윤슬 낚시터 관리 부스 앞 — 물고기·채집물을 다 산다. 판매는 lib/forage NPCS "trader", 그리기·E는 world/forage/Foraging) */
-export const CAMP_TRADER = { x: 904, y: 214 } as const;
+/**
+ * 캠핑장 상인 「낚시터 사장님」 (윤슬 낚시터 관리 부스 옆 — 물고기·채집물을 다 산다. 판매는 lib/forage NPCS "trader", 그리기·E는 world/forage/Foraging).
+ * 11/28 운영자 「매표소랑 사장님이 너무 가까워 안내 글이 잘 안 보인다」: 부스 앞 가운데(904,214)에서 부스 오른쪽 앞 모서리 옆 둑길 가장자리로 (+42, −20).
+ * 이름표·칭호가 부스 밑과 「E 좌대 입장권 사기」 사이에 끼지 않고, 「E … 팔기」도 「윤슬 낚시터」 팻말 글자·자판기 위에 얹히지 않는다 (부스 그림은 그대로 — STALL 기준)
+ */
+export const CAMP_TRADER = { x: 946, y: 194 } as const;
 /** 상인 부스 (미끼·대여 부스 — 6차 시안 BOOTH) 바닥 가운데. 11/26 사장님 이름표가 부스 그림에 얹히지 않게 조금 뒤로 */
 export const CAMP_TRADER_STALL = { x: 904, y: 172 } as const;

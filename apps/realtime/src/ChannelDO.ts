@@ -218,6 +218,14 @@ export class ChannelDO extends DurableObject<Env> {
           for (const [key, exp] of kv.list<number>({ prefix: NONCE_PREFIX })) if (exp <= now) kv.delete(key);
           return true;
         },
+        // 11/29 폭죽·바베큐·좌대 증서는 로비에도 적어 채널을 건너 한 번만 (grantOnce.ts). 로비에 닿지 못하면 막지 않는다 (채널 기록은 남는다)
+        claimGlobal: (key, until) =>
+          lobbyStub(env)
+            .claimGrant(key, until)
+            .catch((e) => {
+              console.error("claimGrant failed", e);
+              return true;
+            }),
         // 22번 황금 고블린 (월드 채널만 — 방은 ChannelCore가 끈다)
         signGrant: (g) => (env.JOIN_SECRET ? signGrant(env.JOIN_SECRET, g).catch(() => null) : Promise.resolve(null)),
         // 23번 확성기

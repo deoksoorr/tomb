@@ -1,7 +1,8 @@
-import { whereOf } from "@/lib/ban";
 import { endAutoFishOnLeave } from "@/lib/forage/service";
 import { findVisibleHouse, getHouseStore } from "@/lib/housing/service";
-import { houseTargetText, ownerOfflineMessage, visitVerdict } from "@/lib/housing/visitGate";
+import { houseVisitVerdict } from "@/lib/housing/visitCheck";
+import { houseTargetText, ownerOfflineMessage } from "@/lib/housing/visitGate";
+import { grantVisitPass } from "@/lib/housing/visitPass";
 import { handler, HttpError, json } from "@/lib/http";
 import { isMoveVia } from "@/lib/moveLog";
 import { logMoves } from "@/lib/opsLog";
@@ -22,19 +23,13 @@ export const POST = handler<{ id: string }>(async (req, { id }) => {
   const house = await findVisibleHouse(getHouseStore(), id);
   const mine = house.owner === visitorId;
   const staff = mine ? false : await isStaff(visitorId);
-  const where = mine || staff ? {} : await whereOf([visitorId, house.owner], true).catch(() => null);
-  const verdict = visitVerdict({
-    mine,
-    staff,
-    reached: where !== null,
-    owner: where?.[house.owner],
-    me: where?.[visitorId],
-    house: { ch: house.ch, map: house.zone ?? "village" },
-  });
+  const verdict = await houseVisitVerdict(visitorId, house, staff);
   const now = Date.now();
   const tgt = houseTargetText(house);
   logMoves([{ a: visitorId, k: "mv", at: now, m: verdict.ok ? "houseIn" : "houseNo", ...(via ? { via } : {}), tgt, ...(mine ? { mine: true as const } : {}), ...(verdict.ok ? {} : { no: verdict.why }), src: "s" }]);
   if (!verdict.ok) throw new HttpError(403, "OWNER_OFFLINE", ownerOfflineMessage(house.ownerName));
+  // 11/29 남의 집이면 방 입장(join/room)이 확인할 표를 남긴다 (lib/housing/visitPass). 실패해도 들어가기는 그대로 — 방 입장이 다시 판단한다
+  if (!mine && !staff) await grantVisitPass(visitorId, house.id, now).catch((e) => console.error("[housing] 방문 표 남기기 실패", e));
   // 11/27 집에 들어가면 자동 낚시는 지금 끝난다 (켠 자리를 떠났다 — lib/forage/autoSpot). 실패해도 들어가기는 그대로
   await endAutoFishOnLeave(visitorId, now, "fishHouse").catch((e) => console.error("[forage] 자동 낚시 끄기 실패", e));
   return json(verdict, { headers: { "Cache-Control": "private, no-store" } });

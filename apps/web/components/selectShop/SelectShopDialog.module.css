@@ -1,0 +1,23 @@
+/* 11/29 「밤의 셀렉트숍」 창: 붕어빵 수레 창 틀(CartShopDialog) 그대로, 색만 밤 부티크로 (자두빛 벨벳 바탕 · 금 테 · 크림 글자).
+   공용 색 변수를 이 창 안에서만 바꿔 덮는다 (dialog.를 붙여 공용 .dialog보다 앞서게) */
+dialog.luxury {
+  --panel: rgba(30, 20, 36, 0.96);
+  --panel-solid: #1e1424;
+  --bg-deep: #150d1a;
+  --surface: #2b1f33;
+  --surface-hover: #362840;
+  --line: #4d3a52;
+  --line-strong: #7a6248;
+  --candle: #ecc66e;
+  --bone: #f4e8cc;
+  --text: #e6dccb;
+  --muted: #a8988e;
+  box-shadow:
+    0 0 0 2px #b8913f,
+    0 0 0 4px #1a1020,
+    0 10px 40px rgba(0, 0, 0, 0.6);
+}
+
+dialog.luxury [data-tier] {
+  background: linear-gradient(180deg, #23182b, #150d1a);
+}

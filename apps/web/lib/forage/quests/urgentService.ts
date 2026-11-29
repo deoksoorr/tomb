@@ -111,6 +111,7 @@ type Goal = { goal: number; cap: number };
 /** 그날 일정 (인스턴스 기억) */
 /**
  * 11/15 긴급 의뢰를 여는 서버인가: 테스트 서버는 늘, 운영은 URGENT_ENABLED=1일 때만 (운영 배포를 긴급 의뢰 없이 먼저 올리려고).
+ * 11/29 Vercel 미리보기는 TEST_SERVER=1이 없으면 운영처럼 URGENT_ENABLED를 따른다 (rpg/superHunter testServerEnv).
  * 꺼져 있으면 일정이 비어 의뢰·축제·납품·보상이 모두 없고, 화면의 [긴급] 칸·위쪽 막대도 뜨지 않는다
  */
 export function urgentEnabled(): boolean {

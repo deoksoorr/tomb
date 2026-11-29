@@ -109,7 +109,7 @@ export default function FireworkDialog({ onClose, onOpenShop }: { onClose: () =>
             </section>
             {stock.length === 0 ? (
               <EmptyHero icon="spark" title="가방에 폭죽이 없어요" actions={shop}>
-                상점 [폭죽] 칸에서 살 수 있어요. 쏘면 지금 채널 하늘에 터지고, 같은 채널 사람들이 모두 함께 봐요.
+                폭죽은 이제 상점에서 팔지 않아요. 이벤트나 보상으로 받으면 여기서 쏠 수 있어요.
               </EmptyHero>
             ) : (
               <ul className={styles.list} aria-label="가방의 폭죽">

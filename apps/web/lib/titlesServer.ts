@@ -1,6 +1,6 @@
 import type { Redis } from "@upstash/redis";
 import { redisClient } from "./redisUsage";
-import { champBoards, isPermanentUntil, MANAGER_TITLE_ID, RAFT_SET_IDS, TITLE_IDS, titleOfLook, type AvatarDye, type ChampBoard } from "@tomb/protocol";
+import { champBoards, isPermanentUntil, MANAGER_TITLE_ID, RAFT_SET_IDS, SELECT_VIP_TITLES, TITLE_IDS, titleOfLook, type AvatarDye, type ChampBoard } from "@tomb/protocol";
 import { env } from "./env";
 import { DEX_CATS, dexIdsOf, speciesOf } from "./forage/catalog";
 import { titlesOf } from "./forage/dexReward";
@@ -176,6 +176,12 @@ const SEASON_SET_METRIC: Readonly<Record<string, TitleMetric>> = {
   // 11/22 골목 붕어빵 수레 두 벌 (protocol ALLEY_SETS)
   "campus-hoodie": "ssCampus",
   "winter-date": "ssDate",
+  // 11/28 비밀 수레 「밤의 셀렉트숍」 두 벌 (protocol SELECT_SETS)
+  "winter-runway": "ssRunway",
+  "ski-resort": "ssPowder",
+  // 11/29 2차 두 벌
+  "hotel-lounge": "ssLounge",
+  "yacht-club": "ssYacht",
 };
 
 /** 11/19 계절 한정 세트 칭호 진행 수치 (지금 한 벌을 다 입었으면 1) */
@@ -281,6 +287,9 @@ async function cached(accountId: string, now: number) {
   const hit = memo().get(accountId);
   if (hit && now - hit.at < FACTS_TTL_MS) return hit;
   const [{ facts, equipped }, marks] = await Promise.all([readFacts(accountId, now), getTitleMarks().get(accountId)]);
+  // 11/29 「셀렉트숍 VIP」: 셀렉트숍 한 벌 칭호 넷을 모두 얻었는지 (지금 입은 것으로 닿았거나 예전에 알린 것 — 한 벌 칭호는 한 번 얻으면 남으니 같은 규칙)
+  const reached = new Set<string>(earnedTitleIds(facts));
+  facts.metrics.ssVip = SELECT_VIP_TITLES.every((id) => reached.has(id) || marks.announced.includes(id)) ? 1 : 0;
   const entry = { at: now, facts, marks, equipped };
   memo().set(accountId, entry);
   // 오래된 기억 정리 (인스턴스 메모리가 끝없이 늘지 않게)

@@ -90,6 +90,7 @@ import { SEA_DRUNK_MSG, seaDrunkBlocked, seaDrunkStep } from "./seaDrunk";
 import { FoodFx } from "../camp/foodFx";
 import { SeaForage } from "./seaForage";
 import { BungeoCartView } from "../world/BungeoCartView";
+import { SelectShopView } from "../world/SelectShopView";
 import { SeaLife } from "./seaLife";
 import { attachGoblin, type GoblinActor } from "../world/life/GoblinActor";
 import { SeaRides } from "./SeaRides";
@@ -174,6 +175,8 @@ export class SeaScene extends Phaser.Scene {
   private forage!: SeaForage;
   /** 11/23 골목 붕어빵 수레 (그 회차 자리가 이 맵일 때만 — world/BungeoCartView) */
   private bungeo: BungeoCartView | null = null;
+  /** 11/29 비밀 수레 「밤의 셀렉트숍」 (game/world/SelectShopView) */
+  private selectShop: SelectShopView | null = null;
   /** 11/16 포구 주민 (돌아다니는 유령들 — game/sea/seaLife) */
   private life: SeaLife | null = null;
   /** 11/26 황금 고블린 (바닷가 고블린 그리기·잡기, 다른 맵이면 마을행 정류장 쪽 화살표) */
@@ -449,8 +452,16 @@ export class SeaScene extends Phaser.Scene {
       map: "sea",
       reduced: h.reduced,
       colliders: this.map.colliders,
-      clock: () => h.net.serverNow(),
       setItems: (items) => this.map.setCartItems(items.map((t): SeaInteractable => ({ id: t.id, kind: "bungeo", x: t.x, y: t.y, r: t.r, label: t.label }))),
+    });
+    this.selectShop = new SelectShopView({
+      scene: this,
+      map: "sea",
+      reduced: h.reduced,
+      colliders: this.map.colliders,
+      concept: () => seaConceptNow(),
+      setItems: (items) => this.map.setCartItems(items.map((t): SeaInteractable => ({ id: t.id, kind: "selectshop", x: t.x, y: t.y, r: t.r, label: t.label })), "selectshop"),
+      talk: { atlas: h.atlas, player: () => this.player ?? null, labelScale: () => this.rig.labelScale },
     });
     this.forage = new SeaForage({ scene: this, atlas: h.atlas, reduced: h.reduced, colliders: this.map.colliders, player: () => this.player, net: () => h.net, seats: () => this.seats, remotes: () => this.remotes, toast: (m) => this.toast(m), tide: () => this.tide });
     this.life = new SeaLife({ scene: this, atlas: h.atlas, sfx: h.sfx, reduced: h.reduced, player: () => this.player, net: () => h.net, water: () => this.map.waterState, override: this.hourOverride });
@@ -1329,6 +1340,13 @@ export class SeaScene extends Phaser.Scene {
         pl.faceTo(o.x, o.y - 10, now);
         bridge.emit("portal:open", { kind: "bungeo", at: { map: "sea", x: Math.round(pl.x), y: Math.round(pl.y) } });
         break;
+      case "selectshop":
+        // 11/29 비밀 수레 「밤의 셀렉트숍」 — 말을 건 자리를 같이 (서버가 수레 가까이인지 본다)
+        if (this.rest) this.leaveRest(now);
+        if (pl.sitting) pl.stand(now, this.seatReq);
+        pl.faceTo(o.x, o.y - 10, now);
+        bridge.emit("portal:open", { kind: "selectshop", at: { map: "sea", x: Math.round(pl.x), y: Math.round(pl.y) } });
+        break;
       case "keeper":
         // 11/16 등대지기: 다음 갯벌 열리는 때 셋
         this.toast(keeperTideText(Date.now()));
@@ -1531,6 +1549,7 @@ export class SeaScene extends Phaser.Scene {
     const view = this.rig.frameView(this.view);
     this.expr.update(now);
     this.bungeo?.update(now);
+    this.selectShop?.update(now);
     this.meScreen.update(pl.x, pl.y);
     pl.view.sync(now, s);
     const L = this.atmos.levels;
@@ -1692,6 +1711,7 @@ export class SeaScene extends Phaser.Scene {
       this.fireworks?.addLights(lit);
       this.forage.f.addLights(lit);
       this.bungeo?.addLights(lit);
+      this.selectShop?.addLights(lit);
       this.life?.addLights(lit);
       this.goblin?.addLights(lit);
       // 11/16 r19 오징어잡이배 · 등대 빛줄기도 밤 어둠을 밝혀요
@@ -2009,6 +2029,8 @@ export class SeaScene extends Phaser.Scene {
     this.forage?.f.destroy();
     this.bungeo?.destroy();
     this.bungeo = null;
+    this.selectShop?.destroy();
+    this.selectShop = null;
     this.life?.destroy();
     this.life = null;
     this.housing?.destroy();

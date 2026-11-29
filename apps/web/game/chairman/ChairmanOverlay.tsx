@@ -538,7 +538,7 @@ export default function ChairmanOverlay() {
           <div className={s.card} role="dialog" aria-label="멈춤">
             <p>잠깐 멈췄어요</p>
             {/* 11/22 사용자 「안내글 나올 때 일시정지 → 나가기가 바로 안 된다」: 브리핑(시작 전)이면 기록 없이 바로 마을로 */}
-            {/* 11/22 유료 판은 하루 한 번 판을 돌려준다 (서버 /abort — 판 시작 90초 안) */}
+            {/* 11/22 유료 판은 하루 한 번 판을 돌려준다 (서버 /abort — 판 시작 50초 안, lib/chairman/rules CHAIR_REFUND_MS) */}
             {brief !== null && <QuitNote text={chairQuitNote({ practice: play.practice, refundLeft: play.refundLeft ?? 0, late: !play.practice && (play.refundLeft ?? 0) > 0 && refundLate })} />}
             <div className={s.btns}>
               <button type="button" className={s.btn} onClick={resume} autoFocus>

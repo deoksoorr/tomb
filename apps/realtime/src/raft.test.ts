@@ -5,11 +5,15 @@ import {
   CAMP_RAFTS,
   DIR,
   RAFT_EJECT_GRACE_MS,
+  RAFT_RENEW_WINDOW_MS,
+  RAFT_TICKET_MS,
   STATE,
   campRaftExit,
   campRaftSpots,
   encodeEvent,
   encodeMove,
+  signGrant,
+  verifyGrant,
   type C2S,
   type Grant,
   type S2C,
@@ -17,13 +21,14 @@ import {
 } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
 import { ChannelCore, type ChannelHost, type JoinTicket } from "./channel";
+import { GrantOnce } from "./grantOnce";
 import { RaftBoard } from "./rafts";
 
 // 11/27 좌대 입장권: 입장권 없이 좌대 마루에 못 올라간다 (실시간 서버가 판정), 끝나면 내려보낸다
 
 type Conn = { id: string; out: (string | ArrayBuffer)[] };
 
-function setup() {
+function setup(verify?: (token: string) => Promise<Grant | null>, once?: { claimNonce: ChannelHost<Conn>["claimNonce"]; claimGlobal: NonNullable<ChannelHost<Conn>["claimGlobal"]> }) {
   const saved: { rafts?: unknown } = {};
   const host: ChannelHost<Conn> = {
     send: (c, d) => void c.out.push(d),
@@ -36,8 +41,9 @@ function setup() {
     lastPing: () => 0,
     visitorJoined: () => {},
     visitorLeft: () => {},
-    verifyGrant: async (token) => JSON.parse(token) as Grant,
-    claimNonce: () => true,
+    verifyGrant: verify ?? (async (token) => JSON.parse(token) as Grant),
+    claimNonce: once?.claimNonce ?? (() => true),
+    ...(once ? { claimGlobal: once.claimGlobal } : {}),
     channelNo: () => 1,
     raftsChanged: (snap) => void (saved.rafts = snap),
   };
@@ -151,6 +157,41 @@ describe("11/27 좌대 입장권 (실시간 서버)", () => {
     expect(core.peer(1)!.state).toBe(STATE.swim);
     expect(boards(b).at(-1)?.b).toEqual([]);
     expect(core.raftDue()).toBeNull();
+  });
+  it("11/29 끝나기 10분 전에 연장한 증서(새 nonce, 끝 = 지금 + 10분 + 2시간)도 진짜 검증·한 번만 확인을 지나 옛 끝에 내려보내지 않는다", async () => {
+    const secret = "s".repeat(32);
+    // 채널 기록 + 로비 한 번만(GrantOnce) — 실제 구성과 같은 두 겹
+    const local = new Set<string>();
+    const kv = new Map<string, number>();
+    const lobby = new GrantOnce({ get: (k) => kv.get(k), put: (k, v) => void kv.set(k, v), delete: (k) => void kv.delete(k), list: (pre) => [...kv].filter(([k]) => k.startsWith(pre)) });
+    const { core, join } = setup((token) => verifyGrant(secret, token), {
+      claimNonce: (k) => (local.has(k) ? false : (local.add(k), true)),
+      claimGlobal: async (k, until) => lobby.claim(k, until),
+    });
+    const now = Date.now();
+    const exp = Math.floor(now / 1000) + 60;
+    const oldU = now + RAFT_RENEW_WINDOW_MS;
+    const a = join("a", { spawn: { x: R(5).x, y: R(5).y + 9 } });
+    const settle = async (u: number) => {
+      for (let i = 0; i < 30 && core.raftDue() !== u + RAFT_EJECT_GRACE_MS; i++) await flush();
+    };
+    // 산 증서 (nonce A) → 10분 남은 때 연장 증서 (새 nonce B) — 증서 메시지는 연결당 1초 간격
+    const bought = await signGrant(secret, { kind: "raft", visitorId: "a", ch: 1, n: 5, until: oldU, exp, nonce: "buyA" });
+    core.message(a, send({ t: "raft", grant: bought }), 2000);
+    await settle(oldU);
+    expect(core.raftDue()).toBe(oldU + RAFT_EJECT_GRACE_MS);
+    const newU = oldU + RAFT_TICKET_MS;
+    const renewed = await signGrant(secret, { kind: "raft", visitorId: "a", ch: 1, n: 5, until: newU, exp, nonce: "renewB" });
+    core.message(a, send({ t: "raft", grant: renewed }), 3500);
+    await settle(newU);
+    expect(core.raftDue()).toBe(newU + RAFT_EJECT_GRACE_MS);
+    expect(boards(a).at(-1)?.b).toEqual([{ n: 5, name: "a님", u: newU }]);
+    // 옛 증서를 다시 보내도 한 번만이라 끝이 되돌아가지 않는다
+    core.message(a, send({ t: "raft", grant: bought }), 5000);
+    for (let i = 0; i < 10; i++) await flush();
+    expect(core.raftDue()).toBe(newU + RAFT_EJECT_GRACE_MS);
+    core.raftCheck(oldU + RAFT_EJECT_GRACE_MS + 1000);
+    expect(outs(a)).toHaveLength(0);
   });
   it("입장 자리가 남의 좌대 마루면 내려보낸다", () => {
     const { core, join } = setup();

@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { CAMP_HOME_KIND_NAME, inAppLabel, type CampHomeKind, type LobbyInfo, type MaintState } from "@tomb/protocol";
+import type { AdminCartView } from "@/lib/adminCarts";
 import type { AdminDashboardResponse, CountRow } from "@/lib/adminDashboard";
 import { onlineView } from "@/lib/adminOnlineView";
 import { REF_LABELS } from "@/lib/analytics";
@@ -74,6 +75,7 @@ export default function DashboardPanel({ toast, onAuthLost, lobby, graveCount, r
   const [again, setAgain] = useState(0);
   const dashLoad = usePanelLoad(() => logsAdminApi.dashboard(), [version, again], toast, onAuthLost);
   const dash = dashLoad.data;
+  const carts = usePanelLoad(() => logsAdminApi.carts(), [version], toast, onAuthLost);
   const report = usePanelLoad(() => opsAdminApi.analytics(range), [version, range], toast, onAuthLost).data;
   const seriesReady = report?.range === range;
   const econ = usePanelLoad(() => adminApi.economy(1), [version], toast, onAuthLost).data;
@@ -102,6 +104,11 @@ export default function DashboardPanel({ toast, onAuthLost, lobby, graveCount, r
         <OnlineCard lobby={lobby} online={part("online")} />
         <MaintCard state={part("maint")} toast={toast} fail={fail} onDone={() => setAgain((n) => n + 1)} />
         <ConceptCard concept={part("concept")} toast={toast} fail={fail} />
+      </div>
+      {/* 11/29 비밀 수레 둘: 지금 열렸는지 · 자리 · 다음 출현 (관리자 화면에만) */}
+      <div className={d.grid3}>
+        <CartCard title="셀렉트숍" now={carts.data?.now} v={carts.data ? carts.data.select : carts.error ? null : undefined} />
+        <CartCard title="붕어빵 수레" now={carts.data?.now} v={carts.data ? carts.data.bungeo : carts.error ? null : undefined} />
       </div>
 
       <div className={d.todo} aria-label="처리할 일">
@@ -258,6 +265,45 @@ function OnlineCard({ lobby, online }: { lobby: LobbyInfo | "error" | null; onli
             </span>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+const CART_MAP: Record<string, string> = { village: "마을", sea: "바닷가", camp: "캠핑장" };
+const CART_DAY = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", weekday: "short" });
+const CART_HM = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** 11/29 비밀 수레 한 장: 지금 열렸으면 「맵 · 자리 · 몇 시까지」, 다음 출현 「12/3 (목) 21:10~22:40 · 맵 · 자리」 */
+function CartCard({ title, now, v }: { title: string; now: number | undefined; v: AdminCartView | null | undefined }) {
+  const left = v?.open && now ? Math.max(0, Math.round((v.open.closesAt - now) / 60_000)) : 0;
+  return (
+    <div className={styles.card}>
+      <div className={styles.cardHead}>
+        <h3 className={styles.cardTitle}>{title}</h3>
+        <span className={ops.muted}>관리자 화면에만 보여요</span>
+      </div>
+      {v === undefined ? (
+        <Loading inline />
+      ) : v === null ? (
+        <p className={ui.hint}>일정을 읽지 못했어요.</p>
+      ) : (
+        <>
+          <p className={d.stateLine}>
+            <span className={cx(ops.tag, v.open ? ops.tagOk : undefined)}>{v.open ? "지금 열려 있어요" : "닫혀 있어요"}</span>
+            {v.open && (
+              <span className={d.stateSub}>
+                {CART_MAP[v.open.map] ?? v.open.map} · {v.open.spot} · {CART_HM.format(v.open.closesAt)}까지 ({left}분 남음)
+              </span>
+            )}
+          </p>
+          <p className={d.cartNext}>
+            다음 출현:{" "}
+            {v.next
+              ? `${CART_DAY.format(v.next.opensAt)} ${CART_HM.format(v.next.opensAt)}~${CART_HM.format(v.next.closesAt)} · ${CART_MAP[v.next.map] ?? v.next.map} · ${v.next.spot}`
+              : "남은 일정이 없어요."}
+          </p>
+        </>
       )}
     </div>
   );

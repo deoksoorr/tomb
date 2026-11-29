@@ -84,6 +84,14 @@
   font-size: 12.5px;
 }
 
+/* 11/29 비밀 수레 카드: 다음 출현 줄 */
+.cartNext {
+  margin: 8px 0 0;
+  color: var(--ad-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
 .confirmText {
   margin: 0 0 10px;
   line-height: 1.5;

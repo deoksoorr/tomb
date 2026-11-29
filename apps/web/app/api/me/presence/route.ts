@@ -14,6 +14,7 @@ import { referralOnPresence } from "@/lib/referralService";
 import { ensureLotterySettled } from "@/lib/lotteryService";
 import { ensureGhostNotice } from "@/lib/sea/ghostService";
 import { STAY_TICK_MINUTES } from "@/lib/attendStay";
+import { presenceOnline } from "@/lib/presenceOnline";
 import type { PresenceResponse } from "@/lib/types";
 
 /**
@@ -24,6 +25,8 @@ import type { PresenceResponse } from "@/lib/types";
  * 운영자는 지갑을 채워야 해서, lite가 없는 옛 화면은 응답 모양을 지키려고 예전처럼 me 전체.
  * `?sid=`(화면마다 하나): 숨긴 탭은 30분마다 한 번만 보내므로, 같은 화면의 연달은 기록이면 흐른 시간만큼 몰아서 센다
  * (규칙·부정 방지는 lib/store/types.ts presenceCatchup)
+ * 11/29 실시간 서버에 연결이 없는 계정(API만 부르는 스크립트 등)은 기록하지 않는다 → earned 0, 오늘 머문 시간도 그대로
+ * (어느 맵·채널이든 연결만 있으면 된다. 실시간 서버에 닿지 못하면 센다 — lib/presenceOnline)
  */
 const SID_RE = /^[A-Za-z0-9_-]{8,32}$/;
 export const POST = handler(async (req) => {
@@ -32,7 +35,8 @@ export const POST = handler(async (req) => {
   const accounts = getAccounts();
   const now = serverNow(visitorId); // 운영은 Date.now() (개발 QA만 시계를 앞당길 수 있다)
   const rawSid = req.nextUrl.searchParams.get("sid") ?? "";
-  const tick = await accounts.presenceTick(visitorId, kstDay(now), now, SID_RE.test(rawSid) ? rawSid : "");
+  const online = await presenceOnline(visitorId, now);
+  const tick = online ? await accounts.presenceTick(visitorId, kstDay(now), now, SID_RE.test(rawSid) ? rawSid : "") : null;
   const earned = tick?.earned ?? 0;
   // 자동 낚시: 숨은 탭에서도 오는 이 기록을 "접속해 있음" 신호로 쓴다 (끊긴 구간은 세지 않게). 실패해도 머무르기는 그대로
   // 11/27 실시간 서버에 연결이 없으면 늘리지 않고, 켠 자리(맵·채널)를 떠났으면 끈다 (lib/forage/autoSpot)

@@ -85,10 +85,18 @@ describe("11/16 칭호 능력 갈래 표", () => {
       const hit = want.find(([re]) => re.test(id));
       if (hit) expect([id, TITLE_PERK_GROUP[id]]).toEqual([id, hit[1]]);
     }
-    // 신화(서버에 한 사람)는 모두 야근 빌딩 끝판 기록 → 야근 빌딩 갈래 신화 값
-    const mythic = TITLES.filter((t) => t.grade === "mythic");
+    // 신화(서버에 한 사람 — holder)는 모두 야근 빌딩 끝판 기록 → 야근 빌딩 갈래 신화 값
+    const mythic = TITLES.filter((t) => t.grade === "mythic" && t.holder);
     expect(mythic.map((t) => t.id).sort()).toEqual(["t_first100", "t_first30", "t_first50", "t_firstEnh15", "t_firstStar100", "t_topFloor", "t_weekFloor"]);
     for (const t of mythic) expect(titlePerk(t.id)).toMatchObject({ group: "tower", towerSec: 9, speed: GRADE_SPEED.mythic });
+    // 11/28 비밀 수레 「밤의 셀렉트숍」 한 벌 칭호: 신화 능력이지만 서버에 한 사람이 아니다 (산 사람 누구나 — holder 없음)
+    expect(TITLES.filter((t) => t.grade === "mythic" && !t.holder).map((t) => t.id).sort()).toEqual(["t_ssLounge", "t_ssPowder", "t_ssRunway", "t_ssVip", "t_ssYacht"]);
+    // 11/29 2차: VIP 라운지 = 의뢰 도장 · 요트 클럽 회원 = 큰 물고기 · 셀렉트숍 VIP = 가구 할인 (다섯이 모두 다른 갈래)
+    expect(titlePerk("t_ssLounge")).toMatchObject({ group: "quest", questStamp: PERK_VALUES.quest.mythic, speed: GRADE_SPEED.mythic });
+    expect(titlePerk("t_ssYacht")).toMatchObject({ group: "fish", bigFish: PERK_VALUES.fish.mythic, speed: GRADE_SPEED.mythic });
+    expect(titlePerk("t_ssVip")).toMatchObject({ group: "house", houseDiscount: PERK_VALUES.house.mythic, speed: GRADE_SPEED.mythic });
+    expect(titlePerk("t_ssRunway")).toMatchObject({ group: "look", discount: PERK_VALUES.look.mythic, speed: GRADE_SPEED.mythic });
+    expect(titlePerk("t_ssPowder")).toMatchObject({ group: "stay", stayBonus: PERK_VALUES.stay.mythic, speed: GRADE_SPEED.mythic });
     expect(TITLE_PERK_GROUP.t_mgr).toBe("none");
   });
 

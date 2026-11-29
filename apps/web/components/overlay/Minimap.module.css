@@ -141,6 +141,39 @@
   color: #ffd9a0;
 }
 
+/* 11/29 운영자 전용 셀렉트숍 자리: 운영자 딱지와 같은 보랏빛 바탕 금색 글자 + 금빛 마름모 핀 (맵 이름 딱지보다 위) */
+.label[data-group="staff"] {
+  z-index: 2;
+  background: #2a1838;
+  box-shadow: 0 0 0 1px #ffd36a;
+  color: #ffd36a;
+}
+
+.staffPin {
+  position: absolute;
+  z-index: 2;
+  width: 9px;
+  height: 9px;
+  margin: -5px 0 0 -5px;
+  border: 2px solid #14110d;
+  background: #ffd36a;
+  box-shadow: inset 0 0 0 2px #fff6cf;
+  transform: rotate(45deg);
+  animation: staffPin 1.2s steps(2, end) infinite;
+}
+
+@keyframes staffPin {
+  50% {
+    background: #fff6cf;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .staffPin {
+    animation: none;
+  }
+}
+
 /* 다른 맵으로 가는 정류장: 가는 곳 색 딱지에 어두운 글자 (캠핑장행 초록 · 바닷가행 바다 · 마을행 노랑) */
 .label[data-group="bus"],
 .chip[data-group="bus"] {

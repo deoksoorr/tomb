@@ -107,6 +107,10 @@ describe("11/19 멍냥 분양소 품종 펫 연결", () => {
   it("기존 펫(dirs 없음)은 하나도 안 바뀐다: 마지막 걸은 방향 기억을 끈 예전 동작과 매 장면 명령이 똑같다 (네 방향·물·멈춤 모두)", () => {
     // 11/20 계절 보따리상 새 펫 넷도 네 방향 (seasonSetFx3 — 품종 펫과 같은 dirs)
     const SEASON_FOUR = ["ye_raccoon", "su_goat", "ic_penguin", "fr_snowbun"];
+    // 11/29 셀렉트숍 리본 말티즈도 네 방향 (selectPets — 품종 펫과 같은 dirs)
+    SEASON_FOUR.push("ns_maltese");
+    // 11/29 2차 진주 목걸이 페르시안도 네 방향
+    SEASON_FOUR.push("ns_persian");
     const old = Object.entries(COSMETIC_FX).filter(([id, s]) => s.kind === "pet" && !BREED_IDS.includes(id) && !SEASON_FOUR.includes(id));
     expect(old.length).toBeGreaterThan(20);
     /** 같은 입력을 두 sim에 넣는다: b는 매번 petFace를 -1(아직 안 걸음 = 예전 옆모습만)로 되돌린다 */

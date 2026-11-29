@@ -1,6 +1,5 @@
 import { CAMP_FIRE, CAMP_HOME_SEATS, CAMP_SEATS, SNOWMAN_GAP, campSnowSpotOk } from "@tomb/protocol";
 import { CAMP_GATHER_NODES } from "@/lib/forage/catalog";
-import { BUNGEO_SPOTS, bungeoTalks, bungeoVendorAt } from "@/lib/bungeo/cart";
 import * as Lay from "./campLayout";
 import { campMeltAt } from "./campWinter";
 import type { BallSize } from "./snowmanArt";
@@ -68,7 +67,8 @@ export function snowPlaceOk(x: number, y: number, others: Iterable<Pt> = []): bo
 // 11/26 폭포 계곡 개편: 정류장 앞 · 펜션 정원 · 족욕탕 아래 · 카라반 골목 · 계곡 건너 · 저수지 둑 · 캠프파이어 존 둘레
 const PILE_ANCHORS: readonly Pt[] = [
   { x: 330, y: 620 },
-  { x: 250, y: 440 },
+  // 11/29 밤에만 서는 상점 자리 옆을 비운 결과 그대로 (자리 목록은 서버 전용이라 화면에서 빼고 앵커를 옮겼다 — 시험 bungeoSpots.test가 겹침을 본다)
+  { x: 278, y: 440 },
   { x: 372, y: 300 },
   { x: 470, y: 480 },
   { x: 560, y: 620 },
@@ -110,8 +110,6 @@ export function campSnowPiles(): readonly Pt[] {
         if (CAMP_GATHER_NODES.some((n) => Math.hypot(n.x - x, n.y - y) < PILE_NODE_GAP)) continue;
         // 11/26 집 앞마당 자리·일어서는 자리 바로 옆이면 E가 눈 뭉치기로 가서 앉지 못했다 (카라반 3·6번 앞마당 — 자리가 자리 끝까지 나온다)
         if (CAMP_HOME_SEATS.some((q) => Math.hypot(q.x - x, q.y - y) < PILE_SEAT_GAP || Math.hypot(q.x + (q.standDx ?? 0) - x, q.y + (q.standDy ?? 9) - y) < PILE_SEAT_GAP)) continue;
-        // 11/26 밤에만 서는 상점 자리(수레 몸통·장수·말 걸기)는 비운다
-        if (BUNGEO_SPOTS.some((s) => s.map === "camp" && [{ x: s.x, y: s.y - 20 }, bungeoVendorAt(s), ...bungeoTalks(s)].some((p) => Math.hypot(p.x - x, p.y - y) < PILE_SEAT_GAP + 8))) continue;
         if (out.some((p) => Math.hypot(p.x - x, p.y - y) < 120)) continue;
         bd = d;
         best = { x, y };

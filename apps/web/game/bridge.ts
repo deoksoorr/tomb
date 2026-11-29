@@ -146,7 +146,7 @@ export type GameEvents = {
   // 11/19 seasonCos = 광장 「계절 보따리상」(기간 한정 코디), seasonFurn = 「가구 보따리상」(기간 한정 가구 — 노점 그림이 나오면 월드에 세운다)
   // 11/19 mungnyang = 동물원 정문 왼쪽 「분양사 보리」(강아지·고양이 분양 — components/mungnyang)
   // 11/20 office = 야근 빌딩 오른쪽 「총무팀 문대리」(사무실 가구 — components/office)
-  "portal:open": { kind: "hunt" | "housing" | "shrine" | "telescope" | "wish" | "haunt" | "tower" | "lottery" | "seasonCos" | "seasonFurn" | "mungnyang" | "office" | "bungeo"; houseId?: string; lot?: number; zone?: "sea" | "camp"; /** 11/26 캠핑장 분양 창: 말을 건 분양 NPC가 파는 종류 하나 (caravan 언젠가 씨 · pension 소슬댁 · rural 순이 할머니) */ camp?: "caravan" | "pension" | "rural"; /** 11/23 붕어빵 수레: 말을 건 맵·자리 (서버가 수레 가까이인지 본다) */ at?: { map: MapId; x: number; y: number } };
+  "portal:open": { kind: "hunt" | "housing" | "shrine" | "telescope" | "wish" | "haunt" | "tower" | "lottery" | "seasonCos" | "seasonFurn" | "mungnyang" | "office" | "bungeo" | "selectshop"; houseId?: string; lot?: number; zone?: "sea" | "camp"; /** 11/26 캠핑장 분양 창: 말을 건 분양 NPC가 파는 종류 하나 (caravan 언젠가 씨 · pension 소슬댁 · rural 순이 할머니) */ camp?: "caravan" | "pension" | "rural"; /** 11/23 붕어빵 수레 · 11/29 셀렉트숍: 말을 건 맵·자리 (서버가 수레 가까이인지 본다) */ at?: { map: MapId; x: number; y: number } };
   /** 11/16 포구 오두막이 바뀌었다 (분양·겉모습·넓히기·이름) → 바닷가 장면이 오두막을 다시 받아 그린다 (myHouseId = 내 오두막 — 문패 「(내 집)」) */
   "sea:cottages": { myHouseId: string | null };
   /** 11/16 바닷가에서 그 오두막 터 앞으로 (내 집 가기) */
@@ -285,7 +285,7 @@ export type GameEvents = {
   "camp:raft:grant": { grant: string; status: RaftStatusResponse };
   /** 매표소 창이 새로 읽은 상태 (장면이 내 좌대·막이를 맞춘다) */
   "camp:raft:status": RaftStatusResponse;
-  /** 끝나기 1분 전 내 좌대 위: 연장 칸 (null = 닫기). at = 화면 시계로 끝나는 시각 */
+  /** 끝나기 10분 전부터 내 좌대 위: 연장 칸 (null = 닫기). at = 화면 시계로 끝나는 시각 */
   "camp:raft:prompt": RaftPrompt | null;
   /** 캠핑장에 있는 동안 이 채널 내 입장권 (null = 없음·캠핑장 밖) — 남은 시간 게이지 */
   "camp:raft:ticket": RaftTicket | null;
@@ -412,6 +412,8 @@ export type UiEvents = {
   "ui:blockKeys": { blocked: boolean };
   /** 31번: 내 계정이 운영자 계정인지 (sticky). 내 캐릭터를 저승사자 차림·"운영자" 배지로 그린다 */
   "me:staff": { on: boolean };
+  /** 11/29 운영자 전용: 지금 열린 셀렉트숍 자리 (sticky — 운영자 일정 API를 받은 운영자 화면만 보낸다, 닫히면 null). 미니맵·큰 지도 금빛 표시 */
+  "staff:selectMark": { mark: { map: string; x: number; y: number } | null };
   /** 11/24 회장님 독대 지난주 1위 혜택 갈래 (sticky, 내 정보 me.chair — 2관왕이면 마을 걷기 +2%, lib/chairPerks chairSpeedAdd). 아니면 null */
   "me:chair": { perk: ChairPerk | null };
   /** 내 도감 100% 배지 (종류별 비트, sticky). 내 캐릭터 이름표 옆에 그린다 (다른 사람에겐 입장 토큰으로 간다) */
@@ -651,6 +653,7 @@ const STICKY = new Set<keyof AllEvents>([
   "village:data",
   "forage:nodes",
   "me:staff",
+  "staff:selectMark",
   "me:chair",
   "me:dex",
   "me:sprout",

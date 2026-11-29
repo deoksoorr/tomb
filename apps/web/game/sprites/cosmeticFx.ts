@@ -11,6 +11,8 @@ import { LIGHTS_UP as BUNGEO_LIGHTS_UP } from "./bungeoFx";
 import { SEASON_FX, SEASON_FX_ART, SEASON_GEAR_FX, SEASON_SET_FX, seasonAura, seasonFxIconGrid, type SeasonMotion } from "./seasonSetFx";
 import { raftSetWorn, seasonSetsOfLook } from "@tomb/protocol";
 import { RAFT_FX_ART, RAFT_SET_FX, raftSetAura } from "./raftSetFx";
+import { LOUNGE_LABEL_UP, SELECT_FX, SELECT_FX_ART, SELECT_SET_FX, selectAuraItem, selectFxIconGrid, SelectSetSim } from "./selectFx";
+import { SELECT_PET_ART, SELECT_PET_FX, selectPetIconGrid } from "./selectPets";
 import { METEOR_FX, METEOR_FX_ART, meteorAura, meteorIcon } from "./meteorFx";
 import { CHAIR_CROWN_UP, CHAIR_DUO_UP, CHAIR_FLAME_UP, CHAIR_FX, CHAIR_FX_ART, CHAIR_GEAR_FX, chairAura, chairIcon, type ChairMotion } from "./chairFx";
 import { Grid, parseHex, type Color } from "./pixel";
@@ -1151,6 +1153,10 @@ export const FX_ART = {
   ...BREED_ART,
   // 11/27 좌대 영구 한 벌 「금빛 월척」 (raftSetFx.ts)
   ...RAFT_FX_ART,
+  // 11/28 비밀 수레 「밤의 셀렉트숍」 발자국·세트 연출 (selectFx.ts)
+  ...SELECT_FX_ART,
+  // 11/29 셀렉트숍 펫 둘 (selectPets.ts — 리본 말티즈 · 금빛 갈기 백마)
+  ...SELECT_PET_ART,
 } satisfies Record<string, ArtDef>;
 
 export type FxArtId = keyof typeof FX_ART;
@@ -1180,12 +1186,12 @@ type PetSpec = { kind: "pet"; art: FxArtId; hover: number; fps: number; idleFps:
 /** glowArt = 11/19 밤에 흔적마다 같은 프레임의 빛을 더해 그린다 (꼬마전구 발자국) */
 /** fade = 11/20 발자국처럼 좌우 번갈아 찍히고, 지날수록 그림 프레임이 차례로 바뀐다 (흐려지는 발자국 — 또렷 → 안개) */
 /** spread = 11/20 밟은 자리에 작게 찍혀 번진다 (성에 발자국), cycle = 11/20 걸음을 세어 이 차례로 그림 프레임을 고른다 (사흘째 발자국 운동화·운동화·슬리퍼 — 좌우 발은 뒤집기) */
-type TrailSpec = { kind: "trail"; art: FxArtId; step: number; life: number; motion: "prints" | "splash" | "rise" | "scatter" | "pop" | "fade" | "spread"; light?: boolean; glowArt?: FxArtId; cycle?: readonly number[] };
+type TrailSpec = { kind: "trail"; art: FxArtId; step: number; life: number; motion: "prints" | "splash" | "rise" | "scatter" | "pop" | "fade" | "spread" | "tap" | "puff"; light?: boolean; glowArt?: FxArtId; cycle?: readonly number[] };
 /** 추가분 2: fall = 머리 위에서 떨어짐, float = 옆에서 떠오름, steam = 머리 위로 김, ring = 몸 둘레를 돈다 (art로 그림을 고른다) */
 type AuraSpec = {
   kind: "aura";
   /** tier* = 25번 프리미엄 외형 등급 연출 (꾸미기가 아니라 몸에 딸린다) */
-  motion: "orbit" | "snow" | "petals" | "cloud" | "notes" | "zzz" | "fall" | "float" | "steam" | "ring" | "tierFine" | "tierRare" | "tierLegend" | "champ" | "qFireflies" | "qNightfish" | "qCapeDust" | "qLamp" | "qSnowGlobe" | "qSnowPuff" | "qWishGlow" | "uSiren" | "gMist" | "mtMeteor" | "jwGold" | ChairMotion | XmasMotion | SeasonMotion;
+  motion: "orbit" | "snow" | "petals" | "cloud" | "notes" | "zzz" | "fall" | "float" | "steam" | "ring" | "tierFine" | "tierRare" | "tierLegend" | "champ" | "qFireflies" | "qNightfish" | "qCapeDust" | "qLamp" | "qSnowGlobe" | "qSnowPuff" | "qWishGlow" | "uSiren" | "gMist" | "mtMeteor" | "jwGold" | "nsRunway" | "nsPowder" | "nsLounge" | "nsYacht" | "nsChand" | "nsSpray" | ChairMotion | XmasMotion | SeasonMotion;
   art?: FxArtId;
   light?: boolean;
   /** champ = 주간 랭킹 1위 오라 테마 (champTheme) */
@@ -1268,6 +1274,10 @@ export const COSMETIC_FX: Readonly<Record<string, FxSpec>> = {
   ...CHAIR_FX,
   // 11/19 멍냥 분양소 품종 펫 (petBreeds.ts — 네 방향 dirs)
   ...BREED_FX,
+  // 11/28 비밀 수레 「밤의 셀렉트숍」 발자국 둘 (selectFx.ts — tap·puff)
+  ...SELECT_FX,
+  // 11/29 셀렉트숍 펫 둘 (selectPets.ts — 말티즈는 네 방향 dirs, 백마는 타는 펫 horse)
+  ...SELECT_PET_FX,
 };
 
 /** 이 펫이 타는 펫이면 그 그림 종류 (아니면 null) */
@@ -1547,6 +1557,8 @@ export class CosmeticFxSim {
   private itemDye: Readonly<Record<string, string>> = {};
   /** 11/22 염색한 날개: 아이템 id → 그림 변형(색 hex) · 특수 색 */
   private wingDye = new Map<string, { tex: string; fx: DyeFxPart | null }>();
+  /** 11/28 셀렉트숍 세트 연출 상태 (지나온 자리의 레드카펫·스키 자국, 점프) */
+  private readonly sel = new SelectSetSim();
   /** 특수 색 박자를 아바타마다 어긋나게 (DyeFxView salt와 같은 뜻) */
   private readonly salt = Math.floor(Math.random() * 1000);
 
@@ -1597,7 +1609,7 @@ export class CosmeticFxSim {
     if (theme >= 0) next.push(["@champ", { kind: "aura", motion: "champ", theme, light: true }]);
     // 11/19 계절 한정 세트를 한 벌 다 입으면 덤 연출 (첫눈 출근길 = 발밑 눈송이 반짝)
     for (const set of seasonSetsOfLook(look)) {
-      const fx = SEASON_SET_FX[set.id];
+      const fx = SEASON_SET_FX[set.id] ?? SELECT_SET_FX[set.id];
       if (fx) next.push([`@set:${set.id}`, fx]);
     }
     // 11/27 좌대 영구 한 벌 「금빛 월척」 (game/sprites/raftSetFx — 발밑 금빛 윤슬 + 금 잉어)
@@ -1651,6 +1663,8 @@ export class CosmeticFxSim {
       else if (s.kind === "aura" && s.motion === "chDuoCrown") top = Math.max(top, artTop + CHAIR_DUO_UP);
       // 11/22 거리 전구 오라: 머리 위 전구 줄 위로 이름표를 올린다 (bungeoFx LIGHTS_UP + 한 칸)
       else if (s.kind === "aura" && s.motion === "bgLights") top = Math.max(top, artTop + BUNGEO_LIGHTS_UP + 1);
+      // 11/29 셀렉트숍 「VIP 라운지」 한 벌: 머리 위 샹들리에 위로 이름표·칭호를 올린다 (운영자 11/29 — 한 벌일 때만)
+      else if (s.kind === "aura" && s.motion === "nsLounge") top = Math.max(top, artTop + LOUNGE_LABEL_UP);
     }
     return top;
   }
@@ -1947,7 +1961,7 @@ export class CosmeticFxSim {
           this.stepAlt ^= 1;
           this.stepN++;
           const side = this.stepAlt ? 1 : -1;
-          const prints = s.motion === "prints" || s.motion === "fade";
+          const prints = s.motion === "prints" || s.motion === "fade" || s.motion === "tap" || s.motion === "puff";
           const p: Part = {
             // 발자국은 좌우 발을 번갈아, 나머지는 살짝 흩어서. 새 흔적은 발 앞이 아닌 지나온 자리(진행 방향 반대쪽)에 찍는다
             x: Math.round(f.x - hx * TRAIL_BEHIND + (prints ? side * 2 * Math.abs(hy) : (Math.random() - 0.5) * 6)),
@@ -1997,6 +2011,22 @@ export class CosmeticFxSim {
         case "scatter": {
           const hop = u < 0.3 ? Math.sin((u / 0.3) * Math.PI) * 2.5 : 0;
           out.push(cmd(s.art, p.frame, p.x + p.vx * Math.min(u, 0.3) * 14, p.y - hop, { ...base, flip: p.flip, alpha: fade }));
+          break;
+        }
+        case "tap": {
+          // 11/28 하이힐: 자국은 발자국처럼, 찍힌 뒤 0.3초 동안 굽 자리에 금빛 「또각」 반짝.
+          // 11/29 반짝은 땅 층 (밤엔 그 자리 깊이로 몸 층에 더해 그린다 — 맨 위 빛 층이면 지나가는 아바타 몸 위로 올라왔다)
+          out.push(cmd(s.art, p.frame, p.x, p.y, { ...base, alpha: fade }));
+          const k = f.still ? 0.2 : (f.now - p.born) / 300;
+          if (k < 1) out.push(cmd("nsTap", k < 0.5 ? 0 : 1, p.x, p.y + 3, isNight(f.now) || f.still ? { layer: "body", add: true, depth: p.y - 0.5, alpha: 1 - k * 0.6 } : { layer: "ground", depth: 0, alpha: 1 - k * 0.6 }));
+          break;
+        }
+        case "puff": {
+          // 11/28 파우더: 푹 꺼진 자국 + 0.6초 동안 발끝에서 가루눈 한 줌이 튀어 흩어진다.
+          // 11/29 가루눈 깊이는 그 자국 자리 (아래로 걸으면 자국이 몸 뒤라 몸 뒤로 — 예전엔 늘 내 몸 앞이라 머리 위로 넘어왔다)
+          out.push(cmd(s.art, 0, p.x, p.y, { ...base, alpha: u < 0.6 ? 1 : (1 - u) / 0.4 }));
+          const k = f.still ? 0.3 : (f.now - p.born) / 600;
+          if (k < 1) out.push(cmd("nsPuff", Math.min(2, Math.floor(k * 3)), p.x, p.y - 2 - k * 3, { oy: 1, alpha: 1 - k * 0.7, layer: "body", depth: p.y + 0.1 }));
           break;
         }
         case "pop": {
@@ -2137,6 +2167,27 @@ export class CosmeticFxSim {
         seasonAura(s.motion, f, t, {
           push: (art, frame, x, y, o) => out.push(cmd(art, frame, x, y, o)),
           around: (z, o, light) => around(f, z, o, light),
+          night: !!f.still || isNight(f.now),
+          depth: bodyDepth(f),
+        });
+        break;
+      case "nsRunway":
+      case "nsPowder":
+      case "nsLounge":
+      case "nsYacht":
+        // 11/28 비밀 수레 「밤의 셀렉트숍」 한 벌 (selectFx.ts): 지나온 자리를 기억하는 상태(this.sel)가 그린다 (밤 = 해질녘·밤, 미리보기는 늘 밤처럼)
+        // 11/29 2차 두 벌 (라운지 = 머리 위 샹들리에 · 요트 = 물길·바다 한 조각)도 같은 상태
+        this.sel.aura(s.motion, f, t, {
+          push: (art, frame, x, y, o) => out.push(cmd(art, frame, x, y, o)),
+          night: !!f.still || isNight(f.now),
+          depth: bodyDepth(f),
+        });
+        break;
+      case "nsChand":
+      case "nsSpray":
+        // 11/29 셀렉트숍 2차 오라 둘 (selectFx.ts — 상태 없음)
+        selectAuraItem(s.motion, f, t, {
+          push: (art, frame, x, y, o) => out.push(cmd(art, frame, x, y, o)),
           night: !!f.still || isNight(f.now),
           depth: bodyDepth(f),
         });
@@ -2964,7 +3015,8 @@ export function fxIconGrid(id: string): Grid | null {
     case "pet_deer":
     case "pet_paca":
     case "pet_polar":
-    case "xm_sleigh": {
+    case "xm_sleigh":
+    case "ns_horse": {
       // 24×22 옆모습을 16×16에 줄여 담는다 (칸마다 가장 가까운 픽셀)
       const a = FX_ART[(COSMETIC_FX[id] as PetSpec).art];
       const src = a.build();
@@ -2985,6 +3037,6 @@ export function fxIconGrid(id: string): Grid | null {
     }
     default:
       // 11/15: 말랑 꾸미기 묶음 (시트 그림·따로 그리는 연출 둘 다) · 11/17 동물원 새 펫
-      return cuteIconGrid(id) ?? petPackIconGrid(id) ?? xmasIconGrid(id) ?? themeIconGrid(id) ?? seasonFxIconGrid(id) ?? breedIconGrid(id);
+      return cuteIconGrid(id) ?? petPackIconGrid(id) ?? xmasIconGrid(id) ?? themeIconGrid(id) ?? seasonFxIconGrid(id) ?? breedIconGrid(id) ?? selectFxIconGrid(id) ?? selectPetIconGrid(id);
   }
 }

@@ -2,6 +2,11 @@ import { AVATAR_COLORS, signJoinToken } from "@tomb/protocol";
 import { env } from "@/lib/env";
 import { dexBadgeOf, endAutoFishOnLeave } from "@/lib/forage/service";
 import { getHouseStore } from "@/lib/housing/service";
+import type { HouseRecord } from "@/lib/housing/store";
+import { houseVisitVerdict } from "@/lib/housing/visitCheck";
+import { houseTargetText, ownerOfflineMessage } from "@/lib/housing/visitGate";
+import { grantVisitPass, hasVisitPass } from "@/lib/housing/visitPass";
+import { logMoves } from "@/lib/opsLog";
 import { handler, HttpError, json } from "@/lib/http";
 import { rateLimit } from "@/lib/ratelimit";
 import { requireVisitor } from "@/lib/session";
@@ -31,8 +36,9 @@ export const POST = handler(async (req) => {
   const houseCheck = room.startsWith("house:")
     ? getHouseStore()
         .get(room.slice("house:".length))
-        .then((house) => {
+        .then((house): HouseRecord => {
           if (!house || house.hidden) throw new HttpError(404, "NOT_FOUND", "그 집을 찾을 수 없어요.");
+          return house;
         })
     : null;
   houseCheck?.catch(() => undefined);
@@ -41,7 +47,7 @@ export const POST = handler(async (req) => {
   const fishEnd = endAutoFishOnLeave(visitorId, now, room.startsWith("house:") ? "fishHouse" : "fishRoom").catch((e) => console.error("[forage] 자동 낚시 끄기 실패", e));
   const accounts = getAccounts();
   // 계정 전체 대신 이름·색·몸·착용만 (명령 9개 → 2개)
-  const [, a, style, staff, dex, champ, gear, mgr] = await Promise.all([
+  const [house, a, style, staff, dex, champ, gear, mgr] = await Promise.all([
     houseCheck,
     accounts.appearance(visitorId, now),
     getStyleStore(accounts).get(visitorId),
@@ -54,6 +60,8 @@ export const POST = handler(async (req) => {
     isManager(visitorId, now),
     fishEnd,
   ]);
+  // 11/29 보안: 남의 집 방은 /visit와 같은 규칙 (주인 접속 중·그 집 채널·맵에 서 있음). 최근 확인을 지난 표가 있으면 묻지 않는다 (다시 접속 경쟁)
+  if (house && house.owner !== visitorId && !staff) await houseRoomGate(visitorId, house, now);
   // 11/22 새싹 (사냥터·집 방에서도 이름표·채팅에)
   const nb = sproutLeftMinutes(a, { staff, mgr });
   const token = await signJoinToken(
@@ -64,3 +72,14 @@ export const POST = handler(async (req) => {
   );
   return json<RoomJoinResponse>({ room, token, wsUrl: `${env.realtimeWsUrl()}/room/${encodeURIComponent(room)}?t=${encodeURIComponent(token)}` });
 });
+
+/** 남의 집 방 입장 확인. 막히면 그 계정 접속 기록에 「남의 집 입장 막힘 (주인 미접속, join/room)」 한 줄 + 403 OWNER_OFFLINE */
+async function houseRoomGate(visitorId: string, house: HouseRecord, now: number): Promise<void> {
+  const passed = await hasVisitPass(visitorId, house.id, now).catch(() => false);
+  const ok = passed || (await houseVisitVerdict(visitorId, house, false)).ok;
+  if (!ok) {
+    logMoves([{ a: visitorId, k: "mv", at: now, m: "houseNo", via: "joinRoom", tgt: houseTargetText(house), no: "offline", src: "s" }]);
+    throw new HttpError(403, "OWNER_OFFLINE", ownerOfflineMessage(house.ownerName));
+  }
+  await grantVisitPass(visitorId, house.id, now).catch((e) => console.error("[join/room] 방문 표 늘리기 실패", e));
+}

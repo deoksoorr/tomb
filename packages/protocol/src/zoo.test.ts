@@ -43,7 +43,8 @@ describe("동물원 펫 카탈로그", () => {
         // 12월 크리스마스 꼬마 루돌프도 선물상자에서만
         // 11/19 계절 한정 꼬마 눈오리는 계절 보따리상에서만 (값은 seasonPrice)
         // 11/19 멍냥 분양소 품종 펫도 분양소에서만 (값은 mungnyangPetPrice — breedPets.test.ts)
-        if (it.quest || it.event || it.seasonSet || it.petShop) expect(petPrice(it.id), it.id).toBeNull();
+        // 11/29 셀렉트숍 펫(select)은 비밀 수레에서만 (값은 web lib/selectShop SELECT_GOODS)
+        if (it.quest || it.event || it.seasonSet || it.petShop || it.select) expect(petPrice(it.id), it.id).toBeNull();
         else expect(petPrice(it.id), it.id).not.toBeNull();
       }
     // 싼 것부터
@@ -125,7 +126,7 @@ describe("11/17 동물원 새 펫 묶음", () => {
 
   it("옛 화면용 비슷한 펫: 새 펫마다 있고, 옛 펫(그림자 유령 제외)이며 타는 펫은 타는 펫으로", () => {
     const BREEDS = ITEMS.filter((i) => i.petShop).map((i) => i.id); // 11/19 멍냥 분양소 품종 펫 (breedPets.test.ts)
-    expect(Object.keys(PET_FALLBACK).sort()).toEqual([...NEW, "xm_sleigh", "sc_snowduck", "gk_owl", "sm_magpie", "sp_bee", "ye_raccoon", "su_goat", "ic_penguin", "fr_snowbun", ...BREEDS].sort());
+    expect(Object.keys(PET_FALLBACK).sort()).toEqual([...NEW, "xm_sleigh", "sc_snowduck", "gk_owl", "sm_magpie", "sp_bee", "ye_raccoon", "su_goat", "ic_penguin", "fr_snowbun", "ns_maltese", "ns_horse", "ns_persian", ...BREEDS].sort());
     for (const [id, fb] of Object.entries(PET_FALLBACK)) {
       expect(NEW.includes(fb), fb).toBe(false);
       expect(fb).not.toBe("pet_ghost");

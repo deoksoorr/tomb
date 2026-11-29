@@ -44,12 +44,14 @@ describe.skipIf(!conn)("좌대 입장권 저장소 (실제 Redis)", () => {
     if (raw.ledger) expect(raw.ledger[0]).toMatchObject({ amount: -270 });
   });
 
-  it("연장: 1분 전부터 · 두 번까지 · 하루 4시간 넘으면 남은 만큼 (값 비례)", async () => {
+  it("연장: 10분 전부터 · 한 번 · 하루 4시간 넘으면 남은 만큼 (값 비례)", async () => {
     const a = await account(5000);
     const c = ch + 1;
     await store.buy(a, "검수", c, 5, now);
     expect(await store.renew(a, now + 1000)).toEqual({ ok: false, why: "EARLY", until: now + RAFT_TICKET_MS });
-    const r1 = await store.renew(a, now + RAFT_TICKET_MS - 20_000);
+    // 11/29 창 경계 (Lua): 11분 남음 → 아직, 10분 남음 → 된다
+    expect(await store.renew(a, now + RAFT_TICKET_MS - 11 * 60_000)).toEqual({ ok: false, why: "EARLY", until: now + RAFT_TICKET_MS });
+    const r1 = await store.renew(a, now + RAFT_TICKET_MS - 10 * 60_000);
     expect(r1).toEqual({ ok: true, until: now + 2 * RAFT_TICKET_MS, min: 120, price: 270, points: 4460, renews: 1 });
     // 하루 4시간을 다 썼다
     expect(await store.renew(a, now + 2 * RAFT_TICKET_MS - 20_000)).toEqual({ ok: false, why: "DAY" });

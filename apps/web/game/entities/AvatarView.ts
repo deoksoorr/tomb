@@ -1,7 +1,7 @@
 import * as Phaser from "phaser";
 import { champAuraOn, CHAT_SHOW_MS, dexBadgeCats, DIR, isChampBits, isChampValue, isNameSlot, itemById, ridePetOfLook, sanitizeDye, SNOW_FACE_MS, SNOW_WOBBLE_MS, titleOfLook, type ActKind, type DirId, type StateName } from "@tomb/protocol";
 import { hasNameStyle, nameStyleRef } from "@/lib/nameStyle";
-import { headTitle, titlePerk } from "@/lib/titles";
+import { headTitle, titlePerk, VIP_NAMEPLATE_TITLE } from "@/lib/titles";
 import { addCanvasTexture, avatarActAnimKey, avatarAnimKey, avatarFrame, avatarTexLedger, ensureAvatarTexture, TEX } from "../assets/manifest";
 import { DEPTH, LABEL_ME, LABEL_OTHER, prefersReducedMotion, SIT_IDLE_MS } from "../config";
 import { AV_ORIGIN_Y, avatarArtTop, avatarColorSpec, BODY_METRICS, bodyOf, faceAnchor, handAnchor, specDye, waterSink, type AppearanceChange } from "../sprites/avatar";
@@ -23,6 +23,7 @@ import { ChampBadgeView } from "./ChampBadgeView";
 import type { LabelUnit } from "../world/labels";
 import { NameStyleView } from "./NameStyleView";
 import { TitleView } from "./TitleView";
+import { VipNamePlate } from "./VipNamePlate";
 import { markCharTint } from "../world/charTint";
 import { ensureSnowFightTextures, SNOWFIGHT_TEX } from "../world/snowFightArt";
 import { ensureSproutTexture, SPROUT_H, SPROUT_W } from "../sprites/sproutIcon";
@@ -220,11 +221,14 @@ export class AvatarView {
   setNameDepth(d: number): void {
     if (this.label.depth !== d) this.label.setDepth(d);
     this.titleView?.setDepth(d);
+    this.vipPlate?.setDepth(d);
   }
   /** 착용 목록의 칭호 id (운영자 표시가 꺼지면 이것으로 되돌린다) */
   private wornTitle: string | null = null;
   /** 닉네임 꾸미기 (이름 글자 색·이름표 바탕판). 착용했을 때만 만든다 */
   private nameFx: NameStyleView | null = null;
+  /** 11/29 「셀렉트숍 VIP」 칭호를 단 사람의 금 도금 이름표 (닉네임 바탕판을 쓰면 쉰다) */
+  private vipPlate: VipNamePlate | null = null;
   private readonly isMe: boolean;
   /** 친구 하트 (이름표 왼쪽). 친구일 때만 만든다 */
   private friendMark: Phaser.GameObjects.BitmapText | null = null;
@@ -808,6 +812,12 @@ export class AvatarView {
       this.titleSparkle = null;
     }
     const t = headTitle(id, !!this.staffFx, this.mgr);
+    const vip = !!t && t !== "staff" && t.id === VIP_NAMEPLATE_TITLE;
+    if (vip) this.vipPlate ??= new VipNamePlate(this.scene, this.label, this.reduced);
+    else if (this.vipPlate) {
+      this.vipPlate.destroy();
+      this.vipPlate = null;
+    }
     if (t === "staff") {
       (this.titleView ??= new TitleView(this.scene, this.atlas, this.label.depth, this.reduced)).setStaff();
       return;
@@ -1250,6 +1260,8 @@ export class AvatarView {
     if (this.label.alpha !== fa) this.label.setAlpha(fa);
     // 닉네임 꾸미기 (바탕판이 있으면 옆 표시·위 배지를 그만큼 비켜 놓는다)
     this.nameFx?.sync(now, labelScale, vis, fa);
+    // 11/29 금 도금 이름표 (닉네임 바탕판을 쓰고 있으면 그 판이 먼저 — 판 두 장이 겹치지 않게)
+    this.vipPlate?.sync(now, labelScale, vis && !((this.nameFx?.topLift(1) ?? 0) > 0), fa);
     const side = this.nameFx?.sidePad(labelScale) ?? 0;
     if (this.dexBadge) {
       const l = this.label;
@@ -1351,7 +1363,7 @@ export class AvatarView {
     // 주간 1위 배지가 있으면 이름표 위에 얹고, 말풍선은 그 위로
     // 이름표 위로 쌓기: (바탕판 여백) → 칭호 → 주간 1위 배지 → 말풍선.
     // 칭호가 있으면 보이는 간격을 모두 TITLE_GAP으로 맞춘다: 이름표(바탕판이 있으면 판 윗변, 그냥 글자면 글자 윗선) ↔ 칭호 글자 ↔ 1위 배지 판·말풍선
-    let lift = this.nameFx?.topLift(labelScale) ?? 0;
+    let lift = this.nameFx?.topLift(labelScale) || this.vipPlate?.topLift(labelScale) || 0;
     let labelTop: number;
     if (this.titleView) {
       const t = this.titleView;
@@ -1687,6 +1699,8 @@ export class AvatarView {
     this.trail = null;
     this.titleSparkle?.destroy();
     this.titleSparkle = null;
+    this.vipPlate?.destroy();
+    this.vipPlate = null;
     this.blush?.destroy();
     this.blush = null;
     this.snowFace?.destroy();

@@ -222,15 +222,17 @@ describe("반응 포인트", () => {
 });
 
 describe("상점", () => {
-  it("포인트가 모자라면 409, 폭죽은 사용권(증서)으로 바뀌고 다 쓰면 NO_ITEM", async () => {
+  it("포인트가 모자라면 409, 폭죽은 11/28부터 상점에서 안 팔고 가진 것은 사용권(증서)으로 바뀌고 다 쓰면 NO_ITEM", async () => {
     const v = await newVisitor();
-    const poor = await buy.POST(call("/api/shop/buy", { visitor: v, body: { itemId: "fw_small" } }));
+    const poor = await buy.POST(call("/api/shop/buy", { visitor: v, body: { itemId: "hat_cat" } }));
     expect(await errorOf(poor)).toEqual({ code: "NOT_ENOUGH_POINTS", message: "포인트가 모자라요." });
     expect((await buy.POST(call("/api/shop/buy", { visitor: v, body: { itemId: "rocket" } }))).status).toBe(400);
 
     setPoints(v, price("fw_small") + 80);
-    const bought = await bodyOf<{ me: Me }>(buy.POST(call("/api/shop/buy", { visitor: v, body: { itemId: "fw_small" } })));
-    expect(bought.me).toMatchObject({ points: 80, inventory: { fw_small: 1 } });
+    expect((await buy.POST(call("/api/shop/buy", { visitor: v, body: { itemId: "fw_small" } }))).status).toBe(400);
+    // 보상·선물로 받은 폭죽 (상점 대신 가방에 바로 넣는다)
+    (getAccounts() as unknown as { acct(id: string): { inv: Map<string, number> } }).acct(v.visitorId).inv.set("fw_small", 1);
+    expect((await getMe(v)).inventory).toEqual({ fw_small: 1 });
 
     const used = await bodyOf<UseItemResponse>(use.POST(call("/api/shop/use", { visitor: v, body: { itemId: "fw_small" } })));
     expect(used.me.inventory).toEqual({});

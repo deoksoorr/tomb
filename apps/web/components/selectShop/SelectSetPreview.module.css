@@ -1,0 +1,116 @@
+/* 11/29 셀렉트숍 「한 벌 입어 보기」 (SelectSetPreview): 자세히 보기 칸 안에 게임 화면 무대 + 방향·자세 + 칭호 능력 줄 + 염색 */
+.wrap {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  color: var(--bone);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* 게임 화면(Phaser) 무대: 칭호 판·이름표 들림·샹들리에·바닥 연출까지 들어가는 크기 (폰은 폭에 맞춘다) */
+.stage {
+  width: min(100%, 320px);
+  height: 264px;
+  overflow: hidden;
+  background: #1b1c18;
+  box-shadow: var(--px-border);
+}
+
+.stage canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.sets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.setBtn {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.setBtn[aria-pressed="true"] {
+  border-color: var(--candle);
+  color: var(--candle);
+}
+
+.perk {
+  margin: 0;
+  color: var(--candle);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.pieces {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.dyeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 8px;
+}
+
+.dyeHead {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.swatch {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.swatch[aria-pressed="true"] {
+  border-color: rgba(255, 220, 140, 0.95);
+  box-shadow: 0 0 0 2px rgba(255, 220, 140, 0.45);
+}
+
+.swatch:focus-visible {
+  outline: 2px solid rgba(255, 220, 140, 0.95);
+  outline-offset: 2px;
+}
+
+.chip {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+/* 원래 색: 빗금 */
+.chip[data-none] {
+  background: repeating-linear-gradient(45deg, #c8c2b4 0 3px, #8a8478 3px 6px);
+}

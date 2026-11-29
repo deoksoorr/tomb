@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { CAMP_RAFTS, DIR, itemById, RAFT_DAILY_MIN, RAFT_GEAR, RAFT_GEAR_TIER_DAYS, RAFT_GEAR_TIER_NAME, RAFT_SET_IDS, RAFT_PRICE, RAFT_REBUY_WAIT_MS, RAFT_RENEW_MAX, RAFT_RENEW_WINDOW_MS, RAFT_SET_NAME, RAFT_SLOT_NAME, RAFT_TICKET_MIN, raftHm, type RaftGearId, type RaftGearTier } from "@tomb/protocol";
+import { CAMP_RAFTS, DIR, itemById, RAFT_DAILY_MIN, RAFT_GEAR, RAFT_GEAR_TIER_DAYS, RAFT_GEAR_TIER_NAME, RAFT_SET_IDS, RAFT_PRICE, RAFT_REBUY_WAIT_MS, RAFT_SET_NAME, RAFT_SLOT_NAME, RAFT_TICKET_MIN, raftHm, raftRenewRule, type RaftGearId, type RaftGearTier } from "@tomb/protocol";
 import { avatarColorSpec } from "@/game/sprites/avatar";
 import { bridge } from "@/game/bridge";
 import { errorMessage, request } from "@/lib/api";
@@ -217,9 +217,7 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
           <li>
             좌대에서는 <b>자동 낚시만</b> 되고, 속도는 2배예요.
           </li>
-          <li>
-            끝나기 {RAFT_RENEW_WINDOW_MS / 60_000}분 전에 {RAFT_RENEW_MAX === 1 ? "한 번" : `${RAFT_RENEW_MAX}번까지`} 연장할 수 있어요.
-          </li>
+          <li>{raftRenewRule()}</li>
           <li>연장 없이 끝나면 {RAFT_REBUY_WAIT_MS / 60_000}분 뒤에 다시 살 수 있어요.</li>
           <li>잔교와 둑은 입장권 없이 낚시할 수 있어요.</li>
         </ul>

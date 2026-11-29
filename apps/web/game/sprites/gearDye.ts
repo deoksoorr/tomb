@@ -95,6 +95,24 @@ export const GEAR_DYE_REGIONS: Readonly<Record<string, DyeRegion>> = {
   jw_bell: { colors: [0xff8a7a, 0xe04a3c, 0xb03028, 0x7a1e1a], main: 0xe04a3c },
   jw_waders: { colors: [0x5a9c8a, 0x3a7a6a, 0x285a4e, 0x183c34], main: 0x3a7a6a },
   jw_cape: { colors: [0x3e94aa, 0x246a82, 0x194e64, 0x0f3548], main: 0x246a82 },
+  // 11/28 비밀 수레 「밤의 셀렉트숍」 (selectGear.ts — 그 파일 SELECT_DYE와 같아야 한다: selectGear.test). 천 4톤만 —
+  //  금 체인·금 징·렌즈·미러·금 지퍼·검정 벨트·바퀴·금 술은 그대로 (골드 체인 목걸이는 펜던트 보석만)
+  // 11/28 캣아이는 귀를 가리는 샴페인 실크 스카프가 염색 천 (검정 테·렌즈는 그대로)
+  ns_cateye: { colors: [0xfff8ec, 0xeedcc0, 0xc8b090, 0x9a8262], main: 0xeedcc0 },
+  ns_goggle: { colors: [0xfbfbfe, 0xd8dbe6, 0x4c5064, 0x2a2c3a], main: 0xd8dbe6 },
+  ns_fur: { colors: [0xe2e6ee, 0xa6adbc, 0x7a8296, 0x535a6e], main: 0xa6adbc },
+  ns_ski: { colors: [0xfdfeff, 0xe4eaf2, 0xbcc6d4, 0x8e9aae], main: 0xe4eaf2 },
+  ns_chain: { colors: [0xff8aa0, 0xd8264a, 0xa01838, 0x6a0c24], main: 0xd8264a },
+  ns_warmer: { colors: [0xf0d6ac, 0xd2ab78, 0xa8804e, 0x7c5a34], main: 0xd2ab78 },
+  ns_velvet: { colors: [0x4cc090, 0x1e8460, 0x125e44, 0x0a3a2a], main: 0x1e8460 },
+  ns_carrier: { colors: [0x5a6aa8, 0x2e3a72, 0x1e2852, 0x121838], main: 0x2e3a72 },
+  // 11/29 2차: 페도라 블랙 플럼 벨벳 · 요트 캡 흰 크라운 · 와인 벨벳 수트 · 남색 블레이저 · 사파이어 실크 · 니트 빨강 줄 (금 띠·남색 띠·챙·공단 깃·셔츠·흰 바지·크림 줄·진주는 그대로)
+  ns_fedora: { colors: [0x7c6688, 0x3e2e4a, 0x2a1e34, 0x160e1e], main: 0x3e2e4a },
+  ns_ycap: { colors: [0xfcfcf6, 0xe8ebe6, 0xc6ccc8, 0x96a0a4], main: 0xe8ebe6 },
+  ns_vsuit: { colors: [0xc4566e, 0x7c1e38, 0x5a1228, 0x380a18], main: 0x7c1e38 },
+  ns_blazer: { colors: [0x5a72b4, 0x24346c, 0x18244e, 0x0c1432], main: 0x24346c },
+  ns_silk: { colors: [0x8ab8f4, 0x3a6ccc, 0x24489a, 0x142c66], main: 0x3a6ccc },
+  ns_knit: { colors: [0xf26a5c, 0xd03832, 0xa02422, 0x6e1418], main: 0xd03832 },
 };
 
 export function toHsl(c: Color): Hsl {

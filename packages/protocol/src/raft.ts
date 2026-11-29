@@ -3,7 +3,7 @@ import { CAMP_PIER, CAMP_RAFTS, CAMP_RAFT_SEAT_DY, campRaftDeck, campRaftSeatDx,
 // 11/27 좌대 입장권 (캠핑장 윤슬 낚시터 좌대 1~6). 웹(판매·자동 낚시)·실시간 서버(마루 막기)·화면이 같이 쓰는 규칙.
 //  - 입장권 = 그 채널의 좌대 번호 하나, 2시간. 한 사람 한 장. 값 270P
 //  - 하루(KST) 좌대 시간은 계정마다 4시간까지 (산 시간 전체를 센다 — 일찍 나가도 돌려주지 않는다). 남은 시간이 2시간보다 짧으면 그만큼만 팔고 값도 분 단위로 줄인다
-//  - 연장: 끝나기 1분 전부터만, 한 장에 두 번까지. 놓치면 끝날 때 좌대에서 내려지고, 끝난 뒤 10분은 그 채널 좌대를 다시 못 산다
+//  - 연장: 끝나기 10분 전부터만(11/29 1분 → 10분), 한 장에 한 번. 놓치면 끝날 때 좌대에서 내려지고, 끝난 뒤 10분은 그 채널 좌대를 다시 못 산다
 //  - 입장권이 없으면 좌대 마루에 못 올라간다 (판자 다리·잔교·헤엄은 그대로). 남의 좌대도 마찬가지
 //  - 내 좌대에서 켠 자동 낚시는 15초마다 찌를 올린다 (걸릴 확률 25%는 그대로)
 
@@ -15,10 +15,19 @@ export const RAFT_TICKET_MS = RAFT_TICKET_MIN * 60_000;
 export const RAFT_PRICE = 270;
 /** 2시간보다 짧게 팔 때 가장 싼 값 */
 export const RAFT_PRICE_MIN = 30;
-/** 연장 버튼이 뜨는 때 (끝나기 전) */
-export const RAFT_RENEW_WINDOW_MS = 60_000;
+/** 연장 버튼이 뜨는 때 (끝나기 전). 11/29 운영자 「10분 전부터 구매 가능하게」 — 1분 → 10분 (연장 증서 끝 시각 한도 grants.ts raftGrantOf도 이 값을 따른다) */
+export const RAFT_RENEW_WINDOW_MS = 10 * 60_000;
 /** 한 장에 연장할 수 있는 횟수 (11/28 하루 4시간 = 한 장 + 연장 한 번. 2번이면 자정을 넘겨 6시간 이어 앉을 수 있었다) */
 export const RAFT_RENEW_MAX = 1;
+/** 연장 창 길이 (분) — 안내 문구용 */
+export const RAFT_RENEW_WINDOW_MIN = RAFT_RENEW_WINDOW_MS / 60_000;
+/** 매표소 이용 안내 한 줄: 「끝나기 10분 전부터 한 번 연장할 수 있어요.」 */
+export const raftRenewRule = (): string => `끝나기 ${RAFT_RENEW_WINDOW_MIN}분 전부터 ${RAFT_RENEW_MAX === 1 ? "한 번" : `${RAFT_RENEW_MAX}번까지`} 연장할 수 있어요.`;
+/** 끝나는 시각까지 ms → 「n분 뒤」·「n초 뒤」 (연장 못 할 때 안내) */
+export function raftEndsIn(ms: number): string {
+  const sec = Math.max(1, Math.ceil(ms / 1000));
+  return sec > 60 ? `${Math.ceil(sec / 60)}분 뒤` : `${sec}초 뒤`;
+}
 /** 끝난 뒤 같은 채널 좌대를 다시 못 사는 시간 */
 export const RAFT_REBUY_WAIT_MS = 10 * 60_000;
 /** 하루(KST) 계정마다 쓸 수 있는 좌대 시간 (분) */

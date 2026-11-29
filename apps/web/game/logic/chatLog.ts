@@ -46,9 +46,11 @@ export type ChatLine = {
    */
   w?: "out" | "in" | "fail" | "note";
   /** 11/19 마을 소식 줄 (이 화면에만, 서버 기록에는 없다): goblin = 「○○님이 황금 고블린을 잡았어요!」. text만, 금빛으로 */
-  sys?: "goblin";
+  sys?: "goblin" | "staff";
   /** 11/22 새싹(총 접속 3시간 미만 새 이웃)이 쓴 줄 (실시간 서버·게임이 붙인 표시만) → 이름 앞 작은 새싹 */
   nb?: true;
+  /** 11/29 지나가는 사람 외침 (붕어빵 수레 「붕세권주민」 등 — 이 화면에만). 어디서 말했는지 감추려고 [마을]·[캠핑장] 같은 장소 딱지를 붙이지 않는다 */
+  npc?: true;
 };
 
 /** 서버 chatLog 한 줄을 이 기기 시계로 옮긴 것 */
@@ -149,8 +151,8 @@ export type ChatHere = MapId | "hunt";
  * 11/16 다른 맵에서 쓴 줄 앞 표시: 지금 보는 곳(here)과 쓴 사람이 있던 곳이 다르면 "[캠핑장]"·"[바닷가]"·"[마을]"·(11/17) "[사냥터]",
  * 같거나 지금 곳을 모르면(집 안 등) null
  */
-export function chatPlaceTag(line: Pick<ChatLine, "m">, here: ChatHere | null): string | null {
-  if (!here) return null;
+export function chatPlaceTag(line: Pick<ChatLine, "m" | "npc">, here: ChatHere | null): string | null {
+  if (!here || line.npc) return null;
   const from: ChatHere = line.m === "hunt" ? "hunt" : mapOf(line.m);
   return from === here ? null : CHAT_PLACE_TAG[from];
 }

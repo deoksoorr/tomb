@@ -28,6 +28,13 @@ export const chatStore = {
     notify();
     return true;
   },
+  /** 11/29 지나가는 사람 외침 (붕어빵 수레 「붕세권주민」 등 — 이 화면에만). 장소 딱지 없이 (chatPlaceTag). 같은 key는 한 번만. 새 줄이면 true */
+  npc(name: string, text: string, key: string): boolean {
+    if (lines.some((l) => l.key === key)) return false;
+    lines = addChatLine(lines, { id: ++seq, name, text, mine: false, at: Date.now(), key, npc: true });
+    notify();
+    return true;
+  },
   /** 11/19 마을 소식 줄 (황금 고블린 등 — 이 화면에만). 같은 key는 한 번만, 알림음 없이. 새 줄이면 true */
   notice(text: string, sys: NonNullable<ChatLine["sys"]>, key: string): boolean {
     if (lines.some((l) => l.key === key)) return false;

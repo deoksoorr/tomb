@@ -49,7 +49,8 @@ describe("11/19 계절 한정 세트 시트 그림 (15가지 몸)", () => {
     // 11/20 새 다섯 벌: 알딸딸 오라만 볼 발그레를 시트에 그린다 (나머지 오라·발자국·펫·이름은 시트 밖)
     expect(lookKey(["su_sunrise", "ic_hotpack", "rs_day3", "fr_rime", "ye_raccoon", "su_goat", "ic_penguin", "fr_snowbun", "rs_planner", "fr_icename"])).toBe("");
     expect(lookKey(["ye_tipsy"])).toBe("ye_tipsy");
-  });
+    // 11/28 셀렉트숍 코디까지 늘어 (처음 그 몸으로 그릴 때 줄임 단계를 미리 정하는 warm 포함) 여러 파일을 같이 돌리면 5초를 넘긴다
+  }, 60_000);
 
   it("모자는 프레임 맨 위 줄에 닿지 않고, 앞모습에서 모자가 정수리를 덮는다", () => {
     for (const id of ["sc_earflap", "si_elfhat", "of_antenna", "gk_moonwreath", "sm_jobawi", "vc_heartband", "sp_buckethat", "sd_headband", "sd_flag", "ye_tiehead", "su_beanie", "rs_band", "ic_earmuff", "fr_icicle", "su_pack", "ye_tambo"])

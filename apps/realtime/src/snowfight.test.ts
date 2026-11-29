@@ -1,6 +1,8 @@
 import {
   AVATAR_COLORS,
   CAMP_ARRIVE,
+  CAMP_PIER,
+  CAMP_RAFTS,
   DIR,
   SNOWBALL_HIT_WINDOW_MS,
   SNOWBALL_INTERVAL_MS,
@@ -22,7 +24,7 @@ import { ChannelCore, type ChannelHost, type JoinTicket, type PeerRecord } from 
 // 11/18 마을·캠핑장 눈싸움: 던지기는 같은 맵 다른 사람에게 중계, 맞음은 맞은 사람이 신고하면 서버가 최근 던지기·위치만 보고 모두에게
 
 type Conn = { id: string; out: (string | ArrayBuffer)[]; att?: PeerRecord | null };
-type Where = { camp?: boolean; sea?: boolean; map?: "camp" | "sea"; spawn?: { x: number; y: number } };
+type Where = { camp?: boolean; sea?: boolean; map?: "camp" | "sea"; known?: "camp"; spawn?: { x: number; y: number } };
 
 function setup(room = false) {
   const host: ChannelHost<Conn> = {
@@ -54,6 +56,7 @@ function setup(room = false) {
       ...(o.camp ? { camp: true as const } : {}),
       ...(o.sea ? { sea: true as const } : {}),
       ...(o.map ? { map: o.map } : {}),
+      ...(o.known ? { known: o.known } : {}),
     };
     core.join(c, t, 0);
     return c;
@@ -221,5 +224,54 @@ describe("snowfight", () => {
     expect(of(b, "snowball")).toHaveLength(1);
     core.message(b, send({ t: "snowHit", by: 1, n: 1 }), 1400);
     expect(of(a, "snowHit")).toEqual([{ t: "snowHit", sid: 2, by: 1, n: 1 }]);
+  });
+  // 11/28 운영자 「좌대 안에서 던지면 밖에 사람 맞게」·「좌대 안 사람은 안 맞게」 (protocol snowSafeSpot)
+  describe("좌대", () => {
+    const R1 = CAMP_RAFTS[0]; // 잔교에 붙은 1번
+    const deck = { x: R1.x, y: R1.y - 20 };
+    const pier = { x: R1.x, y: CAMP_PIER.y + 4 };
+    const camp = (spawn: { x: number; y: number }) => ({ camp: true as const, map: "camp" as const, known: "camp" as const, spawn });
+    const ball = (f: { x: number; y: number }, to: { x: number; y: number }) => send({ t: "snowball", x: f.x, y: f.y, tx: to.x, ty: to.y });
+
+    it("좌대 위에서 던진 눈은 잔교 사람에게 날아가 맞는다", () => {
+      const { core, join } = setup();
+      const a = join("a", camp(deck));
+      const b = join("b", camp(pier));
+      core.message(a, ball(deck, { x: deck.x, y: deck.y - 130 }), 1000);
+      expect(of(b, "snowball")).toHaveLength(1);
+      core.message(b, send({ t: "snowHit", by: 1, n: 1, h: 12 }), 1400);
+      expect(of(a, "snowHit")).toEqual([{ t: "snowHit", sid: 2, by: 1, n: 1, h: 12 }]);
+    });
+
+    it("좌대 위 사람은 잔교·다른 좌대에서 던진 눈에 안 맞는다 (신고해도 아무에게도 안 간다)", () => {
+      const { core, join } = setup();
+      const a = join("a", camp(pier));
+      const b = join("b", camp(deck));
+      const c = join("c", camp({ x: CAMP_RAFTS[1].x, y: CAMP_RAFTS[1].y - 20 }));
+      core.message(a, ball(pier, { x: pier.x, y: pier.y + 130 }), 1000);
+      expect(of(b, "snowball")).toHaveLength(1);
+      core.message(b, send({ t: "snowHit", by: 1, n: 1 }), 1400);
+      core.message(c, ball({ x: CAMP_RAFTS[1].x, y: CAMP_RAFTS[1].y - 20 }, { x: deck.x - 40, y: deck.y }), 1500);
+      core.message(b, send({ t: "snowHit", by: 3, n: 1 }), 1800);
+      for (const x of [a, b, c]) expect(of(x, "snowHit")).toEqual([]);
+    });
+
+    it("좌대로 걸어 올라가는 중(가는 곳이 마루)이어도 안 맞는다, 판자 다리·잔교로 내려오면 다시 맞는다", () => {
+      const { core, join } = setup();
+      const bridge = { x: R1.x - 18, y: CAMP_PIER.y + CAMP_PIER.w / 2 + 6 };
+      const a = join("a", camp({ x: bridge.x, y: CAMP_PIER.y - 6 }));
+      const b = join("b", camp(bridge));
+      const from = { x: bridge.x, y: CAMP_PIER.y - 6 };
+      const down = { x: bridge.x, y: from.y + 130 };
+      core.message(b, move(bridge.x, R1.y - 24, STATE.walk), 900);
+      core.message(a, ball(from, down), 1000);
+      core.message(b, send({ t: "snowHit", by: 1, n: 1 }), 1300);
+      expect(of(a, "snowHit")).toEqual([]);
+      // 판자 다리로 돌아왔다 (마루 아님 — 입장권 막기와 같은 경계)
+      core.message(b, move(bridge.x, bridge.y, STATE.walk), 1000 + T - 100);
+      core.message(a, ball(from, down), 1000 + T);
+      core.message(b, send({ t: "snowHit", by: 1, n: 2 }), 1000 + T + 300);
+      expect(of(a, "snowHit")).toHaveLength(1);
+    });
   });
 });

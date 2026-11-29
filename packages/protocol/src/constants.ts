@@ -177,7 +177,7 @@ export type CloseCode = (typeof CLOSE)[keyof typeof CLOSE];
 // 86 = 11/26 밤 캠핑장 다듬기 묶음(분양 NPC만·눈사람 허물기·운영자 외치기·끊긴 요청 기록 거르기 등)이 열어 둔 옛 화면에 남지 않게 — 모두 한 번 새로고침 (11/27)
 // 87 = 캠핑장 좌대 입장권(좌대 매표소·좌대 마루 막기 raftOut·주인 표 rafts·잔교 낚시 자리) — 옛 화면은 마루 막이를 몰라 서버에 계속 밀려나 한 번 새로고침 (11/27)
 // 88 = 다시 붙어도 서버가 아는 맵·자리 그대로(탭 두 개·새 탭으로 버스 없이 맵을 오가던 것) — 화면이 welcome의 맵·자리로 따라간다. 옛 화면은 못 따라가 한 번 새로고침 (11/27)
-export const CLIENT_VERSION = 89;
+export const CLIENT_VERSION = 90;
 /** 실시간 서버가 받는 최소 클라이언트 버전. 따로 올리지 않는다 — 언제나 이 빌드의 CLIENT_VERSION */
 export const MIN_CLIENT_VERSION = CLIENT_VERSION;
 /** v 파라미터가 없는 옛 클라이언트(버전을 보내기 전 빌드)는 1로 본다. 1과 프로토콜이 같다 */
@@ -274,9 +274,20 @@ export const QUEST_BODIES = [
 export const ALLEY_BODIES = [
   { id: "vendor", label: "붕어빵 장수 유령", tier: "legend", desc: "머리에 수건 질끈, 누빔 조끼에 앞치마, 집게로 갓 구운 붕어빵을 든 유령. 포인트 색은 앞치마예요." },
 ] as const;
-/** 붕어빵 수레 한정 외형이면 그 정의 */
-export function alleyBody(b: unknown): (typeof ALLEY_BODIES)[number] | undefined {
-  return ALLEY_BODIES.find((x) => x.id === b);
+/**
+ * 11/29 비밀 수레 「밤의 셀렉트숍」 한정 외형: 붕어빵 수레 외형과 같은 규칙 (선택권으로 살 수 없고, 수레에서 산 계정만 — 사기 전엔 꾸미기 창에도 없다).
+ * 수레에서 사는 곳만 다르다 (web lib/selectShop). 등급 연출은 프리미엄 외형과 같다
+ */
+export const SELECT_BODIES = [
+  { id: "boutique", label: "셀렉트숍 주인 유령", tier: "legend", desc: "캣아이 선글라스에 아스콧 스카프, 금 단추 재킷을 차려입은 도도한 고양이 유령. 꼬리에 금 반지를 꼈어요. 포인트 색은 스카프예요." },
+] as const;
+/** 셀렉트숍 한정 외형이면 그 정의 */
+export function selectBody(b: unknown): (typeof SELECT_BODIES)[number] | undefined {
+  return SELECT_BODIES.find((x) => x.id === b);
+}
+/** 비밀 수레 한정 외형(붕어빵 수레 · 셀렉트숍)이면 그 정의 — 수레에서 산 사람만 바꾼다 (web lib/dye/service) */
+export function alleyBody(b: unknown): (typeof ALLEY_BODIES)[number] | (typeof SELECT_BODIES)[number] | undefined {
+  return ALLEY_BODIES.find((x) => x.id === b) ?? SELECT_BODIES.find((x) => x.id === b);
 }
 
 /**
@@ -290,7 +301,7 @@ export function ownedQuestBodies(bodies: readonly string[], inventory: Readonly<
 }
 
 /** 아바타 몸 모양 전부 (검증·그리기용). 옛 클라이언트는 모르는 몸을 후드 유령으로 그린다 */
-export const AVATAR_BODIES = [...STARTER_BODIES, ...PREMIUM_BODIES, ...STAFF_BODIES, ...QUEST_BODIES, ...ALLEY_BODIES] as const;
+export const AVATAR_BODIES = [...STARTER_BODIES, ...PREMIUM_BODIES, ...STAFF_BODIES, ...QUEST_BODIES, ...ALLEY_BODIES, ...SELECT_BODIES] as const;
 export type AvatarBody = (typeof AVATAR_BODIES)[number]["id"];
 export type PremiumBody = (typeof PREMIUM_BODIES)[number];
 export function isAvatarBody(b: unknown): b is AvatarBody {

@@ -3,6 +3,8 @@ import { darken, Grid, lighten, mix, parseHex, type Color } from "./pixel";
 // 11/22 입은 꾸미기 염색 (모자·목·옷 칸): 꾸미기가 칠한 픽셀만 염색 색으로 다시 칠한다
 import { GEAR_DYE_REGIONS, itemRefOf, recolorDrawn, tallyDrawn, type ItemRef } from "./gearDye";
 import { drawCapeOver, hasCapeOver } from "./capeArt";
+// 11/29 셀렉트숍 주인 유령: 눈을 가리는 머리 꾸미기 목록만 (그림은 seasonSetGear가 등록하는 boutiqueGear — 작은 상수라 직접 부른다)
+import { BOUTIQUE_FACE_ITEMS } from "./boutiqueGear";
 import { COVERING_HATS, drawBackGear, drawHeadGear, drawHeadGlow, drawNeckGear, extraGearOf, eyes, GEAR_SHEET_IDS, type ExtraGear } from "./avatarGear";
 // 11/22 손 꾸미기 크게: 손 칸 꾸미기 그림·자리 잡기·몸 위에 얹기 (heldGear.ts)
 import { hasHeldArt, heldGlowDots, heldOrigin, heldSprite, paintHeld, stampHeld } from "./heldGear";
@@ -51,9 +53,10 @@ export const BODY_BASE: Readonly<Record<AvatarBody, BaseBody>> = {
   reaper: "tall",
   collector: "hood",
   vendor: "hood",
+  boutique: "cat",
 };
 /** 염색하지 않은 몸 부위의 원래 색 (몸 부위 = 상자·머그잔·망토·도포. 없으면 고른 색) */
-const BODY_DEFAULT: Partial<Record<AvatarBody, Color>> = { suit: 0x3e465c, box: 0xc89a5e, umbrella: 0xe8b83a, cup: 0xf0ebe2, king: 0xb02a3a, reaper: 0x2c2a34, collector: 0xc4a66a, vendor: 0x3e4c6a };
+const BODY_DEFAULT: Partial<Record<AvatarBody, Color>> = { suit: 0x3e465c, box: 0xc89a5e, umbrella: 0xe8b83a, cup: 0xf0ebe2, king: 0xb02a3a, reaper: 0x2c2a34, collector: 0xc4a66a, vendor: 0x3e4c6a, boutique: 0x2b2433 };
 
 export const AV_W = 20;
 export const AV_H = 28;
@@ -135,6 +138,7 @@ export const BODY_METRICS: Record<AvatarBody, { top: number; shoulder: number }>
   reaper: { top: 24, shoulder: 12 },
   collector: { top: 21, shoulder: 7 },
   vendor: { top: 21, shoulder: 7 },
+  boutique: { top: 19, shoulder: 7 },
 };
 
 export function bodyOf(body: string | null | undefined): AvatarBody {
@@ -197,7 +201,7 @@ type Pal = {
  * 입장 화면 캐릭터 미리보기(기본 몸·색만)는 이 파일(avatarCore)만 불러 첫 화면 묶음에 계절 그림이 안 들어간다.
  * 게임·상점·꾸미기 등 나머지는 모두 avatar.ts를 부르므로 등록이 먼저 끝난 뒤에 그린다.
  */
-type SeasonArt = Pick<typeof SeasonSetGear, "SEASON_SHEET_IDS" | "seasonGearOf" | "ssCovers" | "ssHeadWorn" | "drawSsBack" | "drawSsNeck" | "drawSsHead" | "drawSsHand" | "drawSsGlow" | "ssFrameCtx"> & Partial<Pick<typeof SeasonSetGear, "ssBeginFrame">>;
+type SeasonArt = Pick<typeof SeasonSetGear, "SEASON_SHEET_IDS" | "seasonGearOf" | "ssCovers" | "ssHeadWorn" | "drawSsBack" | "drawSsNeck" | "drawSsHead" | "drawSsHand" | "drawSsGlow" | "ssFrameCtx"> & Partial<Pick<typeof SeasonSetGear, "ssBeginFrame" | "ssHidesEars">>;
 const noop = (): void => {};
 let ssArt: SeasonArt = { SEASON_SHEET_IDS: [], seasonGearOf: () => [], ssCovers: () => false, ssHeadWorn: () => false, drawSsBack: noop, drawSsNeck: noop, drawSsHead: noop, drawSsHand: noop, drawSsGlow: noop, ssFrameCtx: noop };
 /** 시트에 그려지는 꾸미기 (같은 조합이면 텍스처를 같이 쓴다) */
@@ -209,7 +213,8 @@ export const sheetCosmeticIds = (): readonly string[] => SHEET_COSMETICS;
 export function registerSeasonArt(art: SeasonArt): void {
   ssArt = art;
   SHEET_COSMETICS = [...BASE_SHEET_COSMETICS, ...art.SEASON_SHEET_IDS];
-  for (const c of [handCache, faceCache, artTopCache, previewCache, seatedCache, refCache]) c.clear();
+  for (const c of [handCache, faceCache, artTopCache, previewCache, seatedCache, refCache, edgeRefCache]) c.clear();
+  bareGearJson = null;
 }
 type Gear = { hat: "hat_straw" | "hat_cat" | "hat_flower" | "hat_halo" | null; lantern: boolean; scarf: boolean; /** F8 추가분 (avatarGear.ts) */ extra: ExtraGear; /** 11/15 사냥 중 세트 장비 */ sg: SgWear; /** 11/17 NPC 계절 옷 */ nw: NpcWear | null; /** 11/19 계절 한정 세트 (seasonSetGear.ts) */ ss: string[] };
 
@@ -569,13 +574,18 @@ export function waterSink(body: string, state: "swim" | "dive"): number {
 
 /** 프레임 하나를 그린다 (오른쪽을 보는 옆모습 기준, 왼쪽은 좌우 반전) */
 function drawFrame(body: AvatarBody, view: View, pose: Pose, pal: Pal, gear0: Gear): Grid {
+  // 11/28 칸 둘레 지킴: 맨몸 기준 프레임을 먼저 그려 둔다 (다 그린 뒤 꾸미기가 둘레 1px에 닿은 칸만 안으로 당긴다 — guardItemEdge)
+  const edgeRef = edgeGuardOn && !refCapture && !gearIsBare(gear0) ? edgeRefFrame(body, view, pose, pal) : null;
   // 11/27 계절 꾸미기 그림에 몸·동작 묶음을 먼저 알린다 (좌대 코디가 동작마다 크기를 맞춘다 — seasonSetGear ssBeginFrame)
-  if (gear0.ss.length) ssArt.ssBeginFrame?.(body, poseGroup(pose), gear0.ss);
+  // 11/29 셀렉트숍 주인 유령은 꾸미기가 없어도 (꼬리를 물속에 넣을지 동작 묶음을 알아야 한다 — boutiqueGear)
+  if (gear0.ss.length || body === "boutique") ssArt.ssBeginFrame?.(body, poseGroup(pose), gear0.ss);
   let g = new Grid(AV_W, AV_H);
   // 11/22 골목 외형 「붕어빵 장수 유령」: 앞치마·머리 수건·집게 붕어빵(bd_vendor)을 계절 꾸미기 자리 맨 나중에 덧그린다
   // (누빔 조끼 bd_vendor_base는 아래 몸통 덧그림 자리에서). 그림은 bungeoGear.ts — 등록 전(입장 화면 미리보기)이면 그리지 않는다
   const vendor = body === "vendor";
-  const gear: Gear = vendor ? { ...gear0, ss: [...gear0.ss, "bd_vendor"] } : gear0;
+  // 11/29 셀렉트숍 외형 「셀렉트숍 주인 유령」: 꼬리·아스콧·선글라스(bd_boutique)를 같은 자리에, 재킷(bd_boutique_base)은 몸통 덧그림 자리에 (boutiqueGear.ts)
+  const boutique = body === "boutique";
+  const gear: Gear = vendor ? { ...gear0, ss: [...gear0.ss, "bd_vendor"] } : boutique ? { ...gear0, ss: [...gear0.ss, "bd_boutique"] } : gear0;
   // 11/22 손 칸 꾸미기 하나 (처음 등불 · F8 · 계절·골목 한정 어느 쪽이든) — 칸 맨 끝(외곽선 직전)에 몸 위로 얹는다
   const heldId = gear.extra.hand ?? (gear.lantern ? "hand_lantern" : null) ?? gear.ss.find((id) => itemById(id)?.slot === "hand") ?? null;
   if (gear.scarf) pal = { ...pal, scarf: 0xc8463c, scarfLo: 0x8e2a25 };
@@ -592,7 +602,7 @@ function drawFrame(body: AvatarBody, view: View, pose: Pose, pal: Pal, gear0: Ge
     : null;
   const headWorn = !!gear.hat || (!!gear.extra.head && gear.extra.head !== "hat_glasses") || nwHatWorn(nw) || ssArt.ssHeadWorn(gear.ss);
   // 계절·골목 꾸미기 그림에 이 프레임의 색·착용 상태를 넘긴다 (붕어빵 장수: 다른 모자면 수건을 벗고, 손에 든 게 있으면 집게를 내려놓는다)
-  if (vendor)
+  if (vendor || boutique)
     ssArt.ssFrameCtx({
       accent: pal.accent,
       body: pal.bodyMid,
@@ -600,6 +610,15 @@ function drawFrame(body: AvatarBody, view: View, pose: Pose, pal: Pal, gear0: Ge
       headBusy: !!gear.hat || (!!gear.extra.head && gear.extra.head !== "hat_glasses") || nwHatWorn(nw) || !!gear.sg.h,
       handBusy: !!heldId,
       neckBusy: gear.scarf || !!gear.extra.neck || !!nw?.scarf || !!gear.sg.a,
+      ...(boutique
+        ? {
+            head: pal.hood,
+            outfit: !!gear.extra.back || !!gear.sg.a || !!nw?.coat || gear.ss.some((id) => itemById(id)?.slot === "back"),
+            cape: hasCapeOver(gear.extra.pack) || gear.ss.some(hasCapeOver),
+            face: BOUTIQUE_FACE_ITEMS.has(gear.extra.head ?? "") || gear.ss.some((id) => BOUTIQUE_FACE_ITEMS.has(id)),
+            neckItem: gear.scarf || !!gear.extra.neck || !!nw?.scarf || gear.ss.some((id) => itemById(id)?.slot === "neck"),
+          }
+        : {}),
     });
   const side = view === "side";
   const sitDrop = pose.sit === 1 ? 3 : pose.sit === 2 ? 2 : 0;
@@ -715,6 +734,7 @@ function drawFrame(body: AvatarBody, view: View, pose: Pose, pal: Pal, gear0: Ge
   drawBodyExtra(g, body, "torso", view, pose, m, pal, headWorn, !!heldId);
   // 11/22 붕어빵 장수 유령: 누빔 조끼 (몸 부위 색 — NPC 겨울 외투·사냥 갑옷·겉옷은 그 위에)
   if (vendor) ssArt.drawSsBack(g, view, ["bd_vendor_base"], m, fb, "front", pose.hem, pose.sit, body);
+  if (boutique) ssArt.drawSsBack(g, view, ["bd_boutique_base"], m, fb, "front", pose.hem, pose.sit, body);
   // 11/17 NPC 계절 외투 (몸통 위)
   if (nw && nwc) drawNwCoat(g, nwc, nw);
 
@@ -848,8 +868,10 @@ function drawFrame(body: AvatarBody, view: View, pose: Pose, pal: Pal, gear0: Ge
   if (nw && nwc) drawNwTop(g, nwc, nw, fb === "round" ? m.top - 1 : m.top);
 
   // 귀는 모자 위로 튀어나오게 모자 다음에 (고양이 탈의 귀 안쪽은 늘 분홍 — 포인트 색은 사원증 줄)
-  if (fb === "cat") drawCatEars(g, view, m, body === "catmask" ? { ...pal, accent: null } : pal);
-  else if (fb === "bun") drawBunEars(g, view, m, pal);
+  // 11/28 셀렉트숍 머리 꾸미기는 귀까지 천으로 덮는다 (운영자 「귀 안 나오게 다 가려 줘」 — seasonSetGear ssHidesEars)
+  const earsHidden = gear.ss.length > 0 && !!ssArt.ssHidesEars?.(gear.ss);
+  if (fb === "cat" && !earsHidden) drawCatEars(g, view, m, body === "catmask" ? { ...pal, accent: null } : pal);
+  else if (fb === "bun" && !earsHidden) drawBunEars(g, view, m, pal);
 
   // 뒷모습 꼬리 (몸 앞에 보인다)
   if (view === "up") {
@@ -931,12 +953,80 @@ function drawFrame(body: AvatarBody, view: View, pose: Pose, pal: Pal, gear0: Ge
   // 25번 등급 외곽선: 희귀 = 금, 전설 = 무지개 (어두운 외곽선 바깥에 한 줄 더)
   const tier = bodyTier(body);
   if (tier === "rare" || tier === "legend") tierRim(g, tier === "legend");
+  if (edgeRef) guardItemEdge(g, edgeRef, pal.line);
 
   // 발밑 그림자 (외곽선 뒤, 투명한 곳에만). 공중·물·의자에서는 그리지 않는다
   if (pose.sit !== 2 && !pose.air) {
     for (let x = 5; x < 15; x++) if (!g.filled(x, 27)) g.set(x, 27, 0x000000, x === 5 || x === 14 ? 40 : 80);
   }
   return g;
+}
+
+// ── 11/28 칸 둘레 지킴 ──
+// 규칙: 꾸미기는 아바타 칸(20×28) 둘레 1px(x 0·19, y 0)에 닿지 않는다 — 닿으면 그 바깥 외곽선이 칸 밖이라 잘려 보인다.
+// 몸마다·동작마다(손 흔들기·환호 기울이기, 등급 테, 매달리기·그네) 꾸미기 그림을 하나하나 고치는 대신, 다 그린 프레임에서
+// 맨몸 프레임이 비어 있던 둘레 칸에 꾸미기가 칠한 것만 지우고, 바로 안쪽 칸을 외곽선으로 닫는다
+// (= 그 프레임에서만 꾸미기를 1px 안으로 당긴다). 둘레에 닿지 않는 프레임은 한 픽셀도 바뀌지 않는다.
+// 바닥 줄(y 27)은 발바닥 외곽선·그림자 줄이라 몸도 닿는다 → 꾸미기 천(외곽선·등급 테·그림자가 아닌 칠)만 지운다.
+// 맨몸도 이미 칠한 둘레 칸(넓은 외형·등급 테·매달리기 가지·그네 줄)에 꾸미기 천이 덮였으면 맨몸 색으로 되돌린다.
+let edgeGuardOn = true;
+/** 테스트 전용: 칸 둘레 지킴 끄기·켜기 (전·후 픽셀 비교) */
+export function setAvatarEdgeGuard(on: boolean): void {
+  edgeGuardOn = on;
+}
+const AV_WATER = 0xcfe8f4;
+const bareGearMemo = new WeakMap<Gear, boolean>();
+let bareGearJson: string | null = null;
+function gearIsBare(gear: Gear): boolean {
+  const hit = bareGearMemo.get(gear);
+  if (hit !== undefined) return hit;
+  bareGearJson ??= JSON.stringify(gearOf([]));
+  const bare = JSON.stringify(gear) === bareGearJson;
+  bareGearMemo.set(gear, bare);
+  return bare;
+}
+const edgeRefCache = new Map<string, Grid>();
+function edgeRefFrame(body: AvatarBody, view: View, pose: Pose, pal: Pal): Grid {
+  // 몸 색만 열쇠에 (아이템 염색 itemDye는 맨몸 그림과 무관)
+  const colors = Object.entries(pal).flatMap(([k, v]) => (k === "itemDye" ? [] : [v]));
+  const key = `${body}|${view}|${JSON.stringify(pose)}|${colors.join(",")}`;
+  const hit = edgeRefCache.get(key);
+  if (hit) return hit;
+  if (edgeRefCache.size > 1200) edgeRefCache.clear();
+  const plain: Pal = { ...pal, itemDye: new Map() };
+  const ref = drawFrame(body, view, pose, plain, gearOf([]));
+  edgeRefCache.set(key, ref);
+  return ref;
+}
+function guardItemEdge(g: Grid, bare: Grid, line: Color): void {
+  const W = g.w;
+  const H = g.h;
+  // 외곽선·등급 테(금 200 · 무지개 215)·그림자처럼 얇은 칸 (천이 아니다)
+  const thin = (v: number) => ((v & 255) === 255 && v >>> 8 === line) || (v & 255) === 215 || (v & 255) === 200 || v >>> 8 === 0;
+  const close: number[] = [];
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (x > 0 && x < W - 1 && y > 0 && y < H - 1) continue;
+      const v = g.px[y * W + x];
+      if (!(v & 255) || v === bare.px[y * W + x] || v >>> 8 === AV_WATER) continue;
+      const bottom = y === H - 1 && x > 0 && x < W - 1;
+      const b = bare.px[y * W + x];
+      if (b & 255) {
+        // 몸도 닿는 칸: 꾸미기 천만 맨몸 색으로 (외곽선·테 색이 바뀐 건 몸 그림의 끝)
+        if (thin(v)) continue;
+        g.px[y * W + x] = b;
+      } else {
+        if (bottom && thin(v)) continue;
+        g.px[y * W + x] = 0;
+      }
+      close.push(x === 0 ? 1 : x === W - 1 ? W - 2 : x, y === 0 ? 1 : y === H - 1 ? H - 2 : y);
+    }
+  // 지운 칸 바로 안쪽의 꾸미기 천은 외곽선으로 닫는다 (몸 그림 칸은 그대로)
+  for (let i = 0; i < close.length; i += 2) {
+    const k = close[i + 1] * W + close[i];
+    const v = g.px[k];
+    if (v & 255 && v !== bare.px[k] && !thin(v) && v >>> 8 !== AV_WATER) g.px[k] = Grid.rgba(line, 255);
+  }
 }
 
 /** 무지개 외곽선 색 (대각선 띠) */
@@ -1727,7 +1817,7 @@ function drawBunEars(g: Grid, view: View, m: M, pal: Pal): void {
 }
 
 function drawHalo(g: Grid, m: M, view: View): void {
-  const y0 = Math.max(0, m.crown - 4);
+  const y0 = Math.max(1, m.crown - 4);
   const cx = m.cx + (view === "side" ? -1 : 0);
   const gold = 0xffe27a;
   const hi = 0xfffbe0;

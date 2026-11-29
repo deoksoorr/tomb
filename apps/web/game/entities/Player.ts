@@ -14,6 +14,7 @@ import { avatarColorSpec } from "../sprites/avatar";
 import { prefersReducedMotion } from "../config";
 import { MyFoodView } from "../camp/foodFx";
 import { Bounce, type BounceKind, type BounceOpts, type Contact } from "../logic/bounce";
+import { WetGate } from "../logic/wetGate";
 
 // 내 캐릭터. 입력은 즉시 로컬에서 반영한다 (서버를 기다리지 않음, 서버 보정도 없음).
 // 상태 머신: idle | walk | run | sitGround | sitChair | jump | hang | swing | swim | dive
@@ -34,8 +35,8 @@ const BODY_H = 5;
 const SNAP_MS = 160;
 /** 물속 이동 속도 배율 */
 export const SWIM_SPEED = 0.6;
-/** 11/16 r18 물가 경계에서 헤엄↔걷기가 바뀌기까지 (ms) */
-export const WET_HOLD_MS = 160;
+/** 11/16 r18 물가 경계에서 헤엄↔걷기가 바뀌기까지 (ms — 11/29 경계 가까이에서만, logic/wetGate) */
+export { WET_HOLD_MS } from "../logic/wetGate";
 export const DIVE_SPEED = 0.45;
 /**
  * 땅 위 걸음 배율 상한 (타는 펫 × 칭호(+ 11/17 다관왕 0.01) × 캠핑장 먹거리). 실시간 서버는 달리기 × 1.5를 넘는 이동을 버린다 → 그 안쪽.
@@ -85,10 +86,8 @@ export class Player {
   private diving = false;
   /** 발밑이 물인지 (씬이 넣어 준다) */
   water: ((x: number, y: number) => boolean) | null = null;
-  /** 물가 경계 히스테리시스 (r18): 보이는 헤엄 여부는 새 값이 WET_HOLD_MS 이어져야 바뀌어요 */
-  private wetRaw = false;
-  private wetSince = 0;
-  private wetNow: boolean | null = null;
+  /** 물가 경계 히스테리시스 (r18): 경계 가까이에서는 새 값이 WET_HOLD_MS 이어져야, 경계에서 2px 넘게 들어가면 바로 바뀌어요 (11/29 logic/wetGate) */
+  private readonly wetGate = new WetGate();
   /** 11/16 r19 헤엄치다 배·놀거리에 부딪혀 튕겨 나가는 중 (물리 충돌이 데크·난간을 그대로 막아요) · 지난 프레임 속도 · 시각 */
   private readonly bounce = new Bounce();
   private lastVx = 0;
@@ -310,13 +309,7 @@ export class Player {
       this.stand(now, seats);
     }
     // 11/16 r18 사용자 "물가를 비스듬히 걸으면 튀어요" → 물가 경계에서 헤엄·걷기가 프레임마다 바뀌지 않게 잠깐 버텨요 (히스테리시스, 마을 강·호수도 같이)
-    const raw = this.water?.(this.x, this.y) ?? false;
-    if (raw !== this.wetRaw) {
-      this.wetRaw = raw;
-      this.wetSince = now;
-    }
-    if (this.wetNow !== raw && (now - this.wetSince >= WET_HOLD_MS || this.wetNow === null)) this.wetNow = raw;
-    const wet = this.wetNow ?? raw;
+    const wet = this.water ? this.wetGate.step(this.water, this.x, this.y, now) : false;
     if (!wet) this.diving = false;
     if (this.titleSpeed && this.view.wearing !== this.titleLook) {
       this.titleLook = this.view.wearing;

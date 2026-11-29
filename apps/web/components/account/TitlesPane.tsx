@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { MANAGER_TITLE_ID, TITLE_IDS, titleOfLook } from "@tomb/protocol";
 import { api, errorMessage } from "@/lib/api";
-import { perkShort, perkText, pioneerText, progressText, STAFF_TITLE, TITLE_GRADE_NAMES, TITLE_GROUP_NAMES, TITLE_GROUPS, TITLES, titleDef, type TitleDef } from "@/lib/titles";
+import { perkShort, perkText, pioneerText, progressText, STAFF_TITLE, TITLE_GRADE_NAMES, TITLE_GROUP_NAMES, TITLE_GROUPS, TITLE_STYLE, TITLES, titleDef, type TitleDef } from "@/lib/titles";
 import type { Me } from "@/lib/types";
 import { titleNews } from "@/lib/hooks/useTitleNews";
 import { cx } from "../ui/cx";
@@ -111,6 +111,7 @@ export default function TitlesPane({ me, pending, act }: { me: Me; pending: bool
         type="button"
         className={styles.title}
         data-grade={t.grade}
+        data-style={TITLE_STYLE[t.id]}
         data-earned={got || undefined}
         data-worn={on || undefined}
         data-loading={loading || undefined}
@@ -143,9 +144,9 @@ export default function TitlesPane({ me, pending, act }: { me: Me; pending: bool
         {pick ? (
           <>
             <div className={styles.detailTop}>
-              <span className={styles.detailHead} data-grade={pick.grade} data-earned={pickGot || undefined}>
+              <span className={styles.detailHead} data-grade={pick.grade} data-style={TITLE_STYLE[pick.id]} data-earned={pickGot || undefined}>
                 <span className={styles.grade}>{TITLE_GRADE_NAMES[pick.grade]}</span>
-                <b className={styles.detailName} data-grade={pick.grade} data-earned={pickGot || undefined}>
+                <b className={styles.detailName} data-grade={pick.grade} data-style={TITLE_STYLE[pick.id]} data-earned={pickGot || undefined}>
                   「{pick.name}」
                 </b>
                 {pickOn && <span className={styles.worn}>착용</span>}

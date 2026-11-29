@@ -1,17 +1,20 @@
 import * as Phaser from "phaser";
 import type { MapId } from "@tomb/protocol";
-import { bungeoColliders, bungeoLastSpot, bungeoOpenSpot, bungeoTalks, bungeoVendorAt, type BungeoSpot, type BungeoTalk } from "@/lib/bungeo/cart";
+import { bungeoColliders, bungeoTalks, bungeoVendorAt, type BungeoTalk } from "@/lib/bungeo/cart";
+import { cartWatch } from "@/lib/carts/watch";
+import type { CartSpotView } from "@/lib/carts/view";
 import { addCanvasTexture } from "../assets/manifest";
 import { CART_CX, CART_FOOT, CART_H, CART_W, cartGrid, cartSteamGrid, EMPTY_CX, EMPTY_FOOT, EMPTY_H, EMPTY_W, emptySpotGrid, VENDOR_H, VENDOR_W, vendorSheet } from "../sprites/bungeoCart";
 import { Grid, makeCanvas } from "../sprites/pixel";
 import { addTwinkle } from "./conceptLights";
 import type { Lighting } from "./Lighting";
 
-// 11/22 골목 붕어빵 수레 (이스터에그 한정 상점). 11/23 자리는 회차마다 lib/bungeo/cart bungeoSpotOf (마을·바닷가 — 캠핑장은 자리 데이터만 더하면 된다).
+// 11/22 골목 붕어빵 수레 (이스터에그 한정 상점). 11/23 자리는 회차마다 바뀐다 — 11/29 일정은 서버에만 있고(lib/bungeo/schedule),
+//  화면은 서버가 알려 주는 지금 상태(lib/carts/watch — GET /api/bungeo?view=1: 열린 동안만 자리, 닫힌 동안은 지난 회차 자리)대로 세운다.
 //  - 열린 밤(밤 10시~새벽 2시, 사흘에 한 번)이고 그 회차 자리가 이 맵이면 그 자리에 수레·붕어빵 장수·김·불빛·몸 충돌·말 걸기가 생긴다
 //  - 닫힌 동안은 아무것도 없고, 가장 최근 회차 자리가 이 맵이면 거기 바닥에 바퀴 자국·식은 숯만 (말 걸기·충돌 없음)
 //  - 지도·미니맵·길 안내 목록에는 넣지 않는다 (말 걸기는 setItems로 열린 동안만 — 마을 WorldMap.setCartItems · 바닷가·캠핑장 map.setCartItems)
-//  - 시계 = 실시간 서버 시각. 개발 서버에서만 localStorage "tomb:dev:bungeoOffset"(ms)만큼 앞당겨 본다 (화면 확인용 — 운영 빌드는 무시)
+//  - 개발 서버에서 시각을 앞당겨 보려면 웹 서버 개발 시계(lib/devClock)를 쓴다 (11/29 localStorage 앞당김은 없앴다 — 화면이 일정을 모른다)
 
 const TEX = { cart: "bungeo-cart-stall", steam: "bungeo-cart-steam", empty: "bungeo-cart-empty", vendor: "bungeo-vendor", glow: "bungeo-cart-glow" } as const;
 const BREATH_MS = 700;
@@ -23,21 +26,11 @@ export type BungeoCartDeps = {
   map: MapId;
   reduced: boolean;
   colliders: Phaser.Physics.Arcade.StaticGroup;
-  /** 실시간 서버 시각 */
-  clock: () => number;
   /** 열린 동안만 말 걸기 자리 (닫히면 빈 목록) */
   setItems: (items: BungeoTalk[]) => void;
 };
 
-function devOffset(): number {
-  if (process.env.NODE_ENV === "production") return 0;
-  try {
-    const v = Number(window.localStorage.getItem("tomb:dev:bungeoOffset") ?? 0);
-    return Number.isFinite(v) ? v : 0;
-  } catch {
-    return 0;
-  }
-}
+const spotKey = (s: CartSpotView | null) => (s ? `${s.map}:${s.x}:${s.y}` : "");
 
 export class BungeoCartView {
   private readonly cart: Phaser.GameObjects.Image;
@@ -50,9 +43,10 @@ export class BungeoCartView {
   private readonly lights: [number, number, number][];
   private open: boolean | null = null;
   /** 지금 그림이 서 있는 자리 (열린 회차 자리 · 닫혔으면 최근 회차 자리 — 이 맵이 아니면 null) */
-  private spot: BungeoSpot | null = null;
+  private spot: CartSpotView | null = null;
   private checkAt = 0;
   private frame = -1;
+  private readonly unwatch: () => void;
 
   constructor(private readonly d: BungeoCartDeps) {
     const s = d.scene;
@@ -88,6 +82,9 @@ export class BungeoCartView {
       d.colliders.add(z);
       this.zones.push(z);
     }
+    // 서버 상태를 받으면 바로 맞춘다 (맵을 옮겼으면 새로 묻는다)
+    this.unwatch = cartWatch.bungeo.subscribe(() => this.sync());
+    cartWatch.bungeo.refresh();
   }
 
   /** 이 맵에 수레가 열려 있는지 (마지막 확인 값) */
@@ -96,7 +93,7 @@ export class BungeoCartView {
   }
 
   /** 그림·충돌을 그 자리로 옮긴다 */
-  private place(spot: BungeoSpot): void {
+  private place(spot: CartSpotView): void {
     const { x, y } = spot;
     this.empty.setPosition(x, y).setDepth(y - 40);
     this.cart.setPosition(x, y).setDepth(y);
@@ -113,13 +110,13 @@ export class BungeoCartView {
     });
   }
 
-  /** 지금 시각으로: 열린 회차 자리가 이 맵이면 수레, 아니면 최근 회차 자리 바퀴 자국(이 맵일 때만) */
-  private sync(now: number): void {
-    const live = bungeoOpenSpot(now);
+  /** 서버 상태로: 열린 회차 자리가 이 맵이면 수레, 아니면 최근 회차 자리 바퀴 자국(이 맵일 때만) */
+  private sync(): void {
+    const live = cartWatch.bungeo.openSpot();
     const open = !!live && live.map === this.d.map;
-    const last = live ? null : bungeoLastSpot(now);
+    const last = live ? null : cartWatch.bungeo.lastSpot();
     const spot = open ? live : last && last.map === this.d.map ? last : null;
-    if (open === this.open && spot === this.spot) return;
+    if (open === this.open && spotKey(spot) === spotKey(this.spot)) return;
     this.open = open;
     this.spot = spot;
     if (spot) this.place(spot);
@@ -132,11 +129,11 @@ export class BungeoCartView {
     this.d.setItems(open && spot ? bungeoTalks(spot) : []);
   }
 
-  /** 매 프레임: 1초마다 열림 확인, 숨쉬기·김 */
+  /** 매 프레임: 1초마다 열림 확인 (닫는 시각), 숨쉬기·김 */
   update(now: number): void {
     if (now >= this.checkAt) {
       this.checkAt = now + 1000;
-      this.sync(this.d.clock() + devOffset());
+      this.sync();
     }
     if (!this.open || this.d.reduced) return;
     const f = Math.floor(now / BREATH_MS) % 2;
@@ -160,6 +157,7 @@ export class BungeoCartView {
   }
 
   destroy(): void {
+    this.unwatch();
     for (const o of [this.cart, this.steam, this.empty, this.vendor, ...this.glows, ...this.zones]) o.destroy();
     this.d.setItems([]);
   }

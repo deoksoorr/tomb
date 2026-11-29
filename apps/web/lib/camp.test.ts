@@ -13,9 +13,14 @@ describe("campOpen (캠핑장을 여는 서버)", () => {
     expect(campOpen({ VERCEL_ENV: "production", CAMP_ENABLED: "true" })).toBe(false);
     expect(campOpen({ VERCEL_ENV: "production", CAMP_ENABLED: "0" })).toBe(false);
   });
-  it("테스트 서버(미리 보기·개발)·로컬은 늘 열려 있다", () => {
-    expect(campOpen({ VERCEL_ENV: "preview" })).toBe(true);
-    expect(campOpen({ VERCEL_ENV: "development" })).toBe(true);
+  it("테스트 서버(TEST_SERVER=1인 미리 보기·개발)·로컬은 늘 열려 있다", () => {
+    expect(campOpen({ VERCEL_ENV: "preview", TEST_SERVER: "1" })).toBe(true);
+    expect(campOpen({ VERCEL_ENV: "development", TEST_SERVER: "1" })).toBe(true);
     expect(campOpen({ NODE_ENV: "development" })).toBe(true);
+  });
+  it("11/29 미리 보기는 운영 데이터를 같이 써서 TEST_SERVER=1이 없으면 운영처럼 CAMP_ENABLED를 따른다", () => {
+    expect(campOpen({ VERCEL_ENV: "preview" })).toBe(false);
+    expect(campOpen({ VERCEL_ENV: "development" })).toBe(false);
+    expect(campOpen({ VERCEL_ENV: "preview", CAMP_ENABLED: "1" })).toBe(true);
   });
 });

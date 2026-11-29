@@ -5,14 +5,18 @@ import { AV_COLS, avatarFrameGrid, registerSeasonArt, sheetCosmeticIds } from ".
 import { COSMETIC_FX_IDS } from "./cosmeticFx";
 // 11/19 계절 한정 세트 (첫눈 출근길 · 산타 견습 요정)의 시트 그림
 // 11/22 골목 붕어빵 수레 한정 꾸미기 · 외형 「붕어빵 장수 유령」 덧그림도 같이 (bungeoGear.ts — seasonSetGear가 합친다)
-import { drawSsBack, drawSsGlow, drawSsHand, drawSsHead, drawSsNeck, SEASON_SHEET_IDS, seasonGearOf, ssBeginFrame, ssCovers, ssFrameCtx, ssHeadWorn } from "./seasonSetGear";
+import { drawSsBack, drawSsGlow, drawSsHand, drawSsHead, drawSsNeck, SEASON_SHEET_IDS, seasonGearOf, ssBeginFrame, ssCovers, ssFrameCtx, ssHeadWorn, ssHidesEars } from "./seasonSetGear";
 import { setRaftGearWarm } from "./raftGear";
+import { setSelectGearWarm } from "./selectGear";
 
-registerSeasonArt({ SEASON_SHEET_IDS, seasonGearOf, ssCovers, ssHeadWorn, drawSsBack, drawSsNeck, drawSsHead, drawSsHand, drawSsGlow, ssFrameCtx, ssBeginFrame });
+registerSeasonArt({ SEASON_SHEET_IDS, seasonGearOf, ssCovers, ssHeadWorn, drawSsBack, drawSsNeck, drawSsHead, drawSsHand, drawSsGlow, ssFrameCtx, ssBeginFrame, ssHidesEars });
 // 11/27 좌대 코디: 처음 그 몸으로 그릴 때 앞·옆·뒤 × 모든 열을 그 꾸미기 하나로 한 번 그려 줄임 단계를 정한다 (raftGear — 걷는 동안 크기가 깜빡이지 않게)
-setRaftGearWarm((body, id) => {
+// 11/28 셀렉트숍 코디(selectGear)도 같은 방법
+const warmAll = (body: string, id: string) => {
   for (const view of ["down", "side", "up"] as const) for (let col = 0; col < AV_COLS; col++) avatarFrameGrid(body, view, col, "#9fb8d8", [id]);
-});
+};
+setRaftGearWarm(warmAll);
+setSelectGearWarm(warmAll);
 
 export * from "./avatarCore";
 

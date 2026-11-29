@@ -13,7 +13,10 @@ import {
   RAFT_GEAR_ODDS,
   RAFT_GEAR_ON,
   RAFT_PRICE,
+  RAFT_RENEW_WINDOW_MS,
   RAFT_TICKET_MS,
+  raftEndsIn,
+  raftRenewRule,
   raftGearTier,
   raftGrantMin,
   raftHm,
@@ -102,6 +105,14 @@ describe("11/27 좌대 입장권 규칙", () => {
     expect(raftOutText(3, "ticket")).toBe("입장권이 있어야 3번 좌대에 올라갈 수 있어요.");
     expect(raftOutText(3, "end")).toBe("입장권 시간이 끝나 좌대에서 내려왔어요.");
   });
+  it("11/29 연장 창 10분 · 안내 글귀", () => {
+    expect(RAFT_RENEW_WINDOW_MS).toBe(10 * 60_000);
+    expect(raftRenewRule()).toBe("끝나기 10분 전부터 한 번 연장할 수 있어요.");
+    expect(raftEndsIn(10 * 60_000)).toBe("10분 뒤");
+    expect(raftEndsIn(9 * 60_000 + 1)).toBe("10분 뒤");
+    expect(raftEndsIn(60_000)).toBe("60초 뒤");
+    expect(raftEndsIn(1)).toBe("1초 뒤");
+  });
   it("주인 표 모양 검사", () => {
     expect(isRaftBoard([{ n: 1, name: "달빛", u: 1 }])).toBe(true);
     expect(isRaftBoard([{ n: 7, name: "달빛", u: 1 }])).toBe(false);
@@ -137,6 +148,23 @@ describe("11/27 좌대 증서·입장 토큰", () => {
     const far = await signGrant(secret, { kind: "raft", visitorId: "v1", ch: 2, n: 3, until: now + 5 * RAFT_TICKET_MS, exp: nowSec + 60 });
     expect(await verifyGrant(secret, far, nowSec)).toBeNull();
     expect(parseC2S(JSON.stringify({ t: "raft", grant: ok }))).toEqual({ t: "raft", grant: ok });
+  });
+  it("11/29 연장 증서: 끝나기 10분 전에 연장하면 끝 = 지금 + 10분 + 2시간 — 받는다 (그보다 훨씬 먼 끝은 버린다)", async () => {
+    const nowSec = 1_800_000_000;
+    const now = nowSec * 1000;
+    const renewed = now + RAFT_RENEW_WINDOW_MS + RAFT_TICKET_MS;
+    const g = await signGrant(secret, { kind: "raft", visitorId: "v1", ch: 2, n: 3, until: renewed, exp: nowSec + 60 });
+    expect(await verifyGrant(secret, g, nowSec)).toMatchObject({ kind: "raft", until: renewed });
+    // 증서가 오가는 사이(유효 60초 끝 무렵)에 검증해도 받는다
+    expect(await verifyGrant(secret, g, nowSec + 59)).toMatchObject({ until: renewed });
+    const tooFar = await signGrant(secret, { kind: "raft", visitorId: "v1", ch: 2, n: 3, until: renewed + 5 * 60_000, exp: nowSec + 60 });
+    expect(await verifyGrant(secret, tooFar, nowSec)).toBeNull();
+  });
+  it("11/29 증서 nonce: 있으면 그대로 싣고(채널을 건너 한 번만), 이상한 값은 뺀다", async () => {
+    const nowSec = 1_800_000_000;
+    const base = { kind: "raft" as const, visitorId: "v1", ch: 2, n: 3, until: nowSec * 1000 + RAFT_TICKET_MS, exp: nowSec + 60 };
+    expect(await verifyGrant(secret, await signGrant(secret, { ...base, nonce: "abc123" }), nowSec)).toEqual({ ...base, nonce: "abc123" });
+    expect(await verifyGrant(secret, await signGrant(secret, { ...base, nonce: "x".repeat(40) }), nowSec)).toEqual(base);
   });
   it("입장 토큰: 막기 켬(rafts)·내 입장권(raft)", async () => {
     const t = await signJoinToken(secret, { visitorId: "v1", name: "달빛", color: "#ffffff", channel: 1, rafts: true, raft: { n: 2, u: 123 } });

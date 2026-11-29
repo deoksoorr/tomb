@@ -11,6 +11,7 @@ import {
   campRaftSeatDx,
   campRaftSpots,
   raftGrantMin,
+  raftEndsIn,
   raftOutText,
   raftPriceFor,
   type RaftBoardEntry,
@@ -20,6 +21,7 @@ import {
 import { isSnowy, MAP_CONCEPTS, type MapConcept } from "@/lib/mapConcept";
 import { currentMapConcept } from "@/lib/mapConceptClient";
 import { request } from "@/lib/api";
+import { chimeForRaftRenew } from "@/lib/raftChime";
 import type { RaftMine, RaftStatusResponse } from "@/lib/raft/types";
 import { TEX } from "../assets/manifest";
 import { bridge, type ForageRodPhase, type RaftPrompt } from "../bridge";
@@ -37,7 +39,7 @@ import { pondIcy } from "./valleyGround";
 //    창 안 매표소 직원(두 프레임)과 현황판 1~6 등(빈 좌대 초록 · 입장 중 빨강 — 실시간 좌대 주인 표)은 여기서 부스 위에 덧그린다. 밤엔 창·등에 더하기 빛
 //  - 내 좌대가 아니면 마루를 막는다 (부드럽게 보이도록 화면도 막고, 서버가 raftOut으로 최종 판정)
 //  - 쓰는 중인 좌대 앞에 주인 이름표 · 주인이 의자에 앉아 있으면 받침틀에 낚싯대 넷 (그림 raftRodsArt — 찌가 까딱이고, 입질이면 방울이 흔들린다. 밤엔 전자찌 불빛)
-//  - 끝나기 1분 전 내 좌대 위에 있으면 연장 칸 (components/camp/RaftRenew)
+//  - 끝나기 10분 전(RAFT_RENEW_WINDOW_MS)부터 내 좌대 위에 있으면 연장 칸 (components/camp/RaftRenew) · 처음 뜰 때 알림음 한 번 (lib/raftChime)
 
 /** 부스 그림 왼쪽 위 (Foraging STALL_AT trader: 받침 = CAMP_TRADER_STALL, 그림은 2칸 아래로 — 아래 두 줄이 그림자) */
 export const RAFT_BOOTH_ART = { x: CAMP_TRADER_STALL.x - BOOTH_W / 2, y: CAMP_TRADER_STALL.y + 2 - BOOTH_H, depth: CAMP_TRADER_STALL.y } as const;
@@ -103,7 +105,7 @@ export class CampRafts {
   /** 남은 시간 게이지로 보낸 입장권 (n:끝 — 바뀔 때만 보낸다) */
   private ticketKey = "";
   private warnedAt = 0;
-  /** 연장 못 하는 마지막 1분 안내를 한 입장권 끝 */
+  /** 연장 못 하는 마지막 10분 안내를 한 입장권 끝 */
   private endWarned = 0;
   private checkAt = 0;
   private loading = false;
@@ -443,7 +445,7 @@ export class CampRafts {
     return campRaftAt(pl.x, pl.y) === m.n || (seat !== null && campRaftOfSpot(seat) === m.n);
   }
 
-  /** 끝나기 1분 전 · 내 좌대 위 · 연장 남음 · 오늘 좌대 시간 남음 → 연장 칸 */
+  /** 끝나기 10분 전부터 · 내 좌대 위 · 연장 남음 · 오늘 좌대 시간 남음 → 연장 칸 (입장권마다 처음 뜰 때 알림음) */
   private syncPrompt(): void {
     const m = this.mine;
     const left = m ? m.until - this.now() : Infinity;
@@ -452,9 +454,12 @@ export class CampRafts {
     const can = inWindow && m!.renewLeft > 0 && min > 0;
     if (inWindow && !can && this.endWarned !== m!.until) {
       this.endWarned = m!.until;
-      this.d.toast(m!.renewLeft > 0 ? "오늘 좌대 시간을 다 써서 1분 뒤 좌대에서 내려와요." : "연장을 다 써서 1분 뒤 좌대에서 내려와요.");
+      const when = raftEndsIn(left);
+      this.d.toast(m!.renewLeft > 0 ? `오늘 좌대 시간을 다 써서 ${when} 좌대에서 내려와요.` : `연장을 다 써서 ${when} 좌대에서 내려와요.`);
     }
     const p: RaftPrompt | null = can ? { n: m!.n, at: m!.until - this.offset, min, price: raftPriceFor(min), dayLeftMin: this.dayLeftMin, renewLeft: m!.renewLeft } : null;
+    // 끝나는 시각(서버 시계)이 입장권 하나 — 화면 시계 보정(offset)이 바뀌어도 다시 울리지 않게
+    chimeForRaftRenew(can ? m!.until : null);
     const key = p ? `${p.n}:${p.at}:${p.min}:${p.renewLeft}` : "";
     if (key === this.promptKey) return;
     this.promptKey = key;

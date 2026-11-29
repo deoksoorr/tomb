@@ -89,6 +89,7 @@ export const VIA_LABEL: Record<MoveVia, { label: string; map?: string; house?: s
   fishRestart: { label: "다시 켬", fish: "새로 다시 켬" },
   fishTide: { label: "물때", fish: "물이 빠져 끝남" },
   fishRaftEnd: { label: "좌대 입장권 끝", fish: "좌대 입장권 시간 끝남" },
+  joinRoom: { label: "join/room" },
 };
 export const UNKNOWN_VIA = "옛 화면이라 버튼 모름";
 
@@ -256,6 +257,8 @@ export function moveLine(e: MoveLogEntry): LogLine {
       return { ...base, text: `${head}${paren([e.tgt, e.mine || !via?.house ? viaLabel : null])}` };
     }
     case "houseNo":
+      // 11/29 놀러 가기 확인 없이 방 입장 API로 바로 들어오려다 막힘
+      if (e.via === "joinRoom" && e.src === "s") return { ...base, text: `남의 집 입장 막힘 (주인 미접속, join/room)${paren([e.tgt])}` };
       return { ...base, text: `집 못 들어감: ${e.no ? (NO_LABEL[e.no] ?? e.no) : "까닭 모름"}${paren([e.tgt, viaLabel])}` };
     case "houseOut": {
       const mine = e.from === "mine";

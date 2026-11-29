@@ -61,6 +61,9 @@ describe("11/22 꾸미기 되팔기 규칙", () => {
     expect(resellBlock("sc_padding", "stash", PERMANENT_UNTIL, OWN)).toBe("기간 한정이라 팔 수 없어요.");
     expect(resellBlock("kd_coat", "stash", PERMANENT_UNTIL, OWN)).toBe("기간 한정이라 팔 수 없어요.");
     expect(resellBlock("gh_capt", "stash", PERMANENT_UNTIL, OWN)).toBe("기간 한정이라 팔 수 없어요.");
+    // 11/29 셀렉트숍은 상시 판매라 「한정」이라 하지 않는다
+    expect(resellBlock("ns_fur", "stash", PERMANENT_UNTIL, OWN)).toBe("셀렉트숍 물건이라 팔 수 없어요.");
+    expect(resellBuyNote("ns_fur")).toBe("셀렉트숍 물건이라 나중에 팔 수 없어요.");
     for (const id of ["xm_scarf", "q_back_cape", "champ_crown", "u_hat_siren", "staff_robe"]) expect(resellBlock(id, "stash", PERMANENT_UNTIL, OWN), id).toBe("보상으로 받은 거라 팔 수 없어요.");
     // 11/22 산 기록이 없으면(선물·보상으로 받은 상점 꾸미기) 「선물로 받은 거라」
     expect(resellBlock("hat_beanie", "stash", PERMANENT_UNTIL, [])).toBe("선물로 받은 거라 팔 수 없어요.");

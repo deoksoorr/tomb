@@ -28,6 +28,8 @@ const LIMITS = {
   // 화면마다 주기적으로 부르므로 detail보다 넉넉히 — 주소만 바꿔 캐시를 피하는 도배만 막는다 (메모리 한도, Redis 명령 0)
   publicGet: { visitor: null, ip: 6000, windowSec: MIN, message: "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요." },
   shop: { visitor: 20, ip: 1200, windowSec: MIN, message: "상점 요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요." },
+  // 11/29 비밀 수레 지금 상태 (화면이 1분 반쯤마다 · 맵을 옮길 때 묻는다 — 저장소를 읽지 않는 계산만, 1분 창 → 메모리 한도)
+  cartView: { visitor: 12, ip: 9000, windowSec: MIN, message: "요청이 너무 잦아요.", memory: true },
   // 11/17 갈매기 과자 던지기: 2초에 한 번(1분 30번)까지 던질 수 있어 상점 한도(20)로는 계속 던지다 막혔다 — 따로 넉넉히 (메모리 한도)
   gullThrow: { visitor: 40, ip: 2400, windowSec: MIN, message: "조금만 천천히 던져 주세요." },
   // 사냥 스킬 트리: 한 랭크에 한 번씩 누르므로 (초기화 뒤 다시 찍기 등) 상점보다 넉넉히

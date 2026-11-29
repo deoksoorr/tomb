@@ -20,6 +20,7 @@ import {
 import { AdmissionQueue, type QueueSnapshot } from "./queue";
 import { applyHuntReport, huntRoomsInfo, pruneHunt, type HuntRoomsState } from "./huntRooms";
 import { FriendPresence, type FriendNotice, type PresenceRec } from "./friendPresence";
+import { GrantOnce } from "./grantOnce";
 
 // Lobby DO (전체에 하나, idFromName("lobby")).
 // - 각 Channel DO가 인원 변화를 1초 단위로 디바운스해 RPC(report)로 알려 준다(push).
@@ -63,6 +64,8 @@ export class LobbyDO extends DurableObject<Env> {
   private readonly tabs = new Map<string, string>();
   /** 11/26 점검 모드 */
   private maintState: MaintState;
+  /** 11/29 폭죽·바베큐·좌대 증서를 채널을 건너 한 번만 (grantOnce.ts) */
+  private readonly grantOnce: GrantOnce;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -81,6 +84,12 @@ export class LobbyDO extends DurableObject<Env> {
       },
       kv.get<[string, number][]>(FP_PENDING_KEY) ?? [],
     );
+    this.grantOnce = new GrantOnce({
+      get: (k) => kv.get<number>(k),
+      put: (k, until) => kv.put(k, until),
+      delete: (k) => void kv.delete(k),
+      list: (prefix) => kv.list<number>({ prefix }),
+    });
     this.connLog.restore(kv.get<unknown>(CONN_LOG_KEY), Date.now());
     if (this.connLog.size) this.ensureAlarm();
     // 새로 떴다 = 메모리를 잃었다(유휴 DO는 로컬 workerd에서 약 10초, 운영에서 70~140초 뒤 내려간다).
@@ -129,6 +138,11 @@ export class LobbyDO extends DurableObject<Env> {
     const status = this.queue.poll(visitorId, Date.now(), this.counts);
     this.saveQueue();
     return status;
+  }
+
+  /** 11/29 채널 DO → 이 증서 nonce를 처음 쓰는지 (채널을 건너 한 번만 — 폭죽·바베큐·좌대). 처음이면 true (RPC) */
+  claimGrant(key: string, until: number): boolean {
+    return this.grantOnce.claim(key, until);
   }
 
   /** 11/20 사람이 있는 채널 id (운영자만 있어도) — 확성기·공지·친구 위치를 보낼 곳 (Worker·채널 DO, RPC) */

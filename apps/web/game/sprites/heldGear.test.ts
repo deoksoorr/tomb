@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AVATAR_BODIES, ITEMS } from "@tomb/protocol";
+import { AVATAR_BODIES, ITEMS, itemById } from "@tomb/protocol";
 import { AV_COLS, AV_H, AV_W, avatarFrameGrid } from "./avatar";
 import { COSMETIC_FX } from "./cosmeticFx";
 import { HELD_ART, heldOrigin } from "./heldGear";
@@ -39,7 +39,8 @@ const changed = (a: ReturnType<typeof avatarFrameGrid>, b: ReturnType<typeof ava
 
 describe("손 꾸미기 크게 (heldGear)", () => {
   it("손 칸 꾸미기는 전부 새 그림이거나(heldGear) 따로 크게 그리는 것(우산·풍선)이거나 골목 수레 큰 그림", () => {
-    for (const id of HAND_IDS) expect(!!HELD_ART[id] || COSMETIC_FX[id]?.kind === "held" || id === "kc_icecoffee" || id === "kd_bungeo", id).toBe(true);
+    // 11/28 셀렉트숍 미니 퀼팅 백·금장 스키 폴도 처음부터 큰 그림 (selectGear — 칸 여백에 맞춰 자리를 잡는다)
+    for (const id of HAND_IDS) expect(!!HELD_ART[id] || COSMETIC_FX[id]?.kind === "held" || id === "kc_icecoffee" || id === "kd_bungeo" || !!itemById(id)?.select, id).toBe(true);
   });
 
   it(`모든 몸 · 앞·옆에서 ${MIN_VISIBLE}칸 넘게 보인다`, () => {
@@ -99,8 +100,8 @@ describe("손 꾸미기 크게 (heldGear)", () => {
   it("자리 잡기: 손 자리에 쥐는 칸을 맞추고, 칸 안으로 밀고, 눈 칸을 비킨다", () => {
     const rows = ["xxx", "xxx", "xxx"];
     expect(heldOrigin(rows, [1, 1], 10, 10, [])).toEqual({ x: 9, y: 9 });
-    // 오른쪽 끝 (x 18까지)
-    expect(heldOrigin(rows, [0, 1], 18, 10, [])).toEqual({ x: 16, y: 9 });
+    // 오른쪽 끝 (그림은 x 17까지 — 외곽선 x 18, 칸 둘레 x 19는 비운다)
+    expect(heldOrigin(rows, [0, 1], 18, 10, [])).toEqual({ x: 15, y: 9 });
     // 아래 끝 (y 26까지)
     expect(heldOrigin(rows, [1, 0], 10, 26, [])).toEqual({ x: 9, y: 24 });
     // 눈이 그림 왼쪽 위에 걸리면 비킨다 (그림 칸이 눈에 안 닿게)

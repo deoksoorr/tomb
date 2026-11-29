@@ -118,6 +118,7 @@ export class WorldMap {
   private extraItems: Interactable[] = [];
   /** 11/22 골목 붕어빵 수레 (열린 밤에만 — game/world/BungeoCartView) */
   private cartItems: Interactable[] = [];
+  private readonly cartBy = new Map<string, Interactable[]>();
   readonly height = MAP_HEIGHT;
   /** 정적 빛 (석등·오두막 창·가로등) — Atmosphere가 그린다 */
   readonly staticLights: LightSpot[] = [];
@@ -492,10 +493,12 @@ export class WorldMap {
     this.items = [...this.fixedItems, ...this.houseItems, ...this.extraItems, ...this.cartItems];
   }
 
-  /** 11/22 붕어빵 수레 상호작용 (열린 동안만 하나, 닫히면 빈 목록) */
-  setCartItems(items: Interactable[]): void {
-    if (items.length === 0 && this.cartItems.length === 0) return;
-    this.cartItems = items;
+  /** 11/22 붕어빵 수레 상호작용 (열린 동안만 하나, 닫히면 빈 목록). 11/29 수레마다 따로 (key — 붕어빵 수레 · 셀렉트숍) */
+  setCartItems(items: Interactable[], key = "bungeo"): void {
+    const prev = this.cartBy.get(key) ?? [];
+    if (items.length === 0 && prev.length === 0) return;
+    this.cartBy.set(key, items);
+    this.cartItems = [...this.cartBy.values()].flat();
     this.items = [...this.fixedItems, ...this.houseItems, ...this.extraItems, ...this.cartItems];
   }
 
