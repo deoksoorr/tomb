@@ -1088,7 +1088,8 @@ export class MemoryAccounts implements AccountStore {
   async claimFirstSteps(id: string, day: string, all: number, item: { itemId: string; count: number }, now: number): Promise<number> {
     const a = this.acct(id);
     if (a.fsDone) return -1;
-    if ((a.fs ?? 0) !== all) return -2;
+    // 11/29 지금 칸이 모두 켜졌는지만 (뺀 칸 비트가 켜진 옛 계정도 받게)
+    if (((a.fs ?? 0) & all) !== all) return -2;
     a.fsDone = true;
     a.inv.set(item.itemId, (a.inv.get(item.itemId) ?? 0) + item.count);
     void day;

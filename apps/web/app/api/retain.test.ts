@@ -257,6 +257,14 @@ describe("첫 걸음 미션 (라우트)", () => {
     expect((await post(cookie, { do: "first" }, T0)).status).toBe(200);
   });
 
+  it("11/29 뺀 별자리 칸(512)이 켜진 옛 계정도 나머지 14칸이면 큰 선물 (같다로 보면 영영 「아직」이었다)", async () => {
+    const { id, cookie } = await newAccount();
+    (getAccounts() as unknown as { acct(id: string): { fs?: number } }).acct(id).fs = 512;
+    for (const s of FIRST_STEPS) await post(cookie, { do: "step", step: s.id }, T0);
+    expect((await post(cookie, { do: "first" }, T0)).status).toBe(200);
+    expect((await post(cookie, { do: "first" }, T0)).json.error?.code).toBe("FIRST_DONE");
+  });
+
   it("11/19 캠핑장·바닷가 미션 (새 비트 4096·8192) — 14칸을 다 해야 큰 선물", async () => {
     const { cookie } = await newAccount();
     for (const s of FIRST_STEPS.filter((x) => x.id !== "sea")) await post(cookie, { do: "step", step: s.id }, T0);

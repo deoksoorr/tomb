@@ -204,7 +204,14 @@ return {m + b, 1}
 const FIRST_CLAIM_LUA = `
 local a = redis.call('HMGET', KEYS[1], 'fs', 'fsDone')
 if a[2] then return -1 end
-if (tonumber(a[1] or '0') or 0) ~= tonumber(ARGV[1]) then return -2 end
+-- 11/29 지금 칸(ARGV[1]) 비트가 모두 켜졌는지만 본다 — 뺀 칸(별자리 512)이 켜진 옛 계정도 받게 (같다(==)로 보면 영영 「아직」)
+local m = tonumber(a[1] or '0') or 0
+local all = tonumber(ARGV[1])
+local b = 1
+while b <= all do
+  if math.floor(all / b) % 2 == 1 and math.floor(m / b) % 2 == 0 then return -2 end
+  b = b * 2
+end
 redis.call('HSET', KEYS[1], 'fsDone', '1')
 redis.call('HINCRBY', KEYS[2], ARGV[2], tonumber(ARGV[3]))
 return 1
