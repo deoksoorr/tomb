@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAMP_FISHING_SPOTS, CAMP_PIER, CAMP_RAFTS, campRaftDeck, campRaftWalks, campWet, onCampDeck } from "./camp";
+import { CAMP_FISHING_SPOTS, CAMP_PIER, CAMP_RAFT_HALF_W, CAMP_RAFT_LADDER_DX, CAMP_RAFTS, campRaftDeck, campRaftWalks, campWet, onCampDeck } from "./camp";
 import { parseC2S } from "./events";
 import { signGrant, verifyGrant } from "./grants";
 import { signJoinToken, verifyJoinToken } from "./token";
@@ -38,8 +38,9 @@ describe("11/27 좌대 입장권 규칙", () => {
     expect(raftPriceFor(1)).toBe(30);
     expect(raftPriceFor(0)).toBe(0);
   });
-  it("하루 4시간: 남은 시간이 2시간보다 짧으면 그만큼만", () => {
-    expect(RAFT_DAILY_MIN).toBe(240);
+  it("하루 8시간: 남은 시간이 2시간보다 짧으면 그만큼만", () => {
+    expect(RAFT_DAILY_MIN).toBe(480);
+    expect(raftGrantMin(480)).toBe(120);
     expect(raftGrantMin(240)).toBe(120);
     expect(raftGrantMin(130)).toBe(120);
     expect(raftGrantMin(72.9)).toBe(72);
@@ -53,15 +54,16 @@ describe("11/27 좌대 입장권 규칙", () => {
       const d = campRaftDeck(r);
       expect(campRaftAt(r.x, r.y - 12)).toBe(r.n);
       expect(campRaftAt(d.x + 1, d.y + 1)).toBe(r.n);
-      expect(campRaftAt(r.x, r.y + 2)).toBeNull(); // 사다리 칸 · 앞 물
+      expect(campRaftAt(r.x, r.y + 2)).toBeNull(); // 앞 물
+      expect(campRaftAt(r.x + CAMP_RAFT_LADDER_DX, r.y - 4)).toBeNull(); // 사다리 칸
       for (const w of campRaftWalks(r)) expect(campRaftAt(w.x + w.w / 2, w.y + w.h / 2)).toBeNull();
     }
     expect(campRaftAt(1100, CAMP_PIER.y)).toBeNull();
   });
-  it("낚시 자리 → 좌대 번호 (11/27 좌대마다 의자 하나 — 1~3 앞 가운데, 4~6 사다리 오른쪽), 둑·잔교 자리는 아님", () => {
+  it("낚시 자리 → 좌대 번호 (11/27 좌대마다 의자 하나 — 11/29 여섯 다 앞 끝 가운데), 둑·잔교 자리는 아님", () => {
     for (const r of CAMP_RAFTS) {
       const ids = campRaftSpots(r.n);
-      expect(ids).toEqual([`f_${r.link ? r.x : r.x + 11}_${r.y - 12}`]);
+      expect(ids).toEqual([`f_${r.x}_${r.y - 12}`]);
       for (const id of ids) {
         const s = CAMP_FISHING_SPOTS.find((f) => f.id === id)!;
         expect(s).toBeTruthy();
@@ -79,8 +81,12 @@ describe("11/27 좌대 입장권 규칙", () => {
     for (const f of pier) {
       expect(onCampDeck(f.x, f.y), f.id).toBe(true);
       expect(campWet(f.x, f.y - 20), f.id).toBe(true); // 바라보는 쪽이 물
-      for (const r of CAMP_RAFTS.filter((q) => !q.link)) expect(Math.abs(f.x - r.x), `${f.id} 사다리 ${r.n}`).toBeGreaterThanOrEqual(14);
+      for (const r of CAMP_RAFTS.filter((q) => !q.link)) expect(Math.abs(f.x - (r.x + CAMP_RAFT_LADDER_DX)), `${f.id} 사다리 ${r.n}`).toBeGreaterThanOrEqual(14);
     }
+  });
+  it("11/29 4~6 사다리는 앞 왼쪽 구석 (마루 왼쪽 끝 안, 의자 가운데에서 비켜서)", () => {
+    expect(CAMP_RAFT_LADDER_DX).toBeLessThan(-20);
+    expect(CAMP_RAFT_LADDER_DX - 5).toBeGreaterThanOrEqual(-CAMP_RAFT_HALF_W);
   });
   it("내려보낼 자리: 1~3 판자 다리 가운데(마른 판), 4~6 사다리 밑 물속", () => {
     for (const r of CAMP_RAFTS) {
@@ -90,7 +96,7 @@ describe("11/27 좌대 입장권 규칙", () => {
         expect(e.swim).toBe(false);
         expect(onCampDeck(e.x, e.y)).toBe(true);
       } else {
-        expect(e).toEqual({ x: r.x, y: r.y + 9, swim: true });
+        expect(e).toEqual({ x: r.x + CAMP_RAFT_LADDER_DX, y: r.y + 9, swim: true });
         expect(campWet(e.x, e.y)).toBe(true);
       }
     }

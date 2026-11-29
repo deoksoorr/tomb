@@ -11,6 +11,7 @@ import {
   CAMP_NPCS,
   CAMP_OFFICE,
   CAMP_RAFT_HUT_DX,
+  CAMP_RAFT_LADDER_DX,
   CAMP_STREAM_HALF_W,
   CAMP_STREAM_TOP,
   BBQ_MENU,
@@ -29,6 +30,7 @@ import { seasonKey } from "../sprites/npcSeasonArt";
 import { makeCanvas, mix, type Grid } from "../sprites/pixel";
 import { bulbGlowSheet, christmasTree, lightString, lightStringOrigin, XTREE_H, XTREE_W } from "../sprites/winterArt";
 import { addTwinkle } from "../world/conceptLights";
+import { festFires } from "../world/festivalFire";
 import { FONT_KEY, FONT_PX, type GlyphAtlas } from "../text/GlyphAtlas";
 import * as Art from "./campArt";
 import * as Lay from "./campLayout";
@@ -358,19 +360,24 @@ export class CampMap implements CampMapApi {
     this.vis.push(o);
     return o;
   }
-  private light(x: number, y: number, scale: number, tint: number, base: number): void {
+  private light(x: number, y: number, scale: number, tint: number, base: number): CampLight {
     // 크리스마스판은 빛이 더 따뜻하고 넓다 (11/17 lightsFor와 같은 규칙)
-    if (this.xmas) this.lights.push({ x, y, scale: scale * 1.18, tint: mix(tint, 0xffb060, 0.25), base: Math.min(1, base + 0.08) });
-    else this.lights.push({ x, y, scale, tint, base });
+    const l = this.xmas ? { x, y, scale: scale * 1.18, tint: mix(tint, 0xffb060, 0.25), base: Math.min(1, base + 0.08) } : { x, y, scale, tint, base };
+    this.lights.push(l);
+    return l;
   }
-  private flame(x: number, y: number, depth: number, scale = 1, frame = 0): void {
+  /** 11/29 긴급 의뢰 축제 금빛 모닥불에 알린다 (마을 모닥불과 같은 그림 — 판이 바뀌어 불꽃이 지워지면 저절로 빠진다) */
+  private festFire(flame: Phaser.GameObjects.Sprite, light: CampLight, x: number, y: number, big: boolean): void {
+    festFires(this.scene, this.reduced).add(big ? { flames: [flame], lights: [light], x, y: y - 14, ground: y + 2, k: 0.8 } : { flames: [flame], lights: [light], x, y: y - 6, ground: y + 2, k: 0.4 });
+  }
+  private flame(x: number, y: number, depth: number, scale = 1, frame = 0): Phaser.GameObjects.Sprite {
     const T = Art.CAMP_TEX;
     if (!this.scene.anims.exists(`${P}flames`)) {
       this.scene.anims.create({ key: `${P}flames`, frames: Array.from({ length: Art.FLAME_FRAMES }, (_, i) => ({ key: T.flames, frame: i })), frameRate: this.reduced ? 4 : 9, repeat: -1 });
     }
     const f = this.scene.add.sprite(x, y, T.flames, frame).setOrigin(0.5, 1).setScale(scale).setDepth(depth);
     f.play({ key: `${P}flames`, startFrame: frame });
-    this.cull(x, y, f);
+    return this.cull(x, y, f);
   }
 
   // ── 그리기 (판마다) ──
@@ -517,7 +524,7 @@ export class CampMap implements CampMapApi {
     const T = Art.CAMP_TEX;
     const F = Lay.FIRE;
     this.prop(T.fireRing, F.x, F.y, F.y, 13);
-    this.flame(F.x, F.y + 3, F.y + 1);
+    const plazaFire = this.flame(F.x, F.y + 3, F.y + 1);
     // 크리스마스 트리 (광장 위쪽) + 전구 빛 + 별
     const X = Lay.XTREE_AT;
     if (this.xmas) {
@@ -539,7 +546,7 @@ export class CampMap implements CampMapApi {
       return [p.x, p.y - 34, p.y] as const;
     });
     tops.forEach((a, i) => this.addString(a, tops[(i + 1) % tops.length], i));
-    this.light(F.x, F.y - 16, 3.6, 0xffa048, 1);
+    this.festFire(plazaFire, this.light(F.x, F.y - 16, 3.6, 0xffa048, 1), F.x, F.y, true);
     for (const p of Lay.LIGHT_POLES) this.light(p.x, p.y - 34, 0.7, 0xffcf78, 0.5);
     if (this.snowy) this.prop(this.vt("woodpile"), F.x - 112, F.y - 44);
   }
@@ -687,8 +694,7 @@ export class CampMap implements CampMapApi {
   private addSmallFire(): void {
     const F = Lay.SMALL_FIRE;
     this.prop(Art.CAMP_TEX.fireRing, F.x, F.y, F.y, 8).setScale(0.62);
-    this.flame(F.x, F.y + 2, F.y + 1, 0.62, 1);
-    this.light(F.x, F.y - 10, 1.9, 0xffa048, 1);
+    this.festFire(this.flame(F.x, F.y + 2, F.y + 1, 0.62, 1), this.light(F.x, F.y - 10, 1.9, 0xffa048, 1), F.x, F.y, false);
   }
 
   // 소슬 펜션 구역: 집·앞마당·촌캉스 흙마당은 집 화면 담당(campHousingPlan)이 앞마당 단계에 맞춰 그린다 (맵은 풀밭 그대로).
@@ -714,8 +720,7 @@ export class CampMap implements CampMapApi {
     // 화로대 불멍 (통나무 넷은 가구로) · 장작더미
     const F = Lay.PG_FIRE;
     this.prop(T.fireRing, F.x, F.y, F.y, 8).setScale(0.62);
-    this.flame(F.x, F.y + 2, F.y + 1, 0.62, 2);
-    this.light(F.x, F.y - 10, 1.6, 0xffa048, 1);
+    this.festFire(this.flame(F.x, F.y + 2, F.y + 1, 0.62, 2), this.light(F.x, F.y - 10, 1.6, 0xffa048, 1), F.x, F.y, false);
     this.prop(this.vt("firewood"), Lay.PG_WOOD.x, Lay.PG_WOOD.y);
     this.addHammocks();
     for (const p of Lay.PG_PLANTERS) this.prop(this.vt(`planter${p.len}`), p.x, p.y);
@@ -773,8 +778,8 @@ export class CampMap implements CampMapApi {
       this.prop(key, r.x, r.y, r.y - 37, 0).setCrop(19 + hx, 0, 34, 12 + tp);
       this.prop(key, r.x, r.y, r.y - 37, 0).setCrop(21 + hx, 12 + tp, 30, 10);
       this.light(r.x + hx + 4, r.y - 41, this.xmas ? 0.76 : 0.65, this.xmas ? 0xffd890 : 0xffc070, 0.85);
-      // 11/26 물 건너 좌대 앞 사다리 작은 등 (밤에도 물에서 사다리가 보이게)
-      if (!r.link) this.light(r.x, r.y - 6, 0.4, 0xfff0d0, 0.8);
+      // 11/26 물 건너 좌대 사다리 작은 등 (밤에도 물에서 사다리가 보이게 — 11/29 사다리는 앞 왼쪽 구석)
+      if (!r.link) this.light(r.x + CAMP_RAFT_LADDER_DX, r.y - 6, 0.4, 0xfff0d0, 0.8);
     }
     // 나룻배 선착장 (배는 game/camp/CampRowboats가 그린다)
     const D = Lay.ROW_DOCK;
@@ -820,8 +825,7 @@ export class CampMap implements CampMapApi {
     const T = Art.CAMP_TEX;
     for (const [i, p] of Lay.PITS.entries()) {
       this.prop(T.fireRing, p.x, p.y, p.y, 8).setScale(0.62);
-      this.flame(p.x, p.y + 2, p.y + 1, 0.62, i);
-      this.light(p.x, p.y - 10, 1.8, 0xffa048, 1);
+      this.festFire(this.flame(p.x, p.y + 2, p.y + 1, 0.62, i), this.light(p.x, p.y - 10, 1.8, 0xffa048, 1), p.x, p.y, false);
     }
     this.prop(this.vt("snack"), Lay.SNACK.x, Lay.SNACK.y);
     this.light(Lay.SNACK.x, Lay.SNACK.y - 24, 0.8, 0xffd890, 0.85);

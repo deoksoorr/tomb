@@ -214,7 +214,7 @@ export default function SayDialog({ onClose }: { onClose: () => void }) {
                   </button>
                 ))}
               </div>
-              <p className={styles.hint}>머리 위 작은 아이콘과 손에 든 소품이 모두에게 보여요. 일어나면 저절로 풀려요.</p>
+              <p className={styles.hint}>머리 위 작은 아이콘과 손에 든 소품이 모두에게 보여요. 낚시 중에는 손에 낚싯대를 들고 있어서 아이콘만 보여요. 일어나면 저절로 풀려요.</p>
               {current && (
                 <button type="button" className={cx(ui.button, styles.clear)} onClick={() => mood(current)}>
                   상태 풀기
@@ -223,7 +223,7 @@ export default function SayDialog({ onClose }: { onClose: () => void }) {
             </>
           ) : (
             <>
-              <p className={styles.empty}>벤치나 의자에 앉으면 지금 하는 일을 고를 수 있어요.</p>
+              <p className={styles.empty}>벤치나 의자에 앉거나 낚시하는 동안 지금 하는 일을 고를 수 있어요.</p>
               <div className={styles.moods} role="group" aria-label="고를 수 있는 상태 (앉으면 켜져요)">
                 {SEAT_MOODS.map((m) => (
                   <span key={m.id} className={cx(styles.mood, styles.moodOff)}>
@@ -237,6 +237,7 @@ export default function SayDialog({ onClose }: { onClose: () => void }) {
                   tips={[
                     coarse ? "광장·모닥불 둘레의 벤치나 의자 앞에서 [앉기] 버튼을 누르면 앉아요." : "광장·모닥불 둘레의 벤치나 의자 앞에서 E를 누르면 앉아요.",
                     "고른 상태는 머리 위 작은 아이콘과 손에 든 소품으로 같은 채널 모두에게 보여요.",
+                    "낚시 자리에 앉아 낚시하는 동안에도 고를 수 있어요. 자동 낚시와 좌대 낚시도 같아요. 이때는 머리 위 아이콘만 보여요.",
                     "일어나면 저절로 풀려요. 앉은 채로 다시 누르면 바로 풀 수 있어요.",
                   ]}
                 />

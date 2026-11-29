@@ -102,7 +102,7 @@ const BUILDS: Record<string, { build: Build; by: "none" | "snow" | "xmas" }> = {
         by: "xmas" as const,
         build: (f: Flags): ValleyBuilt => {
           // 11/26 번호판 · 잔교에 붙은 좌대는 판자 다리 (protocol campRaftWalks — 걷는 칸과 같은 자리)
-          const art = A6.raft4Art(r.roof, f.xmas, r.link ? "left" : "front", { n: r.n, walks: campRaftWalks(r).map((w) => w.x - r.x + 36), snowy: f.snowy });
+          const art = A6.raft4Art(r.roof, f.xmas, r.link ? "walk" : "ladder", { n: r.n, walks: campRaftWalks(r).map((w) => w.x - r.x + 36), snowy: f.snowy });
           return { canvas: f.snowy ? snowRoof(art.grid.toCanvas(), (x, y) => art.roof[y * art.grid.w + x] === 1, { seed: 181 + r.n }) : art.grid.toCanvas() };
         },
       },

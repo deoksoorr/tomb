@@ -23,7 +23,7 @@ export function raftThumbCanvas(n: number, concept: MapConcept): HTMLCanvasEleme
   const r = CAMP_RAFTS.find((q) => q.n === n);
   if (!r) return null;
   const snowy = isSnowy(concept);
-  const art = raft4Art(r.roof, concept === "christmas", r.link ? "left" : "front", { n: r.n, walks: campRaftWalks(r).map((w) => w.x - r.x + 36), snowy });
+  const art = raft4Art(r.roof, concept === "christmas", r.link ? "walk" : "ladder", { n: r.n, walks: campRaftWalks(r).map((w) => w.x - r.x + 36), snowy });
   const raw = art.grid.toCanvas();
   const pic = snowy ? snowRoof(raw, (x, y) => art.roof[y * art.grid.w + x] === 1, { seed: 181 + r.n }) : raw;
   // 잔교에 붙은 좌대(1~3)는 윗줄이 잔교로 이어지는 판자 다리 → 위 여백 없이 (다리가 카드 위 끝에서 들어온다).

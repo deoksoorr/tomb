@@ -13,6 +13,8 @@ import {
   CAMP_RAFT_ART_H,
   CAMP_RAFT_DEPTH,
   CAMP_RAFT_HALF_W,
+  CAMP_RAFT_LADDER_DX,
+  campRaftDeck,
   campRaftWalks,
   CAMP_SEATS,
   CAMP_VENDING_ROW,
@@ -32,6 +34,7 @@ import {
   campStaticColliders,
   campWalkGrid,
   pathEdgeDist,
+  RAFT_LADDERS,
   treeCollider,
   type Rect,
 } from "./campLayout";
@@ -164,6 +167,28 @@ describe("언젠가 캠핑장 배치", () => {
     for (const r of CAMP_RAFTS) expect(reachableNear(r.x, r.y - 14, 8), `좌대 ${r.n}`).toBe(true);
   });
 
+  it("11/29 물 건너 좌대 4~6: 사다리는 앞 왼쪽 구석 — 사다리 밑(물) → 마루는 사다리 칸으로만, 앞 물 띠 나머지·옆은 막이", () => {
+    const cols = campStaticColliders();
+    // 몸 상자(폭 8, 높이 5 — 발 기준 위로)가 닿는지
+    const bodyHit = (x: number, y: number) => cols.some((c) => x + 4 > c.x && x - 4 < c.x + c.w && y > c.y && y - 5 < c.y + c.h);
+    expect(RAFT_LADDERS.map((l) => l.n)).toEqual([4, 5, 6]);
+    for (const l of RAFT_LADDERS) {
+      const r = CAMP_RAFTS.find((q) => q.n === l.n)!;
+      const d = campRaftDeck(r);
+      expect(l.x).toBe(r.x + CAMP_RAFT_LADDER_DX);
+      // 칸은 마루 왼쪽 끝 안 (옆 막이와 안 겹친다), 의자(가운데) 앞 물은 막혀 있다
+      expect(l.gap.x).toBeGreaterThanOrEqual(d.x);
+      expect(l.gap.x + l.gap.w).toBeLessThan(r.x - 10);
+      // 사다리 밑은 물, 오른 자리는 마루
+      expect(campWet(l.foot.x, l.foot.y)).toBe(true);
+      expect(campWet(l.top.x, l.top.y)).toBe(false);
+      // 사다리 줄을 따라 물 → 마루까지 몸 상자가 걸리지 않는다
+      for (let y = l.foot.y; y >= l.top.y; y--) expect(bodyHit(l.x, y), `${l.n}번 사다리 y ${y}`).toBe(false);
+      // 앞 물 띠: 사다리 칸 밖(가운데·오른쪽)은 막혀 마루로 못 오른다
+      for (const x of [r.x - 10, r.x, r.x + 20]) expect(bodyHit(x, r.y - 2), `${l.n}번 앞 x ${x}`).toBe(true);
+    }
+  });
+
   it("11/26 잔교에 붙은 좌대 1~3: 잔교 → 마루는 그림의 판자 다리 칸으로만 걷는다 (다리 밖·오두막 뒤는 막이)", () => {
     const cols = campStaticColliders();
     const hit = (x: number, y: number) => cols.some((c) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h);
@@ -171,7 +196,7 @@ describe("언젠가 캠핑장 배치", () => {
     for (const r of CAMP_RAFTS.filter((q) => q.link)) {
       const walks = campRaftWalks(r);
       const deckTop = r.y - CAMP_RAFT_DEPTH;
-      const art = raft4Art(r.roof, false, "left", { n: r.n, walks: walks.map((w) => w.x - r.x + 36) });
+      const art = raft4Art(r.roof, false, "walk", { n: r.n, walks: walks.map((w) => w.x - r.x + 36) });
       // 잔교 아래 끝 줄(top)은 잔교 판 — 그 아래부터 마루 뒤 끝까지, 좌대 둘레 막이 폭(5) 안
       for (let y = top + 1; y < deckTop; y++)
         for (let x = r.x - CAMP_RAFT_HALF_W - 5; x < r.x + CAMP_RAFT_HALF_W + 5; x++) {

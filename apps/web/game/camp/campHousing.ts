@@ -12,6 +12,7 @@ import { addTwinkle } from "../world/conceptLights";
 import { PLATE_LOT_FREE, PLATE_LOT_HOUSE, SignPlate } from "../world/SignPlate";
 import { houseLotLabels, scaleLotLabel } from "../housing/worldLots";
 import { isOlderHomes, onHomesChanged, staleHomesV } from "../housing/homesRefresh";
+import { festFires } from "../world/festivalFire";
 import * as Art from "./campArt";
 import { campSkin } from "./CampConceptDecor";
 import { campHousingHost } from "./campHousingHost";
@@ -94,6 +95,8 @@ type Built = {
   shown: boolean;
   /** 11/26 마당 해먹 그림 (누가 누우면 기둥만) */
   hammock?: { id: string; img: Phaser.GameObjects.Image; full: string };
+  /** 11/29 마당 불꽃 그림 (긴급 의뢰 축제 금빛 — festFires) */
+  flames: Phaser.GameObjects.Sprite[];
 };
 /** short = 카라반 문패 두 줄 (호칭 줄을 빼고 한 줄 내려 지붕에 붙인다 — 자리가 촘촘해 뒷줄 카라반 마당을 덜 가린다) */
 type LotPlate = { key: string; sign: SignPlate | null; labels: Phaser.GameObjects.BitmapText[]; short?: boolean };
@@ -299,7 +302,7 @@ export class CampHousing {
 
   private build(l: CampLot, plan: HomePlan, key: string): Built {
     const s = this.d.scene;
-    const b: Built = { key, plan, objs: [], emitters: [], bodies: [], windows: [], lights: [], box: { x0: l.x - 40, y0: l.y - 80, x1: l.x + l.w + 40, y1: l.y + l.h + 30 }, shown: true };
+    const b: Built = { key, plan, objs: [], emitters: [], bodies: [], windows: [], lights: [], flames: [], box: { x0: l.x - 40, y0: l.y - 80, x1: l.x + l.w + 40, y1: l.y + l.h + 30 }, shown: true };
     for (const p of plan.props) {
       const k = this.tex(p.key, p.make, p.camp);
       if (!s.textures.exists(k)) continue;
@@ -332,6 +335,13 @@ export class CampHousing {
       );
     for (const p of plan.windows) glow(p, b.windows);
     for (const p of plan.lights) glow(p, b.lights);
+    // 11/29 긴급 의뢰 축제: 카라반 화로·펜션 화로대도 마을 모닥불과 같은 금빛 (촌캉스 아궁이는 아궁이 안 불이라 불꽃 색만).
+    // 불꽃 바로 위 빛(14px 안)도 같이 금색으로. 집을 다시 그려 불꽃이 지워지면 festFires에서 저절로 빠진다
+    for (const sp of b.flames) {
+      const glows = b.lights.filter((g) => Math.abs(g.x - sp.x) < 14 && Math.abs(g.y - sp.y) < 14);
+      const h = sp.displayHeight;
+      festFires(s, this.d.reduced).add({ flames: [sp], glows, x: sp.x, y: sp.y - h / 2, ground: sp.y + 1, k: 0.35, tintOnly: l.kind === "rural" });
+    }
     const body = (group: Phaser.Physics.Arcade.StaticGroup, r: PlanRect) => {
       const z = s.add.zone(r.x + r.w / 2, r.y + r.h / 2, Math.max(2, r.w), Math.max(2, r.h));
       z.removeFromDisplayList();
@@ -403,6 +413,7 @@ export class CampHousing {
         const sp = s.add.sprite(f.x, f.y, key, f.frame).setOrigin(0.5, 1).setScale(f.sx, f.sy).setDepth(f.depth);
         if (s.anims.exists(anim) && !this.d.reduced) sp.play({ key: anim, startFrame: f.frame % (f.tex === "brazier" ? 3 : Art.FLAME_FRAMES) });
         b.objs.push(sp);
+        b.flames.push(sp);
         return;
       }
       case "text": {

@@ -49,7 +49,7 @@ import type { KeyAction } from "../input/Keyboard";
 import { keyJosa } from "../input/keyHint";
 import { besideFriend, FRIEND_ARRIVED } from "../logic/friendSpot";
 import { playTeleportFx } from "../fx/teleportFx";
-import { STAFF_TP_ARRIVED, STAFF_TP_INSIDE_MSG, WELCOME_POS_SNAP_PX, snowSafeSpot } from "@tomb/protocol";
+import { STAFF_TP_ARRIVED, STAFF_TP_INSIDE_MSG, WELCOME_POS_SNAP_PX } from "@tomb/protocol";
 import { DEADZONE_ENTER, type MoveInput } from "../logic/movement";
 import { sideIntent, standPoint } from "../logic/sit";
 import { inReach, reachDist } from "../logic/reach";
@@ -60,6 +60,7 @@ import { Atmosphere } from "../world/Atmosphere";
 import { CameraRig } from "../world/CameraRig";
 import { Expressions } from "../world/Expressions";
 import { Fireworks } from "../world/Fireworks";
+import { FestivalShow, insetLetterbox } from "../world/urgentFestival";
 import { LabelLayout } from "../world/LabelLayout";
 import { Lighting, playerLightRadius } from "../world/Lighting";
 import { MeScreen } from "../world/MeScreen";
@@ -193,6 +194,10 @@ export class CampScene extends Phaser.Scene {
   private readonly seats = new Map<string, Sid>();
   private readonly move: MoveInput = { ax: 0, ay: 0, run: false };
   private readonly view = new Phaser.Geom.Rectangle();
+  /** 11/29 긴급 의뢰 축하 폭죽을 맞출 영역 (불멍 레터박스를 뺀다 — view는 이번 프레임 화면 그대로 둔다) */
+  private readonly fwView = new Phaser.Geom.Rectangle();
+  /** 11/29 긴급 의뢰 축하 (마을과 같은 100% 폭죽 · 150% 축제 폭죽·금빛 모닥불 — world/urgentFestival) */
+  private festival: FestivalShow | null = null;
   private readonly labelLayout = new LabelLayout();
   private readonly unsubs: (() => void)[] = [];
   private friends: { ch: number; bySid: Map<Sid, string> } = { ch: 0, bySid: new Map() };
@@ -325,6 +330,7 @@ export class CampScene extends Phaser.Scene {
       rig: this.rig,
       reduced: h.reduced,
       act: (kind) => this.doAct(kind),
+      fishing: () => this.forage?.f.atSpot === true,
     });
     yield;
     this.campfire = new CampfireView(this, this.rig, this.map, h.reduced);
@@ -470,8 +476,6 @@ export class CampScene extends Phaser.Scene {
       live: () => !!this.snow?.on && !this.covered && !this.locked && !this.parked,
       blocked: () => (this.snow?.holding ? "눈덩이를 내려놓고 던져요." : null),
       water: (x, y) => campWet(x, y),
-      // 11/28 좌대 위 사람은 안 맞는다 (protocol snowSafeSpot — 서버 맞음 확인과 같은 규칙)
-      safe: (x, y, seatId) => snowSafeSpot("camp", x, y, seatId),
       // 11/28 좌대 둘레 막이·오두막·입장권 막이는 공을 막지 않는다 (좌대 안팎으로 어느 쪽이든 날아간다 — campLayout raftSnowOpen)
       solid: (x, y) => this.snowSolid(x, y),
       // 11/18 마을과 같은 규칙: 나무·소품 그림 앞면에 박히고, 자국은 그림의 불투명 픽셀 위에만
@@ -893,6 +897,19 @@ export class CampScene extends Phaser.Scene {
 
   private bindBridge(): void {
     const on = this.unsubs;
+    // 11/29 긴급 의뢰 축하: 마을에 있지 않아도 같은 폭죽·금빛 모닥불 (운영자 「전 마을에」)
+    const festival = new FestivalShow({
+      scene: this,
+      reduced: this.host.reduced,
+      fireworks: () => this.fw(),
+      view: () => insetLetterbox(this.rig.frameView(this.fwView), !!this.campfire.active),
+      hidden: () => this.cleaned || this.parked || this.covered,
+    });
+    this.festival = festival;
+    on.push(() => {
+      festival.destroy();
+      if (this.festival === festival) this.festival = null;
+    });
     // 11/24 [내 집 가기]로 캠핑장에서 바로 집에 들어갈 때 집 씬이 빌려 써요 (나오면 이 자리에서 이어져요)
     const housing: CampHousingHost = {
       atlas: this.host.atlas,
@@ -1453,6 +1470,7 @@ export class CampScene extends Phaser.Scene {
     const longSit = pl.sitting && pl.view.sitSince > 0 && now - pl.view.sitSince > SIT_IDLE_MS;
     this.atmos.gather(longSit ? { x: pl.x, y: pl.y } : null);
     this.atmos.update(now, dt, view);
+    this.festival?.update(now);
     this.fireworks?.update(now, dt, view);
     this.updateLighting(view);
     if (pl.state === "run" && now - this.dustAt > DUST_MS) this.dustAt = now;

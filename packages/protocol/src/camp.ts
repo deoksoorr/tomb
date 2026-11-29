@@ -194,7 +194,7 @@ export function campResEdge(x: number, y: number): number {
 export const CAMP_PIER = { y: 260, x0: CAMP_RES.x0 - CAMP_RES_EMBANK, x1: 1198, w: 32 } as const;
 /**
  * 좌대 여섯 (받침 가운데 아래). 1~3 = 잔교에 붙은 줄(걸어서 — 잔교 난간이 열린 통로), 4~6 = 물 건너 줄
- * (11/26 운영자: 헤엄쳐 가서 앞 사다리로만 오르고 내린다 — 사다리를 타는 동안은 짧게 오르내리는 연출)
+ * (11/26 운영자: 헤엄쳐 가서 앞 사다리로만 오르고 내린다 — 사다리를 타는 동안은 짧게 오르내리는 연출. 11/29 사다리는 앞 왼쪽 구석 CAMP_RAFT_LADDER_DX)
  */
 export const CAMP_RAFTS: readonly (Pt & { n: number; link: boolean; roof: number })[] = [
   // 11/26 좌대를 넓혔다 (운영자 「좌대 폭이랑 넓이를 좀 더 넓게」 — 마루 62×23 → 66×32, 넓이 약 1.5배). 마루가 뒤로 깊어져
@@ -207,11 +207,16 @@ export const CAMP_RAFTS: readonly (Pt & { n: number; link: boolean; roof: number
   { n: 6, x: 1178, y: 174, link: false, roof: 5 },
 ];
 /**
- * 11/27 좌대 낚시 의자 하나 (좌대 입장권 주인이 혼자 쓴다 — 운영자: 의자 넷 대신 하나). 앞 끝 가운데 (좌대 가운데 기준 x),
- * 물 건너 좌대(4~6)는 가운데가 사다리 칸이라 사다리 오른쪽에. 앉는 줄 = 받침에서 위로
+ * 11/27 좌대 낚시 의자 하나 (좌대 입장권 주인이 혼자 쓴다 — 운영자: 의자 넷 대신 하나). 여섯 다 앞 끝 가운데 (x = 좌대 x).
+ * 11/29 물 건너 좌대(4~6)도 가운데 (운영자 「4,5,6번 사다리 왼쪽으로, 1,2,3번처럼 가운데 앉아서 찌 펼쳐야」 — 전에는 앞 가운데 사다리 때문에 오른쪽 +11).
+ * 앉는 줄 = 받침에서 위로
  */
-export const campRaftSeatDx = (r: { link: boolean }): number => (r.link ? 0 : 11);
 export const CAMP_RAFT_SEAT_DY = -12;
+/**
+ * 11/29 물 건너 좌대(4~6) 사다리 가운데 x (좌대 가운데 기준): 앞 끝 왼쪽 구석 (전에는 앞 가운데). 헤엄쳐 와서 여기로만 오르내린다.
+ * 그림 valleyExtraArt raft4Art · 사다리 칸·막이 web campLayout RAFT_LADDERS · 내려보낼 자리 raft.ts campRaftExit가 같이 쓴다
+ */
+export const CAMP_RAFT_LADDER_DX = -27;
 /** 11/26 좌대 마루 반폭 · 받침에서 마루 뒤 끝까지 (그림 valleyExtraArt raft4Art 72×57 — 마루 3~68 · 17~48줄) */
 export const CAMP_RAFT_HALF_W = 33;
 export const CAMP_RAFT_DEPTH = 40;
@@ -427,8 +432,11 @@ const campBank = (y: number, side: -1 | 1): FishingSpot => {
   return { id: `f_${x}_${y}`, water: "valley", x, y, facing: side < 0 ? DIR.right : DIR.left };
 };
 const spot = (water: FishingSpot["water"], x: number, y: number, facing: DirId): FishingSpot => ({ id: `f_${x}_${y}`, water, x, y, facing });
-/** 11/27 잔교 북쪽 가장자리 낚시 자리 x (좌대 4~6 사다리 줄 x 1022·1100·1178, 수영 팻말 x 1061을 비켜서) */
-export const CAMP_PIER_SPOT_XS: readonly number[] = [998, 1036, 1086, 1124, 1156, 1192];
+/**
+ * 11/27 잔교 북쪽 가장자리 낚시 자리 x (좌대 4~6 사다리 줄 · 수영 팻말 x 1061을 비켜서).
+ * 11/29 사다리를 왼쪽 구석으로 옮겨 사다리 줄이 x 995·1073·1151 → 그 줄에 걸리던 998·1086·1156을 1010·1088·1166으로
+ */
+export const CAMP_PIER_SPOT_XS: readonly number[] = [1010, 1036, 1088, 1124, 1166, 1192];
 /** 윤슬 낚시터 둑 자리 (석축 위 — 물을 본다) */
 const R0 = CAMP_RES;
 export const CAMP_FISHING_SPOTS: readonly FishingSpot[] = [
@@ -445,7 +453,7 @@ export const CAMP_FISHING_SPOTS: readonly FishingSpot[] = [
   // 11/27 잔교 북쪽 가장자리 여섯 (좌대 입장권이 없어도 앉는 자리 — 물 건너 좌대 쪽 물을 본다). 사다리로 가는 헤엄 길(좌대 가운데 x)·수영 팻말은 비웠다
   ...CAMP_PIER_SPOT_XS.map((x) => spot("reservoir", x, CAMP_PIER.y - CAMP_PIER.w / 2 + 8, DIR.up)),
   // 좌대 여섯 × 의자 하나 (늘 마지막 여섯 자리 — 좌대 입장권 protocol raft.ts campRaftOfSpot)
-  ...CAMP_RAFTS.map((r) => spot("reservoir", r.x + campRaftSeatDx(r), r.y + CAMP_RAFT_SEAT_DY, DIR.down)),
+  ...CAMP_RAFTS.map((r) => spot("reservoir", r.x, r.y + CAMP_RAFT_SEAT_DY, DIR.down)),
 ];
 export function campFishingSpotById(id: string): FishingSpot | undefined {
   return CAMP_FISHING_SPOTS.find((s) => s.id === id);

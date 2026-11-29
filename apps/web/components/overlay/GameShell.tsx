@@ -105,6 +105,7 @@ import OfficeShopDialog from "@/components/office/OfficeShopDialog";
 import OddsLayer from "@/components/odds/OddsLayer";
 import { SnackVendLayer } from "@/components/sea/GullSnacks";
 import UrgentHud from "@/components/forage/UrgentHud";
+import { urgentStore } from "@/components/forage/urgentStore";
 import QuestPeek from "@/components/forage/QuestPeek";
 import FoodGauge from "@/components/camp/FoodGauge";
 import Telescope from "@/components/rpg/Telescope";
@@ -410,6 +411,8 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
   useKeyHints(ready && !coarse);
   const { unread: unreadNotice } = useNotices();
   useAccountOnEnter(ready, options.name, options.color, options.body);
+  // 11/29 긴급 의뢰 축제(폭죽·금빛 모닥불)는 막대가 숨은 화면(폰 새 이웃 quietTop)에서도 — 상태 받기는 여기서 늘 (urgentStore는 몇 군데서 불러도 한 번만 묻는다)
+  useEffect(() => (ready ? urgentStore.use() : undefined), [ready]);
   usePresencePoints(ready);
   const { calendarReady, giftCount } = useSocial(ready);
   /** 가방 [칭호]에서 아직 안 본 새 칭호 (가방 단추·메뉴 점) */

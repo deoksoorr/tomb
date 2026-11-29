@@ -8,7 +8,6 @@ import {
   campRaftAt,
   campRaftDeck,
   campRaftOfSpot,
-  campRaftSeatDx,
   campRaftSpots,
   raftGrantMin,
   raftEndsIn,
@@ -330,7 +329,7 @@ export class CampRafts {
       const r = CAMP_RAFTS.find((q) => q.n === n);
       if (!r) continue;
       const rig = raftRig(r.link);
-      const sx = r.x + campRaftSeatDx(r);
+      const sx = r.x;
       const fy = r.y - RAFT_HOLDER_UP;
       const depth = fy + 0.5;
       const base = s.add.image(sx - RIG_OX, fy - RIG_OY, RIG_TEX(r.link)).setOrigin(0, 0).setDepth(depth);

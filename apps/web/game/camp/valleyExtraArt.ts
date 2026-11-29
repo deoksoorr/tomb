@@ -1,6 +1,6 @@
 // 11/26 캠핑장 그림 (6차 시안에서 옮김): 계곡 족욕탕 · 낚시 바위 · 4인 좌대 · 나룻배 선착장 · 펜션 정원 소품 · 순이 할머니. 캠핑장 그림 규칙 그대로 (윤곽 0x2c2018, 왼쪽 위 빛, 원점 = 바닥 가운데).
 
-import { CAMP_RAFT_HUT_DX, CAMP_RAFT_WALK_W } from "@tomb/protocol";
+import { CAMP_RAFT_HUT_DX, CAMP_RAFT_LADDER_DX, CAMP_RAFT_WALK_W } from "@tomb/protocol";
 import { darken, Grid, hash2, lighten, type Color } from "../sprites/pixel";
 import { drawRaftHolder, RAFT_HOLDER_UP, raftRig } from "./raftRodsArt";
 import { ROOFS } from "./valleyProps";
@@ -276,10 +276,11 @@ export const RAFT_PLATE = { x: 31 + CAMP_RAFT_HUT_DX, y: 2, w: 9, h: 9 } as cons
 
 /**
  * 4인 좌대: 넓힌 평상(드럼 넷) + 오른쪽 뒤 모서리 작은 지붕 오두막(지붕 앞 번호판) + 앞 낚시 의자·빈 받침틀 + 물 사다리.
+ * access = "walk" 잔교에 붙은 좌대(1~3 — 뒤 왼쪽 판자 다리) · "ladder" 물 건너 좌대(4~6 — 11/29 앞 왼쪽 구석 물 사다리).
  * opts.n = 번호판 숫자 · opts.walks = 잔교에서 마루까지 판자 다리 왼쪽 끝 (그림 x — protocol campRaftWalks와 같은 자리, 폭 CAMP_RAFT_WALK_W + 1) ·
  * opts.snowy = 겨울판 (다리 난간 위에만 얇은 눈 줄 — 다리 판자는 덮지 않는다)
  */
-export function raft4Art(roofI: number, xmas: boolean, ladder: "left" | "front", opts: { n?: number; walks?: readonly number[]; snowy?: boolean } = {}): { grid: Grid; roof: Uint8Array; seats: number[] } {
+export function raft4Art(roofI: number, xmas: boolean, access: "walk" | "ladder", opts: { n?: number; walks?: readonly number[]; snowy?: boolean } = {}): { grid: Grid; roof: Uint8Array; seats: number[] } {
   // 11/26 좌대를 넓혔다 (68×48 → 72×57): 마루 62×23 → 66×32 (뒤로 9 깊어져 오두막 둘레에 걸을 자리 — 운영자 「좌대가 너무 좁다」).
   // 받침(아래 끝)·앞 끝·낚시 의자·사다리는 아래 기준 그대로, 오두막은 마루 뒤 끝에 붙어 위로 물러났다. X = 옛 그림 x + 2, D = 옛 줄 + 9 (마루 아래쪽)
   // 11/28 운영자 「좌대 길은 하나로 합쳐, 좀 넓게, 건물을 한쪽에 빼고」: 오두막을 오른쪽 뒤 모서리로 (HX = X + CAMP_RAFT_HUT_DX — 여섯 다 같은 자리),
@@ -316,29 +317,32 @@ export function raft4Art(roofI: number, xmas: boolean, ladder: "left" | "front",
   g.rect(15 + HX, 18, 4, 3, 0xc8704a);
   g.hline(15 + HX, 18 + HX, 18, 0xe08a5a);
   g.rect(16 + HX, 15, 2, 3, 0x5a9a4a);
-  g.rect(6, 41, 4, 3, 0x6a8aa0);
-  g.hline(6, 9, 41, 0x9ab8c8);
+  // 11/29 물 건너 좌대는 앞 왼쪽 구석이 사다리라 양동이를 사다리 오른쪽으로
+  const pail = access === "ladder" ? 17 : 6;
+  g.rect(pail, 41, 4, 3, 0x6a8aa0);
+  g.hline(pail, pail + 3, 41, 0x9ab8c8);
   // 11/27 앞 낚시 의자 하나 (좌대 입장권 주인 혼자 — 운영자: 의자 넷 대신 하나) + 낚싯대 하나.
-  // 앞 끝 가운데 (protocol campRaftSeatDx — 물 건너 좌대는 가운데가 사다리라 오른쪽). 주인이 앉아 낚시하면 받침틀 낚싯대 넷(game/camp/CampRafts)
+  // 앞 끝 가운데 (여섯 다 — 11/29 물 건너 좌대도 사다리를 왼쪽 구석으로 옮겨 가운데). 주인이 앉아 낚시하면 받침틀 낚싯대 넷(game/camp/CampRafts)
   // 11/27 시안(좌대시안 03·04번): 좌대 전용 팔걸이 낚시의자 + 마루 앞 끝 빈 낚싯대 받침틀 (주인이 앉으면 받침틀에 낚싯대 넷 — raftRodsArt)
-  const sdx = ladder === "front" ? 11 : 0;
-  const seats = [W / 2 - 3 + sdx];
-  const cx = W / 2 + sdx;
+  const seats = [W / 2 - 3];
+  const cx = W / 2;
   g.draw(raftChairArt(), cx - 5, 47 - 12 + 1);
-  drawRaftHolder(g, cx, H - RAFT_HOLDER_UP, raftRig(ladder === "left"));
-  // 미끼통: 의자 옆 (물 건너 좌대는 사다리 왼쪽)
-  const bait = ladder === "front" ? 20 + X : 44 + X;
+  drawRaftHolder(g, cx, H - RAFT_HOLDER_UP, raftRig(access === "walk"));
+  // 미끼통: 의자 오른쪽
+  const bait = 44 + X;
   g.rect(bait, 31 + D, 8, 4, 0x6a8aa0);
   g.hline(bait, bait + 7, 31 + D, 0x9ab8c8);
-  if (ladder === "front") {
-    // 11/26 물 쪽에서 잘 보이는 앞 사다리 (운영자: 헤엄쳐 가서 사다리로만 오른다) — 은색 손잡이가 마루 위로 휘어 올라오고 흰 디딤판 넷
-    for (const x of [30 + X, 37 + X]) {
+  if (access === "ladder") {
+    // 11/26 물 쪽에서 잘 보이는 사다리 (운영자: 헤엄쳐 가서 사다리로만 오른다) — 은색 손잡이가 마루 위로 휘어 올라오고 흰 디딤판 넷.
+    // 11/29 앞 가운데 → 앞 왼쪽 구석 (protocol CAMP_RAFT_LADDER_DX — 사다리 가운데 = 그림 W/2 + DX). 의자·받침틀·찌는 가운데
+    const lx = W / 2 + CAMP_RAFT_LADDER_DX - 4;
+    for (const x of [lx, lx + 7]) {
       g.rect(x, 35 + D, 2, 13, 0xe8ecf0);
       g.vline(x + 1, 36 + D, 47 + D, 0x9aa0a8);
     }
-    g.hline(30 + X, 31 + X, 34 + D, 0xffffff);
-    g.hline(37 + X, 38 + X, 34 + D, 0xffffff);
-    for (let y = 41 + D; y < 48 + D; y += 2) g.hline(32 + X, 36 + X, y, 0xffffff);
+    g.hline(lx, lx + 1, 34 + D, 0xffffff);
+    g.hline(lx + 7, lx + 8, 34 + D, 0xffffff);
+    for (let y = 41 + D; y < 48 + D; y += 2) g.hline(lx + 2, lx + 6, y, 0xffffff);
   } else {
     // 11/26 잔교에 붙은 좌대: 잔교 아래 끝 → 마루 뒤 끝 판자 다리 (운영자 「연결 부분을 다리로 표현해 줘야지」). 11/28 넓은 다리 하나 (폭 26).
     // 걷는 방향과 직각인 가로 판자(3줄마다 이음새) + 양쪽 난간 귀틀(기둥 머리 5줄마다) — 다리 옆은 물이 보인다

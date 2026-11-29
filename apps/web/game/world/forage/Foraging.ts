@@ -403,6 +403,11 @@ export class Foraging {
     bridge.emit("forage:use", { kind: "fish", spot: id, water: at.water });
   }
 
+  /** 11/29 물가 낚시 자리에 앉아 낚시 중 (자동 낚시·좌대 포함, 배 위 낚시 제외) — 벤치 상태(Expressions)가 본다 */
+  get atSpot(): boolean {
+    return !!this.fishing && !this.boatFish;
+  }
+
   /** 배 위에서 낚시 중인지 (노를 저으면 WorldScene이 낚시를 그만두게 한다) */
   get fishingFromBoat(): boolean {
     return this.boatFish;

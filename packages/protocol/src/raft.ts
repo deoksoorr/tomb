@@ -1,8 +1,8 @@
-import { CAMP_PIER, CAMP_RAFTS, CAMP_RAFT_SEAT_DY, campRaftDeck, campRaftSeatDx, campRaftWalks } from "./camp";
+import { CAMP_PIER, CAMP_RAFTS, CAMP_RAFT_LADDER_DX, CAMP_RAFT_SEAT_DY, campRaftDeck, campRaftWalks } from "./camp";
 
 // 11/27 좌대 입장권 (캠핑장 윤슬 낚시터 좌대 1~6). 웹(판매·자동 낚시)·실시간 서버(마루 막기)·화면이 같이 쓰는 규칙.
 //  - 입장권 = 그 채널의 좌대 번호 하나, 2시간. 한 사람 한 장. 값 270P
-//  - 하루(KST) 좌대 시간은 계정마다 4시간까지 (산 시간 전체를 센다 — 일찍 나가도 돌려주지 않는다). 남은 시간이 2시간보다 짧으면 그만큼만 팔고 값도 분 단위로 줄인다
+//  - 하루(KST) 좌대 시간은 계정마다 8시간까지 (11/29 운영자 4시간 → 8시간) (산 시간 전체를 센다 — 일찍 나가도 돌려주지 않는다). 남은 시간이 2시간보다 짧으면 그만큼만 팔고 값도 분 단위로 줄인다
 //  - 연장: 끝나기 10분 전부터만(11/29 1분 → 10분), 한 장에 한 번. 놓치면 끝날 때 좌대에서 내려지고, 끝난 뒤 10분은 그 채널 좌대를 다시 못 산다
 //  - 입장권이 없으면 좌대 마루에 못 올라간다 (판자 다리·잔교·헤엄은 그대로). 남의 좌대도 마찬가지
 //  - 내 좌대에서 켠 자동 낚시는 15초마다 찌를 올린다 (걸릴 확률 25%는 그대로)
@@ -31,7 +31,7 @@ export function raftEndsIn(ms: number): string {
 /** 끝난 뒤 같은 채널 좌대를 다시 못 사는 시간 */
 export const RAFT_REBUY_WAIT_MS = 10 * 60_000;
 /** 하루(KST) 계정마다 쓸 수 있는 좌대 시간 (분) */
-export const RAFT_DAILY_MIN = 240;
+export const RAFT_DAILY_MIN = 480;
 /** 내 좌대 자동 낚시 간격 (web lib/forage/auto AUTO_FISH_EVERY_MS 30초의 절반 — 실시간 서버는 web을 못 읽어 숫자로 둔다) */
 export const RAFT_AUTO_EVERY_MS = 15_000;
 /** 끝나는 시각에서 이만큼 뒤에 내려보낸다 (연장 증서가 오가는 사이) */
@@ -66,19 +66,19 @@ export function campRaftAt(x: number, y: number): number | null {
 // 처음 쓸 때 만든다 (모듈을 읽는 순간 camp.ts를 쓰면 grants → raft → camp 순환 import에서 camp가 아직 비어 있다 — 11/27 로컬 서버가 이걸로 멈췄다)
 let spotRaft: Map<string, number> | null = null;
 const spotMap = (): Map<string, number> =>
-  (spotRaft ??= new Map<string, number>(CAMP_RAFTS.map((r) => [`f_${r.x + campRaftSeatDx(r)}_${r.y + CAMP_RAFT_SEAT_DY}`, r.n] as [string, number])));
+  (spotRaft ??= new Map<string, number>(CAMP_RAFTS.map((r) => [`f_${r.x}_${r.y + CAMP_RAFT_SEAT_DY}`, r.n] as [string, number])));
 /** 좌대 낚시 자리 id → 좌대 번호 (좌대 자리가 아니면 null) */
 export const campRaftOfSpot = (spotId: string): number | null => spotMap().get(spotId) ?? null;
-/** 그 좌대의 낚시 자리 id (11/27 의자 하나) */
+/** 그 좌대의 낚시 자리 id (11/27 의자 하나 — 11/29 여섯 다 앞 끝 가운데) */
 export const campRaftSpots = (n: number): string[] => [...spotMap()].filter(([, k]) => k === n).map(([id]) => id);
 
 /**
- * 좌대에서 내려보낼 자리: 1~3(잔교에 붙은 줄) = 가까운 판자 다리 가운데, 4~6 = 사다리 밑 물속 (헤엄).
+ * 좌대에서 내려보낼 자리: 1~3(잔교에 붙은 줄) = 가까운 판자 다리 가운데, 4~6 = 사다리(11/29 앞 왼쪽 구석) 밑 물속 (헤엄).
  * from이 있으면 그쪽에 가까운 다리로
  */
 export function campRaftExit(n: number, from?: { x: number; y: number }): { x: number; y: number; swim: boolean } {
   const r = CAMP_RAFTS.find((q) => q.n === n) ?? CAMP_RAFTS[0];
-  if (!r.link) return { x: r.x, y: r.y + 9, swim: true };
+  if (!r.link) return { x: r.x + CAMP_RAFT_LADDER_DX, y: r.y + 9, swim: true };
   const walks = campRaftWalks(r);
   if (!walks.length) return { x: r.x, y: CAMP_PIER.y, swim: false };
   const fx = from?.x ?? r.x;

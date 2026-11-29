@@ -2,6 +2,7 @@ import {
   AVATAR_COLORS,
   CAMP_FISHING_SPOTS,
   CAMP_PIER,
+  CAMP_RAFT_LADDER_DX,
   CAMP_RAFTS,
   DIR,
   RAFT_EJECT_GRACE_MS,
@@ -79,11 +80,12 @@ describe("11/27 좌대 입장권 (실시간 서버)", () => {
     expect({ x: p.x, y: p.y }).toEqual({ x: o[0].x, y: o[0].y });
     expect(p.state).toBe(STATE.idle);
   });
-  it("4~6은 사다리 밑 물속으로 (헤엄)", () => {
+  it("4~6은 사다리(11/29 앞 왼쪽 구석) 밑 물속으로 (헤엄)", () => {
     const { core, join } = setup();
-    const a = join("a", { spawn: { x: R(5).x, y: R(5).y + 9 } });
-    core.message(a, move(R(5).x, R(5).y - 14), 2000);
-    expect(outs(a)[0]).toMatchObject({ n: 5, x: R(5).x, y: R(5).y + 9, why: "ticket" });
+    const lx = R(5).x + CAMP_RAFT_LADDER_DX;
+    const a = join("a", { spawn: { x: lx, y: R(5).y + 9 } });
+    core.message(a, move(lx, R(5).y - 14), 2000);
+    expect(outs(a)[0]).toMatchObject({ n: 5, x: lx, y: R(5).y + 9, why: "ticket" });
     expect(core.peer(1)!.state).toBe(STATE.swim);
   });
   it("막기가 꺼진 토큰(옛 웹)은 막지 않는다 · 잔교·판자 다리는 늘 그대로", () => {
@@ -152,7 +154,8 @@ describe("11/27 좌대 입장권 (실시간 서버)", () => {
     core.raftCheck(until + 1000); // 여유 안: 아직
     expect(outs(a)).toHaveLength(0);
     core.raftCheck(until + RAFT_EJECT_GRACE_MS);
-    expect(outs(a)[0]).toMatchObject({ n: 5, why: "end", ...campRaftExit(5) && { x: R(5).x, y: R(5).y + 9 } });
+    expect(campRaftExit(5)).toEqual({ x: R(5).x + CAMP_RAFT_LADDER_DX, y: R(5).y + 9, swim: true });
+    expect(outs(a)[0]).toMatchObject({ n: 5, why: "end", x: R(5).x + CAMP_RAFT_LADDER_DX, y: R(5).y + 9 });
     expect(core.peer(1)!.seatId).toBeNull();
     expect(core.peer(1)!.state).toBe(STATE.swim);
     expect(boards(b).at(-1)?.b).toEqual([]);

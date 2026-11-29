@@ -72,6 +72,7 @@ import { HAMMOCK_LIFT } from "../world/layout";
 import { HAMMOCK_FRONT } from "../entities/RemoteAvatar";
 import { Expressions } from "../world/Expressions";
 import { Fireworks } from "../world/Fireworks";
+import { FestivalShow, insetLetterbox } from "../world/urgentFestival";
 import { LabelLayout } from "../world/LabelLayout";
 import { Lighting, playerLightRadius } from "../world/Lighting";
 import { MeScreen } from "../world/MeScreen";
@@ -223,6 +224,10 @@ export class SeaScene extends Phaser.Scene {
   private readonly seats = new Map<string, Sid>();
   private readonly move: MoveInput = { ax: 0, ay: 0, run: false };
   private readonly view = new Phaser.Geom.Rectangle();
+  /** 11/29 긴급 의뢰 축하 폭죽을 맞출 영역 (불멍 레터박스를 뺀다 — view는 이번 프레임 화면 그대로 둔다) */
+  private readonly fwView = new Phaser.Geom.Rectangle();
+  /** 11/29 긴급 의뢰 축하 (마을과 같은 100% 폭죽 · 150% 축제 폭죽·금빛 모닥불 — world/urgentFestival) */
+  private festival: FestivalShow | null = null;
   private readonly labelLayout = new LabelLayout();
   private readonly unsubs: (() => void)[] = [];
   private readonly actors: { x: number; y: number }[] = [];
@@ -355,6 +360,7 @@ export class SeaScene extends Phaser.Scene {
       rig: this.rig,
       reduced: h.reduced,
       act: (kind) => this.doAct(kind),
+      fishing: () => this.forage?.f.atSpot === true,
     });
     this.riding = new Riding({ player: () => this.player, net: () => h.net, remotes: () => this.remotes, toast: (m) => this.toast(m) });
     this.food = new FoodFx({ scene: this, reduced: h.reduced, sfx: h.sfx, player: () => this.player, remotes: () => this.remotes });
@@ -866,6 +872,20 @@ export class SeaScene extends Phaser.Scene {
 
   private bindBridge(): void {
     const on = this.unsubs;
+    // 11/29 긴급 의뢰 축하: 마을에 있지 않아도 같은 폭죽·금빛 모닥불 (운영자 「전 마을에」)
+    const festival = new FestivalShow({
+      scene: this,
+      reduced: this.host.reduced,
+      fireworks: () => this.fw(),
+      view: () => insetLetterbox(this.rig.frameView(this.fwView), !!this.campfire?.active),
+      hidden: () => this.cleaned || this.parked || this.covered,
+      onFestival: (on) => this.map.setFestival(on),
+    });
+    this.festival = festival;
+    on.push(() => {
+      festival.destroy();
+      if (this.festival === festival) this.festival = null;
+    });
     on.push(bridge.on("input:say", ({ id }) => !this.covered && this.doSay(id)));
     on.push(bridge.on("input:emo", ({ id }) => !this.covered && !this.locked && this.expr.emo(id, this.time.now)));
     on.push(bridge.on("input:chat", ({ text }) => !this.covered && this.expr.chat(text, this.time.now)));
@@ -1596,6 +1616,7 @@ export class SeaScene extends Phaser.Scene {
     if (!this.viewOn) this.gullAmbience(now, far);
     // 11/16 안개 낀 날엔 등대가 스스로 불을 켜고(SeaMap) 가끔 무적이 울려요
     this.foghorn(now);
+    this.festival?.update(now);
     this.fireworks?.update(now, dt, view);
     this.updateLighting(view);
     net.tick(pnow);

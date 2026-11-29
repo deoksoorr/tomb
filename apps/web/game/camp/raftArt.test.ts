@@ -1,4 +1,4 @@
-import { CAMP_RAFTS, campRaftSeatDx } from "@tomb/protocol";
+import { CAMP_RAFT_HALF_W, CAMP_RAFT_LADDER_DX, CAMP_RAFTS } from "@tomb/protocol";
 import { beforeAll, describe, expect, it } from "vitest";
 import { BOOTH_LAMPS, BOOTH_WINDOW, CLERK_ROLL, jwadaeBooth, raftClerkWindow } from "./raftBoothArt";
 import { HOLE_OX, HOLE_OY, RAFT_FLOAT_DX, RAFT_HOLDER_UP, raftIceHoleArt, RAFT_LADDER_DX, raftFloatAt, raftRig, raftRigBaseArt, raftRodTipArt, RIG_OX, RIG_OY, rodDir, rodPoints, TIP_OX, TIP_OY } from "./raftRodsArt";
@@ -13,10 +13,10 @@ beforeAll(() => installFakeCanvas());
 const LADDER = new Set([0xe8ecf0, 0x9aa0a8, 0xffffff]);
 
 describe("좌대 낚싯대 4대", () => {
-  it("4~6번(앞 사다리)은 낚싯대·받침틀이 사다리를 가로지르지 않는다 (사다리 그림 픽셀로 범위를 잰다)", () => {
-    const art = raft4Art(0, false, "front", { n: 5 });
+  it("11/29 4~6번 사다리는 앞 왼쪽 구석 — 낚싯대·받침틀·찌가 사다리와 사다리 밑 헤엄 길을 가로지르지 않는다 (사다리 그림 픽셀로 범위를 잰다)", () => {
+    const art = raft4Art(0, false, "ladder", { n: 5 });
     const g = art.grid;
-    const cx = g.w / 2 + 11;
+    const cx = g.w / 2;
     let x0 = Infinity;
     let x1 = -Infinity;
     for (let y = 40; y < g.h; y++)
@@ -27,32 +27,40 @@ describe("좌대 낚싯대 4대", () => {
           x1 = Math.max(x1, x - cx);
         }
       }
-    // 외곽선 한 칸까지 RAFT_LADDER_DX 안
+    // 외곽선 한 칸까지 RAFT_LADDER_DX 안, 사다리 가운데 = protocol CAMP_RAFT_LADDER_DX, 마루 왼쪽 끝(−33) 안
     expect(x0 - 1).toBeGreaterThanOrEqual(RAFT_LADDER_DX[0]);
     expect(x1 + 1).toBeLessThanOrEqual(RAFT_LADDER_DX[1]);
+    expect((x0 + x1) / 2).toBe(CAMP_RAFT_LADDER_DX);
+    expect(x0).toBeGreaterThanOrEqual(-CAMP_RAFT_HALF_W);
+    // 1~3번(판자 다리) 그림엔 사다리가 없다
+    const walk = raft4Art(0, false, "walk", { n: 2 }).grid;
+    for (let y = 40; y < walk.h; y++) for (let x = 0; x < walk.w; x++) expect(LADDER.has(walk.get(x, y) >>> 8) && (walk.get(x, y) & 255) >= 128, `${x},${y}`).toBe(false);
     for (const r of CAMP_RAFTS.filter((q) => !q.link)) {
       const rig = raftRig(r.link);
-      expect(campRaftSeatDx(r)).toBe(11);
-      // 받침틀 둘은 사다리 양옆 (외곽선 한 칸 띄우고)
+      // 받침틀은 의자 앞 가운데 하나 (1~3과 같은 자리·폭), 사다리 밖
+      expect(rig.holders).toEqual(raftRig(true).holders);
       for (const [h0, h1] of rig.holders) expect(h1 < RAFT_LADDER_DX[0] - 1 || h0 > RAFT_LADDER_DX[1] + 1, `${r.n}번 받침틀 ${h0}~${h1}`).toBe(true);
-      for (const rd of rig.rods)
-        for (const [x, y] of rodPoints(rd.bx, 0, rd.tdx, rd.tdy))
-          // 사다리 줄 높이 (받침 y −14 ~ 0 = 받침틀 줄 −5 ~ +9) 안에서는 사다리 밖 (외곽선 한 칸 띄우고)
-          if (y <= RAFT_HOLDER_UP) expect(x < RAFT_LADDER_DX[0] - 1 || x > RAFT_LADDER_DX[1] + 1, `${r.n}번 낚싯대 (${rd.tdx},${rd.tdy}) 줄 ${y} x ${x}`).toBe(true);
+      // 낚싯대·줄·찌는 사다리 줄 오른쪽 (외곽선 한 칸 띄우고) — 사다리 밑으로 헤엄쳐 오는 길을 비운다
+      for (const rd of rig.rods) {
+        for (const [x] of rodPoints(rd.bx, 0, rd.tdx, rd.tdy)) expect(x, `${r.n}번 낚싯대 (${rd.tdx},${rd.tdy})`).toBeGreaterThan(RAFT_LADDER_DX[1] + 1);
+        expect(raftFloatAt(rd).x - 1, `${r.n}번 찌 ${rd.tdx}`).toBeGreaterThan(RAFT_LADDER_DX[1] + 1);
+      }
     }
   });
 
-  it("좌대 그림의 빈 받침틀 = 장면이 얹는 받침틀 (같은 자리·같은 폭)", () => {
-    for (const ladder of ["left", "front"] as const) {
-      const g = raft4Art(0, false, ladder, { n: 1 }).grid;
-      const cx = g.w / 2 + (ladder === "front" ? 11 : 0);
+  it("좌대 그림의 빈 받침틀 = 장면이 얹는 받침틀 (같은 자리·같은 폭) — 여섯 다 의자 앞 가운데", () => {
+    for (const access of ["walk", "ladder"] as const) {
+      const g = raft4Art(0, false, access, { n: 1 }).grid;
+      const cx = g.w / 2;
       const fy = g.h - RAFT_HOLDER_UP;
-      const rig = raftRig(ladder === "left");
+      const rig = raftRig(access === "walk");
       const base = raftRigBaseArt(rig);
       for (const [h0, h1] of rig.holders) {
-        for (let x = h0; x <= h1; x++) if (!rig.rods.some((rd) => rd.bx === x)) expect(g.get(cx + x, fy) >>> 8, `${ladder} ${x}`).toBe(base.get(RIG_OX + x, RIG_OY) >>> 8);
+        for (let x = h0; x <= h1; x++) if (!rig.rods.some((rd) => rd.bx === x)) expect(g.get(cx + x, fy) >>> 8, `${access} ${x}`).toBe(base.get(RIG_OX + x, RIG_OY) >>> 8);
         expect(g.get(cx + h0 - 1, fy) >>> 8).not.toBe(0x3e5a3a);
       }
+      // 의자도 가운데 (seats = 좌대 가운데 기준 x)
+      expect(raft4Art(0, false, access, { n: 1 }).seats).toEqual([0]);
     }
   });
 
@@ -78,20 +86,24 @@ describe("좌대 낚싯대 4대", () => {
   });
 });
 
-describe("좌대 찌 넷 자리 (11/27 운영자 「한쪽으로 쏠렸다 — 앞 물가를 넷이 다 채워야」)", () => {
-  it("좌대 여섯 모두 찌 넷이 좌대 앞 물 전체 폭에 고르게 (좌대 가운데 기준 −30·−10·10·30), 마루 그림 아래 물에, 서로 안 겹친다", () => {
+describe("좌대 찌 넷 자리 (11/27 운영자 「한쪽으로 쏠렸다 — 앞 물가를 넷이 다 채워야」 · 11/29 「가운데 앉아서 찌 펼쳐야」)", () => {
+  it("좌대 여섯 모두 의자 가운데에서 찌 넷이 좌우 대칭 부채꼴 (1~3 −30·−10·10·30, 4~6 사다리 오른쪽 안 −19·−7·7·19), 마루 그림 아래 물에, 서로 안 겹친다", () => {
     for (const r of CAMP_RAFTS) {
       const rig = raftRig(r.link);
-      const sx = campRaftSeatDx(r);
       const fl = rig.rods.map((rd) => raftFloatAt(rd));
       expect(
-        fl.map((f) => f.x + sx),
+        fl.map((f) => f.x),
         `${r.n}번`,
-      ).toEqual([...RAFT_FLOAT_DX]);
+      ).toEqual(r.link ? [...RAFT_FLOAT_DX] : [-19, -7, 7, 19]);
+      // 가운데 대칭 (찌 자리·줄 길이)
+      for (let i = 0; i < 2; i++) {
+        expect(fl[i].x).toBe(-fl[3 - i].x);
+        expect(fl[i].y).toBe(fl[3 - i].y);
+      }
       // 찌 머리(+ 까딱일 때 한 칸)가 좌대 그림 아래 끝(받침 r.y = 받침틀 줄 + RAFT_HOLDER_UP)보다 아래 물
       for (const f of fl) expect(f.y - 2, `${r.n}번 찌 줄`).toBeGreaterThan(RAFT_HOLDER_UP);
       // 마루 폭(±33) 안 — 옆 좌대·둑 쪽으로 넘어가지 않는다
-      for (const f of fl) expect(Math.abs(f.x + sx)).toBeLessThan(33);
+      for (const f of fl) expect(Math.abs(f.x)).toBeLessThan(33);
       // 찌 그림(물결 포함 3칸 폭) 사이 띄움
       for (let i = 1; i < fl.length; i++) expect(fl[i].x - fl[i - 1].x).toBeGreaterThanOrEqual(10);
     }
@@ -102,7 +114,7 @@ describe("좌대 찌 넷 자리 (11/27 운영자 「한쪽으로 쏠렸다 — �
       raftRig(CAMP_RAFTS.find((r) => r.n === n)!.link).rods.map((rd) => {
         const r = CAMP_RAFTS.find((q) => q.n === n)!;
         const f = raftFloatAt(rd);
-        return pondIcy(r.x + campRaftSeatDx(r) + f.x, r.y - RAFT_HOLDER_UP + f.y + 1);
+        return pondIcy(r.x + f.x, r.y - RAFT_HOLDER_UP + f.y + 1);
       });
     expect(icy(2)).toEqual([false, false, false, false]);
     expect(icy(5)).toEqual([false, false, false, false]);
@@ -113,9 +125,9 @@ describe("좌대 찌 넷 자리 (11/27 운영자 「한쪽으로 쏠렸다 — �
     expect(h.get(0, HOLE_OY) & 255).toBe(255);
   });
 
-  it("찌가 기운 쪽 = 줄이 내려가는 쪽 (곧게 뻗은 대는 사다리 반대쪽으로)", () => {
+  it("찌가 기운 쪽 = 줄이 내려가는 쪽 (왼쪽 둘은 왼쪽, 오른쪽 둘은 오른쪽)", () => {
     for (const wide of [true, false]) for (const rd of raftRig(wide).rods) expect(Math.abs(raftFloatAt(rd).x - rd.tdx)).toBe(2);
-    expect(raftRig(false).rods.map(rodDir)).toEqual([-1, 1, -1, 1]);
+    for (const wide of [true, false]) expect(raftRig(wide).rods.map(rodDir)).toEqual([-1, -1, 1, 1]);
   });
 });
 

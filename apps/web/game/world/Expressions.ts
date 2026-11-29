@@ -5,6 +5,7 @@ import type { Player } from "../entities/Player";
 import type { RemoteAvatar } from "../entities/RemoteAvatar";
 import type { KeyAction } from "../input/Keyboard";
 import { EMO_COOLDOWN_MS, EMO_SHOW_MS, emoIcon, emoSlotOfKey } from "../logic/emoBoard";
+import { moodPickable } from "../logic/seatMood";
 import type { ChatMeta, RealtimeClient } from "../net/RealtimeClient";
 import type { CameraRig } from "./CameraRig";
 import type { Sfx } from "./Sfx";
@@ -29,6 +30,8 @@ export type ExpressionHost = {
   reduced: boolean;
   /** 손 흔들기·환호 (이모티콘 판 1·2번 칸) */
   act: (kind: "wave" | "cheer") => void;
+  /** 11/29 물가 낚시 자리에 앉아 낚시 중 (서버 낚시 자리를 잡는 낚시 — 자동 낚시·좌대 포함, 배 위 낚시는 inBoat로 따로) */
+  fishing?: () => boolean;
 };
 
 export class Expressions {
@@ -168,7 +171,8 @@ export class Expressions {
 
   private seated(pl: Player): boolean {
     // 상호작용 중이면 벤치 상태를 쓸 수 있다: 의자·그네·나무·해먹·배·놀이기구·낚시 같은 자리, 또는 수영·잠수
-    return !!pl.seat || pl.anchored || pl.state === "swim" || pl.state === "dive";
+    // 11/29 운영자 「벤치 상태에 낚시도」: 낚시 자리(바닥 앉기라 pl.seat가 없다)·조각배(배 위 낚시)도 서버는 자리로 받는다 → 화면도 고를 수 있게
+    return moodPickable({ state: pl.state, seat: !!pl.seat, anchored: pl.anchored, inBoat: pl.inBoat, fishing: this.h.fishing?.() === true });
   }
 
   private emit(pl: Player): void {

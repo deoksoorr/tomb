@@ -19,7 +19,7 @@ describe("매표소 좌대 그림", () => {
   it("카드 그림 속 좌대 = 맵이 그리는 좌대 그림 (기본 판 — 눈 없음)", () => {
     for (const r of CAMP_RAFTS) {
       const c = raftThumbCanvas(r.n, "default") as unknown as Fake;
-      const g = raft4Art(r.roof, false, r.link ? "left" : "front", { n: r.n, walks: campRaftWalks(r).map((w) => w.x - r.x + 36) }).grid;
+      const g = raft4Art(r.roof, false, r.link ? "walk" : "ladder", { n: r.n, walks: campRaftWalks(r).map((w) => w.x - r.x + 36) }).grid;
       const ox = (c.width - g.w) / 2;
       const oy = r.link ? 0 : (c.height - g.h) / 2;
       const d = c.px();

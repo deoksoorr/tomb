@@ -53,6 +53,7 @@ import {
   CAMP_TRAMP_GATE,
   CAMP_TRAMPOLINE,
   CAMP_RAFT_HUT_DX,
+  CAMP_RAFT_LADDER_DX,
   campRaftDeck,
   campRaftWalks,
   CAMP_STONES_Y,
@@ -783,17 +784,15 @@ function gardenColliders(): Rect[] {
 /** 좌대 둘레 막이 폭 (헤엄치는 사람이 좌대 그림 밑으로 파고들지 않게). 11/26 좌대는 모두 잔교에서 걸어 들어간다 (1~3 큰 잔교 · 4~6 북쪽 잔교) */
 const RAFT_RIM = 5;
 /**
- * 11/26 물 건너 좌대(4~6) 앞 사다리 (운영자: 헤엄쳐 가서 사다리로만 오르내린다). foot = 물속 사다리 밑, top = 올라선 마루 자리,
- * gap = 둘레 막이에서 비워 둔 사다리 칸 (여기로만 물 ↔ 마루). 그림 valleyExtraArt raft4Art 앞 사다리 (x ±4, 마루 아래 끝 → 받침)
+ * 11/26 물 건너 좌대(4~6) 사다리 (운영자: 헤엄쳐 가서 사다리로만 오르내린다). foot = 물속 사다리 밑, top = 올라선 마루 자리,
+ * gap = 둘레 막이에서 비워 둔 사다리 칸 (여기로만 물 ↔ 마루). 그림 valleyExtraArt raft4Art 사다리 (x ±4, 마루 아래 끝 → 받침).
+ * 11/29 앞 가운데 → 앞 왼쪽 구석 (protocol CAMP_RAFT_LADDER_DX — 의자·찌는 가운데). 칸 왼쪽 끝 = 마루 왼쪽 끝 (옆 막이와 안 겹친다 — campLayout.test가 본다)
  */
 export type RaftLadder = { n: number; x: number; foot: Pt; top: Pt; gap: Rect };
-export const RAFT_LADDERS: readonly RaftLadder[] = RAFTS.filter((r) => !r.link).map((r) => ({
-  n: r.n,
-  x: r.x,
-  foot: { x: r.x, y: r.y + 9 },
-  top: { x: r.x, y: r.y - 14 },
-  gap: { x: r.x - 6, y: r.y - 8, w: 12, h: 12 },
-}));
+export const RAFT_LADDERS: readonly RaftLadder[] = RAFTS.filter((r) => !r.link).map((r) => {
+  const x = r.x + CAMP_RAFT_LADDER_DX;
+  return { n: r.n, x, foot: { x, y: r.y + 9 }, top: { x, y: r.y - 14 }, gap: { x: x - 6, y: r.y - 8, w: 12, h: 12 } };
+});
 /** 좌대 그림 둘레(물 위)를 막는다: 마루(campRaftDeck)는 걷고, 둘레 물은 사다리 칸 말고는 못 지나간다 */
 export function raftRimColliders(): Rect[] {
   const out: Rect[] = [];
@@ -816,11 +815,15 @@ export function raftRimColliders(): Rect[] {
     }
     // 양옆
     out.push({ x: x0, y: d.y, w: RAFT_RIM, h: y1 - d.y }, { x: d.x + d.w, y: d.y, w: RAFT_RIM, h: y1 - d.y });
-    // 앞 (말뚝·물 띠) — 물 건너 좌대는 가운데 사다리 칸을 비운다
+    // 앞 (말뚝·물 띠) — 물 건너 좌대는 사다리 칸(11/29 앞 왼쪽 구석)을 비운다
     const by = d.y + d.h;
     const gap = RAFT_LADDERS.find((l) => l.n === r.n)?.gap;
     if (!gap) out.push({ x: d.x, y: by, w: d.w, h: y1 - by });
-    else out.push({ x: d.x, y: by, w: gap.x - d.x, h: y1 - by }, { x: gap.x + gap.w, y: by, w: d.x + d.w - gap.x - gap.w, h: y1 - by });
+    else {
+      // 11/29 사다리가 왼쪽 구석이라 칸 왼쪽은 비어 있을 수 있다 (폭 0 막이는 안 만든다)
+      if (gap.x > d.x) out.push({ x: d.x, y: by, w: gap.x - d.x, h: y1 - by });
+      out.push({ x: gap.x + gap.w, y: by, w: d.x + d.w - gap.x - gap.w, h: y1 - by });
+    }
   }
   return out;
 }

@@ -46,6 +46,7 @@ import { addWorldTintBounds, worldTintOf } from "../world/worldTint";
 import { CameraRig } from "../world/CameraRig";
 import { Effects } from "../world/Effects";
 import { Fireworks } from "../world/Fireworks";
+import { FestivalShow } from "../world/urgentFestival";
 import { GraveWalker } from "../world/GraveWalker";
 import { GraveField } from "../world/GraveField";
 import { graveChannelFor } from "../world/graveChannel";
@@ -88,7 +89,6 @@ import { OfficeStallView } from "../world/OfficeStallView";
 import { Expressions } from "../world/Expressions";
 import { MeScreen } from "../world/MeScreen";
 import type { GameContext } from "./context";
-import { FEST_FIREWORK_MS, FEST_MS } from "@/lib/forage/quests/urgent";
 import type { ShopContext } from "./ShopScene";
 import { CampTrip, villageLandFor } from "../camp/CampTrip";
 import { BIG_RIDE_TOAST, myBig, RIDE_OBJECT_KINDS } from "../camp/foodState";
@@ -131,9 +131,6 @@ const LOT_GUIDE_MS = 45_000;
 const TOAST_REPEAT_MS = 1500;
 /** F17 미니맵에 내 위치·다른 사람 위치를 알리는 간격 */
 const MINIMAP_MS = 250;
-
-/** 11/15 긴급 의뢰 축제 폭죽 (보통 크기만 — 화면을 덮는 대형·피날레는 빼고) */
-const FEST_FIREWORKS = ["fw_small", "fw_ring", "fw_heart", "fw_star", "fw_spiral", "fw_willow", "fw_crossette", "fw_triple"] as const;
 
 export class WorldScene extends Phaser.Scene {
   private ctx!: GameContext;
@@ -212,10 +209,8 @@ export class WorldScene extends Phaser.Scene {
   private netStarted = false;
   private cleaned = false;
   private inShop = false;
-  /** 11/15 긴급 의뢰 마을 축제: 끝나는 시각(ms, Date.now 기준) · 다음 폭죽 시각(scene time) · 지금 켜짐 */
-  private festUntil = 0;
-  private festNext = 0;
-  private festOn = false;
+  /** 11/15 긴급 의뢰 축하 (100% 폭죽 · 150% 축제 폭죽·금빛 모닥불 — 바닷가·캠핑장도 같은 것, world/urgentFestival) */
+  private festival: FestivalShow | null = null;
   private seatHint!: SeatHint;
   /** 41번: 내 묘비까지 걸어가기 */
   private walker!: GraveWalker;
@@ -392,6 +387,7 @@ export class WorldScene extends Phaser.Scene {
       rig: this.rig,
       reduced: this.reduced,
       act: (kind) => this.doAct(kind),
+      fishing: () => this.forage?.atSpot === true,
     });
 
     this.atmos.setStaticLights(this.map.staticLights);
@@ -1082,8 +1078,17 @@ export class WorldScene extends Phaser.Scene {
       }),
     );
     on.push(bridge.on("look:set", (e) => this.applyLook(e.look, e.lookGrant, e)));
-    this.festUntil = bridge.last("urgent:fest")?.until ?? 0;
-    on.push(bridge.on("urgent:fest", ({ until }) => (this.festUntil = until)));
+    const festival = new FestivalShow({
+      scene: this,
+      reduced: this.reduced,
+      fireworks: () => this.fireworks,
+      view: () => this.fireworkView(),
+      // 버스·캠핑장·바닷가(trip.away)는 그 장면이 쏜다
+      hidden: () => this.cleaned || this.awayScene || this.inShop || !!this.trip?.away,
+      flash: () => this.sky?.firework(),
+    });
+    this.festival = festival;
+    on.push(() => festival.destroy());
     // 11/17 마을 맵 컨셉 (lib/mapConcept): 주소 시험 값(?concept=, 실서버는 막힘)이 있으면 그것만, 없으면 관리자가 고른 값을 따른다
     const conceptQa = parseConceptOverride(window.location.search);
     const applyConcept = (c: MapConcept) => {
@@ -1101,25 +1106,6 @@ export class WorldScene extends Phaser.Scene {
     // 입김: 내 캐릭터 + 다른 사람 (WorldMap 장식이 화면 근처만 고른다)
     const self = { key: {} as object, x: 0, y: 0, dir: DIR.down as DirId };
     this.map.setActors(() => this.breathers(self));
-    // 11/15 긴급 의뢰 100% 달성: 축하 폭죽 한 발
-    on.push(
-      bridge.on("urgent:goal", () => {
-        if (this.awayScene || this.inShop || this.trip.away) return;
-        // 가운데 한 발 + 양옆 한 발씩 (게시판 창이 가운데를 가려도 옆에서 보이게)
-        const v = this.fireworkView();
-        this.fireworks.launch("fw_triple", v.x + v.width / 2, v.y + v.height * 0.9, v, false);
-        for (const [fx, delay] of [
-          [0.13, 350],
-          [0.87, 700],
-        ] as const)
-          this.time.delayedCall(delay, () => {
-            if (this.cleaned || this.awayScene || this.inShop) return;
-            const w = this.fireworkView();
-            this.fireworks.launch("fw_star", w.x + w.width * fx, w.y + w.height * 0.9, w, false);
-          });
-        this.sky?.firework();
-      }),
-    );
     on.push(
       bridge.on("firework:fire", ({ item, grant }) => {
         // 누른 순간 내 자리에서 바로 터뜨리고, 서버에는 증서를 보낸다 (서버가 같은 채널에 알린다)
@@ -2099,25 +2085,6 @@ export class WorldScene extends Phaser.Scene {
     for (const r of this.remotes.values()) if (r.map === "village") yield { key: r, x: r.x, y: r.y, dir: r.netDir };
   }
 
-  private updateFestival(now: number): void {
-    const on = Date.now() < this.festUntil;
-    if (on !== this.festOn) {
-      this.festOn = on;
-      this.map.setFestival(on);
-      this.festNext = now + 800;
-    }
-    if (!on || this.awayScene || this.inShop || now < this.festNext) return;
-    // 11/15 폭죽은 축제가 열린 처음 30초만 (1.6~4.2초마다 — 위쪽 「불꽃축제」 타이머와 같은 기준 festUntil − FEST_MS).
-    // 그 뒤엔 금빛 모닥불·희귀 보너스만 남는다 — 1시간 내내 터지면 시끄럽고 산 폭죽이 묻힌다
-    if (Date.now() >= this.festUntil - FEST_MS + FEST_FIREWORK_MS) return;
-    this.festNext = now + (this.reduced ? 7_000 : 1_600 + Math.random() * 2_600);
-    const v = this.fireworkView();
-    const x = v.x + v.width * (0.12 + Math.random() * 0.76);
-    const y = v.y + v.height * (0.82 + Math.random() * 0.15);
-    this.fireworks.launch(FEST_FIREWORKS[Math.floor(Math.random() * FEST_FIREWORKS.length)], x, y, v, false);
-    this.sky?.firework();
-  }
-
   /** 폭죽을 맞출 보이는 영역: 이번 프레임 화면, 불멍 중이면 위아래 레터박스를 뺀다 (8번: 불멍 중 폭죽이 잘림) */
   private fireworkView(): Phaser.Geom.Rectangle {
     const v = this.rig.frameView(this.fwView);
@@ -2285,7 +2252,7 @@ export class WorldScene extends Phaser.Scene {
     this.atmos.gather(longSit ? { x: pl.x, y: pl.y } : null);
     this.atmos.update(now, dt, view);
     this.fireworks.update(now, dt, view);
-    this.updateFestival(now);
+    this.festival?.update(now);
     this.followSproutTip(pnow);
     this.updateLighting(view);
 

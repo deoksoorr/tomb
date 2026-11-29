@@ -5,14 +5,17 @@ import { DEPTH } from "../config";
 import { seatedAnchors } from "../sprites/avatar";
 import { MOOD_ICON, MOOD_PROP_PLACE, moodIconGrid, moodIconKey, moodPropGrid, moodPropKey } from "../sprites/moodArt";
 import { markCharTint } from "../world/charTint";
+import { moodShownIn } from "../logic/seatMood";
 
 // 24번 벤치 상태: 의자·벤치에 앉아 있는 동안 머리 위 작은 아이콘 + 손에 든 소품 (AvatarView가 하나씩 가진다).
 // 아이콘은 머리와 이름표 사이에 놓고(이름표를 아이콘 높이만큼 올린다 → 머리 꾸미기 → 아이콘 → 이름표 → 말풍선 순),
 // 소품은 앉은 자세 기준점(seatedAnchors)에: 무릎(책·노트북·도시락·담요·머그잔)·머리(헤드폰)·귀(휴대폰).
 // 뒷모습이면 무릎 소품은 몸 뒤로 숨는다. 앉아 있지 않으면(일어나는 순간) 바로 감춘다 — 서버도 자리 해제와 함께 푼다.
+// 11/29 낚시 중(물가 자리·배 위)에도 고를 수 있다 → 머리 위 아이콘만 (손에는 낚싯대).
 
 /** 이름표를 올리는 높이 = 아이콘 + 1px 틈 */
 export const MOOD_LIFT = MOOD_ICON + 1;
+
 const BOB_MS = 900;
 
 export class MoodView {
@@ -44,7 +47,7 @@ export class MoodView {
 
   /** 지금 이름표를 올릴 높이 (앉아 있고 상태가 있을 때만) */
   lift(state: StateName): number {
-    return this.mood && state === "sitChair" ? MOOD_LIFT : 0;
+    return this.mood && moodShownIn(state).icon ? MOOD_LIFT : 0;
   }
 
   /**
@@ -53,7 +56,8 @@ export class MoodView {
    */
   sync(now: number, x: number, footY: number, iconBottom: number, dir: DirId, body: string, depth: number, state: StateName, vis: boolean, scale = 1): void {
     const m = this.mood;
-    const on = !!m && state === "sitChair" && vis;
+    const shown = moodShownIn(state);
+    const on = !!m && shown.icon && vis;
     if (!on || !m) {
       this.icon?.setVisible(false);
       this.prop?.setVisible(false);
@@ -66,7 +70,11 @@ export class MoodView {
     const bob = this.reduced ? 0 : Math.sin(now / BOB_MS) > 0.4 ? 1 : 0;
     this.icon.setPosition(Math.round(x), Math.round(iconBottom) - bob).setDepth(DEPTH.labels - 0.5).setVisible(true);
 
-    // ── 손에 든 소품 ──
+    // ── 손에 든 소품 (의자 자세에서만 — 낚시 중엔 낚싯대와 겹치니 아이콘만) ──
+    if (!shown.prop) {
+      this.prop?.setVisible(false);
+      return;
+    }
     const a = seatedAnchors(body);
     const side = dir === DIR.left || dir === DIR.right;
     const sign = dir === DIR.left ? -1 : 1;

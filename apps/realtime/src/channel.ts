@@ -86,7 +86,6 @@ import {
   SNOWBALL_START_SLACK,
   snowFightMap,
   snowFightState,
-  snowSafeSpot,
   snowSegDist,
   type SnowBall,
   type SnowHold,
@@ -1424,7 +1423,7 @@ export class ChannelCore<C extends object> {
   }
 
   /**
-   * 11/18 눈싸움 맞음 신고 (판정은 맞은 사람 화면 — 사용자 「모든 사람이 다 맞아야 함」: 앉은 사람·탄 사람도, 실내·11/28 좌대 위만 아니면): 던진 사람이 같은 맵에 있고 그 번호가 최근 던지기이며 아직 아무도 안 맞았고,
+   * 11/18 눈싸움 맞음 신고 (판정은 맞은 사람 화면 — 사용자 「모든 사람이 다 맞아야 함」: 앉은 사람·탄 사람도, 실내만 아니면 — 11/29 좌대 위·좌대 자동 낚시 중도 맞는다): 던진 사람이 같은 맵에 있고 그 번호가 최근 던지기이며 아직 아무도 안 맞았고,
    * 맞은 사람 서버 위치가 날아간 길 근처면 같은 맵 모두(맞은 사람·던진 사람 포함)에게 알린다. 한 번 던진 눈은 한 사람만 맞는다
    */
   private onSnowHit(p: Peer<C>, by: number, n: number, h: number | undefined, now: number): void {
@@ -1436,8 +1435,6 @@ export class ChannelCore<C extends object> {
     const th = q.throws?.find((x) => x.n === n);
     if (!th || th.hit || th.map !== map || now - th.at > SNOWBALL_HIT_WINDOW_MS) return;
     if (snowSegDist(p.x, p.y, th.x, th.y, th.tx, th.ty) > SNOWBALL_HIT_SLACK) return;
-    // 11/28 좌대 위(마루·좌대 의자 — 가는 곳까지) 사람은 안 맞는다 (protocol snowSafeSpot). 옛 화면이 신고해도 아무에게도 알리지 않는다
-    if (snowSafeSpot(map, p.x, p.y, p.seatId) || snowSafeSpot(map, p.tx, p.ty)) return;
     p.lastSnowHitAt = now;
     th.hit = true;
     this.broadcastMap(map, encodeEvent({ t: "snowHit", sid: p.sid, by, n, ...(h !== undefined ? { h } : {}) }));

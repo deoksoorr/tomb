@@ -65,6 +65,7 @@ import * as Lay from "./seaLayout";
 import { type SeaInteractable, type SeaLight, type SeaMapApi, type SeaTime } from "./seaTypes";
 import { isSnowy, type MapConcept } from "@/lib/mapConcept";
 import { ICE_BAND_H, ICE_BAND_TEX_H, ICE_BAND_W, iceBandArt } from "./seaWinterArt";
+import { festFires } from "../world/festivalFire";
 
 // 11/16 달물결 포구 맵 (SeaMapApi 구현): 바닥(덩어리 텍스처, 화면 근처만), 건물·소품(칸 컬링, y 정렬), 이름표, 충돌,
 // 물때 그림(물가 선·물거품·물러난 거품 자국·젖은 모래·먼바다 반짝임), 배와 부표 흔들림, 물보라, 갈매기 여덟 마리, 밤 가로등·등대 불빛.
@@ -556,6 +557,8 @@ export class SeaMap implements SeaMapApi {
     this.bonfire = this.keep(s.add.sprite(F.x, F.y + 2, WP.fire, 0).setOrigin(0.5, 1).setDepth(F.y).setScale(1.2).setVisible(false));
     this.bonfire.play("fx-campfire-burn");
     this.bonfireGlow = this.keep(s.add.image(F.x, F.y - 8, T.lampGlow).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffa048).setScale(2.2).setDepth(DEPTH.lights + 1).setAlpha(0));
+    // 11/29 긴급 의뢰 축제: 마을 모닥불과 같은 금빛 (불이 꺼진 낮엔 얹은 것도 숨는다 — 축제 중엔 낮에도 피운다, setFestival)
+    festFires(s, this.reduced).add({ flames: [this.bonfire], glows: [this.bonfireGlow], x: F.x, y: F.y - 10 });
     if (s.textures.exists(TEX.spark)) {
       this.embers = this.keep(
         s.add
@@ -603,6 +606,11 @@ export class SeaMap implements SeaMapApi {
   private fireBoost = false;
   /** 해변 모닥불이 타고 있는지 (해 질 녘부터 — SeaScene이 불멍 구도를 이걸로 봐요) */
   bonfireLit = false;
+  /** 11/29 긴급 의뢰 축제 중 (낮에도 모닥불을 피워 금빛으로 — 마을 모닥불은 늘 타고 있어요) */
+  private festival = false;
+  setFestival(on: boolean): void {
+    this.festival = on;
+  }
 
   /** 불멍 중 (CampfireView가 불러요 — 마을 WorldMap.boostCampfire와 같은 뜻) */
   boostCampfire(id: string | null): void {
@@ -616,7 +624,7 @@ export class SeaMap implements SeaMapApi {
   }
 
   private updateBonfire(time: number, t: SeaTime): void {
-    const lit = t.darkness > 0.15 || t.dusk > 0.35;
+    const lit = this.festival || t.darkness > 0.15 || t.dusk > 0.35;
     if (lit !== this.bonfireLit) {
       this.bonfireLit = lit;
       this.bonfire?.setVisible(lit);

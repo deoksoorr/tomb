@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { CAMP_HEIGHT, CAMP_PIER, CAMP_RAFTS, CAMP_WIDTH, SNOW_RAFT_SAFE, campRaftDeck, campRaftSpots, campWet, snowSafeSpot } from "@tomb/protocol";
+import { CAMP_HEIGHT, CAMP_PIER, CAMP_RAFTS, CAMP_WIDTH, campRaftDeck, campWet } from "@tomb/protocol";
 import { SnowGrid } from "../world/snowNpc";
 import { campStaticColliders, raftSnowOpen } from "./campLayout";
 
-// 11/28 좌대 눈싸움: 공은 좌대 안팎으로 막힘 없이 날고(둘레 막이·오두막·입장권 막이에 박히지 않는다), 좌대 위 사람은 안 맞는다
+// 11/28 좌대 눈싸움: 공은 좌대 안팎으로 막힘 없이 날고(둘레 막이·오두막·입장권 막이에 박히지 않는다). 11/29 좌대 위 사람도 맞는다 (서버 맞음 확인 — realtime snowfight.test)
 
 /** 장면(CampScene campSolid)과 같은 굽기: 맵 충돌 + 입장권 없는 좌대 마루 막이(CampRafts zones), 물 위 칸은 뺀다 */
 function grid(): SnowGrid {
@@ -78,17 +78,4 @@ describe("raft snowball flight", () => {
     for (const r of rects.slice(0, 50)) expect(now(r.x + r.w / 2, r.y + r.h / 2)).toBe(old(r.x + r.w / 2, r.y + r.h / 2));
   });
 
-  it("좌대 마루·좌대 의자 사람만 안 맞는다 (판자 다리·잔교·물은 맞는다)", () => {
-    expect(SNOW_RAFT_SAFE).toBe(true);
-    for (const r of CAMP_RAFTS) {
-      expect(snowSafeSpot("camp", r.x, r.y - 20)).toBe(true);
-      expect(snowSafeSpot("camp", r.x, r.y - 20, null)).toBe(true);
-      for (const id of campRaftSpots(r.n)) expect(snowSafeSpot("camp", 0, 0, id)).toBe(true);
-      expect(snowSafeSpot("village", r.x, r.y - 20)).toBe(false);
-      expect(snowSafeSpot("camp", r.x, r.y + 20)).toBe(false);
-    }
-    expect(snowSafeSpot("camp", 1150, CAMP_PIER.y)).toBe(false);
-    // 1번 좌대 판자 다리 가운데 (잔교와 마루 사이)
-    expect(snowSafeSpot("camp", CAMP_RAFTS[0].x - 18, CAMP_PIER.y + CAMP_PIER.w / 2 + 4)).toBe(false);
-  });
 });
