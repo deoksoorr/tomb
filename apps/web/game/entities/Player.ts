@@ -373,8 +373,11 @@ export class Player {
    * 경직 없이 방향키는 그대로 먹고, 물리 충돌(벽 등)은 평소처럼 막는다. 밀려날 자리가 물이면 밀지 않는다.
    * 1초 안에 또 맞으면 겹치지 않는다. 앉음·탄 것·자리·놀이기구·물속은 밀지 않는다. 밀린 위치는 평소 이동처럼 서버에 간다
    */
+  /** 11/30 자동 채집 일터 자리에 서 있는 동안: 서 있기 상태지만 눈에 맞아도 밀리지 않는다 (밀리면 자리에서 벗어나 자동 채집이 꺼졌다 — 낚시는 앉아 있어 원래 안 밀린다). WorkZones가 켜고 끈다 */
+  holdPlace = false;
   snowPush(ux: number, uy: number, now: number): void {
     if (now - this.pushAt < SNOW_PUSH_GAP_MS) return;
+    if (this.holdPlace) return;
     if (!(this.state === "idle" || this.state === "walk" || this.state === "run") || this.view.ridingOn || this.anchor || this.boatSeatId || this.carSeatId) return;
     const m = Math.hypot(ux, uy);
     if (!(m > 0)) return;

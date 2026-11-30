@@ -231,6 +231,7 @@ export class WorkZones {
     pl.dir = DIR.right;
     pl.view.apply("idle", DIR.right, now);
     this.working = spot;
+    pl.holdPlace = true;
     if (net.online && this.serverKnows) net.sit(spot.id);
     bridge.emit("forage:use", { kind: "work", spot: spot.id });
   }
@@ -259,6 +260,7 @@ export class WorkZones {
     const net = this.d.net();
     if (net.online && this.d.seats().get(this.working.id) === net.mySid) net.stand();
     this.working = null;
+    this.d.player().holdPlace = false;
     bridge.emit("work:left");
   }
 
@@ -390,6 +392,7 @@ export class WorkZones {
     if (this.destroyed) return;
     this.destroyed = true;
     for (const off of this.offs.splice(0)) off();
+    if (this.working) this.d.player().holdPlace = false;
     if (this.working) bridge.emit("work:left");
   }
 }
