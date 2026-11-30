@@ -834,8 +834,13 @@ export const BAG_IDS: readonly string[] = SPECIES.flatMap((s) => (gradable(s) ? 
 export const GRADE_PRICE_NOTE = `직접 낚은 대물은 ${GRADE_MULT[1]}배, 월척은 ${GRADE_MULT[2]}배로 팔려요. 자동 낚시로 낚은 건 보통 값이에요.`;
 /** 11/30 운영자: 채집물(물고기 포함 전부) 파는 값 ×1.5 — 종 값(s.price)은 그대로 두고 팔 때만 곱한다 (되돌리기 쉽게 한 곳) */
 export const SELL_MULT = 1.5;
+/**
+ * 12/1 운영자 「채집 가격도 낚시 가격대랑 다 맞춰」: 갈래마다 평균 파는 값이 물고기(종 값 평균 22.25 × 1.5 ≈ 33P)와 같게 SELL_MULT에 더 곱한다.
+ * 종 값 평균 — 곤충 14.81 · 약초 14.24 · 광석 19.36 · 발굴 16.70 → 각각 ≈ 33P (물고기 1)
+ */
+export const CAT_SELL_MULT: Record<LifeCat, number> = { fish: 1, bug: 1.5, herb: 1.57, ore: 1.15, dig: 1.33 };
 /** 한 개 파는 값 (반올림) — 예) 3P 보통 = round(4.5) = 5P, 3P 대물 = round(6.75) = 7P, 3P 월척 = round(11.25) = 11P */
-export const gradedPrice = (s: Species, grade: FishGrade): number => Math.round(s.price * SELL_MULT * GRADE_MULT[grade]);
+export const gradedPrice = (s: Species, grade: FishGrade): number => Math.round(s.price * SELL_MULT * CAT_SELL_MULT[s.cat] * GRADE_MULT[grade]);
 /** 그 종의 가방 칸들 (꺼내는 차례: 보통 → 대물 → 월척) */
 export const bagIdsOfSpecies = (id: string): string[] => [id, bagIdOf(id, 1), bagIdOf(id, 2)];
 /** 가방을 종 단위로 합친다 (의뢰 진행·납품 고르기처럼 등급을 가리지 않는 곳) */

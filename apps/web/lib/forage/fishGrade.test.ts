@@ -3,6 +3,8 @@ import { EARN_RULES } from "../economy";
 import {
   BAG_IDS,
   bagIdOf,
+  CAT_SELL_MULT,
+  LIFE_CATS,
   bagSpecies,
   baseIdOf,
   GRADE_PRICE_NOTE,
@@ -131,8 +133,23 @@ describe("등급 값 (반올림)", () => {
     expect([0, 1, 2].map((g) => gradedPrice({ ...sp("f_minnow"), price: 1 }, g as 0 | 1 | 2))).toEqual([2, 2, 4]);
     expect([0, 1, 2].map((g) => gradedPrice(sp("f_carp"), g as 0 | 1 | 2))).toEqual([12, 18, 30]);
     expect([0, 1, 2].map((g) => gradedPrice(sp("f_koi"), g as 0 | 1 | 2))).toEqual([63, 95, 158]);
-    // 물고기가 아닌 것도 같은 배수 (쑥 2P → 3P)
-    expect(gradedPrice(sp("h_mugwort"), 0)).toBe(3);
+    // 물고기가 아닌 것은 갈래 배수(CAT_SELL_MULT)를 더 곱한다 (12/1 쑥 2P × 1.5 × 1.57 = 4.71 → 5P)
+    expect(gradedPrice(sp("h_mugwort"), 0)).toBe(5);
+  });
+
+  it("12/1 갈래 배수: 물고기는 1, 갈래마다 평균 파는 값(잡동사니 빼고 보통 등급)이 물고기 평균 ±5% 안", () => {
+    expect(CAT_SELL_MULT.fish).toBe(1);
+    const avg = (cat: (typeof LIFE_CATS)[number]) => {
+      const list = SPECIES.filter((s) => s.cat === cat && !s.junk);
+      expect(list.length, cat).toBeGreaterThan(0);
+      return list.reduce((n, s) => n + gradedPrice(s, 0), 0) / list.length;
+    };
+    const fish = avg("fish");
+    for (const c of LIFE_CATS) {
+      const ratio = avg(c) / fish;
+      expect(ratio, `${c} ${ratio.toFixed(3)}`).toBeGreaterThanOrEqual(0.95);
+      expect(ratio, `${c} ${ratio.toFixed(3)}`).toBeLessThanOrEqual(1.05);
+    }
   });
 
   it("물고기 팔기 설명(lib/economy)에 등급 배수 한 줄이 그대로 들어 있다", () => {

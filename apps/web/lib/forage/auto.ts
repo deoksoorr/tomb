@@ -18,9 +18,10 @@ export const DIRECT_FISH_AVG_MS = (BITE_MIN_MS + BITE_MAX_MS) / 2 + reelMinMs(2)
 export const AUTO_FISH_EVERY_MS = Math.round(DIRECT_FISH_AVG_MS * 2.5);
 /**
  * 11/19 자동 낚시 한 번에 걸릴 확률. 직접 낚시는 입질이 늘 오고 손으로 감으면 거의 다 낚는다.
- * 자동은 30초마다 25% → 평균 2분에 한 마리 (한 시간 약 30마리, 직접 낚시 평균 12초의 약 1/10)
+ * 자동은 30초마다 25% → 평균 2분에 한 마리 (한 시간 약 30마리, 직접 낚시 평균 12초의 약 1/10).
+ * 12/1 운영자: 25% → 35% (한 시간 약 42마리 · 좌대 약 84마리). 자동 채집도 같은 값을 쓴다
  */
-export const AUTO_CATCH_CHANCE = 0.25;
+export const AUTO_CATCH_CHANCE = 0.35;
 /**
  * 11/22 운영자: 한 세션 6시간 제한(예전 AUTO_FISH_MAX_MS)을 없앴다. 끝나는 것은 끄기(움직임·일어남·탭 닫기 — AUTO_BEAT_GAP_MS)와
  * 바닷가 갯바위 물때(tide)뿐이고, 가방이 가득 차면 팔 때까지 쉰다. 저장 값 end는 그대로 두되(JSON에 Infinity를 못 넣는다) 물때가 아니면 이 값 —
