@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { T_NODE_IDS } from "./transcendTree";
+// 11/30 옵션 고정 id는 세트 장비 옵션 표에서 (11/19에 더한 t 명중·f 물공 피해·g 마공 피해가 빠져 「잘못된 옵션」이 나던 것)
+import { SG_OPT_IDS, type SgOpt } from "./setGear";
 import { CARD_IDS, MAX_PICKS } from "./cards";
 import { STAT_MAX } from "./formulas";
 import { DIFFICULTIES, GAME_KINDS, GEAR_SLOTS, HOTBAR_SIZE, MONSTER_IDS, POTION_MAX_STACK, SKILLS, STAT_KEYS, ZONE_IDS, type SkillId } from "./catalog";
@@ -120,7 +122,7 @@ export const GearActionSchema = z.discriminatedUnion("type", [
     cost: z.number().int().min(0).max(100_000),
   }),
   // 옵션 다시 굴리기: lock = 그대로 둘 옵션 하나 (전설 옵션은 "L")
-  z.object({ type: z.literal("reroll"), uid: sgUidIn, lock: z.enum(["a", "c", "d", "s", "b", "h", "r", "p", "m", "k", "L"]).nullable().default(null), cost: z.number().int().min(0).max(100_000) }),
+  z.object({ type: z.literal("reroll"), uid: sgUidIn, lock: z.enum(["L", ...SG_OPT_IDS] as ["L", ...SgOpt[]]).nullable().default(null), cost: z.number().int().min(0).max(100_000) }),
   z.object({ type: z.literal("exchange"), uids: z.array(sgUidIn).min(3).max(5), set: z.number().int().min(0).max(3), piece: z.number().int().min(0).max(4) }),
   z.object({ type: z.literal("disassemble"), uids: z.array(sgUidIn).min(1).max(60) }),
   // 11/27 세트 장비 판매 (포인트 — 값은 서버가 저장된 물건으로 계산)
