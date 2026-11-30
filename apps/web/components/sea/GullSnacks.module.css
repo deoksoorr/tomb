@@ -103,23 +103,46 @@
 }
 
 /* 터치 화면: 오른쪽 위 지도 단추 아래에 세로로 (개수 줄 + 던지기 단추), 손가락 크기로 */
-/* 11/25 작은 지도를 펼쳐 두면 그 아래로 (--minimap-bottom — Minimap이 [지도] 단추·지도 묶음 맨 아래를 알린다).
-   물때 줄(왼쪽 위 칩 묶음·작은 지도 아래 + 6px, 높이 약 23px — Hud .compactStack)보다도 아래로 */
 /* 11/25 운영자: 폰은 오른쪽 아래 행동 버튼 묶음 바로 위 (오른손 엄지로 걸으면서 던지게 — 지도·물때 줄과도 안 겹친다) */
+/* 11/30 운영자 「탈것 펫이 있으면 바닷가에서 새우깡 자리가 [타기]와 겹친다」: 162px 고정이라 [달리기] 위 [타기](144~196px)를 덮었다.
+   → 행동 버튼 묶음(MobileControls.module.css)의 오른쪽 세로줄 [달리기]·[타기]·[눈 던지기] 맨 위 칸 바로 위에 쌓는다 (--snack-stack).
+   세로 폰은 왼쪽 채팅 기록 상자(왼쪽 12px부터 72vw, z 11)가 가로로 닿지 않게 그 세로줄 폭(60px)으로 좁게 — 과자 두 칸·[던지기]를 위아래로.
+   가로 폰은 세로줄 위가 [지도] 단추라 세로줄 왼쪽([앉기] 위)에 넓게 (아래 @media) */
 .bar[data-compact] {
+  /* 오른쪽 세로줄 맨 위 칸 꼭대기 + 10px: [달리기] 82+52 */
+  --snack-stack: 144px;
   position: fixed;
-  bottom: calc(var(--safe-bottom, 0px) + 162px);
-  right: calc(var(--safe-right, 0px) + 12px);
+  bottom: calc(var(--safe-bottom, 0px) + var(--snack-stack));
+  /* 세로줄([달리기]·[타기] right 10px·52px 폭) 가운데에 맞춘다 */
+  right: calc(var(--safe-right, 0px) + 6px);
   z-index: 10;
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: stretch;
-  max-width: 160px;
+  width: 60px;
+  padding: 3px;
+}
+
+/* [타기](타는 펫) 또는 [눈 던지기]가 [달리기] 위 칸(144~196px)을 쓰면 한 칸(62px) 위로, 둘 다면 두 칸 위로
+   (MobileControls.module.css의 .action[data-slot="snow"] ~ .action[data-slot="ride"] 쌓기와 같은 간격) */
+:root:has([data-slot="ride"]) .bar[data-compact],
+:root:has([data-slot="snow"]) .bar[data-compact] {
+  --snack-stack: 206px;
+}
+
+:root:has([data-slot="snow"] ~ [data-slot="ride"]) .bar[data-compact] {
+  --snack-stack: 268px;
 }
 
 /* 11/25 큰 지도 카드(화면 가운데)가 떠 있는 동안은 숨긴다 (카드와 겹치지 않게 — 닫으면 다시) */
-:root:has([data-bigmap]) .bar[data-compact] {
+/* 11/30 낚시·채집 창(data-forage-dock, 화면 아래 가운데 넓은 창)이 떠 있는 동안도 숨긴다 — 앉아 있어 던질 수 없고, 폰 세로 폭에선 창이 오른쪽 끝까지 닿는다 */
+:root:has([data-bigmap]) .bar[data-compact],
+:root:has([data-forage-dock]) .bar[data-compact] {
   display: none;
+}
+
+.bar[data-compact] .chips {
+  flex-direction: column;
 }
 
 .bar[data-compact] .chip {
@@ -132,8 +155,57 @@
   min-height: 34px;
 }
 
+/* 좁은 칸의 [던지기]: 봉지 그림 위·글 아래, 「과자」·개수는 뺀다 (위 과자 칸에 개수와 손에 든 것이 보인다) */
 .bar[data-compact] .throw {
-  padding-inline: 10px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 3px 2px;
+}
+
+.bar[data-compact] .throwIcon {
+  order: -1;
+}
+
+.bar[data-compact] .throwWord,
+.bar[data-compact] .throwCount {
+  display: none;
+}
+
+/* 가로 폰(낮은 터치 화면): 오른쪽 세로줄 위는 [지도] 단추·채널 줄이라, 세로줄 왼쪽 [앉기](위 끝 124px) 위에 예전 넓은 모양으로.
+   왼쪽 채팅 기록은 38vw라 닿지 않고, 아래 가운데 안내 줄은 맨 아래라 닿지 않는다 */
+@media (pointer: coarse) and (max-height: 520px) {
+  .bar[data-compact] {
+    right: calc(var(--safe-right, 0px) + 72px);
+    bottom: calc(var(--safe-bottom, 0px) + 134px);
+    width: auto;
+    max-width: 160px;
+    padding: 3px 5px;
+  }
+
+  .bar[data-compact] .chips {
+    flex-direction: row;
+  }
+
+  .bar[data-compact] .throw {
+    flex-direction: row;
+    gap: 4px;
+    padding: 2px 10px;
+  }
+
+  .bar[data-compact] .throwIcon {
+    order: 0;
+  }
+
+  .bar[data-compact] .throwWord,
+  .bar[data-compact] .throwCount {
+    display: revert;
+  }
+
+  /* 작은 지도를 펼치면(data-minimap, 오른쪽 위 --minimap-w 폭·[앉기] 위까지 내려온다) 그 왼쪽으로 */
+  :root:has([data-minimap]) .bar[data-compact] {
+    right: calc(var(--safe-right, 0px) + var(--minimap-w, 154px) + 8px);
+  }
 }
 
 /* ── 과자 자판기 창 ── */

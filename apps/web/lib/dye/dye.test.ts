@@ -532,6 +532,38 @@ describe.skipIf(!!env.redis())("46·25·30번 서버 흐름 (메모리)", () => 
     expect(await pts(id)).toBe(0);
   });
 
+  it("11/30 가방 [외형] (ownedOnly): 소장한 외형끼리만 — 해금 전 프리미엄은 포인트가 있어도 사지 않고 거절", async () => {
+    const unlock = bodyUnlockPrice("suit")!;
+    const id = await account(unlock + 300);
+    await expect(reshape(id, "suit", Date.now(), { ownedOnly: true })).rejects.toMatchObject({ status: 403, code: "NOT_OWNED" });
+    expect(await pts(id)).toBe(unlock + 300);
+    expect((await loadMe(accounts, id)).body).toBe("hood");
+    // 상점에서 선택권을 산 뒤로는 가방에서 무료로 오간다 (기본 외형은 상점과 같은 값)
+    await reshape(id, "suit");
+    expect(await pts(id)).toBe(300);
+    await expect(reshape(id, "suit", Date.now(), { ownedOnly: true })).rejects.toMatchObject({ code: "NO_CHANGE" });
+    const hood = await reshape(id, "hood", Date.now(), { ownedOnly: true });
+    expect(hood.me.body).toBe("hood");
+    expect(await pts(id)).toBe(150); // 기본 외형으로는 상점과 같은 150P
+    const back = await reshape(id, "suit", Date.now(), { ownedOnly: true });
+    expect(back.me.body).toBe("suit");
+    expect(back.unlocked).toBeUndefined();
+    expect(await pts(id)).toBe(150);
+    const g = await verifyGrant(env.joinSecret(), back.lookGrant);
+    expect(g?.kind === "look" && g.body).toBe("suit");
+    // 기본 외형은 가방에서도 같은 값 (포인트가 모자라면 거절)
+    await reshape(id, "cat", Date.now(), { ownedOnly: true });
+    expect(await pts(id)).toBe(0);
+    await expect(reshape(id, "bun", Date.now(), { ownedOnly: true })).rejects.toMatchObject({ code: "NOT_ENOUGH_POINTS" });
+  });
+
+  it("11/30 가방 [외형]: 사지 않은 수레 외형·받지 않은 의뢰 외형·운영자 외형은 거절", async () => {
+    const id = await account(100_000);
+    for (const b of ["vendor", "boutique", "collector", "reaper"]) await expect(reshape(id, b, Date.now(), { ownedOnly: true })).rejects.toMatchObject({ status: 403 });
+    expect(await pts(id)).toBe(100_000);
+    expect((await loadMe(accounts, id)).body).toBe("hood");
+  });
+
   it("운영자 전용: 저승사자 몸·운영자 꾸미기는 운영자만 (일반 계정은 403)", async () => {
     const user = await account(100_000);
     await expect(reshape(user, "reaper")).rejects.toMatchObject({ status: 403 });

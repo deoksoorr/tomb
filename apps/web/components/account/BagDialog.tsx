@@ -20,7 +20,7 @@ import ui from "../ui/ui.module.css";
 import { decorateGrave, fireFirework } from "./actions";
 import ChampRewardsTab from "./ChampRewardsTab";
 import { bagEntries, countLabel, fireworkEntries, KIND_LABELS, type MyGraveEntry } from "./items";
-import { LookPane, PickPane } from "./WardrobePanes";
+import { BodyPane, LookPane, PickPane } from "./WardrobePanes";
 import TitlesPane from "./TitlesPane";
 import { resolveAvatar, wardrobeEntries, type SlotFilter } from "./wardrobe";
 import styles from "./BagDialog.module.css";
@@ -28,7 +28,8 @@ import styles from "./BagDialog.module.css";
 // 11/15 box = 긴급 의뢰 「수집가의 뒷주머니」·12월 「크리스마스 선물상자」 (맨 앞, [열기])
 const OTHER_KINDS: ItemKind[] = ["box", "firework", "megaphone", "decor", "graveStyle"];
 /** look = [지금 모습](장비창), wear = [꾸미기](부위별 카드 목록 — components/account/WardrobePanes) */
-type BagTab = "look" | "wear" | "title" | "other" | "dye" | "forage" | "race";
+/** 11/30 body = [외형] 가진 몸끼리 바꾸기 (상점·수레까지 가지 않고) */
+type BagTab = "look" | "wear" | "body" | "title" | "other" | "dye" | "forage" | "race";
 
 type Props = {
   cache: GraveCache;
@@ -106,6 +107,7 @@ export default function BagDialog({ cache, myGraves, onClose, avatar, onOpenRace
               // 주간 랭킹 1위 전용 모자는 [레이스 보상] 칸에 따로 (일반 꾸미기 수에서 뺀다)
               ["look", "지금 모습"],
               ["wear", `꾸미기 ${wardrobe.filter((e) => !isChampItem(e.item.id)).length}`],
+              ["body", "외형"],
               ["title", "칭호"],
               ["other", `소모품 ${countLabel(others.reduce((n, e) => n + e.count, 0))}`],
               ["dye", `염색권 ${dyeTicketCount(me.inventory)}`],
@@ -144,6 +146,8 @@ export default function BagDialog({ cache, myGraves, onClose, avatar, onOpenRace
             />
           ) : tab === "wear" ? (
             <PickPane entries={wardrobe} now={now} pending={pending} act={act} avatar={resolveAvatar(avatar, me, savedColor)} name={me.name ?? ""} filter={slotFilter} onFilter={setSlotFilter} me={me} onNotice={setNotice} />
+          ) : tab === "body" ? (
+            <BodyPane me={me} entries={wardrobe} pending={pending} act={act} avatar={resolveAvatar(avatar, me, savedColor)} name={me.name ?? ""} />
           ) : tab === "title" ? (
             <TitlesPane me={me} pending={pending} act={act} />
           ) : tab === "dye" ? (

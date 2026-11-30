@@ -100,7 +100,7 @@ export default function Hud({ onOpenChannels, compact = false }: { onOpenChannel
         ) : (
           <PointEventBadge compact />
         )}
-        {/* 11/17 r2 가진 갈매기 과자 · [과자 던지기] (터치 화면: 오른쪽 위 지도 단추 아래 — 아래 조작 단추·왼쪽 공지를 가리지 않게) */}
+        {/* 11/17 r2 가진 갈매기 과자 · [과자 던지기] (터치 화면: 11/30 오른쪽 아래 행동 버튼 묶음 맨 위 칸 위에 쌓여요 — GullSnacks.module.css) */}
         {tideLine && <SnackBar compact />}
       </>
     );

@@ -37,7 +37,7 @@ function thrownKind(v: { plain: number; spicy: number; hand: SnackKind }): Snack
   return v[v.hand] > 0 || v[other] <= 0 ? v.hand : other;
 }
 
-/** 과자 칸 (Hud 물때 줄 아래). compact = 터치 화면 위 가장자리 묶음 안 */
+/** 과자 칸 (Hud 물때 줄 아래). compact = 터치 화면 (오른쪽 아래 행동 버튼 묶음 위에 쌓여요 — 자리는 GullSnacks.module.css) */
 export function SnackBar({ compact = false }: { compact?: boolean }) {
   const map = useBridgeValue("map:changed")?.map;
   const snacks = useBridgeValue("sea:gull:snacks");
@@ -68,9 +68,10 @@ export function SnackBar({ compact = false }: { compact?: boolean }) {
           {can && snacks[can.kind] > 0 && (
             <button type="button" className={s.throw} onClick={() => bridge.emit("sea:snack:throw")} aria-label={`${SNACK[can.kind].name} 던지기, ${snacks[can.kind]}개 남았어요`}>
               {!compact && <kbd className={s.key}>F</kbd>}
-              과자 던지기
+              {/* 폰 세로 화면의 좁은 칸은 「던지기」만 (개수는 위 과자 칸에 있어요 — GullSnacks.module.css) */}
+              <span className={s.throwWord}>과자 </span>던지기
               {icons[can.kind] ? <img className={s.throwIcon} src={icons[can.kind]} alt="" aria-hidden="true" /> : null}
-              <b className={s.count}>{snacks[can.kind]}</b>
+              <b className={cx(s.count, s.throwCount)}>{snacks[can.kind]}</b>
             </button>
           )}
       </>

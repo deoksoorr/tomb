@@ -317,7 +317,8 @@ function GatherDock({ gather, onCancel }: { gather: Gather; onCancel: () => void
   const n = gatherNodeById(gather.node);
   const verb = n?.kind === "ore" ? "광석 캐는 중…" : n?.kind === "dig" ? "땅 파는 중…" : n?.kind === "clam" ? "갯벌 캐는 중…" : "약초 캐는 중…";
   return (
-    <div className={s.dock} role="region" aria-label={n ? NODE_LABEL[n.kind] : "채집"}>
+    // data-forage-dock: 폰 바닷가 과자 칸(GullSnacks)이 채집 창이 떠 있는 동안 비켜난다
+    <div className={s.dock} role="region" aria-label={n ? NODE_LABEL[n.kind] : "채집"} data-forage-dock="">
       <p className={s.status} role="status">
         {verb}
       </p>

@@ -30,7 +30,8 @@ export const dyeApi = {
   /** 11/22 꾸미기 되팔기 (상점 꾸미기 영구 소장 — 정가의 30%) */
   sell: (itemId: string) => request<StyleChangeResponse & { paid: number }>("/api/shop/sell", post({ itemId })),
   reset: (part: DyePart) => request<StyleChangeResponse>("/api/dye/reset", post({ part })),
-  reshape: (body: string) => request<StyleChangeResponse>("/api/dye/body", post({ body })),
+  /** owned = 11/30 가방 [외형]: 소장한 외형만 (해금 전 프리미엄이면 서버가 사지 않고 거절) */
+  reshape: (body: string, owned = false) => request<StyleChangeResponse>("/api/dye/body", post(owned ? { body, owned } : { body })),
   buyPermanent: (itemId: string) => request<WearResponse>("/api/shop/permanent", post({ itemId })),
 };
 

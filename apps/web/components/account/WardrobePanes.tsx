@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { DIR, isChampItem, isDyeableCosmetic, isDyeSlotCosmetic, type CosmeticSlot } from "@tomb/protocol";
+import { BODY_TIER_INFO, bodyLabel, DIR, isChampItem, isDyeableCosmetic, isDyeSlotCosmetic, type CosmeticSlot } from "@tomb/protocol";
+import { dyeApi } from "@/lib/dye/client";
 import type { Me } from "@/lib/types";
+import AvatarSprite from "../entry/AvatarSprite";
 import { itemColorOf } from "../dye/itemDyeInfo";
 import ItemWardrobe, { MiniColorSlots } from "../dye/ItemWardrobe";
 import { fittingLook } from "../shop/fitting";
@@ -13,7 +15,8 @@ import LookScoreBadge from "../ui/LookScoreBadge";
 import { DollSlot, PaperDoll } from "../ui/PaperDoll";
 import StyledName from "../ui/StyledName";
 import ui from "../ui/ui.module.css";
-import { takeOff, wearCosmetic, wearStashed } from "./actions";
+import { applyStyle, takeOff, wearCosmetic, wearStashed } from "./actions";
+import { BODY_GROUP_NAMES, bodyEntries, type BodyEntry, type BodyGroup } from "./bodies";
 import { remainingLabel } from "./items";
 import {
   displaced,
@@ -36,6 +39,8 @@ import styles from "./WardrobePanes.module.css";
 //    부위 칸을 누르면 [꾸미기]의 그 부위 목록으로 넘어간다
 //  - [꾸미기] PickPane: 부위 칩(가진 개수) → 카드 목록(입기·벗기·남은 기간/영구). 카드를 고르면 옆(폰은 위)의
 //    작은 입어 보기(지금 모습 + 고른 것, 이름 꾸미기면 이름표까지)에 보이고 거기서도 입는다
+//  - 11/30 [외형] BodyPane: 가진 몸(소장 외형·기본 6종·운영자 외형) 카드 → 입어 보기(지금 꾸미기 그대로) + [이 모습으로].
+//    상점·수레까지 가지 않고 바꾼다 (서버 /api/dye/body owned — 소장한 외형만, 기본 6종은 상점과 같은 값)
 // 주간 1위 전용 모자는 [레이스 보상] 칸에서 다룬다 (지금 모습에는 입은 그대로 보이고, 목록·칩 개수에서는 뺀다)
 
 /**
@@ -294,6 +299,96 @@ export function PickPane({
           onNotice={onNotice}
         />
       )}
+    </div>
+  );
+}
+
+// ── 11/30 [외형] ──
+
+const BODY_GROUP_ORDER: readonly BodyGroup[] = ["owned", "starter", "staff"];
+
+/** 카드 상태 한 줄 */
+function bodyStatus(e: BodyEntry): string {
+  if (e.current) return "지금 이 모습";
+  if (e.group === "staff") return "운영자 전용 · 무료";
+  return e.price > 0 ? `${e.price.toLocaleString("ko-KR")}P로 바꿔요` : "소장 중 · 무료";
+}
+
+export function BodyPane({ me, entries, pending, act, avatar, name }: { me: Me; entries: WardrobeEntry[]; pending: boolean; act: Act; avatar: Avatar; name: string }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const bodies = bodyEntries(me);
+  const sel = bodies.find((b) => b.id === picked) ?? null;
+  /** 미리 보기에 올린 몸 (고른 게 없으면 지금 몸) */
+  const shown = sel ?? bodies.find((b) => b.current) ?? null;
+  const look = wornLook(entries);
+  const short = (e: BodyEntry) => e.price > me.points;
+  const label = (e: BodyEntry) => (e.current ? "지금 모습" : short(e) ? "모자라요" : e.price > 0 ? `${e.price.toLocaleString("ko-KR")}P` : "바꾸기");
+  const change = (e: BodyEntry) =>
+    act(async () => {
+      applyStyle(await dyeApi.reshape(e.id, true));
+      setPicked(null);
+    }, `${bodyLabel(e.id)}(으)로 바꿨어요.${e.price > 0 ? ` ${e.price.toLocaleString("ko-KR")}P를 썼어요.` : ""} 염색한 색은 그대로 따라가요.`);
+
+  return (
+    <div className={styles.pick}>
+      <div className={styles.pickBody}>
+        <section className={styles.fitting} aria-label="외형 미리 보기" aria-live="polite">
+          <span className={styles.namePv}>
+            <StyledName name={name || "내 이름"} look={look} />
+          </span>
+          <OutfitCanvas className={styles.fitStage} color={avatar.color} body={sel?.id ?? avatar.body} look={look} label={sel ? `${sel.label}(으)로 바꾼 내 모습` : "지금 내 모습"} dir={DIR.down} walking={false} />
+          <div className={styles.fitInfo}>
+            <p className={styles.fitName}>
+              {shown?.label ?? bodyLabel(avatar.body)}
+              {shown?.tier && <span className={styles.meta}> · {BODY_TIER_INFO[shown.tier].label}</span>}
+            </p>
+            <p className={styles.fitNote}>{sel ? `${bodyStatus(sel)} · 꾸미기·염색은 그대로예요` : "카드를 누르면 지금 꾸미기를 입은 채로 미리 볼 수 있어요."}</p>
+            {sel && (
+              <button type="button" className={cx(ui.button, !sel.current && ui.primary, styles.fitBtn)} disabled={pending || sel.current || short(sel)} onClick={() => void change(sel)}>
+                {sel.current ? "지금 이 모습이에요" : short(sel) ? `${sel.price.toLocaleString("ko-KR")}P · 모자라요` : sel.price > 0 ? `${sel.price.toLocaleString("ko-KR")}P · 이 모습으로` : "무료 · 이 모습으로"}
+              </button>
+            )}
+          </div>
+        </section>
+
+        <div className={styles.listCol}>
+          {BODY_GROUP_ORDER.filter((g) => bodies.some((b) => b.group === g)).map((g) => (
+            <div key={g} className={styles.group}>
+              <h3 className={styles.heading}>{BODY_GROUP_NAMES[g]}</h3>
+              <ul className={styles.cards}>
+                {bodies
+                  .filter((b) => b.group === g)
+                  .map((b) => (
+                    <li key={b.id} className={styles.card} data-state={b.current ? "worn" : undefined} data-picked={picked === b.id || undefined}>
+                      <button type="button" className={styles.cardPick} aria-pressed={picked === b.id} onClick={() => setPicked(picked === b.id ? null : b.id)}>
+                        <span className={styles.bodyThumb}>
+                          <AvatarSprite color={avatar.color} body={b.id} scale={2} />
+                        </span>
+                        <span className={styles.cardMain}>
+                          <span className={styles.cardName}>{b.label}</span>
+                          <LookScoreBadge body={b.id} short />
+                          <span className={styles.status} data-state={b.current ? "worn" : undefined}>
+                            {bodyStatus(b)}
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        className={cx(ui.button, !b.current && ui.primary, styles.wearBtn)}
+                        disabled={pending || b.current || short(b)}
+                        aria-label={`${b.label} ${b.current ? "지금 모습" : "으로 바꾸기"}`}
+                        onClick={() => void change(b)}
+                      >
+                        {label(b)}
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))}
+          <p className={styles.meta}>새 외형은 상점 「염색·외형」이나 수집 의뢰 도장 교환소에서 얻어요.</p>
+        </div>
+      </div>
     </div>
   );
 }

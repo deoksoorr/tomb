@@ -400,3 +400,11 @@
   justify-self: start;
   padding: 0 0 5px 44px;
 }
+
+/* 11/30 가방 [외형] 카드의 몸 그림 (상점 타일과 같은 ×2) */
+.bodyThumb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+}

@@ -263,9 +263,10 @@ export async function resetDye(accountId: string, part: DyePart, now = Date.now(
 
 /**
  * 25번 외형 바꾸기. 소장한 외형(처음 6종 · 해금한 프리미엄)끼리는 무료, 해금 전 프리미엄 외형은 등급별 선택권 값(영구 해금 + 바꾸기),
- * 운영자 전용 몸(저승사자)은 운영자만 (값 없음). unlocked = 이번에 새로 해금했다
+ * 운영자 전용 몸(저승사자)은 운영자만 (값 없음). unlocked = 이번에 새로 해금했다.
+ * ownedOnly = 11/30 가방 [외형]에서 바꿀 때: 해금 전 프리미엄은 사지 않고 거절 (NOT_OWNED). 나머지 규칙(기본 외형 값·의뢰·수레·운영자 외형)은 같다
  */
-export async function reshape(accountId: string, body: string, now = Date.now()): Promise<StyleChangeResponse> {
+export async function reshape(accountId: string, body: string, now = Date.now(), opts: { ownedOnly?: boolean } = {}): Promise<StyleChangeResponse> {
   if (isStaffBody(body)) {
     if (!(await isStaff(accountId))) throw new HttpError(403, "FORBIDDEN", "운영자만 쓸 수 있는 외형이에요.");
     charged(await style().reshape(accountId, body, now), "지금 그 모습이에요.");
@@ -286,6 +287,12 @@ export async function reshape(accountId: string, body: string, now = Date.now())
     return changed(accountId, now);
   }
   const unlockPrice = bodyUnlockPrice(body);
+  // 11/30 가방 [외형] (ownedOnly): 소장한 외형끼리만 바꾼다 — 해금 전 프리미엄 외형을 가방에서 사지 않는다 (선택권은 상점에서만)
+  if (opts.ownedOnly && unlockPrice !== null) {
+    const [st, cur] = await Promise.all([style().get(accountId), getAccounts().get(accountId, kstDay(now), now)]);
+    if (cur.body === body) throw new HttpError(409, "NO_CHANGE", "지금 그 모습이에요.");
+    if (!st.bodies.includes(body)) throw new HttpError(403, "NOT_OWNED", "아직 소장하지 않은 외형이에요. 상점 「염색·외형」에서 선택권을 사면 가방에서도 바꿀 수 있어요.");
+  }
   const unlock = unlockPrice === null ? undefined : { price: unlockPrice, reason: `shop:외형 선택권(${bodyLabel(body)})` };
   // 기본 외형(처음 6종)으로 바꿀 때는 싸게 값을 받는다 (프리미엄 소장 외형은 무료)
   let paid = 0;

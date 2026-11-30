@@ -511,7 +511,8 @@ export default function FishingPanel({
   }
 
   return (
-    <div ref={setDockEl} className={s.dock} role="region" aria-label="낚시">
+    // data-forage-dock: 폰 바닷가 과자 칸(GullSnacks)이 낚시 창이 떠 있는 동안 비켜난다
+    <div ref={setDockEl} className={s.dock} role="region" aria-label="낚시" data-forage-dock="">
       <div className={s.dockHead}>
         <strong>낚시 · {WATER_LABEL[water]}</strong>
         <span>오늘 {caught}마리</span>

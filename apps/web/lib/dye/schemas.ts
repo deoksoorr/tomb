@@ -45,7 +45,8 @@ export const DyeResetSchema = z.object({ part });
 /** 11/22 색 보관함: 입을 칸 고르기 (-1 = 원래 색, 무료) · 칸 더 열기 */
 export const DyeSelectSchema = z.object({ item, sel: z.number().int().min(-1).max(DYE_COLOR_SLOTS_MAX - 1) });
 export const DyeSlotSchema = z.object({ item });
-export const ReshapeSchema = z.object({ body: z.enum(AVATAR_BODIES.map((b) => b.id) as [string, ...string[]]) });
+/** POST /api/dye/body { body, owned? } — owned = 11/30 가방 [외형]에서: 소장한 외형만 (해금 전 프리미엄은 사지 않고 거절) */
+export const ReshapeSchema = z.object({ body: z.enum(AVATAR_BODIES.map((b) => b.id) as [string, ...string[]]), owned: z.boolean().optional() });
 /** POST /api/shop/permanent { itemId } — 영구로 살 수 있는 꾸미기만 */
 export const PermanentBuySchema = z.object({ itemId: z.string().refine((id) => permanentPrice(id) !== null, "영구로 살 수 없는 꾸미기예요.") });
 
