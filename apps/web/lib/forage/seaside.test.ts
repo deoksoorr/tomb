@@ -12,6 +12,7 @@ import {
   dexTitleNeed,
   DEX_NEW_REWARD,
   gatherNodeById,
+  gradedPrice,
   isSeasideSpecies,
   isCampSpecies,
   buyerOf,
@@ -213,13 +214,16 @@ describe("바닷가 것 판매 (마을 NPC)", () => {
     const r = await sellTo(a, "collector", { d_goldclam: 60 }, "ip-sea", now);
     // 예전 채집 판매 한도(300P)를 넘는 값도 다 받는다
     expect(r.sold).toEqual({ d_goldclam: 60 });
-    expect(r.earned).toBe(60 * speciesById("d_goldclam")!.price);
+    // 11/30 파는 값 = 종 값 ×1.5 (금빛 바지락 80P → 120P)
+    expect(r.earned).toBe(60 * gradedPrice(speciesById("d_goldclam")!, 0));
+    expect(r.earned).toBe(7200);
     expect(r.earned).toBeGreaterThan(300);
     expect(r.capped).toBe(false);
     expect(r.state.bag.d_goldclam ?? 0).toBe(0);
     const f = await sellTo(a, "fishmonger", { f_mackerel: 1 }, "ip-sea", now);
     expect(f.sold).toEqual({ f_mackerel: 1 });
-    expect(f.earned).toBe(speciesById("f_mackerel")!.price);
+    expect(f.earned).toBe(gradedPrice(speciesById("f_mackerel")!, 0));
+    expect(f.earned).toBe(6);
   });
 });
 
@@ -251,8 +255,10 @@ describe("11/20 해녀 할망 (바닷가 좌판 — 물고기·채집물 전부)
     const day = kstDay(now);
     await store.grant(a, day, "gather", Array.from({ length: 6 }, () => ({ id: "d_clam", size: 0 })), 99);
     await store.grant(a, day, "fish", [{ id: "f_redbream", size: 300 }, { id: "f_redbream", size: 310 }, { id: "f_mackerel", size: 200 }], 99);
-    const fish = 2 * speciesById("f_redbream")!.price + speciesById("f_mackerel")!.price;
-    const clam = 6 * speciesById("d_clam")!.price;
+    // 11/30 파는 값 = 종 값 ×1.5 (참돔 20P → 30P, 고등어 4P → 6P, 바지락 3P → 5P)
+    const fish = 2 * gradedPrice(speciesById("f_redbream")!, 0) + gradedPrice(speciesById("f_mackerel")!, 0);
+    const clam = 6 * gradedPrice(speciesById("d_clam")!, 0);
+    expect([fish, clam]).toEqual([66, 30]);
     await setPointEvent({ startAt: now - 1000, endAt: null, sources: ["fish"], mult: 2 }, now);
     try {
       const before = (await getAccounts().get(a, day, now)).points;
@@ -270,6 +276,7 @@ describe("11/20 해녀 할망 (바닷가 좌판 — 물고기·채집물 전부)
     await store.grant(a, day, "gather", [{ id: "d_clam", size: 0 }], 99);
     await store.grant(a, day, "fish", [{ id: "f_mackerel", size: 200 }], 99);
     const r2 = await sellTo(a, "haenyeo", { f_mackerel: 1, d_clam: 1 }, "ip-sea", now + 1);
-    expect(r2.earned).toBe(speciesById("f_mackerel")!.price + speciesById("d_clam")!.price);
+    expect(r2.earned).toBe(gradedPrice(speciesById("f_mackerel")!, 0) + gradedPrice(speciesById("d_clam")!, 0));
+    expect(r2.earned).toBe(6 + 5);
   });
 });

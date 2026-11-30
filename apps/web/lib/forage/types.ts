@@ -1,5 +1,5 @@
 import type { TodoTick } from "../retain";
-import type { FishWater } from "@tomb/protocol";
+import type { FishWater, WorkZoneId } from "@tomb/protocol";
 import type { TimePhase } from "../ambience";
 import type { Me } from "../types";
 import type { DexCat, DexMap, DexTier, FishGrade, LifeCat, NodeKind, NpcId } from "./catalog";
@@ -14,7 +14,8 @@ import type { NodeUrgent } from "./rules";
 export type DexEntry = { n: number; max: number; first: string; pf?: number };
 
 /** 오늘(게임 날짜, 새벽 5시 경계) 잡은·캔 수. auto = 그중 자동 낚시로 낚은 수 (fish에도 들어 있다). 11/19부터 한도 없이 보여 주기만 */
-export type LifeDay = { fish: number; gather: number; auto: number };
+/** 그날 기록. auto = 자동 낚시로 낚은 수, 11/30 autoG = 자동 채집(일터)으로 캔 수 (채집 수 gather·채집 미션에는 넣지 않는다) */
+export type LifeDay = { fish: number; gather: number; auto: number; autoG: number };
 
 export type ForageState = {
   /** 가방의 물고기·채집물 (가방 칸 id → 개수). 11/22 직접 낚은 대물·월척은 `${종}~1`·`${종}~2` 칸 (catalog bagIdOf·bagSpecies) */
@@ -82,6 +83,8 @@ export type AutoFishStatus = {
   /** 11/27 내 좌대(입장권) 세션이면 좌대 번호 · 찌 올리는 간격 ms */
   raft?: number;
   every?: number;
+  /** 11/30 자동 채집(일터 자리) 세션이면 그 일터 (today = 오늘 자동 채집으로 캔 수) */
+  work?: WorkZoneId;
 };
 
 /** 11/27 자동 낚시로 건진 좌대 전용 코디 (tier = 7일·30일·영구) */
@@ -99,7 +102,7 @@ export type AutoFishResponse = {
   full?: boolean;
   /** 세션이 끝난 까닭 (끄기·시간 다 됨·11/16 물이 빠짐). 켜져 있으면 없음 */
   /** 11/22 시간 제한이 없어져 "time"(예전 6시간)은 더 나오지 않는다 */
-  ended?: "stop" | "tide" | "raft";
+  ended?: "stop" | "tide" | "raft" | "full";
   /** 11/27 이번에 건진 좌대 전용 코디 (내 좌대 자동 낚시만) */
   raftGear?: RaftGearCatch[];
   /** 이번 정산으로 도감에 처음 등록한 보상 */

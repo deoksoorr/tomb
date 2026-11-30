@@ -1,4 +1,5 @@
 import {
+  workColliders,
   SEA_BOARD,
   SEA_BOARDWALK,
   SEA_BOUNDS,
@@ -382,6 +383,8 @@ export function seaStaticColliders(): Rect[] {
     ...SEA_CRATES.map((p) => ({ x: p.x - 9, y: p.y - 5, w: 18, h: 5 })),
     { x: SEA_NET_RACK.x - 24, y: SEA_NET_RACK.y - 4, w: 48, h: 4 },
     ...seaBuyerColliders(),
+    // 11/30 자동 채집 일터 (발굴 현장 밧줄 · 채석장 벼랑 — protocol workZones)
+    ...workColliders("sea"),
   ];
 }
 

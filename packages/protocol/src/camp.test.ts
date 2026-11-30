@@ -100,8 +100,8 @@ describe("맵별 좌석 판정", () => {
     expect(new Set(CAMP_SEATS.map((s) => s.id)).size).toBe(CAMP_SEATS.length);
     expect(CAMP_FURNITURE.filter((f) => f.id.startsWith("qL"))).toHaveLength(12);
   });
-  it("11/26 캠핑장 해먹 넷은 한 사람 해먹 자리 (상태 hammock, 눕는 자리 = 받침 위 5) · 마을엔 없다", () => {
-    expect(CAMP_HAMMOCKS.map((h) => h.id)).toEqual(["qM1", "qM2", "qM3", "qM4"]);
+  it("11/26 캠핑장 해먹은 한 사람 해먹 자리 (상태 hammock, 눕는 자리 = 받침 위 5) · 마을엔 없다 (11/30 해먹 쉼터 qM2·qM3은 텃밭이 되어 뺐다)", () => {
+    expect(CAMP_HAMMOCKS.map((h) => h.id)).toEqual(["qM1", "qM4"]);
     for (const h of CAMP_HAMMOCKS) {
       const s = seatSlotIn("camp", h.id);
       expect(s).toMatchObject({ kind: "hammock", state: STATE.hammock, x: h.x, y: h.y - CAMP_HAMMOCK_LIFT });
@@ -239,8 +239,9 @@ describe("11/15 캠핑장 2차 다듬기", () => {
     expect(campCampfireOfSeat("qL1")).toEqual(CAMP_CAMPFIRE);
     expect(campCampfireOfSeat("qL12")?.big).toBe(true);
     expect(campCampfireOfSeat("qB-0")).toBeNull();
-    // 11/26 작은 불 넷 (폭포 다리 앞·불멍 쉼터 둘·펜션 정원)
-    expect(CAMP_CAMPFIRES).toHaveLength(5);
+    // 11/26 작은 불 넷 → 11/30 셋 (폭포 다리 앞·불멍 벤치 쉼터·펜션 정원 — 해먹 쉼터 불은 텃밭이 되어 뺐다)
+    expect(CAMP_CAMPFIRES).toHaveLength(4);
+    expect(CAMP_CAMPFIRES.map((c) => c.id)).not.toContain("fireP2");
     expect(campCampfireOfSeat("qS1")?.id).toBe("fireS");
     expect(campCampfireOfSeat("qG2")?.id).toBe("fireG");
     expect(campCampfireOfSeat("qP3-0")?.id).toBe("fireP1");

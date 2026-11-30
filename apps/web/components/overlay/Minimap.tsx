@@ -422,15 +422,25 @@ export default function Minimap() {
     const root = document.documentElement;
     const put = () => {
       const r = wrapEl.getBoundingClientRect();
-      if (r.height > 0) root.style.setProperty("--minimap-bottom", `${Math.ceil(toUi(r.bottom))}px`);
-      else root.style.removeProperty("--minimap-bottom");
+      if (r.height > 0) {
+        root.style.setProperty("--minimap-bottom", `${Math.ceil(toUi(r.bottom))}px`);
+        // 11/30 왼쪽 끝 x도 (가로 폰은 펼친 지도가 [지도] 단추 왼쪽에 놓여 묶음이 넓어진다 → 왼쪽 위 칩 묶음·바닷가 과자 칸이 그 왼쪽까지만)
+        root.style.setProperty("--minimap-left", `${Math.floor(toUi(r.left))}px`);
+      } else {
+        root.style.removeProperty("--minimap-bottom");
+        root.style.removeProperty("--minimap-left");
+      }
     };
     put();
     const ro = new ResizeObserver(put);
     ro.observe(wrapEl);
+    // 묶음 크기가 그대로여도 화면 폭이 바뀌면(폰 돌리기) 왼쪽 끝 x가 바뀐다
+    window.addEventListener("resize", put);
     return () => {
       ro.disconnect();
+      window.removeEventListener("resize", put);
       root.style.removeProperty("--minimap-bottom");
+      root.style.removeProperty("--minimap-left");
     };
   }, [wrapEl]);
 

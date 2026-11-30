@@ -50,6 +50,8 @@ export const MOVE_VIAS = [
   "fishRestart",
   "fishTide",
   "fishRaftEnd",
+  // 11/30 자동 채집(일터 자리)이 가방이 가득 차 끝남 (일터 밖으로 내보냄)
+  "workFull",
   // 11/29 방 입장(POST /api/join/room)에서 서버가 막음 (houseNo — 서버만 적는다)
   "joinRoom",
 ] as const;

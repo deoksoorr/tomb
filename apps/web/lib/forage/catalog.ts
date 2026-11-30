@@ -594,7 +594,7 @@ export const CAMP_GATHER_NODES: readonly GatherNode[] = [
   campNode("bug", "meadow", 314, 300),
   campNode("herb", "forest", 120, 766),
   campNode("herb", "forest", 420, 780),
-  campNode("herb", "forest", 958, 788),
+  campNode("herb", "forest", 880, 786), // 11/30 약초 텃밭(workZones GARDEN_ZONE) 자리에서 서쪽 숲 가로 (예전 958,788)
   campNode("herb", "forest", 1262, 420),
   campNode("herb", "forest", 1100, 40),
   campNode("herb", "forest", 1222, 298),
@@ -612,7 +612,7 @@ export const CAMP_GATHER_NODES: readonly GatherNode[] = [
   campNode("ore", "hill", 1000, 582),
   campNode("dig", "forest", 180, 780),
   campNode("dig", "forest", 700, 780),
-  campNode("dig", "forest", 1010, 775),
+  campNode("dig", "forest", 1076, 784), // 11/30 약초 텃밭 자리에서 동쪽 숲 가로 (예전 1010,775)
   campNode("dig", "forest", 30, 600),
   campNode("dig", "forest", 1262, 700),
   campNode("dig", "forest", 330, 770),
@@ -789,8 +789,8 @@ export function nearestSeller(map: NpcMap, x: number, y: number): Npc | null {
 // ── 숫자 ──
 /** 한 칸(종류)에 쌓을 수 있는 수 */
 export const STACK_MAX = 99;
-/** 11/19 가방 전체(물고기·채집물 합) 한도. 차면 직접 잡은 것은 놓아주고(도감에는 남는다) 자동 낚시는 쉰다 */
-export const BAG_MAX = 300;
+/** 11/19 가방 전체(물고기·채집물 합) 한도 (11/30 운영자 300 → 500). 차면 직접 잡은 것은 놓아주고(도감에는 남는다) 자동 낚시는 쉰다 */
+export const BAG_MAX = 500;
 /** 가방에 든 수 (모든 칸 합) */
 export const bagCount = (bag: Record<string, number> | undefined): number => Object.values(bag ?? {}).reduce((n, v) => n + Math.max(0, v), 0);
 // 11/19 하루에 잡을·캘 수 있는 수 한도(물고기 150·채집 200)는 없앴다. 자동화 막이는 시간당 시작 수(service FORAGE_STARTS_PER_HOUR)·
@@ -832,8 +832,10 @@ export function bagSpecies(bagId: string): Species | undefined {
 export const BAG_IDS: readonly string[] = SPECIES.flatMap((s) => (gradable(s) ? [s.id, bagIdOf(s.id, 1), bagIdOf(s.id, 2)] : [s.id]));
 /** 안내 창·가이드에 쓰는 한 줄 (lib/economy 물고기 팔기 설명도 같은 말 — forage.test가 맞춰 본다) */
 export const GRADE_PRICE_NOTE = `직접 낚은 대물은 ${GRADE_MULT[1]}배, 월척은 ${GRADE_MULT[2]}배로 팔려요. 자동 낚시로 낚은 건 보통 값이에요.`;
-/** 한 개 파는 값 (반올림) — 예) 3P 대물 = round(4.5) = 5P, 3P 월척 = round(7.5) = 8P */
-export const gradedPrice = (s: Species, grade: FishGrade): number => Math.round(s.price * GRADE_MULT[grade]);
+/** 11/30 운영자: 채집물(물고기 포함 전부) 파는 값 ×1.5 — 종 값(s.price)은 그대로 두고 팔 때만 곱한다 (되돌리기 쉽게 한 곳) */
+export const SELL_MULT = 1.5;
+/** 한 개 파는 값 (반올림) — 예) 3P 보통 = round(4.5) = 5P, 3P 대물 = round(6.75) = 7P, 3P 월척 = round(11.25) = 11P */
+export const gradedPrice = (s: Species, grade: FishGrade): number => Math.round(s.price * SELL_MULT * GRADE_MULT[grade]);
 /** 그 종의 가방 칸들 (꺼내는 차례: 보통 → 대물 → 월척) */
 export const bagIdsOfSpecies = (id: string): string[] => [id, bagIdOf(id, 1), bagIdOf(id, 2)];
 /** 가방을 종 단위로 합친다 (의뢰 진행·납품 고르기처럼 등급을 가리지 않는 곳) */

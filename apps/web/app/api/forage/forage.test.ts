@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { WALLET_MAX } from "@/lib/economy";
 import { env } from "@/lib/env";
-import { bagIdOf, DEX_REWARD, dexRewardOf, dexTitleNeed, GATHER_NODES, gatherNodeById, speciesById, speciesOf } from "@/lib/forage/catalog";
+import { bagIdOf, DEX_REWARD, dexRewardOf, dexTitleNeed, GATHER_NODES, gatherNodeById, gradedPrice, speciesById, speciesOf } from "@/lib/forage/catalog";
 import { BUG_DIFFICULTY, BUG_ROUND_SEC, BUG_STATS, reelMinMs } from "@/lib/forage/rules";
 import { payNewDex } from "@/lib/forage/dexReward";
 import { getForageStore } from "@/lib/forage/store";
@@ -246,7 +246,9 @@ describe("NPC 판매", () => {
     const res = await sell.POST(call("/x", v, { npc: "fishmonger", items: { f_carp: 2, f_koi: 5 } }));
     expect(res.status).toBe(200);
     const s = await body<SellResponse>(res);
-    const value = speciesById("f_carp")!.price * 2 + speciesById("f_koi")!.price;
+    // 11/30 파는 값 = 종 값 ×1.5 (잉어 8P → 12P, 금잉어 42P → 63P)
+    const value = gradedPrice(speciesById("f_carp")!, 0) * 2 + gradedPrice(speciesById("f_koi")!, 0);
+    expect(value).toBe(12 * 2 + 63);
     expect(s).toMatchObject({ sold: { f_carp: 2, f_koi: 1 }, earned: value, capped: false });
     expect(s.state.bag).toEqual({ h_mugwort: 1 });
     expect(s.me.points).toBe(value);
@@ -258,7 +260,8 @@ describe("NPC 판매", () => {
     const day = kstDay(realNow());
     await getForageStore().grant(v.id, day, "fish", Array.from({ length: 20 }, () => ({ id: "f_koi", size: 500 })), 99);
     const s = await body<SellResponse>(await sell.POST(call("/x", v, { npc: "fishmonger", items: { f_koi: 20 } })));
-    const value = speciesById("f_koi")!.price * 20;
+    const value = gradedPrice(speciesById("f_koi")!, 0) * 20;
+    expect(value).toBe(63 * 20);
     expect(value).toBeGreaterThan(300);
     expect(s).toMatchObject({ sold: { f_koi: 20 }, earned: value, capped: false });
     expect(s.me.points).toBe(value);
@@ -269,14 +272,14 @@ describe("NPC 판매", () => {
     const day = kstDay(realNow());
     const store = getForageStore();
     await store.grant(v.id, day, "fish", [{ id: "f_koi", size: 500 }, { id: "f_carp", size: 1 }, { id: "f_carp", size: 1 }], 99);
-    // 지갑 여유 10P → 금잉어(42)는 못 팔고 잉어(8) 1마리만 (11/22 물고기 값 ×1.3)
-    await getAccounts().earn(v.id, "fish", day, { amount: WALLET_MAX - 10 });
+    // 지갑 여유 20P → 금잉어(63)는 못 팔고 잉어(12) 1마리만 — 두 마리(24)는 넘친다 (11/30 파는 값 ×1.5)
+    await getAccounts().earn(v.id, "fish", day, { amount: WALLET_MAX - 20 });
     const s1 = await body<SellResponse>(await sell.POST(call("/x", v, { npc: "fishmonger", items: { f_koi: 1, f_carp: 2 } })));
-    expect(s1).toMatchObject({ sold: { f_carp: 1 }, earned: 8, capped: true });
+    expect(s1).toMatchObject({ sold: { f_carp: 1 }, earned: 12, capped: true });
     expect(s1.state.bag).toEqual({ f_koi: 1, f_carp: 1 });
   });
 
-  it("11/22 대물·월척은 칸 id로 팔고 한 개 값은 등급 배수를 반올림 (잉어 8P → 대물 12P, 월척 20P)", async () => {
+  it("11/22 대물·월척은 칸 id로 팔고 한 개 값은 등급 배수를 반올림 (11/30 ×1.5 뒤 잉어 12P → 대물 18P, 월척 30P)", async () => {
     const v = await newVisitor();
     const day = kstDay(realNow());
     const store = getForageStore();
@@ -284,11 +287,11 @@ describe("NPC 판매", () => {
     expect((await sell.POST(call("/x", v, { npc: "fishmonger", items: { "f_carp~3": 1 } }))).status).toBe(400);
     expect((await sell.POST(call("/x", v, { npc: "collector", items: { "f_carp~1": 1 } }))).status).toBe(400);
     const s = await body<SellResponse>(await sell.POST(call("/x", v, { npc: "fishmonger", items: { "f_carp~1": 1, "f_carp~2": 1, f_carp: 1 } })));
-    expect(s).toMatchObject({ sold: { "f_carp~1": 1, "f_carp~2": 1, f_carp: 1 }, earned: 12 + 20 + 8, capped: false });
+    expect(s).toMatchObject({ sold: { "f_carp~1": 1, "f_carp~2": 1, f_carp: 1 }, earned: 18 + 30 + 12, capped: false });
     expect(s.state.bag).toEqual({ "f_carp~2": 1 });
     // 해녀 할망도 종으로 사는지 본다 (잉어는 호수 물고기라도 물고기는 다 산다)
     const s2 = await body<SellResponse>(await sell.POST(call("/x", v, { npc: "haenyeo", items: { "f_carp~2": 1 } })));
-    expect(s2).toMatchObject({ sold: { "f_carp~2": 1 }, earned: 20 });
+    expect(s2).toMatchObject({ sold: { "f_carp~2": 1 }, earned: 30 });
   });
 
   it("11/22 지갑 여유 안에서 비싼 칸부터 (월척이 보통보다 먼저), 넘치는 칸은 가방에", async () => {
@@ -296,10 +299,10 @@ describe("NPC 판매", () => {
     const day = kstDay(realNow());
     const store = getForageStore();
     await store.grant(v.id, day, "fish", [{ id: "f_carp", size: 820, grade: 2 }, { id: "f_carp", size: 1 }, { id: "f_carp", size: 1 }], 99);
-    // 지갑 여유 25P → 월척(20) + 보통(8)은 28이라 월척 하나만 넣고, 남은 5P로는 보통(8)도 못 판다
-    await getAccounts().earn(v.id, "fish", day, { amount: WALLET_MAX - 25 });
+    // 지갑 여유 40P → 월척(30) + 보통(12)은 42라 월척 하나만 넣고, 남은 10P로는 보통(12)도 못 판다
+    await getAccounts().earn(v.id, "fish", day, { amount: WALLET_MAX - 40 });
     const s = await body<SellResponse>(await sell.POST(call("/x", v, { npc: "fishmonger", items: { "f_carp~2": 1, f_carp: 2 } })));
-    expect(s).toMatchObject({ sold: { "f_carp~2": 1 }, earned: 20, capped: true });
+    expect(s).toMatchObject({ sold: { "f_carp~2": 1 }, earned: 30, capped: true });
     expect(s.state.bag).toEqual({ f_carp: 2 });
   });
 
@@ -308,14 +311,14 @@ describe("NPC 판매", () => {
     const day = kstDay(realNow());
     const store = getForageStore();
     await store.grant(v.id, day, "fish", [{ id: "f_carp", size: 820, grade: 2 }, { id: "f_carp", size: 700, grade: 1 }, { id: "f_carp", size: 1 }], 99);
-    // 판매가 계획을 세울 때는 지갑이 비어 보이지만(낡은 읽기), 실제로는 여유가 25P뿐 → 40P(20+12+8) 중 25P만 받는다
-    await getAccounts().earn(v.id, "fish", day, { amount: WALLET_MAX - 25 });
+    // 판매가 계획을 세울 때는 지갑이 비어 보이지만(낡은 읽기), 실제로는 여유가 40P뿐 → 60P(30+18+12) 중 40P만 받는다
+    await getAccounts().earn(v.id, "fish", day, { amount: WALLET_MAX - 40 });
     const accts = getAccounts();
     const real = accts.get.bind(accts);
     vi.spyOn(accts, "get").mockImplementationOnce(async (...a: Parameters<typeof accts.get>) => ({ ...(await real(...a)), points: 0 }));
     const s = await body<SellResponse>(await sell.POST(call("/x", v, { npc: "fishmonger", items: { "f_carp~2": 1, "f_carp~1": 1, f_carp: 1 } })));
-    // 받은 만큼(25P)을 비싼 칸부터 채운다: 월척 20 → 대물 12는 넘쳐 되돌리고 → 보통 8도 넘쳐 되돌린다
-    expect(s.earned).toBe(25);
+    // 받은 만큼(40P)을 비싼 칸부터 채운다: 월척 30 → 대물 18은 넘쳐(48) 되돌리고 → 보통 12도 넘쳐(42) 되돌린다
+    expect(s.earned).toBe(40);
     expect(s).toMatchObject({ sold: { "f_carp~2": 1 }, capped: true });
     expect(s.state.bag).toEqual({ "f_carp~1": 1, f_carp: 1 });
   });

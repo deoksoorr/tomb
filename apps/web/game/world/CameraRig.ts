@@ -133,8 +133,18 @@ export class CameraRig {
     return fitMinZoom(this.cam.width, this.cam.height, this.mapW, this.mapH);
   }
 
+  /**
+   * 11/30 맵 아래 끝 밖으로 더 내려갈 수 있는 px (월드). 캠핑장 폰: 아래 끝 약초 텃밭이 화면 버튼(조이스틱·점프·상호작용)에 깔리지 않게 —
+   * 그만큼 맵 밖에는 장면이 숲 띠를 깐다 (CampScene)
+   */
+  private padBottom = 0;
+  setBottomPad(px: number): void {
+    this.padBottom = Math.max(0, px);
+    this.applyBounds();
+  }
+
   applyBounds(): void {
-    const b = cameraBounds(this.cam.width / this.cam.zoom, this.cam.height / this.cam.zoom, this.mapW, this.mapH);
+    const b = cameraBounds(this.cam.width / this.cam.zoom, this.cam.height / this.cam.zoom, this.mapW, this.mapH + this.padBottom);
     this.cam.setBounds(b.x, b.y, b.w, b.h);
   }
 

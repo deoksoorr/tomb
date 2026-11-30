@@ -3,7 +3,7 @@ import { squirrelRainNotice } from "@tomb/protocol";
 import { releaseOnEnd } from "@/lib/sharedAudio";
 import { addCanvasTexture } from "../assets/manifest";
 import { bridge } from "../bridge";
-import { squirrelArt } from "../camp/campArt";
+import { SQUIRREL_H, squirrelArt } from "../camp/campArt";
 import { DEPTH, prefersReducedMotion } from "../config";
 import { Grid } from "../sprites/pixel";
 import { AudioHost } from "../world/audioHost";
@@ -15,6 +15,8 @@ import { planSquirrels, SQUIRREL_BOUNCE_MS, SQUIRREL_END_MS, SQUIRREL_FADE_MS, t
 // 매 프레임 할당 없음 (계획은 시작할 때 한 번), 텍스처 하나(+먼지 하나). 움직임 줄이기면 적게·돌지 않게.
 
 const TEX = "fx-squirrel";
+/** 11/30 다람쥐 그림 위에 빈 칸을 두른 뒤에도 예전과 같은 점(바닥에서 2.5칸 위)을 원점으로 */
+const SQUIRREL_ORIGIN_Y = 1 - 2.5 / SQUIRREL_H;
 const PUFF_TEX = "fx-squirrel-puff";
 /** 월드 위(어둠·날씨·안개 위), 말풍선·이름표 아래 */
 const SQUIRREL_DEPTH = DEPTH.fog + 50;
@@ -127,7 +129,7 @@ class Rain {
     const view = v.width > 0 && v.height > 0 ? { x: v.x, y: v.y, width: v.width, height: v.height } : { x: cam.scrollX, y: cam.scrollY, width: cam.width / cam.zoom, height: cam.height / cam.zoom };
     const plan = planSquirrels(seed, view, reduced);
     while (this.imgs.length < plan.length) {
-      this.imgs.push(this.scene.add.image(0, 0, TEX, 0).setOrigin(0.5, 0.75).setDepth(SQUIRREL_DEPTH).setVisible(false));
+      this.imgs.push(this.scene.add.image(0, 0, TEX, 0).setOrigin(0.5, SQUIRREL_ORIGIN_Y).setDepth(SQUIRREL_DEPTH).setVisible(false));
       this.puffs.push(this.scene.add.image(0, 0, PUFF_TEX).setOrigin(0.5, 0.8).setDepth(SQUIRREL_DEPTH - 1).setVisible(false));
     }
     this.sq = plan.map((p, i) => ({ ...p, img: this.imgs[i], puff: this.puffs[i], xl: p.x0, fr: 0, done: false }));

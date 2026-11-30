@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { bridge } from "@/game/bridge";
 import { errorMessage } from "@/lib/api";
-import { CAT_LABEL, RARITY_LABEL, speciesBag, speciesById, type LifeCat } from "@/lib/forage/catalog";
+import { CAT_LABEL, gradedPrice, RARITY_LABEL, speciesBag, speciesById, type LifeCat } from "@/lib/forage/catalog";
 import { QUEST_DAILY } from "@/lib/forage/quests/catalog";
 import { questApi } from "@/lib/forage/quests/client";
 import { defaultPick, eligibleOf, pickError, questProgress } from "@/lib/forage/quests/gen";
@@ -227,7 +227,7 @@ function PickPanel({
               <span className={q.pickName}>
                 {sp.name}
                 <small>
-                  {RARITY_LABEL[sp.rarity]} · {sp.price}P · {n}개 있음
+                  {RARITY_LABEL[sp.rarity]} · {gradedPrice(sp, 0)}P · {n}개 있음
                 </small>
               </span>
               <span className={q.pickQty}>

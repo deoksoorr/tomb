@@ -58,17 +58,17 @@ export const SEA_LAND_NODES: readonly GatherNode[] = [
   seaNode("bug", "dune", 170, 380),
   seaNode("bug", "dune", 1690, 372),
   seaNode("bug", "dune", 1470, 470),
-  seaNode("bug", "tidepool", 1250, 528),
+  seaNode("bug", "tidepool", 1378, 500), // 11/30 발굴 현장(workZones DIG_ZONE) 밖 방파제 서쪽 바위 곶 웅덩이 위로 (예전 1250,528)
   // 약초 (5): 갯바위 해초 셋 (서쪽 바위 해안 · 왼쪽 갯바위 동쪽 끝 · 방파제 너머 동쪽) · 바위 웅덩이 둘
   seaNode("herb", "searock", 130, 500),
   seaNode("herb", "searock", 480, 500),
-  seaNode("herb", "searock", 1620, 500),
+  seaNode("herb", "searock", 1532, 500), // 11/30 해안 바위 채석장 판석 턱 밖 서쪽 갯바위로 (예전 1620,500)
   seaNode("herb", "tidepool", 1080, 512),
   seaNode("herb", "tidepool", 306, 512),
   // 광석 (4): 갯바위 둘 · 방파제 쪽 바위 곶 웅덩이 · 서쪽 끝 몽돌 해변
   seaNode("ore", "searock", 380, 500),
   seaNode("ore", "searock", 1500, 500),
-  seaNode("ore", "tidepool", 1290, 522),
+  seaNode("ore", "tidepool", 1466, 500), // 11/30 발굴 현장 밖 방파제 동쪽 웅덩이 가로 (예전 1290,522)
   seaNode("ore", "beach", 40, 460),
   // 모래 파기 (3): 서쪽 백사장 · 해변 모닥불 북동쪽 · 피크닉 탁자 동쪽(부동산 아래)
   seaNode("dig", "beach", 250, 420),

@@ -1,4 +1,6 @@
 import {
+  GARDEN_ZONE,
+  workColliders,
   CAMP_BOARD,
   CAMP_BOARD_SPOT,
   CAMP_BOAT_SIGN,
@@ -492,8 +494,8 @@ export const CAMP_PATHS: readonly CampPath[] = [
   },
   // 저수지 남서쪽 → 캠프파이어 존
   { id: "pondW", hw: 16, pts: [{ x: RES.x0 - RING, y: RES.y1 + RING }, { x: 1000, y: 530 }, { x: FIRE.x - 52, y: FIRE.y - 60 }] },
-  // 캠프파이어 존 안: 광장 ↔ 불멍 자리 둘 · 간식 수레
-  { id: "pits", foot: true, hw: 14, pts: [{ x: PITS[0].x + 20, y: PITS[0].y + 10 }, { x: 1030, y: 640 }, { x: 1022, y: 672 }, { x: 1010, y: 720 }, { x: PITS[1].x + 24, y: PITS[1].y }] },
+  // 캠프파이어 존 안: 광장 ↔ 불멍 벤치 쉼터 · 간식 수레. 11/30 해먹 쉼터 자리는 약초 텃밭 → 텃밭 문(위 왼쪽) 앞까지
+  { id: "pits", foot: true, hw: 14, pts: [{ x: PITS[0].x + 20, y: PITS[0].y + 10 }, { x: 1030, y: 640 }, { x: 1018, y: 676 }, { x: 970, y: 694 }, { x: GARDEN_ZONE.eject.x + 4, y: GARDEN_ZONE.eject.y }] },
   { id: "snack", foot: true, hw: 14, pts: [{ x: FIRE.x + 70, y: FIRE.y + 66 }, { x: SNACK.x - 20, y: SNACK.y + 4 }] },
 ];
 export const PATHS = CAMP_PATHS;
@@ -594,6 +596,8 @@ export function keepClear(x: number, y: number): boolean {
   if (x >= 340 && x < 460 && y > 56 && y < 214) return true;
   if ((Math.abs(x - BOOTH.x) < 40 && y > BOOTH.y - 56 && y < BOOTH.y + 40) || Math.hypot(x - POND_SIGN.x, y - POND_SIGN.y) < 20) return true;
   for (const p of PITS) if (Math.hypot(x - p.x, y - p.y) < 50) return true;
+  // 11/30 약초 텃밭 (울타리 둘레 + 아래 숲 가 — 우듬지가 울타리·이랑을 가리지 않게)
+  if (x > GARDEN_ZONE.area.x - 14 && x < GARDEN_ZONE.area.x + GARDEN_ZONE.area.w + 12 && y > GARDEN_ZONE.area.y - 14 && y < 830) return true;
   if (x < 100 && y > 560 && y < 620) return true;
   if (Math.hypot(x - SNACK.x, y - SNACK.y) < 30) return true;
   for (const w of WOOD_STACKS) if (Math.hypot(x - w.x, y - w.y) < 18) return true;
@@ -701,6 +705,11 @@ export const CAMP_DECOR: readonly CampDecor[] = (() => {
     const x = Math.round(t.x + (r() - 0.5) * 22);
     const y = Math.round(t.y + 4 + r() * 8);
     if (pathEdgeDist(x, y) < 4 || keepClear(x, y) || inCliffFace(x, y)) continue;
+    // 11/30 약초 텃밭 위 울타리 앞도 비운다 (겨울판 눈 더미가 울타리·이름표에 닿았다) — 뒤 소품의 무늬(v)가 바뀌지 않게 v 몫을 뽑고 넘긴다
+    if (x > GARDEN_ZONE.area.x - 14 && x < GARDEN_ZONE.area.x + GARDEN_ZONE.area.w + 12 && y > GARDEN_ZONE.area.y - 34 && y < 830) {
+      r();
+      continue;
+    }
     out.push({ kind, x, y, v: Math.floor(r() * 3) });
   }
   for (let y = 360; y < MH; y += 46) {
@@ -903,7 +912,7 @@ export function npcCollider(n: { id: CampNpcId; x: number; y: number }): Rect | 
 
 /** 가구 충돌 (점프 중엔 넘는다) */
 export function campFurnitureCollider(f: Furniture): Rect | null {
-  if (/^q[LSG]\d/.test(f.id) || f.id === "qP4") return { x: f.x - 5, y: f.y - 5, w: 10, h: 5 }; // 통나무 의자
+  if (/^q[LSG]\d/.test(f.id)) return { x: f.x - 5, y: f.y - 5, w: 10, h: 5 }; // 통나무 의자
   if (f.id.startsWith("qT")) return null; // 족욕탕 방석 (데크 위 — 막지 않는다)
   if (f.kind === "bench") {
     const w = f.seatOffsets.length >= 3 ? 56 : f.seatOffsets.length === 2 && Math.abs(f.seatOffsets[1] - f.seatOffsets[0]) <= 16 ? 30 : 40;
@@ -926,6 +935,8 @@ export function campStaticColliders(): Rect[] {
     ...fishingColliders(),
     ...gardenColliders(),
     ...propColliders(),
+    // 11/30 약초 텃밭 울타리 (protocol workZones)
+    ...workColliders("camp"),
     ...CAMP_NPCS.map(npcCollider).filter((r): r is Rect => r !== null),
     ...CAMP_TREES.map(treeCollider),
   ];

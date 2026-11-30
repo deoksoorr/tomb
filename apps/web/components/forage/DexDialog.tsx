@@ -30,6 +30,7 @@ import {
   watersOf,
   WEATHER_LABEL,
   WHERE_LABEL,
+  gradedPrice,
   npcBuys,
   NPCS,
   isCampSpecies,
@@ -301,7 +302,7 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
                           {NPCS.filter((n) => npcBuys(n, pick))
                             .map((n) => n.name)
                             .join("·")}{" "}
-                          · {pick.price}P
+                          · {gradedPrice(pick, 0)}P
                         </dd>
                       </>
                     ) : null}

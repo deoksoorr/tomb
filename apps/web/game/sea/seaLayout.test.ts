@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as P from "@tomb/protocol";
 import * as L from "./seaLayout";
-import {
+import { workColliders,
   SEA_ARRIVE,
   SEA_BOARD,
   SEA_BREAKWATER,
@@ -137,7 +137,10 @@ describe("seaLayout — 걷기", () => {
     expect(seaStandable(SEA_BREAKWATER_TIP.x + 14, SEA_BREAKWATER_TIP.y + SEA_BREAKWATER_TIP.h - 4)).toBe(true);
   });
   it("갯벌은 물때와 상관없이 늘 걷는다 (바위만 빼고)", () => {
-    const inRock = (x: number, y: number) => SEA_ROCKS.some((r) => Math.abs(x - r.x) < r.rx + 6 && Math.abs(y - r.y) < r.ry + 8);
+    const inRock = (x: number, y: number) =>
+      SEA_ROCKS.some((r) => Math.abs(x - r.x) < r.rx + 6 && Math.abs(y - r.y) < r.ry + 8) ||
+      // 11/30 발굴 현장 밧줄 (막는 상자 — 그 둘레 발 상자 크기만큼)
+      workColliders("sea").some((c) => x > c.x - 6 && x < c.x + c.w + 6 && y > c.y - 2 && y < c.y + c.h + 7);
     for (const x of [300, 420, 520, 760, 980, 1040, 1240])
       for (let y = SEA_FLAT_Y0 + 2; y <= TIDE_LOW_Y; y += 6) {
         if (inRock(x, y)) continue;

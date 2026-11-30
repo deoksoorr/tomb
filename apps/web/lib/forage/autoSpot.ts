@@ -1,4 +1,4 @@
-import { BOAT_FISHING_SPOTS, campFishingSpotById, fishingSpotById, seaFishingSpotById, type MapId, type PeerWhere } from "@tomb/protocol";
+import { BOAT_FISHING_SPOTS, campFishingSpotById, fishingSpotById, seaFishingSpotById, workZoneOfSpot, type MapId, type PeerWhere } from "@tomb/protocol";
 import type { MoveVia } from "../moveLog";
 import type { AutoSession } from "./auto";
 
@@ -9,6 +9,9 @@ import type { AutoSession } from "./auto";
 
 /** 그 낚시 자리가 있는 맵 (모르는 자리면 null — 맵은 보지 않는다) */
 export function autoSpotMap(spot: string): MapId | null {
+  // 11/30 자동 채집 일터 자리 (바닷가 발굴 현장·채석장, 캠핑장 텃밭) — 떠남 규칙은 자동 낚시와 같다
+  const work = workZoneOfSpot(spot);
+  if (work) return work.map;
   if (Object.prototype.hasOwnProperty.call(BOAT_FISHING_SPOTS, spot)) return spot === "boat:reservoir" ? "camp" : "village";
   if (campFishingSpotById(spot)) return "camp";
   if (seaFishingSpotById(spot)) return "sea";

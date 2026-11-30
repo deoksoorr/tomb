@@ -1512,9 +1512,13 @@ export function glowArt(size: number, color: Color, power = 1.6): Grid {
   return g;
 }
 
-// ── 갈매기 (16×12 한 칸, 6프레임) ── 0 날개 위 · 1 활공 · 2 날개 아래 · 3 앉음 · 4 앉아 고개 돌림 · 5 날아오르기
-export const GULL_W = 16;
-export const GULL_H = 12;
+// ── 갈매기 (그림 16×12 한 칸, 6프레임) ── 0 날개 위 · 1 활공 · 2 날개 아래 · 3 앉음 · 4 앉아 고개 돌림 · 5 날아오르기
+// 11/30 날개 끝을 칸 끝 열까지 칠해 윤곽이 옆 프레임으로 넘어가고(옆 프레임 끝에 점이 묻었다) 날아오르기 날개 윤곽이 맨 윗줄에 닿았다
+// (캠핑장 다람쥐 꼬리와 같은 잘림). 그림은 그대로 두고 프레임마다 좌우 2칸·위 1칸 빈 칸 — 원점 바닥 가운데라 맵 자리·뒤집기 그대로
+const GULL_PAD_X = 2;
+const GULL_PAD_TOP = 1;
+export const GULL_W = 16 + 2 * GULL_PAD_X;
+export const GULL_H = 12 + GULL_PAD_TOP;
 export const GULL_FRAMES = 6;
 export function gullArt(): ArtOut {
   const g = new Grid(GULL_W * GULL_FRAMES, GULL_H);
@@ -1522,35 +1526,36 @@ export function gullArt(): ArtOut {
   const grey = 0xb8bcc0;
   const tipC = 0x2e3034;
   const beak = 0xf0c040;
+  const T = GULL_PAD_TOP;
   for (let f = 0; f < GULL_FRAMES; f++) {
-    const ox = f * GULL_W;
+    const ox = f * GULL_W + GULL_PAD_X;
     if (f <= 2) {
       // 나는 모습 (몸은 가운데, 날개 각도만 바뀌어요)
-      g.ellipse(ox + 8, 7, 3.2, 1.6, white);
-      g.set(ox + 11, 6, white);
-      g.set(ox + 12, 6, beak);
+      g.ellipse(ox + 8, T + 7, 3.2, 1.6, white);
+      g.set(ox + 11, T + 6, white);
+      g.set(ox + 12, T + 6, beak);
       const wy = f === 0 ? -4 : f === 1 ? 0 : 3;
-      line(g, ox + 7, 6, ox + 2, 6 + wy, grey);
-      line(g, ox + 9, 6, ox + 14, 6 + wy, grey);
-      g.set(ox + 1, 6 + wy, tipC);
-      g.set(ox + 15, 6 + wy, tipC);
-      g.set(ox + 2, 6 + wy, tipC);
-      g.set(ox + 14, 6 + wy, tipC);
-      g.set(ox + 5, 7, white);
+      line(g, ox + 7, T + 6, ox + 2, T + 6 + wy, grey);
+      line(g, ox + 9, T + 6, ox + 14, T + 6 + wy, grey);
+      g.set(ox + 1, T + 6 + wy, tipC);
+      g.set(ox + 15, T + 6 + wy, tipC);
+      g.set(ox + 2, T + 6 + wy, tipC);
+      g.set(ox + 14, T + 6 + wy, tipC);
+      g.set(ox + 5, T + 7, white);
     } else {
       // 앉은 모습 (옆모습, 오른쪽을 봐요)
-      g.ellipse(ox + 7, 7, 4, 2.4, white);
-      g.ellipse(ox + 6, 6.5, 3, 1.4, grey); // 등 날개
-      g.hline(ox + 3, ox + 4, 6, tipC); // 꽁지 끝 검정
+      g.ellipse(ox + 7, T + 7, 4, 2.4, white);
+      g.ellipse(ox + 6, T + 6.5, 3, 1.4, grey); // 등 날개
+      g.hline(ox + 3, ox + 4, T + 6, tipC); // 꽁지 끝 검정
       const hx = f === 4 ? ox + 9 : ox + 10;
-      g.ellipse(hx, 4, 1.8, 1.6, white);
-      g.set(f === 4 ? hx - 1 : hx + 1, 3, tipC); // 눈
-      g.set(f === 4 ? hx - 2 : hx + 2, 4, beak);
-      g.set(ox + 6, 10, beak);
-      g.set(ox + 8, 10, beak);
+      g.ellipse(hx, T + 4, 1.8, 1.6, white);
+      g.set(f === 4 ? hx - 1 : hx + 1, T + 3, tipC); // 눈
+      g.set(f === 4 ? hx - 2 : hx + 2, T + 4, beak);
+      g.set(ox + 6, T + 10, beak);
+      g.set(ox + 8, T + 10, beak);
       if (f === 5) {
-        line(g, ox + 6, 6, ox + 2, 1, grey);
-        line(g, ox + 8, 6, ox + 12, 1, grey);
+        line(g, ox + 6, T + 6, ox + 2, T + 1, grey);
+        line(g, ox + 8, T + 6, ox + 12, T + 1, grey);
       }
     }
   }

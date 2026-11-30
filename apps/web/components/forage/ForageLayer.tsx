@@ -26,6 +26,7 @@ import ui from "../ui/ui.module.css";
 import DexDialog from "./DexDialog";
 import { noteDexGain, toastAutoCatch } from "./autoToast";
 import FishingPanel from "./FishingPanel";
+import WorkPanel from "./WorkPanel";
 import { forageStore } from "./forageStore";
 import NpcShop from "./NpcShop";
 import WharfBoard from "./WharfBoard";
@@ -70,6 +71,8 @@ function insectPlay(seed: number, timeLimitSec: number, night: boolean, phase?: 
 
 export default function ForageLayer() {
   const [fishing, setFishing] = useState<{ spot: string; water: FishWater } | null>(null);
+  /** 11/30 자동 채집 일터 자리 (protocol workZones) */
+  const [work, setWork] = useState<string | null>(null);
   const [npc, setNpc] = useState<NpcId | null>(null);
   /** 11/15 버스 정류장 마당 의뢰 게시판 (수집 의뢰판만 — NPC 창의 [의뢰] 칸과 같은 QuestBoard) */
   const [board, setBoard] = useState(false);
@@ -139,7 +142,12 @@ export default function ForageLayer() {
   useBridgeEvent("forage:use", (u: ForageUse) => {
     if (u.kind === "fish") {
       setNpc(null);
+      setWork(null);
       setFishing({ spot: u.spot, water: u.water });
+    } else if (u.kind === "work") {
+      setNpc(null);
+      setFishing(null);
+      setWork(u.spot);
     } else if (u.kind === "npc") setNpc(u.npc);
     else if (u.kind === "board") {
       setNpc(null);
@@ -147,11 +155,15 @@ export default function ForageLayer() {
     } else void startGather(u.node);
   });
   useBridgeEvent("forage:left", () => setFishing(null));
+  useBridgeEvent("work:left", () => setWork(null));
   // 11/27 낚시 자리를 떠나는 길(집·사냥터·분양 마을 들어감, 맵·채널 옮기기, 버스)에서는 바로 일어나 끈다 — 창이 닫히며 자동 낚시도 정산하고 끝난다.
   // 서버도 그 길마다 따로 끈다 (lib/forage/autoSpot). 망원경(stay)처럼 자리에 남는 장면은 그대로
   const leaveFishing = () => {
     bridge.emit("forage:leave");
     setFishing(null);
+    // 11/30 일터 자리도 같은 길에서 물러난다 (창이 닫히며 자동 채집도 정산하고 끝난다 — 서버도 따로 끈다)
+    bridge.emit("work:leave");
+    setWork(null);
   };
   useBridgeEvent("scene:changed", ({ scene, stay }) => {
     if (scene !== "world" && !stay) leaveFishing();
@@ -231,6 +243,7 @@ export default function ForageLayer() {
           onLeave={() => bridge.emit("forage:leave")}
         />
       )}
+      {work && <WorkPanel key={work} spot={work} onLeave={() => bridge.emit("work:leave")} />}
       {gather && <GatherDock gather={gather} onCancel={cancelGather} />}
       {insect && (
         <>

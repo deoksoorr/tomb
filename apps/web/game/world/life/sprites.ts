@@ -1,6 +1,7 @@
 import * as Phaser from "phaser";
 import type { MapConcept } from "@/lib/mapConcept";
 import { seasonKey } from "../../sprites/npcSeasonArt";
+import { padded, type SeaPad } from "../../sea/seaPad";
 import { darken, Grid, lighten, makeCanvas, type Color } from "../../sprites/pixel";
 
 // 22번 마을 생물 그림 (코드로 그리는 픽셀아트): 고양이 5색 × 자세, 꼬마 유령 3색, 황금 고블린, 망원경, 반짝이·별똥별.
@@ -37,6 +38,11 @@ const CAT_COLORS: readonly CatColors[] = [
   { base: 0x26262e, mark: 0x26262e, belly: 0xf2f2f2, eye: 0x7ab040 }, // 턱시도
 ];
 const OUT = 0x16121a;
+/**
+ * 11/30 고양이·강아지 그림 둘레 빈 칸 (좌우 3 · 위 2 · 아래 0): 16×12 칸 끝 열까지 꼬리·코·귀를 칠해 윤곽이 칸 밖으로 나가 잘린 면이 보였고, 킁킁 맡는 강아지는 코가 칸 밖(x 16)이라 아예 빠져 있었다
+ * (캠핑장 다람쥐 꼬리와 같은 잘림). 그리는 좌표는 그대로(padded), 원점 바닥 가운데(0.5, 1)라 맵 자리·뒤집기 그대로. 발은 맨 아래 줄 그대로
+ */
+export const PET_PAD: SeaPad = { x: 3, top: 2, bottom: 0 };
 
 // ── 강아지 (16×12, 오른쪽을 본다, 발은 맨 아래 줄). 0 백구(진돗개) · 1 누렁이 · 2 점박이 ──
 export type DogFrame = "walk0" | "walk1" | "sit0" | "sit1" | "lie" | "sleep" | "sniff0" | "sniff1";
@@ -53,7 +59,7 @@ const BICHON = DOG_COLORS.length;
 
 /** 우유 (비숑): 하얀 솜뭉치 몸, 동그란 머리털, 까만 눈·코, 짧은 다리, 등에 말린 꼬리 (16×12, 오른쪽을 본다) */
 function bichon(f: DogFrame): HTMLCanvasElement {
-  const g = new Grid(16, 12);
+  const g = padded(16, 12, PET_PAD);
   const fur = 0xfbfaf6;
   const shade = 0xe6e0d6;
   const black = 0x1e1a1a;
@@ -114,7 +120,7 @@ function bichon(f: DogFrame): HTMLCanvasElement {
 function dog(v: number, f: DogFrame): HTMLCanvasElement {
   if (v === BICHON) return bichon(f);
   const c = DOG_COLORS[v % DOG_COLORS.length];
-  const g = new Grid(16, 12);
+  const g = padded(16, 12, PET_PAD);
   const nose = 0x2a2020;
   const eye = 0x2a2018;
   // 머리: (hx, hy) 가운데, 주둥이는 오른쪽
@@ -182,7 +188,7 @@ function dog(v: number, f: DogFrame): HTMLCanvasElement {
 /** 고양이 한 장 (16×12, 오른쪽을 본다, 발은 맨 아래 줄) */
 function cat(v: number, f: CatFrame): HTMLCanvasElement {
   const c = CAT_COLORS[v % CAT_COLORS.length];
-  const g = new Grid(16, 12);
+  const g = padded(16, 12, PET_PAD);
   const ear = (x: number, y: number) => {
     g.set(x, y, c.base);
     g.set(x, y + 1, c.base);
@@ -317,12 +323,18 @@ function seasonGhost(v: number, f: number, concept: MapConcept): HTMLCanvasEleme
   return g.toCanvas();
 }
 
-/** 황금 고블린(보너스 요정) (15×16, 3장: 서 있기·달리기 2). 넥타이를 맨 사무실 요정이 보너스 주머니를 든다 */
+/**
+ * 11/30 황금 고블린 둘레 빈 칸 (좌우 1 · 위 1 · 아래 0): 뾰족 귀 윤곽이 15칸 좌우 끝 열에, 크리스마스 고깔 끝 윤곽이 맨 윗줄에 닿아
+ * 맵 확대가 소수 배율이면 끝이 잘려 보였다. 그리는 좌표는 그대로(padded), 원점 바닥 가운데(0.5, 1)라 맵 자리·뒤집기 그대로
+ */
+export const GOBLIN_PAD: SeaPad = { x: 1, top: 1, bottom: 0 };
+
+/** 황금 고블린(보너스 요정) (그림 15×16 + 둘레 빈 칸, 3장: 서 있기·달리기 2). 넥타이를 맨 사무실 요정이 보너스 주머니를 든다 */
 function goblinGrid(f: number): Grid {
   const gold = 0xf2c84b;
   const hi = 0xfff0a0;
   const sh = 0xc8962a;
-  const g = new Grid(15, 16);
+  const g = padded(15, 16, GOBLIN_PAD);
   // 머리 + 뾰족 귀
   g.ellipse(7, 5, 3.6, 3.2, gold);
   for (let i = 0; i < 3; i++) {
@@ -365,16 +377,18 @@ function goblinGrid(f: number): Grid {
   g.set(6, 3, hi);
   g.set(7, 2, hi);
   g.outline(0x5a3a10, false, 230);
-  return g;
+  return g.done();
 }
 
 /**
- * 11/17 황금 고블린 겨울·크리스마스판 (15×20 — 모자 자리만큼 위로, 몸은 (0, 4)에).
+ * 11/17 황금 고블린 겨울·크리스마스판 (그림 15×20 + 둘레 빈 칸 — 모자 자리만큼 위로, 몸은 (0, 4)에).
  * 겨울 = 빨간 방울 털모자 + 줄무늬 목도리, 크리스마스 = 금방울 달린 꼬마 요정 모자 + 빨간 목도리 (보너스 요정이니 산타 조수)
  */
 function seasonGoblin(f: number, concept: MapConcept): HTMLCanvasElement {
-  const g = new Grid(15, 20);
-  g.draw(goblinGrid(f), 0, 4);
+  const P = GOBLIN_PAD;
+  const g = padded(15, 20, P);
+  // 몸 그림은 이미 빈 칸을 두른 큰 칸 — 그림 좌표 (0, 4)에 맞춰 큰 칸 원점을 빈 칸만큼 당겨 놓는다
+  g.draw(goblinGrid(f), -P.x, 4 - P.top);
   const xmas = concept === "christmas";
   // 목도리 (셔츠 위 + 왼쪽으로 늘어진 끝)
   const sc = xmas ? 0xd23a44 : 0x3a6ab8;
@@ -382,7 +396,7 @@ function seasonGoblin(f: number, concept: MapConcept): HTMLCanvasElement {
   for (let x = 4; x <= 10; x++) g.set(x, 12, x % 2 ? sc : sc2);
   g.set(4, 13, sc);
   g.set(4, 14, sc2);
-  const hat = new Grid(15, 20);
+  const hat = padded(15, 20, P);
   if (xmas) {
     // 요정 모자: 빨강·흰 지그재그 챙 + 초록 고깔이 오른쪽으로 말리고 끝에 금방울
     for (let x = 3; x <= 11; x++) hat.set(x, 6, x % 2 ? 0xd23a44 : 0xf8f6f0);
@@ -403,7 +417,7 @@ function seasonGoblin(f: number, concept: MapConcept): HTMLCanvasElement {
     hat.set(8, 3, 0xe4e0d8);
   }
   hat.outline(0x5a3a10, false, 230);
-  g.draw(hat, 0, 0);
+  g.draw(hat.done(), -P.x, -P.top);
   // 금방울 반짝 (외곽선 위로)
   if (xmas) g.set(10, 2, 0xfff2b0);
   return g.toCanvas();
@@ -520,6 +534,11 @@ function goblinEdge(): HTMLCanvasElement {
   g.outline(0x4a2c08);
   return g.toCanvas();
 }
+
+/** 고양이·강아지 한 장 (그림 끝 잘림 시험 — game/camp/campCritterEdge.test) */
+export const petCanvas = { cat, dog };
+/** 황금 고블린 한 장 (기본 · 겨울 · 크리스마스 — 같은 시험) */
+export const goblinCanvas = (f: number, concept: MapConcept = "default"): HTMLCanvasElement => (concept === "default" ? goblinGrid(f).toCanvas() : seasonGoblin(f, concept));
 
 export function ensureLifeTextures(scene: Phaser.Scene): void {
   const tx = scene.textures;

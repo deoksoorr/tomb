@@ -9,8 +9,10 @@ import {
   beatAuto,
   parseAutoSession,
   rollAutoCatch,
+  rollAutoGather,
   type AutoSession,
 } from "./auto";
+import { workZoneOfSpot } from "@tomb/protocol";
 import { speciesById, STACK_MAX } from "./catalog";
 import { conditionsAt, hash01 } from "./rules";
 import { pickSunkenCosmetic, rollAutoSunken, rollAutoSunkenDays, sunkenFallbackFish, sunkenName } from "./sunken";
@@ -36,8 +38,8 @@ export type AutoSettled = {
   gear: SunkenCatch[];
   /** 11/19 가방이 가득 차서 쉰 시도가 있었는지 */
   full?: boolean;
-  /** 11/22 시간 제한이 없어져 "time"(예전 6시간)은 더 나오지 않는다 */
-  ended?: "stop" | "tide" | "raft";
+  /** 11/22 시간 제한이 없어져 "time"(예전 6시간)은 더 나오지 않는다. 11/30 "full" = 자동 채집이 가방이 가득 차 끝났다 (화면이 일터 밖으로 내보낸다) */
+  ended?: "stop" | "tide" | "raft" | "full";
   /** 11/27 좌대 전용 코디 (내 좌대 자동 낚시로 걸린 한 마리마다 굴린다 — lib/raft/gear, protocol RAFT_GEAR_ODDS) */
   raftGear?: RaftGearCatch[];
   /** 11/28 끝낸 세션의 자리·채널·좌대 (끝났을 때만 — 관리자 기록 「자동 낚시 해제」에) */
@@ -62,16 +64,64 @@ export async function settleAuto(store: ForageStore, acct: string, now: number, 
     const finish = stop || timeUp;
     const next: AutoSession = { ...beaten, done: Math.max(cur.done, total) };
     if (!(await store.autoSwap(acct, raw, finish ? null : JSON.stringify(next)))) continue;
+    const was = { spot: cur.spot, ch: cur.ch, ...(cur.raft ? { n: cur.raft.n } : {}) };
+    // 11/30 자동 채집 (일터 자리): 그 일터 갈래 채집물을 굴린다. 가방이 가득 차면 그 자리에서 끝낸다 (쉬지 않는다 — 화면이 일어나 일터 밖으로)
+    if (cur.g) {
+      const g = await gatherRange(store, acct, beaten, cur.done + 1, total);
+      let done = finish;
+      if (g.full && !finish) done = await store.autoSwap(acct, JSON.stringify(next), null);
+      const ended = g.full ? ("full" as const) : ("stop" as const);
+      return { session: done ? null : next, items: g.items, missed: g.missed, gear: [], ...(g.full ? { full: true } : {}), ...(done ? { ended, was } : {}) };
+    }
     const { items, missed, gear, full } = await grantRange(store, acct, beaten, cur.done + 1, total, now);
     const raftGear = cur.raft ? await grantRaftRange(acct, beaten, cur.done + 1, total, now) : [];
     const ended = stop ? ("stop" as const) : cur.tide ? ("tide" as const) : cur.raft ? ("raft" as const) : ("stop" as const);
-    const was = { spot: cur.spot, ch: cur.ch, ...(cur.raft ? { n: cur.raft.n } : {}) };
     return { session: finish ? null : next, items, missed, gear, ...(full ? { full } : {}), ...(raftGear.length ? { raftGear } : {}), ...(finish ? { ended, was } : {}) };
   }
   throw new Error("[forage] 자동 낚시 정산이 계속 겹쳤어요");
 }
 
 type Rolled = { day: string; id: string; size: number; gear?: { pick: number; alt: string; gd: number } };
+
+/**
+ * 11/30 자동 채집: from..to번 시도를 굴려(그 시각 조건, 시드 + 번호) 캔 것만 그날(게임 날짜)마다 넣는다 (그날 autoG만 센다 — 채집 수·미션 아님).
+ * 물에 빠진 꾸미기·좌대 코디·낚시왕 표는 없다. full = 가방이 가득 차 넣지 못한 시도가 있었다 (그 뒤는 굴려도 넣지 않는다)
+ */
+async function gatherRange(store: ForageStore, acct: string, s: AutoSession, from: number, to: number): Promise<{ items: CatchResult[]; missed: number; full: boolean }> {
+  const zone = workZoneOfSpot(s.spot);
+  if (to < from || !zone) return { items: [], missed: 0, full: false };
+  let missed = 0;
+  const byDay = new Map<string, GrantItem[]>();
+  autoCatchTimes(s, from, to).forEach((t, i) => {
+    const k = from + i;
+    if (!autoHit(s.seed, k)) {
+      missed++;
+      return;
+    }
+    const c = rollAutoGather(s.seed, k, zone.id, t);
+    if (!c) return;
+    const day = kstDay(t);
+    const list = byDay.get(day) ?? [];
+    list.push({ id: c.id, size: 0 });
+    byDay.set(day, list);
+  });
+  const items: CatchResult[] = [];
+  let full = false;
+  for (const [day, list] of byDay) {
+    if (full) break;
+    const got = await store.grantAuto(acct, day, list, STACK_MAX, "gather");
+    for (const g of got) {
+      if (g.rest) {
+        full = true;
+        continue;
+      }
+      items.push(g);
+      // 11/30 그 종이 한 칸 한도(STACK_MAX)라 못 넣었으면 그것도 가득 (가방 합이 BAG_MAX에 못 미쳐도 — 그 자리 종이 몇 안 되면 영영 300에 안 닿는다)
+      if (!g.kept) full = true;
+    }
+  }
+  return { items, missed, full };
+}
 
 /**
  * from..to번 시도를 굴려(그 시각 조건, 시드 + 번호) 걸린 것만 낚인 날(게임 날짜)마다 넣는다.
@@ -164,6 +214,7 @@ function hitIn(s: AutoSession, now: number): number | null {
 }
 
 export function autoStatus(s: AutoSession, day: LifeDay, now: number): AutoFishStatus {
+  const work = s.g ? workZoneOfSpot(s.spot)?.id : undefined;
   return {
     spot: s.spot,
     water: s.water,
@@ -173,6 +224,7 @@ export function autoStatus(s: AutoSession, day: LifeDay, now: number): AutoFishS
     ...(s.raft ? { raft: s.raft.n, every: everyOf(s) } : {}),
     nextInMs: now >= s.end ? null : autoNextInMs(s),
     hitInMs: hitIn(s, now),
-    today: day.auto,
+    today: work ? day.autoG : day.auto,
+    ...(work ? { work } : {}),
   };
 }

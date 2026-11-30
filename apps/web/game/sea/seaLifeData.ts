@@ -8,6 +8,7 @@ import {
   tideLevel,
   nextTideOpenAt,
   SEA_BONFIRE,
+  DIG_ZONE,
   SEA_BREAKWATER,
   SEA_BREAKWATER_TIP,
   SEA_GULL_PERCHES,
@@ -68,7 +69,8 @@ export function dryAt(y: number, tide: number, margin = 14): boolean {
 export function shoreSpots(tide: number): FolkSpot[] {
   const y = Math.round(tideLineY(tide) - 22);
   const out: FolkSpot[] = [];
-  for (let x = 500; x <= 1320; x += 52) {
+  // 11/30 발굴 현장(1090~1302)이 물가 띠 가운데를 차지해 서쪽 갯바위 쪽까지 넓혀 고른다 (만조에도 다섯 자리 넘게 — 막힌 곳은 roomy가 뺀다)
+  for (let x = 396; x <= 1320; x += 52) {
     if (x > SEA_PIER.x - 40 && x < SEA_PIER.x + SEA_PIER.w + 40) continue;
     if (x > SEA_KAYAK_DOCK.x - 30 && x < SEA_KAYAK_DOCK.x + SEA_KAYAK_DOCK.w + 30) continue; // 카약 선착장 다리
     if (roomy(x, y, 20, 8)) out.push(sp(x, y));
@@ -112,8 +114,9 @@ const DIG = many([
   [598, 560],
   [712, 540],
   [944, 532],
-  [1138, 548],
-  [1240, 560],
+  // 11/30 발굴 현장 밧줄 아래 갯벌 구멍 옆으로 (예전 1138,548 · 1240,560)
+  [1100, 566],
+  [1244, 566],
   [760, 556],
 ]);
 /** 물 빠지기 기다리며 서 있는 백사장 끝 */
@@ -121,10 +124,14 @@ const WAIT_EDGE = many(
   [
     [600, BEACH_EDGE_Y],
     [740, BEACH_EDGE_Y],
-    [1180, BEACH_EDGE_Y],
   ],
   DIR.down,
 );
+/**
+ * 11/30 발굴 현장 지기 자리 (운영자: 조개 할매가 발굴 현장 팻말 옆에 — 물때를 기다리던 1180,500은 발굴 현장이 됐다).
+ * 팻말 왼쪽 마른 모래, 현장(오른쪽)을 본다
+ */
+const SITE_KEEPER = [sp(DIG_ZONE.sign.x - 22, DIG_ZONE.sign.y - 2, DIR.right)];
 /** 산책로 (걷다 서서 두리번) */
 const BOARDWALK = many([
   [140, 330],
@@ -144,14 +151,14 @@ const BEACH_WALK = many([
   [760, 500],
   [904, 500],
   [1330, 470],
-  [1090, 504],
+  [1072, 504], // 11/30 발굴 현장 밧줄(1088~1092) 밖으로 (예전 1090,504)
   [460, 500],
   [1470, 470],
 ]);
 /** 구조요원 망보는 자리 (백사장 끝, 바다를 본다) */
 const WATCH = many(
   [
-    [1090, BEACH_EDGE_Y],
+    [1066, BEACH_EDGE_Y], // 11/30 발굴 현장 밧줄 밖으로 (예전 1090)
     [748, BEACH_EDGE_Y],
   ],
   DIR.down,
@@ -220,7 +227,9 @@ export const SEA_FOLK: readonly FolkDef[] = [
       keep([
         { act: "dig", spots: DIG, w: c.open && !night(c) ? 9 : 0 },
         // 물 빠지기 기다리기 (물이 낮아지는 중이면)
-        { act: "stand", spots: WAIT_EDGE, w: !c.open && c.tide < 0.7 && !night(c) ? 4 : 0.5 },
+        { act: "stand", spots: WAIT_EDGE, w: !c.open && c.tide < 0.7 && !night(c) ? 2 : 0.3 },
+        // 11/30 발굴 현장 지기: 갯벌이 닫혀 있는 동안은 주로(약 3/4) 팻말 옆에 서서 현장을 본다
+        { act: "stand", spots: SITE_KEEPER, w: night(c) ? 0 : c.open ? 1.5 : 10 },
         { act: "look", spots: BOARDWALK, w: 1.5 },
         { act: "sit", spots: many([[340, 416]], DIR.down), w: c.open ? 0.3 : 1.5 },
         { act: "away", spots: [EXIT_W], w: night(c) ? 9 : rainy(c) ? 4 : 0.3 },

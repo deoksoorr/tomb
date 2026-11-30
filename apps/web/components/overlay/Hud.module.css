@@ -102,9 +102,10 @@
 }
 
 /* 터치 화면: 위 가장자리 바 바로 아래 가운데 (바의 배치에 끼지 않게 띄운다). 좁으면 두 줄 */
+/* 11/30 오른쪽 위 작은 지도를 펼치면 그 아래로도 (--minimap-bottom — 세로 폰 마을·캠핑장에서 띠가 지도 왼쪽을 덮었다. 물때 묶음 .compactStack과 같은 규칙) */
 .eventCompact {
   position: absolute;
-  top: max(calc(var(--top-h) + 6px), calc(var(--tl-bottom, 0px) - var(--safe-top) + 6px));
+  top: max(calc(var(--top-h) + 6px), calc(var(--tl-bottom, 0px) - var(--safe-top) + 6px), calc(var(--minimap-bottom, 0px) - var(--safe-top) + 6px));
   left: 50%;
   max-width: calc(100% - 16px);
   height: auto;
@@ -221,4 +222,38 @@
   background: var(--danger);
   content: "";
   pointer-events: none;
+}
+
+/* 11/30 가로 폰에서 작은 지도를 펼치면 지도가 [지도] 단추 왼쪽에 놓여(Minimap.module.css) 아래 끝이 올라갔다 →
+   가운데 물때 줄이 지도 아래(--minimap-bottom)로 내려오면 왼쪽 채팅 기록 상자(38vw)와 겹쳤다. 펼친 동안은 지도 바로 아래, 지도 오른쪽 끝에 맞춘다
+   (지도 왼쪽 위 과자 칸·오른쪽 [타기] 세로줄과도 떨어진다) */
+@media (pointer: coarse) and (max-height: 520px) {
+  /* 11/30 포인트 이벤트 띠: 가로 폰에선 칩 묶음 아래 가운데 띠가 왼쪽 채팅 기록·오른쪽 과자 칸·펼친 지도·[앉기] 중 하나에 늘 닿았다 (높이 360px)
+     → 맨 위 가장자리 바 가운데 빈칸([메뉴]·음악·설정과 채널 줄 사이)에 한 줄로. 물때 묶음 안에 있어도 따로 놓는다 */
+  .eventCompact,
+  .compactStack > .eventCompact {
+    position: fixed;
+    top: calc(var(--safe-top) + 8px);
+    left: 50%;
+    max-width: calc(100vw - 2 * (var(--safe-left) + 180px));
+    transform: translateX(-50%);
+  }
+
+  /* 11/30 물때 줄: 가운데에 두면 왼쪽 위 칩 묶음이 두 줄이 될 때(--tl-bottom이 내려가면) 따라 내려가 왼쪽 채팅 기록 상자(왼쪽 12px부터 38vw, ChatLog.module.css)에 닿았다.
+     → 높이는 그대로 칩 묶음 맨 아래(--tl-bottom)를 따라가고, 가로는 채팅 기록 상자 오른쪽 끝 + 8px부터 (몇 줄이 되든 채팅 기록과 가로로 떨어진다).
+     띠를 고정 위치로 빼려면 이 묶음이 transform을 쓰지 않아야 한다 (transform이 있으면 fixed 기준이 묶음이 된다 — 띠 자신의 transform은 괜찮다) */
+  .compactStack {
+    left: calc(12px + min(300px, 38vw / var(--uz)) + 8px - var(--safe-left));
+    right: auto;
+    align-items: flex-start;
+    transform: none;
+  }
+
+  :root:has(canvas[data-minimap]) .compactStack {
+    top: calc(var(--minimap-bottom, 0px) - var(--safe-top) + 6px);
+    right: calc(100vw - var(--safe-right) - var(--minimap-left, 0px) - var(--minimap-w));
+    left: auto;
+    align-items: flex-end;
+    transform: none;
+  }
 }

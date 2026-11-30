@@ -1,5 +1,6 @@
 import * as Phaser from "phaser";
 import {
+  DIG_ZONE,
   SEA_BREAKWATER,
   SEA_BREAKWATER_TIP,
   SEA_BUOYS,
@@ -116,6 +117,21 @@ const SEGS = Math.ceil(SEA_WIDTH / SEG_W);
  */
 const RSTEP = 8;
 const RN = SEA_WIDTH / RSTEP + 1;
+/**
+ * 11/30 발굴 현장 앞 물가 (운영자 「파도치는 걸 잘 표현해 줘야 한다」): 만조 파도가 현장 아래 밧줄(아래 끝 DIG_ZONE y+h)까지 밀려와 부서지고 빠지되
+ * 현장 안으로는 넘지 않는다 — 그 x에서 물가 선이 이 y보다 위로 못 올라온다 (양 끝 16px은 부드럽게 이어 붙여 거품 줄이 꺾이지 않게).
+ * 파도·거품·젖은 띠·거품 자국은 원래 물가 그림 그대로 (막힌 만큼 거품이 밧줄 앞에서 하얗게 부서진다)
+ */
+const DIG_WASH_Y = DIG_ZONE.area.y + DIG_ZONE.area.h + 3;
+const DIG_WASH_X0 = DIG_ZONE.area.x - 6;
+const DIG_WASH_X1 = DIG_ZONE.area.x + DIG_ZONE.area.w + 6;
+export function digWashGuard(x: number, edge: number): number {
+  const d = x < DIG_WASH_X0 ? DIG_WASH_X0 - x : x > DIG_WASH_X1 ? x - DIG_WASH_X1 : 0;
+  if (d >= 16) return edge;
+  const t = d / 16;
+  const guard = DIG_WASH_Y + (edge < DIG_WASH_Y ? (edge - DIG_WASH_Y) * t * t * (3 - 2 * t) : 0);
+  return Math.max(edge, guard);
+}
 /** 반짝임 풀 크기 (낮 햇빛·밤 달빛 별) · 밤 물가 물빛 점 */
 const STARS = 26;
 const STARS_REDUCED = 8;
@@ -1211,7 +1227,7 @@ export class SeaMap implements SeaMapApi {
     for (let i = 0; i < RN; i++) {
       const x = i * RSTEP;
       const surge = P[i];
-      const edge = lineY - surge;
+      const edge = digWashGuard(x, lineY - surge);
       if (edge < minEdge) minEdge = edge;
       const foamY = Math.round(edge - Art.FOAM_TOP);
       this.pFoam[i] = foamY;

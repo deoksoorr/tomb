@@ -1,4 +1,4 @@
-import { BOAT_FISHING_SPOTS, CAMP_FISHING_SPOTS, CONN_ABNORMAL, CONN_WHY_LABEL, FISHING_SPOTS, SEA_FISHING_SPOTS, anyFishingWaterOf, campRaftOfSpot, isMapId, type ConnWhy, type MapId, type RaftOutWhy, type RideGear, type RideOffWhy } from "@tomb/protocol";
+import { BOAT_FISHING_SPOTS, CAMP_FISHING_SPOTS, CONN_ABNORMAL, CONN_WHY_LABEL, FISHING_SPOTS, SEA_FISHING_SPOTS, anyFishingWaterOf, campRaftOfSpot, isMapId, workSpotById, workZoneById, type ConnWhy, type MapId, type RaftOutWhy, type RideGear, type RideOffWhy } from "@tomb/protocol";
 import { WATER_LABEL } from "./forage/catalog";
 import type { MoveKind, MoveLogEntry, MoveNo, MoveVia } from "./moveLog";
 import { DIFFS, dropInfo, HUNT_ZONES, isZoneId, type DropKind } from "./rpg/catalog";
@@ -89,6 +89,7 @@ export const VIA_LABEL: Record<MoveVia, { label: string; map?: string; house?: s
   fishRestart: { label: "다시 켬", fish: "새로 다시 켬" },
   fishTide: { label: "물때", fish: "물이 빠져 끝남" },
   fishRaftEnd: { label: "좌대 입장권 끝", fish: "좌대 입장권 시간 끝남" },
+  workFull: { label: "가방 가득", fish: "가방이 가득 차 끝남 · 일터 밖으로" },
   joinRoom: { label: "join/room" },
 };
 export const UNKNOWN_VIA = "옛 화면이라 버튼 모름";
@@ -134,6 +135,10 @@ const SPOT_LISTS: [MapId, readonly { id: string }[]][] = [
 /** 낚시 자리 id → 「캠핑장 윤슬 낚시터 좌대 4번」·「마을 호수 2번 자리」·「마을 강 배 위」 (모르면 id 그대로) */
 export function fishSpotText(spot: string | undefined, raftN?: number): string {
   if (!spot) return "자리 모름";
+  // 11/30 자동 채집 일터 자리 → 「바닷가 발굴 현장 3번 자리」
+  const ws = workSpotById(spot);
+  const wz = ws ? workZoneById(ws.zone) : undefined;
+  if (ws && wz) return `${MAP_NAME[wz.map]} ${wz.title} ${ws.n}번 자리`;
   const water = anyFishingWaterOf(spot);
   const waterName = water ? WATER_LABEL[water] : null;
   if (Object.prototype.hasOwnProperty.call(BOAT_FISHING_SPOTS, spot)) {
@@ -233,8 +238,11 @@ function rideText(e: MoveLogEntry): string {
   return `${name}에서 내림${paren([where, which, typeof e.sec === "number" ? `${dur(e.sec) ?? "0초"} 탐` : null, off])}`;
 }
 
+/** 11/30 자동 낚시 줄인지 자동 채집(일터 자리) 줄인지 */
+const autoWord = (e: MoveLogEntry): string => (e.spot && workSpotById(e.spot) ? "자동 채집" : "자동 낚시");
+
 function fishCount(e: MoveLogEntry): string | null {
-  if (typeof e.fish === "number") return e.fish > 0 ? `${num(e.fish)}마리 정산` : "잡은 것 없음";
+  if (typeof e.fish === "number") return e.fish > 0 ? `${num(e.fish)}${e.spot && workSpotById(e.spot) ? "개" : "마리"} 정산` : e.spot && workSpotById(e.spot) ? "캔 것 없음" : "잡은 것 없음";
   return e.tgt ?? null; // 11/27 옛 줄 「3마리 정산」
 }
 
@@ -272,9 +280,9 @@ export function moveLine(e: MoveLogEntry): LogLine {
       return notes.length ? { ...l, note: [l.note, ...notes].filter(Boolean).join(" · ") } : l;
     }
     case "fishStart":
-      return { ...base, text: `자동 낚시 시작${paren([fishSpotText(e.spot, e.n), e.ch ? `${e.ch}채널` : null, e.until ? `입장권 ${hhmm(e.until)}까지` : null])}` };
+      return { ...base, text: `${autoWord(e)} 시작${paren([fishSpotText(e.spot, e.n), e.ch ? `${e.ch}채널` : null, e.until ? `입장권 ${hhmm(e.until)}까지` : null])}` };
     case "fishStop":
-      return { ...base, text: `자동 낚시 해제${paren([via?.fish ?? viaLabel ?? "까닭 모름", e.spot ? fishSpotText(e.spot, e.n) : null, fishCount(e)])}` };
+      return { ...base, text: `${autoWord(e)} 해제${paren([via?.fish ?? viaLabel ?? "까닭 모름", e.spot ? fishSpotText(e.spot, e.n) : null, fishCount(e)])}` };
     case "raftBuy":
     case "raftRenew": {
       const buy = e.m === "raftBuy";

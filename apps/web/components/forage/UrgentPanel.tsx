@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { bridge } from "@/game/bridge";
 import { errorMessage } from "@/lib/api";
-import { RARITY_LABEL, speciesBag, speciesById } from "@/lib/forage/catalog";
+import { gradedPrice, RARITY_LABEL, speciesBag, speciesById } from "@/lib/forage/catalog";
 import {
   clockText,
   prizeText,
@@ -342,7 +342,7 @@ function LiveCard({ ev, now, mine, cap, bag }: { ev: UrgentLive; now: number; mi
                     <span className={q.pickName}>
                       {s.name}
                       <small>
-                        {RARITY_LABEL[s.rarity]} {s.price}P, {n}개 있음
+                        {RARITY_LABEL[s.rarity]} {gradedPrice(s, 0)}P, {n}개 있음
                       </small>
                     </span>
                     <span className={q.pickQty}>

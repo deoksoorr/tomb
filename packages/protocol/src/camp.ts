@@ -1,6 +1,7 @@
 import { DIR, STATE, type DirId } from "./types";
 import { MAP_HEIGHT, MAP_WIDTH, SPOT_KINDS, fishingWaterOf, seatSlot, spotKindOfState, type FishingSpot, type Campfire, type Furniture, type Seat, type SeatSlot } from "./world";
 import * as CampHomes from "./campHomes";
+import { WORK_SPOTS, workZoneOfSpot, type WorkSpot } from "./workZones";
 import { SEA_ARRIVE, SEA_FISHING_SPOTS, SEA_JETSKI_RADIUS, SEA_KAYAK_RADIUS, SEA_KAYAK_SEATS, SEA_REST_SEATS, SEA_RIDES, SEA_HEIGHT, SEA_SEATS, SEA_TUBE_RADIUS, SEA_WIDTH, seaFishingSpotById } from "./sea";
 
 // 11/15 두 번째 맵 「언젠가 캠핑장 · Someday Camp」 (1차: 맵·버스·앉기·NPC 말 걸기).
@@ -342,7 +343,8 @@ export const CAMP_VENDING_ROW: readonly Pt[] = [842, 866, 890].map((x) => ({ x, 
 /** 계곡 족욕탕 (바닥 가운데 기준 — 80×122 데크) */
 export const CAMP_FOOTBATH = { x: 392, y: 194, w: 80, h: 122 } as const;
 
-// ── 캠프파이어 존 (오른쪽 아래) ── 큰 모닥불 + 통나무 의자 12 · 작은 불멍 둘 · 바베큐 그릴 · 간식 수레
+// ── 캠프파이어 존 (오른쪽 아래) ── 큰 모닥불 + 통나무 의자 12 · 작은 불멍 하나(벤치 쉼터) · 바베큐 그릴 · 간식 수레
+// 11/30 해먹 쉼터(작은 불·해먹 둘·통나무)는 치우고 그 자리에 약초 텃밭 (workZones GARDEN_ZONE)
 export const CAMP_FIRE = { x: 1118, y: 670 } as const;
 /** 광장 바닥 반지름 (흙·돌 원) */
 export const CAMP_PLAZA_R = 88;
@@ -353,23 +355,19 @@ export const CAMP_LOG_RX = 64;
 export const CAMP_LOG_RY = 50;
 /** 크리스마스 트리 (광장 위쪽) */
 export const CAMP_XTREE_AT = { x: CAMP_FIRE.x, y: CAMP_FIRE.y - 70 } as const;
-/** 작은 불멍 자리 둘 (벤치 쉼터 · 해먹 쉼터) */
-export const CAMP_PITS: readonly (Pt & { kind: "bench" | "hammock" })[] = [
-  { x: 978, y: 604, kind: "bench" },
-  { x: 968, y: 744, kind: "hammock" },
-];
+/** 작은 불멍 자리 (벤치 쉼터). 11/30 해먹 쉼터(968,744)는 약초 텃밭이 되어 뺐다 */
+export const CAMP_PITS: readonly (Pt & { kind: "bench" })[] = [{ x: 978, y: 604, kind: "bench" }];
 /**
  * 11/26 캠핑장 해먹 (운영자 「펜션 해먹·간판 입구 해먹에 누울 수 있게」): E → 해먹에 눕기 (상태 STATE.hammock, 한 사람 — 서버 좌석 표 campSlots).
  * x·y = 해먹 받침 (그림 바닥 가운데), 눕는 자리(앵커) = y − CAMP_HAMMOCK_LIFT. skin = 천 무늬 (sprites/hammockArt — 누운 사람과 같은 천).
- * qM1 = 펜션 정원 간판 옆 · qM2·qM3 = 캠프파이어 존 해먹 쉼터 · qM4 = 달빛채(14번 터) 3단계 마당 (그 집 마당에 해먹이 있을 때만 — 화면이 연다)
+ * qM1 = 펜션 정원 간판 옆 · qM4 = 달빛채(14번 터) 3단계 마당 (그 집 마당에 해먹이 있을 때만 — 화면이 연다).
+ * 11/30 캠프파이어 존 해먹 쉼터의 qM2·qM3은 약초 텃밭이 되어 뺐다 (id는 다시 쓰지 않는다)
  */
 export const CAMP_HAMMOCK_LIFT = 5;
 export type CampHammock = { id: string; x: number; y: number; skin: "campSun" | "campMint"; lot?: number };
 export const CAMP_HAMMOCKS: readonly CampHammock[] = [
   // 11/26 qM1은 정류장 이름표(「마을행 · 언젠가 캠핑장 정류장」) 바로 위라 E 안내가 이름표와 겹쳤다 → 10px 위로
   { id: "qM1", x: 186, y: 540, skin: "campSun" },
-  { id: "qM2", x: CAMP_PITS[1].x - 40, y: CAMP_PITS[1].y + 6, skin: "campSun" },
-  { id: "qM3", x: CAMP_PITS[1].x + 44, y: CAMP_PITS[1].y + 14, skin: "campMint" },
   // 11/26 달빛채 3단계 아래 단 데크 오른쪽 (집 오른쪽 띠는 바비큐 아래 화로대 — 업그레이드에서 파라솔 탁자를 빼지 않으려고 옮겼다)
   { id: "qM4", x: 281, y: 372, skin: "campMint", lot: 14 },
 ];
@@ -379,12 +377,11 @@ export const campHammockById = (id: string): CampHammock | undefined => CAMP_HAM
 export const CAMP_SMALL_FIRE = { x: 548, y: 352 } as const;
 /** 펜션 정원 화로대 (통나무 넷) */
 export const CAMP_GARDEN_FIRE = { x: 160, y: 486 } as const;
-/** 캠핑장 모닥불 다섯 (큰 모닥불 + 작은 불 넷) */
+/** 캠핑장 모닥불 넷 (큰 모닥불 + 작은 불 셋 — 11/30 해먹 쉼터 불 fireP2는 텃밭이 되어 뺐다) */
 export const CAMP_CAMPFIRES: readonly Campfire[] = [
   CAMP_CAMPFIRE,
   { id: "fireS", x: CAMP_SMALL_FIRE.x, y: CAMP_SMALL_FIRE.y },
   { id: "fireP1", x: CAMP_PITS[0].x, y: CAMP_PITS[0].y },
-  { id: "fireP2", x: CAMP_PITS[1].x, y: CAMP_PITS[1].y },
   { id: "fireG", x: CAMP_GARDEN_FIRE.x, y: CAMP_GARDEN_FIRE.y },
 ];
 /** 바베큐 그릴·탁자 (캠프파이어 존 윗줄) */
@@ -519,8 +516,6 @@ export const CAMP_FURNITURE: readonly Furniture[] = [
   { id: "qP1", kind: "bench", x: CAMP_PITS[0].x - 30, y: CAMP_PITS[0].y + 2, facing: DIR.down, seatOffsets: [-8, 8], campfire: "fireP1" },
   { id: "qP2", kind: "bench", x: CAMP_PITS[0].x + 30, y: CAMP_PITS[0].y + 2, facing: DIR.down, seatOffsets: [-8, 8], campfire: "fireP1" },
   { id: "qP3", kind: "bench", x: CAMP_PITS[0].x, y: CAMP_PITS[0].y + 26, facing: DIR.up, seatOffsets: [-8, 8], campfire: "fireP1" },
-  // 해먹 쉼터 앞 통나무
-  { id: "qP4", kind: "chair", x: CAMP_PITS[1].x, y: CAMP_PITS[1].y + 22, facing: DIR.up, seatOffsets: [0], campfire: "fireP2" },
   // 펜션 정원 화로대 (통나무 넷) · 정원 벤치 · 그네 의자
   ...smallLogs("qG", "fireG", CAMP_GARDEN_FIRE, [
     [-22, -2],
@@ -588,13 +583,16 @@ export function campSeatById(id: string): Seat | undefined {
 }
 const campFireById = new Map(CAMP_CAMPFIRES.map((c) => [c.id, c]));
 const campFurnById = new Map(CAMP_FURNITURE.map((f) => [f.id, f]));
-/** 이 캠핑장 좌석이 모닥불 둘레 자리면 그 모닥불 (마을 campfireOfSeat과 같은 뜻 — 큰 모닥불·작은 불 넷) */
+/** 이 캠핑장 좌석이 모닥불 둘레 자리면 그 모닥불 (마을 campfireOfSeat과 같은 뜻 — 큰 모닥불·작은 불 셋) */
 export function campCampfireOfSeat(seatId: string): Campfire | null {
   const s = campSeatMap.get(seatId);
   const f = s ? campFurnById.get(s.furnitureId) : undefined;
   return f?.campfire ? (campFireById.get(f.campfire) ?? null) : null;
 }
 const campSlots = new Map<string, SeatSlot>(CAMP_SEATS.map((s) => [s.id, { id: s.id, kind: "seat", x: s.x, y: s.y, facing: s.facing, state: STATE.sitChair, furnitureId: s.furnitureId }]));
+// 11/30 자동 채집 일터 자리 (서서 일한다 — SPOT_KINDS.work, 한 자리 한 사람)
+const workSlot = (w: WorkSpot): SeatSlot => ({ id: w.id, kind: "work", x: w.x, y: w.y, facing: w.facing, state: SPOT_KINDS.work.state, furnitureId: null });
+for (const w of WORK_SPOTS) if (workZoneOfSpot(w.id)?.map === "camp") campSlots.set(w.id, workSlot(w));
 // 낚시 자리도 정해진 자리로 받는다 (마을 낚시 자리처럼 kind "fish")
 for (const f of CAMP_FISHING_SPOTS) campSlots.set(f.id, { id: f.id, kind: "fish", x: f.x, y: f.y, facing: f.facing, state: SPOT_KINDS.fish.state, furnitureId: null });
 // 11/26 윤슬 낚시터 2인 나룻배: 바닷가 카약처럼 같은 배 두 자리 (가구 id = 배). 같이 타기는 노 젓는 사람 곁이면 물 위에서도
@@ -627,6 +625,8 @@ const seaSlots = new Map<string, SeatSlot>(SEA_SEATS.map((s) => [s.id, { id: s.i
 for (const r of SEA_REST_SEATS) seaSlots.set(r.id, { id: r.id, kind: "seat", x: r.x, y: r.y, facing: r.facing, state: r.state, furnitureId: r.group });
 // 11/16 갯바위 낚시 자리도 정해진 자리로 (캠핑장 계곡 낚시 자리처럼 kind "fish")
 for (const f of SEA_FISHING_SPOTS) seaSlots.set(f.id, { id: f.id, kind: "fish", x: f.x, y: f.y, facing: f.facing, state: SPOT_KINDS.fish.state, furnitureId: null });
+// 11/30 자동 채집 일터 자리 (발굴 현장·채석장)
+for (const w of WORK_SPOTS) if (workZoneOfSpot(w.id)?.map === "sea") seaSlots.set(w.id, workSlot(w));
 // 11/16 r13 튜브·제트스키: 조각배처럼 앉은 채 움직이는 자리 (상태 boat, "타는" 자리라 커진 동안엔 못 타요).
 // 튜브는 바다 어디서든 올라타서 서버 자리를 앵커로 옮기지 않아요(drift)
 for (const r of SEA_RIDES)

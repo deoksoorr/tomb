@@ -1,7 +1,7 @@
 import { isShopListed, ITEMS, type ChampBoard } from "@tomb/protocol";
 import { NextRequest } from "next/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { npcBuys, npcById, SPECIES, STACK_MAX } from "@/lib/forage/catalog";
+import { gradedPrice, npcBuys, npcById, SELL_MULT, SPECIES, STACK_MAX } from "@/lib/forage/catalog";
 import { sellTo } from "@/lib/forage/service";
 import { getForageStore } from "@/lib/forage/store";
 import { prevWeek } from "@/lib/gameDay";
@@ -127,6 +127,8 @@ describe("11/17 1위 혜택 — 서버 흐름", () => {
     crown(v.id, ["fish"]);
     const r = await sellTo(v.id, "fishmonger", { [sp.id]: 2 }, v.ip);
     expect(r.sold).toEqual({ [sp.id]: 2 });
-    expect(r.earned).toBe(sp.price * 2);
+    // 파는 값 그대로 (11/30 종 값 × SELL_MULT — 낚시왕이어도 더 붙지 않는다)
+    expect(r.earned).toBe(gradedPrice(sp, 0) * 2);
+    expect(r.earned).toBe(Math.round(sp.price * SELL_MULT) * 2);
   });
 });

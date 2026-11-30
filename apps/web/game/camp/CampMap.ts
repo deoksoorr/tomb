@@ -1340,7 +1340,7 @@ function cellOf(x: number, y: number): number {
 /** 가구 그림 종류 (null = 따로 그리는 자리 — 족욕탕 방석은 족욕탕 그림에 있다) */
 function furnitureKey(f: Furniture): "log" | "rusty" | "bench" | "plank" | "swing" | null {
   if (f.id.startsWith("qT")) return null;
-  if (/^q[LSG]\d/.test(f.id) || f.id === "qP4") return "log";
+  if (/^q[LSG]\d/.test(f.id)) return "log";
   if (f.id === "qB") return "rusty";
   if (f.id === "qF") return "bench";
   if (f.id === "qGS") return "swing";

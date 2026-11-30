@@ -7,6 +7,7 @@ import type { RealtimeClient } from "../net/RealtimeClient";
 import type { GlyphAtlas } from "../text/GlyphAtlas";
 import type { Interactable } from "../world/layout";
 import { Foraging } from "../world/forage/Foraging";
+import type { WorkZones } from "../world/forage/WorkZones";
 import { CampFishMarkers } from "../camp/campForage";
 
 // 11/16 갯바위 낚시: 마을·캠핑장 낚시(game/world/forage/Foraging)를 바닷가 맵으로 그대로 써요.
@@ -68,10 +69,13 @@ export class SeaForage {
     return n && n.kind === "clam" && !seaDigOpenAt(n, this.tide()) ? SEA_DIG_CLOSED_MSG : null;
   }
 
-  /** (x,y)에서 가장 가까운 낚시 자리·갯벌 구멍·해녀 할망 (반지름 안) */
+  /** 11/30 자동 채집 일터 (장면이 붙인다 — 가까운 자리 안내·E를 낚시 자리와 같이 고른다) */
+  work: WorkZones | null = null;
+
+  /** (x,y)에서 가장 가까운 낚시 자리·갯벌 구멍·해녀 할망·일터 자리 (반지름 안) */
   nearest(x: number, y: number): Interactable | null {
-    let best: Interactable | null = null;
-    let bd = Infinity;
+    let best: Interactable | null = this.work?.nearest(x, y) ?? null;
+    let bd = best ? Math.hypot(best.x - x, best.y - y) : Infinity;
     for (const o of this.items) {
       const d = Math.hypot(o.x - x, o.y - y);
       if (d <= o.r && d < bd) {

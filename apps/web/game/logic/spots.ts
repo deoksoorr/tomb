@@ -31,6 +31,7 @@ export const SPOT_TAKEN_TOAST: Readonly<Record<SpotKind, string>> = {
   book: "누가 먼저 책을 읽고 있어요",
   tub: "누가 먼저 들어가 있어요",
   hammockIn: "누가 먼저 누워 있어요",
+  work: "누가 먼저 쓰고 있어요. 다른 빈자리를 써 주세요",
 };
 /** 누가 차지한 자리 앞의 회색 안내 (키 안내 대신) */
 export const SPOT_TAKEN_HINT: Readonly<Record<SpotKind, string>> = {
@@ -53,6 +54,7 @@ export const SPOT_TAKEN_HINT: Readonly<Record<SpotKind, string>> = {
   book: "누가 읽고 있어요",
   tub: "누가 들어가 있어요",
   hammockIn: "누가 누워 있어요",
+  work: "누가 일하고 있어요",
 };
 
 /** forage = 4번 낚시 자리면 "fish:{자리 id}" (game/world/forage가 붙인 상호작용) */
@@ -61,6 +63,8 @@ export type SpotTarget = { kind: string; ax: number; ay: number; forage?: string
 /** 이 오브젝트의 1인 자리 (없으면 null) */
 export function spotOf(o: SpotTarget): { kind: SpotKind; id: string } | null {
   if (o.forage?.startsWith("fish:")) return { kind: "fish", id: o.forage.slice(5) };
+  // 11/30 자동 채집 일터 자리 (game/world/forage/WorkZones)
+  if (o.forage?.startsWith("work:")) return { kind: "work", id: o.forage.slice(5) };
   const kind = SPOT_OF[o.kind];
   return kind ? { kind, id: spotSeatId(kind, o.ax, o.ay) } : null;
 }

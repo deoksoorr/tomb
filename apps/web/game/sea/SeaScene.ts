@@ -90,6 +90,7 @@ import { friendRoute, nextAfterVillage } from "@/lib/friendRoute";
 import { SEA_DRUNK_MSG, seaDrunkBlocked, seaDrunkStep } from "./seaDrunk";
 import { FoodFx } from "../camp/foodFx";
 import { SeaForage } from "./seaForage";
+import { WorkZones } from "../world/forage/WorkZones";
 import { BungeoCartView } from "../world/BungeoCartView";
 import { SelectShopView } from "../world/SelectShopView";
 import { SeaLife } from "./seaLife";
@@ -174,6 +175,8 @@ export class SeaScene extends Phaser.Scene {
   private horn: SeaHornSound | null = null;
   /** 11/16 갯바위 낚시 (마을 낚시를 바닷가로) */
   private forage!: SeaForage;
+  /** 11/30 자동 채집 일터 (발굴 현장·해안 바위 채석장 — game/world/forage/WorkZones) */
+  private work: WorkZones | null = null;
   /** 11/23 골목 붕어빵 수레 (그 회차 자리가 이 맵일 때만 — world/BungeoCartView) */
   private bungeo: BungeoCartView | null = null;
   /** 11/29 비밀 수레 「밤의 셀렉트숍」 (game/world/SelectShopView) */
@@ -360,7 +363,7 @@ export class SeaScene extends Phaser.Scene {
       rig: this.rig,
       reduced: h.reduced,
       act: (kind) => this.doAct(kind),
-      fishing: () => this.forage?.f.atSpot === true,
+      fishing: () => this.forage?.f.atSpot === true || this.work?.active === true,
     });
     this.riding = new Riding({ player: () => this.player, net: () => h.net, remotes: () => this.remotes, toast: (m) => this.toast(m) });
     this.food = new FoodFx({ scene: this, reduced: h.reduced, sfx: h.sfx, player: () => this.player, remotes: () => this.remotes });
@@ -470,6 +473,8 @@ export class SeaScene extends Phaser.Scene {
       talk: { atlas: h.atlas, player: () => this.player ?? null, labelScale: () => this.rig.labelScale },
     });
     this.forage = new SeaForage({ scene: this, atlas: h.atlas, reduced: h.reduced, colliders: this.map.colliders, player: () => this.player, net: () => h.net, seats: () => this.seats, remotes: () => this.remotes, toast: (m) => this.toast(m), tide: () => this.tide });
+    this.work = new WorkZones({ scene: this, map: "sea", atlas: h.atlas, reduced: h.reduced, colliders: this.map.colliders, player: () => this.player, net: () => h.net, seats: () => this.seats, remotes: () => this.remotes, toast: (m) => this.toast(m), tide: () => this.tide, concept: seaConceptNow() });
+    this.forage.work = this.work;
     this.life = new SeaLife({ scene: this, atlas: h.atlas, sfx: h.sfx, reduced: h.reduced, player: () => this.player, net: () => h.net, water: () => this.map.waterState, override: this.hourOverride });
     this.goblin = attachGoblin({ scene: this, atlas: h.atlas, sfx: h.sfx, reduced: h.reduced, map: "sea", player: () => this.player, net: () => h.net, labelScale: () => this.rig.labelScale });
     let routeGrids: ReturnType<typeof gridOfCells>[] | null = null;
@@ -658,6 +663,7 @@ export class SeaScene extends Phaser.Scene {
         this.kayaks?.onSeat(seatId, sid);
         this.stars?.onSeat(seatId, sid);
         this.forage.f.seatChanged(seatId, sid);
+        this.work?.seatChanged(seatId, sid);
         this.onSeat(seatId, sid);
       },
       onSeatDenied: (seatId) => {
@@ -665,6 +671,7 @@ export class SeaScene extends Phaser.Scene {
         if (this.kayaks?.onSeatDenied(seatId)) return;
         if (this.stars?.onSeatDenied(seatId)) return;
         if (this.forage.f.seatDenied(seatId)) return;
+        if (this.work?.seatDenied(seatId)) return;
         if (this.rest?.id === seatId) {
           // 11/16 사용자 "빈 자리인데 누가 먼저 앉았다고 해요": 내 좌석표에 주인이 없으면(서버가 앞 자리를 늦게 놓은 경우 등) 한 번 더 청해 봐요.
           // 진짜 주인이 있을 때만 "누가 먼저"를 띄워요
@@ -735,6 +742,7 @@ export class SeaScene extends Phaser.Scene {
         // 낚시 자리 점유표를 바닷가 것으로 (마을 입장 정보와 같은 모양으로 넘겨요)
         const net = this.host.net;
         this.forage.f.onWelcome({ t: "welcome", sid: net.mySid ?? 0, channel: net.channel ?? 0, cap: net.cap, peers, seats, resumed: false, spots: true });
+        this.work?.onWelcome({ t: "welcome", sid: net.mySid ?? 0, channel: net.channel ?? 0, cap: net.cap, peers, seats, resumed: false, spots: true });
         this.reclaimSeat();
       },
     };
@@ -754,6 +762,7 @@ export class SeaScene extends Phaser.Scene {
     for (const p of m.peers) this.addRemote(p);
     this.riding.onWelcome();
     this.forage.f.onWelcome(m);
+    this.work?.onWelcome(m);
     this.reclaimSeat();
   }
 
@@ -995,6 +1004,7 @@ export class SeaScene extends Phaser.Scene {
     if (!this.concept || c === this.concept.current) return;
     this.concept.applyNow(c);
     this.atmos.setSnowy(isSnowy(c));
+    this.work?.setConcept(c);
   }
 
   private fw(): Fireworks {
@@ -1087,7 +1097,8 @@ export class SeaScene extends Phaser.Scene {
     // 11/16 갯바위 낚시 자리가 더 가까우면 그것부터 (캠핑장과 같아요)
     const fo = this.forage.nearest(pl.x, pl.y);
     if (fo && Math.hypot(fo.x - pl.x, fo.y - pl.y) <= Math.min(sd, od)) {
-      this.forage.f.use(fo);
+      if (fo.forage?.startsWith("work:")) this.work?.use(fo);
+      else this.forage.f.use(fo);
       return;
     }
     if (obj && od <= sd) this.useObject(obj);
@@ -1596,6 +1607,7 @@ export class SeaScene extends Phaser.Scene {
     }
     this.updateSeaView(now, dt, dusk);
     this.forage.f.update(dt, view, s);
+    this.work?.update(this.time.now, view, s);
     this.life?.update(dt, view, s);
     this.rides?.update(dt);
     this.kayaks?.update(dt);
@@ -1731,6 +1743,7 @@ export class SeaScene extends Phaser.Scene {
       for (const sp of this.map.staticLights) lit.add(sp.x, sp.y + 6, lr * sp.scale * 1.4, 0.88);
       this.fireworks?.addLights(lit);
       this.forage.f.addLights(lit);
+      this.work?.addLights(lit);
       this.bungeo?.addLights(lit);
       this.selectShop?.addLights(lit);
       this.life?.addLights(lit);
@@ -2048,6 +2061,8 @@ export class SeaScene extends Phaser.Scene {
     if (this.viewBusy) bridge.emit("view:busy", { on: false });
     this.viewBusy = false;
     this.forage?.f.destroy();
+    this.work?.destroy();
+    this.work = null;
     this.bungeo?.destroy();
     this.bungeo = null;
     this.selectShop?.destroy();

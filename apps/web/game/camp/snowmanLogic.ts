@@ -1,4 +1,4 @@
-import { CAMP_FIRE, CAMP_HOME_SEATS, CAMP_SEATS, SNOWMAN_GAP, campSnowSpotOk } from "@tomb/protocol";
+import { CAMP_FIRE, CAMP_HOME_SEATS, CAMP_SEATS, GARDEN_ZONE, SNOWMAN_GAP, campSnowSpotOk } from "@tomb/protocol";
 import { CAMP_GATHER_NODES } from "@/lib/forage/catalog";
 import * as Lay from "./campLayout";
 import { campMeltAt } from "./campWinter";
@@ -110,6 +110,8 @@ export function campSnowPiles(): readonly Pt[] {
         if (CAMP_GATHER_NODES.some((n) => Math.hypot(n.x - x, n.y - y) < PILE_NODE_GAP)) continue;
         // 11/26 집 앞마당 자리·일어서는 자리 바로 옆이면 E가 눈 뭉치기로 가서 앉지 못했다 (카라반 3·6번 앞마당 — 자리가 자리 끝까지 나온다)
         if (CAMP_HOME_SEATS.some((q) => Math.hypot(q.x - x, q.y - y) < PILE_SEAT_GAP || Math.hypot(q.x + (q.standDx ?? 0) - x, q.y + (q.standDy ?? 9) - y) < PILE_SEAT_GAP)) continue;
+        // 11/30 약초 텃밭(일터) 울타리·문 앞은 비운다 (눈더미가 위 울타리에 닿고, E가 일터 자리 대신 눈 뭉치기로 갔다)
+        if (x > GARDEN_ZONE.area.x - 36 && x < GARDEN_ZONE.area.x + GARDEN_ZONE.area.w + 36 && y > GARDEN_ZONE.area.y - 44 && y < GARDEN_ZONE.area.y + GARDEN_ZONE.area.h + 30) continue;
         if (out.some((p) => Math.hypot(p.x - x, p.y - y) < 120)) continue;
         bd = d;
         best = { x, y };

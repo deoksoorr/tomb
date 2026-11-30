@@ -214,17 +214,19 @@ describe("캠핑장 낚시터 사장님 (trader)", () => {
     await store.grant(a, day, "gather", Array.from({ length: 5 }, () => ({ id: "h_enoki", size: 0 })), 99);
     const H = speciesById("f_hyangeo")!;
     const E = speciesById("h_enoki")!;
-    // 낚시왕 아님: 값 그대로 (월척 2.5배)
+    // 낚시왕 아님: 파는 값 그대로 (11/30 종 값 ×1.5 — 향어 9P → 14P, 팽이 3P → 5P)
     const plain = await sellTo(a, "trader", { f_hyangeo: 1, h_enoki: 5 }, "ip-camp", now);
     expect(plain.sold).toEqual({ f_hyangeo: 1, h_enoki: 5 });
-    expect(plain.earned).toBe(H.price + 5 * E.price);
+    expect(plain.earned).toBe(gradedPrice(H, 0) + 5 * gradedPrice(E, 0));
+    expect(plain.earned).toBe(14 + 5 * 5);
     // 낚시왕: 이번 주에 낚은 것(기록된 것)만 +15%
     champ.boards = ["fish"];
     await recordKingCatch(a, ["f_hyangeo", "f_hyangeo~2"], now);
     const king = await sellTo(a, "trader", { f_hyangeo: 1, "f_hyangeo~2": 1 }, "ip-camp", now);
-    const value = H.price + gradedPrice(H, 2);
+    const value = gradedPrice(H, 0) + gradedPrice(H, 2); // 14 + 34 (9 × 1.5 × 2.5 = 33.75)
     expect(king.sold).toEqual({ f_hyangeo: 1, "f_hyangeo~2": 1 });
     expect(king.earned).toBe(value + Math.floor(value * CHAMP_FISH_SELL));
+    expect(king.earned).toBe(48 + 7);
   });
 });
 

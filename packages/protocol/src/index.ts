@@ -10,6 +10,7 @@ export * from "./caravanDesign";
 export * from "./scopes";
 export * from "./sea";
 export * from "./seaForage";
+export * from "./workZones";
 export * from "./bbq";
 export * from "./raft";
 export * from "./lobby";

@@ -112,3 +112,15 @@
 .cluster[data-dim] .item[data-overlay]:focus-within {
   opacity: 1;
 }
+
+/* 11/30 가로 폰은 펼친 지도가 [지도] 단추 왼쪽에 놓인다 (Minimap.module.css) → 그 묶음 왼쪽 끝(--minimap-left)까지만 */
+@media (pointer: coarse) and (max-height: 520px) {
+  :root:has(canvas[data-minimap]) .cluster {
+    width: min(640px, calc(var(--minimap-left, 100vw) - var(--safe-left) - 8px));
+  }
+
+  /* 바닷가 과자 칸(터치, data-snack-bar[data-compact])은 펼친 지도 왼쪽 같은 높이에 붙는다 (GullSnacks.module.css) → 그 칸(최대 160px)과 간격만큼 더 비운다 */
+  :root:has(canvas[data-minimap]):has([data-snack-bar][data-compact]) .cluster {
+    width: min(640px, calc(var(--minimap-left, 100vw) - var(--safe-left) - 176px));
+  }
+}

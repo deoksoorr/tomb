@@ -46,7 +46,8 @@ import { peerAt } from "../entities/peerHit";
 import { SeatHint } from "../entities/SeatHint";
 import { phraseOf } from "../entities/SpeechBubble";
 import type { KeyAction } from "../input/Keyboard";
-import { keyJosa } from "../input/keyHint";
+import { isTouchUi, keyJosa } from "../input/keyHint";
+import { addCampForestStrip, CAMP_PHONE_BOTTOM_PAD } from "./campForestStrip";
 import { besideFriend, FRIEND_ARRIVED } from "../logic/friendSpot";
 import { playTeleportFx } from "../fx/teleportFx";
 import { STAFF_TP_ARRIVED, STAFF_TP_INSIDE_MSG, WELCOME_POS_SNAP_PX } from "@tomb/protocol";
@@ -83,6 +84,7 @@ import { BIG_RIDE_TOAST, BIG_SEAT_TOAST, bigSeatBlocked, foodOfPeer, myBig, RIDI
 import { friendRoute, nextAfterVillage } from "@/lib/friendRoute";
 import { CAMP_BBQ } from "./campLayout";
 import { CampForage } from "./campForage";
+import { WorkZones } from "../world/forage/WorkZones";
 import { BungeoCartView } from "../world/BungeoCartView";
 import { SelectShopView } from "../world/SelectShopView";
 import { CampLife } from "./campLife";
@@ -146,6 +148,10 @@ export class CampScene extends Phaser.Scene {
   private riding!: Riding;
   /** A-6 계곡 낚시·숲 채집 (마을 Foraging을 캠핑장 맵으로 — game/camp/campForage) */
   private forage!: CampForage;
+  /** 11/30 자동 채집 일터 (약초 텃밭 — game/world/forage/WorkZones) */
+  private work: WorkZones | null = null;
+  /** 11/30 폰: 맵 아래 숲 띠 (판에 따라 눈 덮인 나무) */
+  private forestStrip: { setConcept(c: MapConcept): void } | null = null;
   /** 11/23 골목 붕어빵 수레 (그 회차 자리가 이 맵일 때만 — world/BungeoCartView) */
   private bungeo: BungeoCartView | null = null;
   /** 11/29 비밀 수레 「밤의 셀렉트숍」 (game/world/SelectShopView) */
@@ -311,6 +317,11 @@ export class CampScene extends Phaser.Scene {
 
     this.rig = new CameraRig(this, this.player.sprite, canvas, (x, y) => this.onTap(x, y));
     this.rig.setMapSize(CAMP_WIDTH, CAMP_HEIGHT);
+    // 11/30 폰: 아래 끝 약초 텃밭이 화면 버튼에 깔리지 않게 카메라를 맵 아래로 더 내리고, 맵 밖엔 숲 띠 (campForestStrip)
+    if (isTouchUi()) {
+      this.rig.setBottomPad(CAMP_PHONE_BOTTOM_PAD);
+      this.forestStrip = addCampForestStrip(this, concept);
+    }
     this.fallsView = new FallsView(this, this.rig, h.reduced);
     yield;
     const tint = worldTintOf(this.game);
@@ -330,7 +341,7 @@ export class CampScene extends Phaser.Scene {
       rig: this.rig,
       reduced: h.reduced,
       act: (kind) => this.doAct(kind),
-      fishing: () => this.forage?.f.atSpot === true,
+      fishing: () => this.forage?.f.atSpot === true || this.work?.active === true,
     });
     yield;
     this.campfire = new CampfireView(this, this.rig, this.map, h.reduced);
@@ -354,6 +365,8 @@ export class CampScene extends Phaser.Scene {
       talk: { atlas: h.atlas, player: () => this.player ?? null, labelScale: () => this.rig.labelScale },
     });
     this.forage = new CampForage({ scene: this, atlas: h.atlas, reduced: h.reduced, colliders: this.map.colliders, player: () => this.player, net: () => h.net, seats: () => this.seats, remotes: () => this.remotes, toast: (m) => this.toast(m), blocked: (spot) => this.rafts?.spotBlocked(spot.id) ?? null, hideRod: (id) => this.rafts?.rigOn(id) ?? false });
+    this.work = new WorkZones({ scene: this, map: "camp", atlas: h.atlas, reduced: h.reduced, colliders: this.map.colliders, player: () => this.player, net: () => h.net, seats: () => this.seats, remotes: () => this.remotes, toast: (m) => this.toast(m), concept: campConceptNow() });
+    this.forage.work = this.work;
     this.rafts = new CampRafts({
       scene: this,
       atlas: h.atlas,
@@ -667,12 +680,14 @@ export class CampScene extends Phaser.Scene {
       },
       onSeat: (seatId, sid) => {
         this.forage.f.seatChanged(seatId, sid);
+        this.work?.seatChanged(seatId, sid);
         this.rowboats?.onSeat(seatId, sid);
         this.play?.onSeat(seatId, sid);
         this.onSeat(seatId, sid);
       },
       onSeatDenied: (seatId) => {
         if (this.forage.f.seatDenied(seatId)) return;
+        if (this.work?.seatDenied(seatId)) return;
         if (this.rowboats?.onSeatDenied(seatId)) return;
         if (this.play?.onSeatDenied(seatId)) return;
         if (this.player.seat?.id === seatId) this.player.seatDenied(seatId, this.time.now);
@@ -734,6 +749,7 @@ export class CampScene extends Phaser.Scene {
         // 낚시 자리 점유표를 캠핑장 것으로 (마을 입장 정보와 같은 모양으로 넘긴다)
         const net = this.host.net;
         this.forage.f.onWelcome({ t: "welcome", sid: net.mySid ?? 0, channel: net.channel ?? 0, cap: net.cap, peers, seats, resumed: false, spots: true });
+        this.work?.onWelcome({ t: "welcome", sid: net.mySid ?? 0, channel: net.channel ?? 0, cap: net.cap, peers, seats, resumed: false, spots: true });
         this.reclaimSeat();
       },
     };
@@ -755,6 +771,7 @@ export class CampScene extends Phaser.Scene {
     for (const p of m.peers) this.addRemote(p);
     this.riding.onWelcome();
     this.forage.f.onWelcome(m);
+    this.work?.onWelcome(m);
     this.reclaimSeat();
   }
 
@@ -880,6 +897,8 @@ export class CampScene extends Phaser.Scene {
     this.map.setConcept(c);
     this.snow?.setConcept(c);
     this.atmos.setSnowy(isSnowy(c));
+    this.work?.setConcept(c);
+    this.forestStrip?.setConcept(c);
     this.atmos.setStaticLights(this.map.staticLights.map((l) => ({ ...l })));
   }
 
@@ -1101,7 +1120,8 @@ export class CampScene extends Phaser.Scene {
     // A-6 낚시 자리·채집 지점이 더 가까우면 그것부터 (마을 Foraging.use와 같다)
     const fo = this.forage.nearest(pl.x, pl.y);
     if (fo && Math.hypot(fo.x - pl.x, fo.y - pl.y) <= Math.min(sd, od)) {
-      this.forage.f.use(fo);
+      if (fo.forage?.startsWith("work:")) this.work?.use(fo);
+      else this.forage.f.use(fo);
       return;
     }
     if (obj && od <= sd) this.useObject(obj);
@@ -1454,6 +1474,7 @@ export class CampScene extends Phaser.Scene {
     this.riding.update();
     publishRide(pl, this.riding.on); // 11/16 탄 것·앉은 자리 → UI (lib/rideGate)
     this.forage.f.update(dt, view, s);
+    this.work?.update(this.time.now, view, s);
     this.rafts?.update(now, s);
     this.awayRoute?.update(now, view, s, this.locked);
     this.life?.update(dt, view, s);
@@ -1616,6 +1637,7 @@ export class CampScene extends Phaser.Scene {
       for (const sp of this.map.staticLights) lit.add(sp.x, sp.y + 6, lr * sp.scale * 1.4, 0.88);
       this.fireworks?.addLights(lit);
       this.forage.f.addLights(lit);
+      this.work?.addLights(lit);
       this.homes?.addLights(lit);
       this.bungeo?.addLights(lit);
       this.selectShop?.addLights(lit);
@@ -1805,6 +1827,9 @@ export class CampScene extends Phaser.Scene {
     this.clearRemotes();
     this.expr?.destroy();
     this.forage?.f.destroy();
+    this.work?.destroy();
+    this.work = null;
+    this.forestStrip = null;
     this.bungeo?.destroy();
     this.bungeo = null;
     this.selectShop?.destroy();

@@ -323,7 +323,12 @@ export const SEA_BREAKWATER_TIP = { x: 1376, y: 616, w: 96, h: 92 } as const;
 export const SEA_KAYAK_WALK = { x: 648, y: 480, w: 44, h: 120 } as const;
 export const SEA_KAYAK_WALK_HEAD = { x: 640, y: 482, w: 60, h: 16 } as const;
 export const SEA_KAYAK_DOCK = { x: 600, y: 596, w: 110, h: 32 } as const;
-export const SEA_DECKS: readonly Rect[] = [SEA_PIER, SEA_PIER_END, SEA_PIER_ARM, SEA_PONTOON, SEA_PONTOON_RAMP, SEA_BREAKWATER, SEA_BREAKWATER_TIP, SEA_KAYAK_WALK, SEA_KAYAK_DOCK, SEA_KAYAK_WALK_HEAD];
+/**
+ * 11/30 해안 바위 채석장 판석 턱 (바닷가 동쪽 끝 — workZones QUARRY_ZONE). 방파제처럼 물 위로 올라와 물때와 상관없이 걷는다.
+ * 위(백사장 쪽)로 올라가고, 옆·아래는 데크 난간이 막는다. 오른쪽은 해안 벼랑 (workZones 막는 상자)
+ */
+export const SEA_QUARRY_DECK = { x: 1608, y: 488, w: 152, h: 130 } as const;
+export const SEA_DECKS: readonly Rect[] = [SEA_PIER, SEA_PIER_END, SEA_PIER_ARM, SEA_PONTOON, SEA_PONTOON_RAMP, SEA_BREAKWATER, SEA_BREAKWATER_TIP, SEA_KAYAK_WALK, SEA_KAYAK_DOCK, SEA_KAYAK_WALK_HEAD, SEA_QUARRY_DECK];
 /** 등대 받침 가운데 (끝 데크 뒤쪽) */
 export const SEA_LIGHTHOUSE = { x: 1424, y: 664 } as const;
 export const SEA_LIGHTHOUSE_W = 36;
@@ -363,8 +368,7 @@ export const SEA_ROCKS: readonly SeaRock[] = [
   { x: 1546, y: 514, rx: 26, ry: 13 },
   { x: 1592, y: 552, rx: 32, ry: 16 },
   { x: 1536, y: 590, rx: 14, ry: 7, small: true },
-  { x: 1638, y: 604, rx: 24, ry: 12 },
-  { x: 1680, y: 528, rx: 16, ry: 8, small: true },
+  // 11/30 (1638,604)·(1680,528) 두 바위는 해안 바위 채석장 판석 턱(SEA_QUARRY_DECK) 아래로 들어가 뺐다
   { x: 1580, y: 660, rx: 26, ry: 13 },
   { x: 1692, y: 676, rx: 18, ry: 9 },
   // 11/16 r14 가운데로 옮기며 생긴 서쪽 바깥 띠: 바위 해안 (작은 만 둘레)
@@ -450,7 +454,8 @@ export const SEA_SPOTS = {
   sandcastles: [
     { x: 584, y: 507 },
     { x: 1000, y: 507 },
-    { x: 1220, y: 503 },
+    // 11/30 (1220,503)은 발굴 현장이 되어 서쪽 물가로
+    { x: 744, y: 500 },
   ],
   /** 족욕 바위 · 선착장 끝 걸터앉기 · 방파제 끝 걸터앉기 · 등대 문 */
   footbath: SEA_FOOTBATH,
@@ -541,8 +546,8 @@ export const SEA_DIG_HOLES: readonly Pt[] = [
   { x: 710, y: 527 },
   { x: 960, y: 540 },
   { x: 1060, y: 566 }, // r19 카약 선착장이 서쪽으로 가서 r18 전 자리(id)로 되돌림
-  { x: 1120, y: 533 },
-  { x: 1220, y: 546 },
+  { x: 1112, y: 560 }, // 11/30 발굴 현장 밧줄(아래 y 541) 밖 갯벌로 (예전 1120,533)
+  { x: 1232, y: 560 }, // 11/30 같은 까닭 (예전 1220,546)
   { x: 930, y: 572 },
   { x: 450, y: 548 }, // r19 카약 선착장 다리 자리를 비켜서 서쪽으로
   { x: 1270, y: 572 },

@@ -298,6 +298,8 @@ export type GameEvents = {
   "forage:use": ForageUse;
   /** 낚시 자리에서 일어났거나 자리를 놓쳤다 → UI가 낚시 창을 닫는다 */
   "forage:left": undefined;
+  /** 11/30 일터 자리에서 일어났거나 자리를 놓쳤다 → UI가 일터 창을 닫는다 */
+  "work:left": undefined;
 
   // ── 동물원 (game/world/zoo, components/zoo) ──
   /** 사육사 앞에서 E → UI가 펫 분양 창을 연다 */
@@ -522,6 +524,9 @@ export type UiEvents = {
   "forage:pop": { itemId: string; sparkle?: boolean };
   /** 낚시 그만하기 (일어난다) */
   "forage:leave": undefined;
+  /** 11/30 자동 채집 일터: UI → 게임 「자리에서 물러나기」(끄기·움직임) · 「가방 가득 → 일터 밖으로」 */
+  "work:leave": undefined;
+  "work:eject": undefined;
   /** 판매 동전 소리 */
   "forage:coin": undefined;
   /** 11/15 긴급 의뢰 마을 축제 (sticky): until = 축제가 끝나는 시각 ms (0 = 축제 없음) → 게임이 폭죽을 저절로 쏘고 모닥불을 금빛으로 */
@@ -620,7 +625,9 @@ export type ForageUse =
   | { kind: "npc"; npc: NpcId }
   | { kind: "node"; node: string }
   /** 11/15 버스 정류장 마당 의뢰 게시판 → 수집 의뢰판 */
-  | { kind: "board" };
+  | { kind: "board" }
+  /** 11/30 자동 채집 일터 자리에 섰다 (protocol workZones — 자동 채집만) */
+  | { kind: "work"; spot: string };
 export type ForageRodPhase = "idle" | "cast" | "wait" | "nibble" | "bite" | "reel" | "catch" | "escape" | "snap";
 
 type AllEvents = GameEvents & UiEvents;

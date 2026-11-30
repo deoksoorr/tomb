@@ -495,3 +495,22 @@
 .bigFrame[data-zoomout] {
   cursor: zoom-out;
 }
+
+/* 11/30 가로 폰(낮은 터치 화면): [지도] 단추 아래로 펼치면 오른쪽 아래 행동 버튼([달리기]·[타기]·[눈 던지기]·[앉기])과 겹쳤다
+   (높이 360~390px라 지도 아래 끝이 버튼 줄 위 끝보다 낮다). → 펼친 지도를 [지도] 단추 왼쪽, 같은 높이에 둔다.
+   지도 아래 끝이 약 50px 올라가고 오른쪽 버튼 세로줄 칸도 비워 둔다. 묶음 왼쪽 끝은 --minimap-left로 알린다 (왼쪽 위 칩 묶음·바닷가 과자 칸) */
+@media (pointer: coarse) and (max-height: 520px) {
+  .wrap {
+    grid-auto-flow: column;
+    align-items: start;
+  }
+
+  .mapBox {
+    order: -1;
+  }
+
+  /* [눈 던지기]·[타기]가 둘 다 있으면 [타기]가 [눈 던지기] 왼쪽 칸(오른쪽에서 72~124px)을 쓴다 (MobileControls.module.css) → 지도는 그 칸 왼쪽까지 */
+  :root:has([data-slot="snow"] ~ [data-slot="ride"]) .mapBox {
+    margin-right: 62px;
+  }
+}

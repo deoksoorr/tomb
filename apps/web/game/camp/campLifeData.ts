@@ -68,7 +68,7 @@ const TRAIL = many([
   [1242, 300],
   [1100, 498],
   [1000, 530],
-  [900, 716],
+  [886, 706], // 11/30 약초 텃밭 문 앞 (예전 900,716은 텃밭 울타리 자리)
 ]);
 /** 폭포 다리 위 (폭포를 본다 — 앉는 자리는 비켜서. 11/26 앞 난간에 막는 상자가 생겨 발은 다리 판 안 y + 8) */
 const LOOKOUT_TOP = [sp(CAMP_VIEW_BRIDGE_X - 40, CAMP_VIEW_BRIDGE.y + 8, DIR.up), sp(CAMP_VIEW_BRIDGE_X + 40, CAMP_VIEW_BRIDGE.y + 8, DIR.up)];

@@ -46,7 +46,7 @@ export function SnackBar({ compact = false }: { compact?: boolean }) {
   if (map !== "sea" || !snacks) return null;
   const held = thrownKind(snacks);
   return (
-    <div className={s.bar} data-compact={compact || undefined} role="group" aria-label="가진 갈매기 과자">
+    <div className={s.bar} data-compact={compact || undefined} data-snack-bar="" role="group" aria-label="가진 갈매기 과자">
       {/* 11/17 다 써도 개수 칸(0)만 그대로 보여요 — 「자판기에서 사요」 안내는 뺐어요 (사용자: 계속 떠서 거슬려요) */}
       <>
           <span className={s.chips}>

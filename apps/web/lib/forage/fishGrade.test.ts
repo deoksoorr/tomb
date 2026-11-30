@@ -8,6 +8,7 @@ import {
   GRADE_PRICE_NOTE,
   gradedPrice,
   gradeOf,
+  SELL_MULT,
   SPECIES,
   speciesBag,
   speciesById,
@@ -114,13 +115,24 @@ describe("등급 값 (반올림)", () => {
     expect(sp("h_mugwort").price).toBe(2);
   });
 
-  it("대물 ×1.5, 월척 ×2.5를 Math.round로", () => {
-    // (11/22 물고기 값 ×1.3 뒤) 4P → 6P, 10P · 3P → 4.5 → 5P, 7.5 → 8P · 1P(가상) → 1.5 → 2P, 2.5 → 3P · 8P → 12P, 20P · 42P → 63P, 105P
-    expect([0, 1, 2].map((g) => gradedPrice(sp("f_crucian"), g as 0 | 1 | 2))).toEqual([4, 6, 10]);
-    expect([0, 1, 2].map((g) => gradedPrice(sp("f_minnow"), g as 0 | 1 | 2))).toEqual([3, 5, 8]);
-    expect([1, 2].map((g) => gradedPrice({ ...sp("f_minnow"), price: 1 }, g as 1 | 2))).toEqual([2, 3]);
-    expect([0, 1, 2].map((g) => gradedPrice(sp("f_carp"), g as 0 | 1 | 2))).toEqual([8, 12, 20]);
-    expect([0, 1, 2].map((g) => gradedPrice(sp("f_koi"), g as 0 | 1 | 2))).toEqual([42, 63, 105]);
+  it("11/30 파는 값은 종 값 × SELL_MULT(1.5) — 3P 종은 보통 5P · 대물 7P · 월척 11P", () => {
+    expect(SELL_MULT).toBe(1.5);
+    // 3 × 1.5 = 4.5 → 5 · × 1.5 = 6.75 → 7 · × 2.5 = 11.25 → 11
+    expect([0, 1, 2].map((g) => gradedPrice({ ...sp("f_minnow"), price: 3 }, g as 0 | 1 | 2))).toEqual([5, 7, 11]);
+    // 종 값(s.price) 자체는 그대로 — 팔 때만 곱한다
+    expect(sp("f_minnow").price).toBe(3);
+  });
+
+  it("대물 ×1.5, 월척 ×2.5를 SELL_MULT 뒤에 곱하고 Math.round로", () => {
+    // 종 값 × 1.5 × 등급 배수: 4P → 6, 9, 15 · 3P → 4.5 → 5, 6.75 → 7, 11.25 → 11 · 1P(가상) → 2.25 → 2, 3.75 → 4
+    // 8P → 12, 18, 30 · 42P → 63, 94.5 → 95, 157.5 → 158
+    expect([0, 1, 2].map((g) => gradedPrice(sp("f_crucian"), g as 0 | 1 | 2))).toEqual([6, 9, 15]);
+    expect([0, 1, 2].map((g) => gradedPrice(sp("f_minnow"), g as 0 | 1 | 2))).toEqual([5, 7, 11]);
+    expect([0, 1, 2].map((g) => gradedPrice({ ...sp("f_minnow"), price: 1 }, g as 0 | 1 | 2))).toEqual([2, 2, 4]);
+    expect([0, 1, 2].map((g) => gradedPrice(sp("f_carp"), g as 0 | 1 | 2))).toEqual([12, 18, 30]);
+    expect([0, 1, 2].map((g) => gradedPrice(sp("f_koi"), g as 0 | 1 | 2))).toEqual([63, 95, 158]);
+    // 물고기가 아닌 것도 같은 배수 (쑥 2P → 3P)
+    expect(gradedPrice(sp("h_mugwort"), 0)).toBe(3);
   });
 
   it("물고기 팔기 설명(lib/economy)에 등급 배수 한 줄이 그대로 들어 있다", () => {

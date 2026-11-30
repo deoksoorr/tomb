@@ -3,7 +3,7 @@
 //    (11/17 r2 선착장 길목의 「과자 자판기」로 옮겼어요 — 값·한도는 그대로)
 //  - 던지면(r2 F 키·과자 칸 버튼 — 백사장·갯벌·선착장·방파제 어디서든) 가장 가까운 갈매기 쪽으로 날아가 갈매기들이 몰려와 하나가 낚아채요 (같은 바닷가 사람에게도 — 실시간 act "gull"/"gullHot")
 //  - 던질 때마다 10%로 「갈매기 깃털」을 떨어뜨려요. 매운 과자를 받아먹은(빨개진) 갈매기면 그중 40%는 「붉은 갈매기 깃털」
-//  - 깃털은 발굴품 칸 (lib/forage/catalog GULL_DIGS) — 가방에 들어가고 수집가 유령에게 팔아요. 값은 작게 (3P · 8P)
+//  - 깃털은 발굴품 칸 (lib/forage/catalog GULL_DIGS) — 가방에 들어가고 수집가 유령에게 팔아요. 값은 작게 (종 값 3P · 6P — 11/30부터 파는 값은 ×1.5로 5P · 9P)
 
 export type SnackKind = "plain" | "spicy";
 export const SNACK_KINDS: readonly SnackKind[] = ["plain", "spicy"];

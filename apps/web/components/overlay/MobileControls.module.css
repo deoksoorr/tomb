@@ -243,3 +243,12 @@
 .actions[data-viewing] > :not(.chat) {
   visibility: hidden;
 }
+
+/* 11/30 가로 폰: [눈 던지기]·[타기]가 둘 다 있으면 세로로 두 칸 쌓은 [타기]가 오른쪽 위 [지도] 단추에 닿았다 (높이 360px)
+   → [타기]는 [눈 던지기] 왼쪽 같은 높이로 ([앉기] 위 20px). 펼친 작은 지도는 그만큼 더 왼쪽으로 비킨다 (Minimap.module.css) */
+@media (pointer: coarse) and (max-height: 520px) {
+  .action[data-slot="snow"] ~ .action[data-slot="ride"] {
+    right: 72px;
+    bottom: 144px;
+  }
+}

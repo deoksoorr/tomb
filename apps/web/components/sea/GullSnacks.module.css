@@ -202,9 +202,12 @@
     display: revert;
   }
 
-  /* 작은 지도를 펼치면(data-minimap, 오른쪽 위 --minimap-w 폭·[앉기] 위까지 내려온다) 그 왼쪽으로 */
+  /* 작은 지도를 펼치면(data-minimap — 가로 폰은 [지도] 단추 왼쪽 위에 놓인다, Minimap.module.css) 지도 왼쪽(--minimap-left), 지도와 같은 높이로.
+     지도 아래로 내려가는 물때 줄(Hud .compactStack, --minimap-bottom 아래)과 닿지 않게 위에 붙인다. 왼쪽 위 칩 묶음은 이 칸만큼 비운다 (TopLeftCluster) */
   :root:has([data-minimap]) .bar[data-compact] {
-    right: calc(var(--safe-right, 0px) + var(--minimap-w, 154px) + 8px);
+    top: calc(var(--safe-top, 0px) + var(--top-h) + var(--top-gap));
+    bottom: auto;
+    right: calc(100vw - var(--minimap-left, calc(100vw - var(--safe-right, 0px) - var(--minimap-w, 154px))) + 8px);
   }
 }
 

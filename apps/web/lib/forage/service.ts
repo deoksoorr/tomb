@@ -2,7 +2,7 @@ import { nanoid } from "nanoid";
 import { questHook, todoTickOf } from "../retainQuest";
 import { campOpen } from "../camp";
 import { seaOpen } from "../sea";
-import { anyFishingWaterOf, type MapId, type PeerWhere, SEA_DIG_CLOSED_MSG, seaDigOpen, seaFishDryAt, seaFishingSpotById, seaFishWet, SEA_TIDE_OUT_MSG, tideLevel, RAFT_AUTO_EVERY_MS } from "@tomb/protocol";
+import { anyFishingWaterOf, type MapId, type PeerWhere, SEA_DIG_CLOSED_MSG, seaDigOpen, seaFishDryAt, seaFishingSpotById, seaFishWet, SEA_TIDE_OUT_MSG, tideLevel, RAFT_AUTO_EVERY_MS, WORK_BAG_FULL_MSG, WORK_SPOT_NEAR, workSpotById, workZoneById, type WorkSpot } from "@tomb/protocol";
 import { WALLET_MAX, type EarnSource } from "../economy";
 import { env } from "../env";
 import { peerOf, whereOf } from "../ban";
@@ -16,7 +16,7 @@ import { earnBoost } from "../store/pointEvent";
 import type { BugsResult } from "../rpg/types";
 import { recordKingCatch, takeKingCatch } from "./kingFish";
 import { CHAMP_FISH_SELL } from "../champPerks";
-import { bagIdOf, bagSpecies, dexBadgeBits, dexIdsOf, dexMapClaimKey, gatherNodeById, gradedPrice, gradeOf, NODE_CAT, nodeWheres, npcBuys, npcById, speciesById, STACK_MAX, WATER_WHERES, type DexCat, type NpcId, type Species } from "./catalog";
+import { BAG_MAX, bagCount, bagIdOf, bagSpecies, dexBadgeBits, dexIdsOf, dexMapClaimKey, gatherNodeById, gradedPrice, gradeOf, NODE_CAT, nodeWheres, npcBuys, npcById, speciesById, STACK_MAX, WATER_WHERES, type DexCat, type NpcId, type Species } from "./catalog";
 import { claimPendingDex, ensureDexSettled, payMapBadges, payNewDex, reachedTitleKeys, rewardState, titlesOf } from "./dexReward";
 import {
   activeNodes,
@@ -300,6 +300,8 @@ export async function reelIn(acct: string, token: string, ok: boolean, now = Dat
 /** 11/28 관리자 접속 기록 「자동 낚시 해제 (까닭 · 자리 · N마리 정산)」 — 실제로 켜져 있던 세션을 끝냈을 때만 (명령을 더 쓰지 않는다) */
 function logAutoStop(acct: string, now: number, via: MoveVia, r: AutoSettled): void {
   if (!r.ended || !r.was) return;
+  // 11/30 자동 채집이 가방이 가득 차 끝났다 (일터 밖으로)
+  if (r.ended === "full") via = "workFull";
   const w = r.was;
   logMoves([{ a: acct, k: "mv", at: now, m: "fishStop", via, spot: w.spot, ...(w.ch ? { ch: w.ch } : {}), ...(w.n ? { n: w.n } : {}), fish: r.items.length, src: "s" }]);
 }
@@ -307,6 +309,13 @@ function logAutoStop(acct: string, now: number, via: MoveVia, r: AutoSettled): v
 async function autoResponse(store: ForageStore, acct: string, r: AutoSettled, now: number, ip?: string): Promise<AutoFishResponse> {
   const dex = await dexGainOf(store, acct, r.items, ip, now);
   const [snap, ev] = await Promise.all([readSnap(store, acct, now), urgentNodeEvent(now)]);
+  // 11/30 자동 채집은 가방이 가득 차면 쉬지 않고 끝낸다 (이번에 꼭 맞게 가득 찼어도 — 다음 시도를 기다리지 않는다). 화면이 일터 밖으로 내보낸다
+  if (r.session?.g && bagCount(snap.bag) >= BAG_MAX) {
+    const end = await settleAuto(store, acct, now, true);
+    if (end.items.length) await dexGainOf(store, acct, end.items, ip, now);
+    r = { ...r, items: [...r.items, ...end.items], missed: r.missed + end.missed, session: null, full: true, ended: "full", was: end.was ?? { spot: r.session.spot, ch: r.session.ch } };
+    logAutoStop(acct, now, "workFull", r);
+  }
   return {
     auto: r.session ? autoStatus(r.session, snap.day, now) : null,
     items: r.items,
@@ -322,6 +331,9 @@ async function autoResponse(store: ForageStore, acct: string, r: AutoSettled, no
 
 /** 켜기: 낚시 자리(배 위 포함)에서. 이미 켜 둔 세션이 있으면 정산하고 새로 시작한다 */
 export async function startAutoFish(acct: string, spotId: string, ch: number | null, now = Date.now(), ip?: string): Promise<AutoFishResponse> {
+  // 11/30 자동 채집 일터 자리 (같은 세션 기계 — 한 번에 하나: 켜면 켜 둔 자동 낚시·채집을 정산하고 끝낸다)
+  const work = workSpotById(spotId);
+  if (work) return startAutoGather(acct, work, ch, now, ip);
   const store = getForageStore();
   const water = anyFishingWaterOf(spotId);
   if (!water) throw new HttpError(400, "INVALID_INPUT", "여기서는 낚시를 할 수 없어요.");
@@ -357,6 +369,45 @@ export async function startAutoFish(acct: string, spotId: string, ch: number | n
   return autoResponse(store, acct, { ...prev, session, ended: undefined }, now, ip);
 }
 
+export const WORK_NOT_AT_SPOT_MSG = "그 일터 자리에 서 있을 때만 자동 채집을 켤 수 있어요.";
+
+/** 11/30 실시간 서버가 아는 내 자리가 그 일터 자리(앵커 — 앉으면 고정된다) 근처인지. 실시간 서버에 닿지 못하면 막지 않는다 (assertInMap과 같다) */
+async function assertAtWorkSpot(acct: string, w: WorkSpot, now: number): Promise<void> {
+  const fresh = await whereOf([acct], true).catch(() => null);
+  if (fresh === null) return presenceFailOpen(acct, now);
+  const p = fresh[acct];
+  if (!p) throw new HttpError(409, "NOT_IN_GAME", NOT_IN_GAME_MSG);
+  if (Math.hypot(p.x - w.x, p.y - w.y) > WORK_SPOT_NEAR) throw new HttpError(409, "NOT_AT_SPOT", WORK_NOT_AT_SPOT_MSG);
+}
+
+/**
+ * 11/30 자동 채집 켜기 (일터 자리 — protocol workZones). 맵이 열려 있고 그 맵에 접속해 그 자리에 서 있어야 하고, 가방에 빈 곳이 있어야 한다.
+ * 켜 둔 자동 낚시·채집이 있으면 정산하고 끝낸다 (한 번에 하나). 같은 자리 한 사람은 실시간 서버 좌석(SPOT_KINDS.work)이 지킨다
+ */
+async function startAutoGather(acct: string, w: WorkSpot, ch: number | null, now: number, ip?: string): Promise<AutoFishResponse> {
+  const zone = workZoneById(w.zone);
+  if (!zone) throw new HttpError(400, "INVALID_INPUT", "여기서는 자동 채집을 할 수 없어요.");
+  if ((zone.map === "camp" && !campOpen()) || (zone.map === "sea" && !seaOpen())) throw new HttpError(409, "MAP_CLOSED", "아직 갈 수 없는 곳이에요.");
+  const store = getForageStore();
+  await assertInMap(acct, zone.map, now);
+  await assertAtWorkSpot(acct, w, now);
+  const bag = (await store.snapshot(acct, kstDay(now), nodeWindow(now))).bag;
+  if (bagCount(bag) >= BAG_MAX) throw new HttpError(409, "BAG_FULL", WORK_BAG_FULL_MSG);
+  const prev = await settleAuto(store, acct, now, true);
+  const session = newAutoSession(newSeed(), w.id, zone.map === "sea" ? "sea" : "valley", ch, now);
+  session.g = zone.kind;
+  for (let i = 0; i < 3 && !(await store.autoSwap(acct, null, JSON.stringify(session))); i++) {
+    const more = await settleAuto(store, acct, now, true);
+    prev.items.push(...more.items);
+    prev.gear.push(...more.gear);
+    prev.missed += more.missed;
+    if (more.full) prev.full = true;
+  }
+  logAutoStop(acct, now, "fishRestart", prev);
+  logMoves([{ a: acct, k: "mv", at: now, m: "fishStart", spot: w.id, ...(ch ? { ch } : {}), src: "s" }]);
+  return autoResponse(store, acct, { ...prev, session, ended: undefined }, now, ip);
+}
+
 /** 정산 (보이는 동안 주기적으로, 숨었다가 돌아오면). 세션이 없으면 auto: null. 11/27 자리를 떠났으면 마지막 신호까지만 치고 끈다 */
 export async function syncAutoFish(acct: string, now = Date.now(), ip?: string): Promise<AutoFishResponse> {
   const store = getForageStore();
@@ -364,7 +415,7 @@ export async function syncAutoFish(acct: string, now = Date.now(), ip?: string):
   if (left) return autoResponse(store, acct, left, now, ip);
   const r = await settleAuto(store, acct, now, false);
   // 11/28 정산하다 끝났으면 (갯바위 물때·좌대 입장권 끝) 기록
-  logAutoStop(acct, now, r.ended === "tide" ? "fishTide" : r.ended === "raft" ? "fishRaftEnd" : "fishSelf", r);
+  logAutoStop(acct, now, r.ended === "tide" ? "fishTide" : r.ended === "raft" ? "fishRaftEnd" : r.ended === "full" ? "workFull" : "fishSelf", r);
   return autoResponse(store, acct, r, now, ip);
 }
 

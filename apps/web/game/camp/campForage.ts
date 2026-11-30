@@ -7,6 +7,7 @@ import type { RealtimeClient } from "../net/RealtimeClient";
 import type { GlyphAtlas } from "../text/GlyphAtlas";
 import type { Interactable } from "../world/layout";
 import { FTEX } from "../world/forage/art";
+import type { WorkZones } from "../world/forage/WorkZones";
 import { Foraging, type ForageZone } from "../world/forage/Foraging";
 import { ensureZoneTextures, ZTEX } from "../world/forage/zoneArt";
 
@@ -139,6 +140,8 @@ export type CampForageDeps = {
 export class CampForage {
   readonly f: Foraging;
   private items: Interactable[] = [];
+  /** 11/30 자동 채집 일터 (장면이 붙인다 — 약초 텃밭 자리 안내·E를 낚시 자리와 같이 고른다) */
+  work: WorkZones | null = null;
 
   constructor(d: CampForageDeps) {
     this.f = new Foraging({ ...d, map: "camp", zone: new CampFishMarkers(d.scene, d.reduced), setItems: (items) => (this.items = items) });
@@ -146,8 +149,8 @@ export class CampForage {
 
   /** (x,y)에서 가장 가까운 낚시 자리·채집 지점 (반지름 안). 11/29 달그늘 소 낚시 바위 자리는 그 바위 윗면에 올라섰을 때만 (물가·물속에서는 안 뜬다) */
   nearest(x: number, y: number): Interactable | null {
-    let best: Interactable | null = null;
-    let bd = Infinity;
+    let best: Interactable | null = this.work?.nearest(x, y) ?? null;
+    let bd = best ? Math.hypot(best.x - x, best.y - y) : Infinity;
     for (const o of this.items) {
       const d = Math.hypot(o.x - x, o.y - y);
       if (o.forage?.startsWith("fish:") && !campFishSpotReach(o.forage.slice(5), x, y)) continue;

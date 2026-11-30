@@ -1,6 +1,7 @@
 import { CAMP_BOUNDS, CAMP_BUS_STOP, CAMP_CLIFF_X0, CAMP_CLIFF_X1, CAMP_FIRE, CAMP_OFFICE, CAMP_OFFICE_H, CAMP_OFFICE_W, CAMP_RES, CAMP_ROAD, CAMP_RES_EMBANK, campCliffEnvelope, campPoolD, inCampStream } from "./camp";
 import { CAMP_LOTS } from "./campHomes";
 import type { Sid } from "./types";
+import { GARDEN_ZONE } from "./workZones";
 
 // 11/17 캠핑장 「눈사람 만들기」 (겨울·크리스마스 판에서만 — 판은 웹이 정하고 서버는 모른다).
 // - 눈더미에서 눈덩이를 집어 굴리고(크기 세 단계) 내려놓고 쌓는다. 11/18부터 이 과정도 같은 캠핑장에 보인다 (아래 「만드는 과정」)
@@ -62,7 +63,7 @@ const inBox = (x: number, y: number, x0: number, y0: number, x1: number, y1: num
  * 11/26 캠핑장 채집 지점 자리 (웹 lib/forage/catalog CAMP_GATHER_NODES와 같은 좌표 — 웹 game/camp/snowman.test가 맞는지 본다).
  * 서버가 눈덩이·눈사람 자리를 볼 때 쓴다
  */
-export const CAMP_FORAGE_SPOTS: readonly (readonly [number, number])[] = [[60, 758], [250, 770], [860, 770], [1238, 560], [1262, 100], [900, 62], [330, 40], [560, 780], [456, 492], [750, 506], [314, 300], [120, 766], [420, 780], [958, 788], [1262, 420], [1100, 40], [1222, 298], [612, 782], [1186, 781], [870, 240], [564, 440], [426, 238], [840, 250], [508, 362], [774, 360], [930, 330], [1262, 200], [440, 596], [1000, 582], [180, 780], [700, 780], [1010, 775], [30, 600], [1262, 700], [330, 770], [600, 500], [716, 560], [610, 590], [714, 624], [604, 420], [720, 470], [608, 554], [700, 700], [590, 740], [690, 746]];
+export const CAMP_FORAGE_SPOTS: readonly (readonly [number, number])[] = [[60, 758], [250, 770], [860, 770], [1238, 560], [1262, 100], [900, 62], [330, 40], [560, 780], [456, 492], [750, 506], [314, 300], [120, 766], [420, 780], [880, 786], [1262, 420], [1100, 40], [1222, 298], [612, 782], [1186, 781], [870, 240], [564, 440], [426, 238], [840, 250], [508, 362], [774, 360], [930, 330], [1262, 200], [440, 596], [1000, 582], [180, 780], [700, 780], [1076, 784], [30, 600], [1262, 700], [330, 770], [600, 500], [716, 560], [610, 590], [714, 624], [604, 420], [720, 470], [608, 554], [700, 700], [590, 740], [690, 746]];
 /**
  * 11/26 눈덩이·눈사람은 채집 지점과 이만큼 떨어진다 — 붙어 있으면 「E 약초 캐기」 안내가 덩이 안내(다시 들기·허물기)를 가렸다.
  * 덩이 안내 거리(웹 SNOW_REACH 20) + 지점 닿는 거리(14) + 지점 E 자리가 6px 아래인 몫
@@ -89,6 +90,9 @@ export function campSnowSpotOk(x: number, y: number): boolean {
   if (campPoolD(x, y) < 1.08) return false;
   if (inBox(x, y, CAMP_RES.x0 - CAMP_RES_EMBANK - 4, CAMP_RES.y0 - CAMP_RES_EMBANK - 4, CAMP_RES.x1 + CAMP_RES_EMBANK + 4, CAMP_RES.y1 + CAMP_RES_EMBANK + 4)) return false;
   for (const l of CAMP_LOTS) if (inBox(x, y, l.x - 2, l.y - 2, l.x + l.w + 2, l.y + l.h + 2)) return false;
+  // 11/30 약초 텃밭 일터 (울타리 안 일터 자리·문 앞 — 눈사람이 자리를 막지 않게)
+  const G = GARDEN_ZONE.area;
+  if (inBox(x, y, G.x - 10, G.y - 16, G.x + G.w + 10, G.y + G.h + 10)) return false;
   // 11/26 채집 지점 둘레 (안내가 겹치지 않게)
   for (const [nx, ny] of CAMP_FORAGE_SPOTS) if (Math.hypot(x - nx, y - ny) < SNOW_NODE_GAP) return false;
   return true;

@@ -1,4 +1,4 @@
-import { autoCatchLine, gotCosmetic, raftGearText } from "@/lib/forage/auto";
+import { autoCatchLine, autoGatherLine, gotCosmetic, raftGearText } from "@/lib/forage/auto";
 import { speciesById } from "@/lib/forage/catalog";
 import { sunkenText } from "@/lib/forage/sunken";
 import type { AutoFishResponse, DexGain } from "@/lib/forage/types";
@@ -48,7 +48,9 @@ export const AUTO_GEAR_TOAST_MS = 8_000;
 export function toastAutoCatch(r: AutoFishResponse): void {
   noteDexGain(r.dex, false);
   const name = (id: string) => speciesById(id)?.name ?? id;
-  const line = autoCatchLine(r.items, name, r.dex);
+  // 11/30 자동 채집(일터)은 「3개 · 몽돌 외 2」 (물고기가 하나도 없으면 채집 줄)
+  const gather = r.auto?.work !== undefined || (r.items.length > 0 && r.items.every((it) => speciesById(it.id)?.cat !== "fish"));
+  const line = gather ? autoGatherLine(r.items, name, r.dex) : autoCatchLine(r.items, name, r.dex);
   if (line) showToast(`${line}${r.full ? " · 가방 가득" : ""}`, AUTO_FISH_TOAST_MS);
   for (const g of r.gear ?? []) showToast(sunkenText(g, name), AUTO_GEAR_TOAST_MS);
   for (const g of r.raftGear ?? []) showToast(raftGearText(g), AUTO_GEAR_TOAST_MS);

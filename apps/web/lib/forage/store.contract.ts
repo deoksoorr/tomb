@@ -22,7 +22,7 @@ export function contract(make: () => ForageStore, cleanup?: (ids: string[]) => P
     const a = acct();
     const s = await store.snapshot(a, DAY, 1);
     const pay = { settled: null, pending: {}, paid: {}, marks: [] };
-    expect(s).toEqual({ bag: {}, dex: {}, claims: {}, pay, day: { fish: 0, gather: 0, auto: 0 }, took: [] });
+    expect(s).toEqual({ bag: {}, dex: {}, claims: {}, pay, day: { fish: 0, gather: 0, auto: 0, autoG: 0 }, took: [] });
     expect(await store.dex(a)).toEqual({ dex: {}, claims: {}, pay });
   });
 
@@ -76,7 +76,7 @@ export function contract(make: () => ForageStore, cleanup?: (ids: string[]) => P
 
   it("today: 오늘 기록·이번 묶음의 캔 자리 기록은 snapshot과 같다", async () => {
     const a = acct();
-    expect(await store.today(a, DAY, 3)).toEqual({ day: { fish: 0, gather: 0, auto: 0 }, took: [] });
+    expect(await store.today(a, DAY, 3)).toEqual({ day: { fish: 0, gather: 0, auto: 0, autoG: 0 }, took: [] });
     await store.grant(a, DAY, "gather", [{ id: "h_mugwort", size: 0 }], 99, { window: 3, node: "n_a" });
     await store.grant(a, DAY, "fish", [{ id: "f_carp", size: 400 }], 99);
     const t = await store.today(a, DAY, 3);
@@ -174,11 +174,27 @@ export function contract(make: () => ForageStore, cleanup?: (ids: string[]) => P
     expect((await store.snapshot(a, DAY, 1)).bag).toEqual({ f_carp: 1 });
   });
 
+  it("11/30 자동 채집 지급(gather)은 그날 autoG만 센다 (낚은 수·채집 수·자동 낚시 수는 그대로) · 도감은 채운다 · 가방이 차면 쉰다", async () => {
+    const a = acct();
+    const r = await store.grantAuto(a, DAY, [{ id: "o_mongdol", size: 0 }, { id: "o_mongdol", size: 0 }], 99, "gather");
+    expect(r.map((x) => [x.kept, x.isNew])).toEqual([
+      [true, true],
+      [true, false],
+    ]);
+    const s = await store.snapshot(a, DAY, 1);
+    expect(s.day).toEqual({ fish: 0, gather: 0, auto: 0, autoG: 2 });
+    expect(s.bag).toEqual({ o_mongdol: 2 });
+    expect(s.dex.o_mongdol?.n).toBe(2);
+    // 기본(fish)은 예전 그대로
+    await store.grantAuto(a, DAY, [{ id: "f_carp", size: 100 }], 99);
+    expect((await store.snapshot(a, DAY, 1)).day).toEqual({ fish: 1, gather: 0, auto: 1, autoG: 2 });
+  });
+
   it("오늘 낚은 수 더하기·예전 단계 보상 표시는 한 번만", async () => {
     const a = acct();
     await store.addDay(a, DAY, "fish", 2);
     await store.addDay(a, DAY, "fish", 1);
-    expect((await store.snapshot(a, DAY, 1)).day).toEqual({ fish: 3, gather: 0, auto: 0 });
+    expect((await store.snapshot(a, DAY, 1)).day).toEqual({ fish: 3, gather: 0, auto: 0, autoG: 0 });
     expect(await store.claimDex(a, "fish:25", DAY)).toBe(true);
     expect(await store.claimDex(a, "fish:25", DAY)).toBe(false);
     expect((await store.dex(a)).claims).toEqual({ "fish:25": DAY });
@@ -203,8 +219,8 @@ export function contract(make: () => ForageStore, cleanup?: (ids: string[]) => P
 
   it("11/19 가방 전체 한도: 물고기·채집물 합이 BAG_MAX면 직접 잡은 것은 놓아주고(도감은 남김) 자동 낚시는 쉰다", async () => {
     const a = acct();
-    const ids = ["f_carp", "f_crucian", "f_catfish", "f_trout"];
-    // 종마다 99까지 → 넷이면 396이라 BAG_MAX(300)에서 막힌다
+    const ids = ["f_carp", "f_crucian", "f_catfish", "f_bluegill", "f_minnow", "f_trout"];
+    // 종마다 99까지 → 여섯이면 594라 BAG_MAX(11/30 500)에서 막힌다
     for (const id of ids) await store.grant(a, DAY, "fish", Array.from({ length: 99 }, () => ({ id, size: 100 })), 99);
     let s = await store.snapshot(a, DAY, 1);
     expect(Object.values(s.bag).reduce((n, v) => n + v, 0)).toBe(BAG_MAX);

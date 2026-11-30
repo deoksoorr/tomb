@@ -5,7 +5,7 @@ import { SEA_TIDE_OUT_MSG, type FishWater } from "@tomb/protocol";
 import { bridge, type ForageRodPhase } from "@/game/bridge";
 import { errorMessage } from "@/lib/api";
 import { onBackgroundChange } from "@/lib/background";
-import { AUTO_HIT_SLACK_MS, AUTO_SYNC_MS, autoChipText, autoEndText, autoTip, fishPanelOf, RAFT_AUTO_ONLY_MSG, RAFT_SPEED_TEXT } from "@/lib/forage/auto";
+import { AUTO_HIT_SLACK_MS, AUTO_SYNC_MS, autoChipText, autoEndText, autoSessionGot, autoTip, fishPanelOf, RAFT_AUTO_ONLY_MSG, RAFT_SPEED_TEXT } from "@/lib/forage/auto";
 import { BAG_MAX, bagCount, GRADE_LABEL, speciesById, WATER_LABEL } from "@/lib/forage/catalog";
 import { forageApi } from "@/lib/forage/client";
 import { sunkenText } from "@/lib/forage/sunken";
@@ -72,6 +72,8 @@ export default function FishingPanel({
   const autoRef = useRef<AutoFishStatus | null>(null);
   /** 11/28 이번에 켠 자동 낚시로 낚은 수 (끝날 때 「자동 낚시 끝. N마리 낚았어요.」) — 정산 응답마다 더한다 */
   const autoCaught = useRef(0);
+  /** 11/30 칩·작은 창의 「자동 낚시 중 N마리」 = 이번 세션에서 낚은 수 (운영자: 새 자리에서 켜면 0부터 — 하루 합계가 아니다) */
+  const [sessionCaught, setSessionCaught] = useState(0);
   const [nextAt, setNextAt] = useState(0);
   const [clock, setClock] = useState(0);
   // 11/22 터치 화면(폰·태블릿): 자동 낚시가 도는 동안 창을 접어 왼쪽 위 칩 한 줄로 (눌러 펼치면 지금 창, [접기]로 다시)
@@ -188,7 +190,8 @@ export default function FishingPanel({
     const wasOn = autoRef.current !== null;
     forageStore.set(r.state);
     toastAutoCatch(r);
-    autoCaught.current += r.items.length + r.gear.length;
+    autoCaught.current = autoSessionGot(autoCaught.current, r);
+    setSessionCaught(autoCaught.current);
     if (wasOn && !r.auto) showToast(autoEndText(autoCaught.current));
     const won = r.gear.find((g) => g.kept);
     if (won) {
@@ -235,6 +238,7 @@ export default function FishingPanel({
       .then((r) => {
         applyAuto(r);
         autoCaught.current = 0;
+        setSessionCaught(0);
         if (!r.auto) return;
         go("ready");
         rod("wait");
@@ -316,7 +320,7 @@ export default function FishingPanel({
         .then((r) => {
           forageStore.set(r.state);
           toastAutoCatch(r);
-          showToast(autoEndText(autoCaught.current + r.items.length + r.gear.length));
+          showToast(autoEndText(autoSessionGot(autoCaught.current, r)));
         })
         .catch(() => {
           // 다음에 들어오면 ForageLayer가 정산한다
@@ -463,7 +467,7 @@ export default function FishingPanel({
 
   // 11/22 터치 화면: 자동 낚시 중엔 창 대신 왼쪽 위 칩 한 줄 [● 자동 낚시 중 3마리][끄기] — 왼쪽 위 칩 묶음(TopLeftCluster)의 긴급 의뢰 옆
   if (coarse && auto && !unfold) {
-    const chip = autoChipText(auto.today, auto.nextInMs == null ? null : nextAt - clock, bagFull, auto.raft ? auto.every : undefined);
+    const chip = autoChipText(sessionCaught, auto.nextInMs == null ? null : nextAt - clock, bagFull, auto.raft ? auto.every : undefined);
     return (
       <TopLeftItem kind="fish">
         <div className={s.autoChip} role="region" aria-label="자동 낚시">
@@ -485,7 +489,7 @@ export default function FishingPanel({
   // 11/22 데스크톱 자동 낚시 중: 안내·다른 단추 없이 제목 · 상태 한 줄 · [자동 낚시 끄기]만 (사용자). 끄면 원래 창으로.
   // 일어나기는 Esc·방향키로 되니 뺐다. 끄기가 안 됐으면 상태 줄에 까닭을
   if (!coarse && auto) {
-    const chip = autoChipText(auto.today, auto.nextInMs == null ? null : nextAt - clock, bagFull, auto.raft ? auto.every : undefined);
+    const chip = autoChipText(sessionCaught, auto.nextInMs == null ? null : nextAt - clock, bagFull, auto.raft ? auto.every : undefined);
     return (
       <div className={cx(s.dock, s.dockAuto)} role="region" aria-label="자동 낚시">
         <div className={s.dockHead}>
@@ -530,8 +534,8 @@ export default function FishingPanel({
           {bagFull
             ? `자동 낚시 중 · 가방이 가득 차서 쉬는 중이에요`
             : auto.raft
-              ? `좌대 자동 낚시 중 · ${RAFT_SPEED_TEXT} · 오늘 ${auto.today}마리`
-              : `자동 낚시 중 · 오늘 ${auto.today}마리`}
+              ? `좌대 자동 낚시 중 · ${RAFT_SPEED_TEXT} · ${sessionCaught}마리`
+              : `자동 낚시 중 · ${sessionCaught}마리`}
         </p>
       )}
       {phase === "reel" && (

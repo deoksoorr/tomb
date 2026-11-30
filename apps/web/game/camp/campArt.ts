@@ -1217,22 +1217,33 @@ export function npcArt(id: CampNpcId, concept: MapConcept = "default"): ArtOut {
   return { grid: g, frameW: NPC_W, frameH: NPC_H };
 }
 
-/** 다람쥐 2프레임 (12×10) */
+/** 다람쥐 그림 둘레 빈 칸 (좌우 같은 폭 · 위만 — 원점 바닥 가운데라 맵 자리·뒤집기 그대로) */
+export const SQUIRREL_PAD = 2;
+/** 다람쥐 한 프레임 (그림 12×10 + 둘레 빈 칸) */
+export const SQUIRREL_W = 12 + 2 * SQUIRREL_PAD;
+export const SQUIRREL_H = 10 + SQUIRREL_PAD;
+/**
+ * 다람쥐 2프레임.
+ * 11/30 운영자 「캠핑장 다람쥐 꼬리가 잘려 보인다」: 12×10 칸에 꼬리를 맨 윗줄·왼쪽 끝 열까지 칠해 윤곽 둘 자리가 없었고,
+ * 둘째 프레임 꼬리 윤곽이 첫 프레임 오른쪽 끝 열로 넘어가 있었다. 그림은 그대로 두고 프레임마다 둘레에 빈 칸을 둘렀다
+ */
 export function squirrelArt(): ArtOut {
-  const g = new Grid(24, 10);
+  const P = SQUIRREL_PAD;
+  const g = new Grid(SQUIRREL_W * 2, SQUIRREL_H);
   for (let f = 0; f < 2; f++) {
-    const ox = f * 12;
+    const ox = f * SQUIRREL_W + P;
+    const oy = P;
     const lift = f;
-    g.ellipse(ox + 5, 6 - lift, 3, 2.2, 0xc8743a); // 몸
-    g.ellipse(ox + 8, 4 - lift, 1.8, 1.6, 0xc8743a); // 머리
-    g.set(ox + 9, 3 - lift, 0x2a1a10);
-    g.set(ox + 8, 2 - lift, 0xa85a2a); // 귀
-    g.ellipse(ox + 2, 3 + lift, 2.2, 3, 0xe09a52); // 꼬리
-    g.set(ox + 1, 1 + lift, 0xf2c070);
-    g.set(ox + 6, 8, 0x8a4a22);
+    g.ellipse(ox + 5, oy + 6 - lift, 3, 2.2, 0xc8743a); // 몸
+    g.ellipse(ox + 8, oy + 4 - lift, 1.8, 1.6, 0xc8743a); // 머리
+    g.set(ox + 9, oy + 3 - lift, 0x2a1a10);
+    g.set(ox + 8, oy + 2 - lift, 0xa85a2a); // 귀
+    g.ellipse(ox + 2, oy + 3 + lift, 2.2, 3, 0xe09a52); // 꼬리
+    g.set(ox + 1, oy + 1 + lift, 0xf2c070);
+    g.set(ox + 6, oy + 8, 0x8a4a22);
   }
   g.outline(OUT);
-  return { grid: g, frameW: 12, frameH: 10 };
+  return { grid: g, frameW: SQUIRREL_W, frameH: SQUIRREL_H };
 }
 
 // ── 하늘·효과 ──

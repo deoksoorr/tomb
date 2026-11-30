@@ -60,7 +60,7 @@ describe("자동 낚시 정산", () => {
     expect(n).toBeLessThan(tries(30 * MIN));
     expect(caught(await syncAutoFish(a, T0 + 30 * MIN))).toBe(0);
     const st = rs[rs.length - 1];
-    expect(st.state.today).toEqual({ fish: n, gather: 0, auto: n });
+    expect(st.state.today).toEqual({ fish: n, gather: 0, auto: n, autoG: 0 });
     expect(st.auto?.today).toBe(n);
   });
 

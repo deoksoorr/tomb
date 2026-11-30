@@ -53,6 +53,8 @@ export type Snapshot = {
   took: string[];
 };
 export type DayField = keyof LifeDay;
+/** 자동 지급을 어느 그날 기록에 세는지 (store grantAuto) */
+export type AutoField = "fish" | "gather";
 
 const USED_TTL_SEC = 86_400;
 const DAY_TTL_SEC = 2 * 86_400;
@@ -135,7 +137,11 @@ export interface ForageStore {
    * id가 "@"로 시작하면(물에 빠진 꾸미기 자리) 낚은 수만 세고 가방·도감은 건드리지 않는다.
    * 11/19 가방이 BAG_MAX만큼 차 있으면 그 뒤로는 쉰다 (rest: 아무것도 세지 않고 가방·도감도 그대로)
    */
-  grantAuto(acct: string, day: string, items: GrantItem[], stackMax: number): Promise<Granted[]>;
+  /**
+   * 자동 낚시·11/30 자동 채집 지급 (가방이 차 있으면 쉰다 — rest). field "fish" = 그날 낚은 수(fish)·자동 낚시 수(auto)를,
+   * "gather" = 자동 채집 수(autoG)만 센다 (채집 수 gather·첫 걸음·채집 미션에는 넣지 않는다). 도감은 둘 다 채운다
+   */
+  grantAuto(acct: string, day: string, items: GrantItem[], stackMax: number, field?: AutoField): Promise<Granted[]>;
 }
 
 export const lk = {
@@ -178,7 +184,7 @@ export function settleAmounts(has: (id: string) => boolean, claimed: (key: strin
   return owed;
 }
 
-const emptyDay = (): LifeDay => ({ fish: 0, gather: 0, auto: 0 });
+const emptyDay = (): LifeDay => ({ fish: 0, gather: 0, auto: 0, autoG: 0 });
 
 /** dex 해시(n:/max:/first: 필드) → 칸별 기록 */
 export function dexFromHash(h: Record<string, string>): Record<string, DexEntry> {
@@ -480,7 +486,7 @@ export class MemoryForageStore implements ForageStore {
     return true;
   }
 
-  async grantAuto(acct: string, day: string, items: GrantItem[], stackMax: number) {
+  async grantAuto(acct: string, day: string, items: GrantItem[], stackMax: number, field: AutoField = "fish") {
     const dk = lk.day(acct, day);
     const d = this.days.get(dk) ?? emptyDay();
     const a = this.acct(acct);
@@ -488,8 +494,11 @@ export class MemoryForageStore implements ForageStore {
     const out = items.map(({ id, size }) => {
       // 11/19 가방이 차 있으면 쉰다 (세지도 넣지도 않는다)
       if (total >= BAG_MAX) return { id, size, kept: false, isNew: false, record: false, rest: true };
-      d.fish++;
-      d.auto++;
+      if (field === "gather") d.autoG++;
+      else {
+        d.fish++;
+        d.auto++;
+      }
       if (id.startsWith("@")) return { id, size, kept: false, isNew: false, record: false };
       const have = a.bag.get(id) ?? 0;
       const kept = have < stackMax;
@@ -674,14 +683,15 @@ if ARGV[2] == '' then redis.call('DEL', KEYS[1]) else redis.call('SET', KEYS[1],
 return 1
 `;
 
-// KEYS: bag, dex, day, dexpay  ARGV: day, stackMax, dayTtl, (id, size, cat, 보상)...
+// KEYS: bag, dex, day, dexpay  ARGV: day, stackMax, dayTtl, (id, size, cat, 보상)..., field (11/30 맨 끝 — "fish"면 fish·auto, "gather"면 autoG만 센다)
 // 전부 넣는다 (11/19 하루 한도를 없애며 오늘 수를 읽던 HGET 2번을 뺐다). 돌려주는 값: 넣은 아이템마다 "id:{kept}{isNew}{record}"
 // (도감 최대 크기도 GRANT_LUA처럼 기록한다. 최대어 순위에는 넣지 않는다 — 그건 직접 낚은 것만). "@"로 시작하는 id(물에 빠진 꾸미기 자리)는 수만 센다 → "id:0000"
 // 11/19 가방 전체가 BAG_MAX만큼 차 있으면 그 뒤로는 쉰다 → "id:0001" (오늘 수·가방·도감 모두 그대로)
 // 처음 등록 보상은 GRANT_LUA와 같다 (정산한 계정만 p:{cat}에)
 export const GRANT_AUTO_LUA = `
 local settled = redis.call('HEXISTS', KEYS[4], 'settled') == 1
-local room = (#ARGV - 3) / 4
+local room = (#ARGV - 4) / 4
+local field = ARGV[#ARGV]
 local out = {}
 if room <= 0 then return out end
 local total = 0
@@ -723,8 +733,12 @@ for j = 0, room - 1 do
   out[#out + 1] = id .. ':' .. kept .. isNew .. rec .. rest
 end
 if counted > 0 then
-  redis.call('HINCRBY', KEYS[3], 'fish', counted)
-  redis.call('HINCRBY', KEYS[3], 'auto', counted)
+  if field == 'gather' then
+    redis.call('HINCRBY', KEYS[3], 'autoG', counted)
+  else
+    redis.call('HINCRBY', KEYS[3], 'fish', counted)
+    redis.call('HINCRBY', KEYS[3], 'auto', counted)
+  end
   redis.call('EXPIRE', KEYS[3], tonumber(ARGV[3]))
 end
 return out
@@ -1004,11 +1018,11 @@ export class RedisForageStore implements ForageStore {
     return Number(r) === 1;
   }
 
-  async grantAuto(acct: string, day: string, items: GrantItem[], stackMax: number) {
+  async grantAuto(acct: string, day: string, items: GrantItem[], stackMax: number, field: AutoField = "fish") {
     if (!items.length) return [];
     // 11/22 자동 낚시는 늘 보통 (등급을 넘겨도 버린다)
     items = items.map(({ id, size }) => ({ id, size }));
-    const argv = [day, String(stackMax), String(DAY_TTL_SEC), ...grantArgs(items)];
+    const argv = [day, String(stackMax), String(DAY_TTL_SEC), ...grantArgs(items), field];
     const r = await this.redis.eval<string[], unknown>(GRANT_AUTO_LUA, [lk.bag(acct), lk.dex(acct), lk.day(acct, day), lk.pay(acct)], argv);
     if (!Array.isArray(r)) return [];
     return parseGranted(r, items.slice(0, r.length)) ?? [];

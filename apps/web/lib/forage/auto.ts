@@ -1,5 +1,5 @@
-import { campRaftOfSpot, RAFT_AUTO_EVERY_MS, RAFT_GEAR_TIER_NAME, type FishWater, type RaftGearTier } from "@tomb/protocol";
-import { GRADE_LABEL, WATER_WHERES, type Species } from "./catalog";
+import { campRaftOfSpot, RAFT_AUTO_EVERY_MS, RAFT_GEAR_TIER_NAME, tideOpen, workZoneById, type FishWater, type RaftGearTier, type WorkKind, type WorkZoneId } from "@tomb/protocol";
+import { GATHER_NODES, GRADE_LABEL, NODE_CAT, nodeOnMap, nodeWheres, WATER_WHERES, type Species, type Where } from "./catalog";
 import { BITE_MAX_MS, BITE_MIN_MS, candidates, conditionsAt, hash01, reelMinMs, rollSize10, sizeText, weightOf, type Cond } from "./rules";
 
 // 자동 낚시 규칙 (순수 함수 — 서버가 쓰고 테스트한다).
@@ -67,6 +67,11 @@ export type AutoSession = {
   every?: number;
   /** 11/27 내 좌대(입장권) 세션: end가 입장권 끝 (끝나면 ended "raft", 연장하면 end를 늘린다) */
   raft?: { ch: number; n: number };
+  /**
+   * 11/30 자동 채집 세션 (일터 자리 — protocol workZones). 있으면 물고기 대신 그 일터 갈래 채집물을 굴린다 (water는 쓰지 않는 자리 값).
+   * 접속 구간·신호·30초마다·25%·정산은 자동 낚시와 똑같다. 가방이 가득 차면 쉬지 않고 끝난다 (ended "full" — 화면이 일터 밖으로 내보낸다)
+   */
+  g?: WorkKind;
 };
 
 /** 그 세션의 찌 올리는 간격 */
@@ -185,6 +190,73 @@ export function rollAutoCatch(seed: number, k: number, water: FishWater, at: num
   const s = pickAuto(autoCandidates(water, cond), hash01(`auto|${seed}|${k}|sp`));
   if (!s) return null;
   return { id: s.id, size: rollSize10(s, hash01(`auto|${seed}|${k}|sz`)), at };
+}
+
+// ── 11/30 자동 채집 (일터 자리) ──
+
+/**
+ * 발굴 현장 갯벌 규칙 (운영자 기본값): 발굴 현장은 만조 물가 위라 물때와 상관없이 늘 캔다.
+ * 모래 발굴품은 늘, 갯벌(where "flat") 조개·게는 물이 빠져 갯벌 구멍이 열린 동안(protocol tideOpen — 갯벌 구멍과 같은 계산)만 섞인다.
+ * false로 바꾸면 갯벌 것도 늘 섞인다
+ */
+export const DIG_SITE_FLAT_ONLY_AT_LOW_TIDE = true;
+
+const workWheresCache = new Map<WorkZoneId, readonly Where[]>();
+/** 그 일터가 뽑는 곳 = 그 맵 같은 갈래 손 채집 지점들의 곳 합 (발굴 현장 = 바닷가 모래 파기 지점, 채석장 = 바닷가 광석 지점, 텃밭 = 캠핑장 약초 지점). 곤충·갯벌 구멍·갈매기 깃털은 없다 */
+export function workWheres(zone: WorkZoneId): readonly Where[] {
+  const hit = workWheresCache.get(zone);
+  if (hit) return hit;
+  const z = workZoneById(zone);
+  if (!z) return [];
+  const set = new Set<Where>();
+  for (const n of GATHER_NODES) if (nodeOnMap(n, z.map) && n.kind === z.kind) for (const w of nodeWheres(n)) set.add(w);
+  const out = [...set];
+  workWheresCache.set(zone, out);
+  return out;
+}
+
+/** at 시각에 그 일터가 뽑는 곳 (발굴 현장은 물이 빠진 동안 갯벌도 — DIG_SITE_FLAT_ONLY_AT_LOW_TIDE) */
+export function workPoolWheres(zone: WorkZoneId, at: number): readonly Where[] {
+  const base = workWheres(zone);
+  if (zone !== "dig") return base;
+  return !DIG_SITE_FLAT_ONLY_AT_LOW_TIDE || tideOpen(at) ? [...base, "flat"] : base;
+}
+
+/** 그 일터 갈래 (발굴품·광석·약초) */
+export const workCatOf = (kind: WorkKind) => NODE_CAT[kind];
+
+/** at 시각·조건에 그 일터에서 나올 수 있는 것 */
+export const autoGatherCandidates = (zone: WorkZoneId, at: number, cond: Cond): Species[] => {
+  const z = workZoneById(zone);
+  return z ? candidates(workCatOf(z.kind), workPoolWheres(zone, at), cond) : [];
+};
+
+/** k번째 시도에 캔 것 (그 시각 조건으로, 시드 + 번호로 결정적 — 물고기와 다른 해시 키). 크기는 없다 */
+export function rollAutoGather(seed: number, k: number, zone: WorkZoneId, at: number, cond: Cond = conditionsAt(at)) {
+  const s = pickAuto(autoGatherCandidates(zone, at, cond), hash01(`autog|${seed}|${k}|sp`));
+  return s ? { id: s.id, size: 0, at } : null;
+}
+
+/** 자동 채집 창 한 줄: 「자동 채집 중 · 3개」 (이번 세션에서 캔 수) */
+export const autoGatherChipText = (got: number): { head: string; count: string } => ({ head: "자동 채집 중", count: `${got}개` });
+/**
+ * 11/30 이번 세션에서 낚은·캔 수 (창의 「자동 … 중 N」과 끝 알림 「… N개 캤어요」): 켜는 응답이면 0부터 —
+ * 켜는 응답의 items에는 앞 세션(다른 자리·맵에서 켜 둔 것)을 정산한 것이 딸려 오므로 세지 않는다. 그 뒤 정산·끄기 응답마다 더한다.
+ * (서버 today는 그날 합계라 자리를 옮겨도 이어진다 — 창에 쓰지 않는다)
+ */
+export function autoSessionGot(prev: number, r: { items: readonly unknown[]; gear?: readonly unknown[] }, start = false): number {
+  return start ? 0 : prev + r.items.length + (r.gear?.length ?? 0);
+}
+/** 자동 채집이 끝날 때 한 줄 */
+export const autoGatherEndText = (got: number): string => (got > 0 ? `자동 채집 끝. ${got}개 캤어요.` : "자동 채집 끝");
+/** 자동 채집 알림 한 줄: 하나면 「몽돌」, 여럿이면 「3개 · 몽돌 외 2」, 새 도감이면 「 · 새 도감 +3P」 */
+export function autoGatherLine(items: readonly { id: string; isNew: boolean }[], nameOf: (id: string) => string, dex?: { earned: number; pending: number }): string {
+  if (!items.length) return "";
+  const first = [...items].sort((a, b) => Number(b.isNew) - Number(a.isNew))[0];
+  const head = items.length === 1 ? nameOf(first.id) : `${items.length}개 · ${nameOf(first.id)} 외 ${items.length - 1}`;
+  if (!items.some((i) => i.isNew)) return head;
+  const earned = dex?.earned ?? 0;
+  return `${head} · 새 도감${earned > 0 ? ` +${earned}P` : dex?.pending ? " (보상은 도감 창에서)" : ""}`;
 }
 
 /**

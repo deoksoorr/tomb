@@ -110,9 +110,10 @@ describe("언젠가 캠핑장 배치", () => {
     }
   });
 
-  it("캠프파이어 존 통나무 12 · 작은 불 넷 · 폭포 다리 · 족욕탕에 걸어서 간다", () => {
+  it("캠프파이어 존 통나무 12 · 작은 불 셋 · 폭포 다리 · 족욕탕에 걸어서 간다 (11/30 해먹 쉼터 통나무 qP4는 텃밭이 되어 뺐다)", () => {
     expect(CAMP_FURNITURE.filter((f) => f.id.startsWith("qL"))).toHaveLength(12);
-    for (const id of ["qS1", "qS4", "qP1-0", "qP3-1", "qP4", "qG1", "qG4", "qW1-0", "qW2-1", "qT1", "qT8", "qT9", "qK1-0"]) {
+    expect(CAMP_FURNITURE.some((f) => f.id === "qP4")).toBe(false);
+    for (const id of ["qS1", "qS4", "qP1-0", "qP3-1", "qG1", "qG4", "qW1-0", "qW2-1", "qT1", "qT8", "qT9", "qK1-0"]) {
       const s = CAMP_SEATS.find((x) => x.id === id)!;
       expect(s, id).toBeTruthy();
       expect(reachableNear(s.x + (s.standDx ?? 0), s.y + (s.standDy ?? STAND_DY), 10), id).toBe(true);
