@@ -21,7 +21,7 @@ import type { Lighting } from "../Lighting";
 //  E → 자리에 선다(서버 좌석 SPOT_KINDS.work, 한 자리 한 사람) → UI(WorkPanel)가 자동 채집을 켠다 → 서 있는 동안 도구 동작을 아바타 위에 얹는다.
 //  움직이거나(조이스틱·방향키) 창에서 끄면 물러난다 (stand — 서 있기와 같은 상태라 MOVE만으로는 자리가 안 놓인다).
 //  가방이 가득 차면 UI가 work:eject → 자리에서 물러나 일터 밖(eject)에 선다.
-// 누가 선 자리(내 것·다른 사람)마다 도구 동작을 그리고, 빈자리엔 세워 둔 도구를 보인다. 이름표 아래 「빈자리 n/6」.
+// 누가 선 자리(내 것·다른 사람)마다 도구 동작을 그리고, 빈자리엔 세워 둔 도구를 보인다. 이름표 아래 「빈자리 n」 (11/30 운영자: 「n/6」 대신 남은 수만, 없으면 「빈자리 없음」).
 
 const NO_SEATS: ReadonlyMap<string, Sid> = new Map();
 const TEX = (k: string) => `work-${k}`;
@@ -333,7 +333,7 @@ export class WorkZones {
       }
       if (free !== z.lastFree) {
         z.lastFree = free;
-        z.count.setText(free > 0 ? `빈자리 ${free}/${z.zone.spots.length}` : `빈자리 없음 0/${z.zone.spots.length}`).setTint(free > 0 ? 0xa8f0a0 : 0xff9a8a);
+        z.count.setText(free > 0 ? `빈자리 ${free}` : "빈자리 없음").setTint(free > 0 ? 0xa8f0a0 : 0xff9a8a);
       }
     }
     for (const [id, img] of this.tools) if (!used.has(id)) img.setVisible(false);
