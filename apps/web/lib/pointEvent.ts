@@ -132,6 +132,12 @@ export function pointEventBanner(ev: PointEvent, now: number): string {
   return ev.endAt === null ? head : `${head} ${pointEventEndText(ev.endAt, now)}까지`;
 }
 
+/** 12/01 폰(터치 화면) 안내 띠 짧은 문구: 항목 목록은 빼고 한 줄에 들어가게 — "포인트 2배 이벤트 · 내일 새벽 5시까지" (전체 문구는 칩 aria-label·내 정보 [혜택] 탭) */
+export function pointEventBannerShort(ev: PointEvent, now: number): string {
+  const head = `포인트 ${ev.mult}배 이벤트`;
+  return ev.endAt === null ? `${head} 중` : `${head} · ${pointEventEndText(ev.endAt, now)}까지`;
+}
+
 /** 12/01 터치 화면 안내 띠는 처음 이만큼만 보여 주고 접는다 (작은 지도를 펼친 폰에서 자리를 많이 차지했다) */
 export const POINT_EVENT_PEEK_MS = 8_000;
 

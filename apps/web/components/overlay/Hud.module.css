@@ -87,11 +87,6 @@
   pointer-events: none;
 }
 
-.compactStack > .eventCompact {
-  position: static;
-  max-width: 100%;
-  transform: none;
-}
 
 /* 포인트 배수 이벤트 안내 띠 (PointEventBadge): 채널 줄 아래 가운데, 촛불 색 글자 */
 .event {
@@ -103,11 +98,14 @@
 
 /* 터치 화면: 위 가장자리 바 바로 아래 가운데 (바의 배치에 끼지 않게 띄운다). 좁으면 두 줄 */
 /* 11/30 오른쪽 위 작은 지도를 펼치면 그 아래로도 (--minimap-bottom — 세로 폰 마을·캠핑장에서 띠가 지도 왼쪽을 덮었다. 물때 묶음 .compactStack과 같은 규칙) */
-.eventCompact {
+/* 12/01 .event.eventCompact (두 칸): ui.top(높이 고정·한 줄·inline-flex)보다 늘 앞서게 — 실서버 CSS 묶음 순서에서 ui.top이 이겨 띠가 한 줄로 양옆이 잘렸다 */
+.event.eventCompact {
   position: absolute;
   top: max(calc(var(--top-h) + 6px), calc(var(--tl-bottom, 0px) - var(--safe-top) + 6px), calc(var(--minimap-bottom, 0px) - var(--safe-top) + 6px));
   left: 50%;
-  max-width: calc(100% - 16px);
+  display: block;
+  width: max-content;
+  max-width: min(320px, calc(100vw / var(--uz) - var(--safe-left) - var(--safe-right) - 16px));
   height: auto;
   min-height: 0;
   padding-block: 4px;
@@ -116,6 +114,11 @@
   line-height: 1.35;
   white-space: normal;
   text-align: center;
+}
+
+/* 12/01 바닷가: 물때 줄(.compactStack, 같은 top)이 있으면 그 아래로 (물때 줄 높이 약 23px + 4px) */
+:root:has(.tideCompact) .event.eventCompact {
+  top: calc(max(calc(var(--top-h) + 6px), calc(var(--tl-bottom, 0px) - var(--safe-top) + 6px), calc(var(--minimap-bottom, 0px) - var(--safe-top) + 6px)) + 27px);
 }
 
 /* 12/01 터치 화면: 띠는 처음 8초(POINT_EVENT_PEEK_MS)만 — 끝 0.5초 동안 흐려지고, 그 뒤엔 작은 「2배」 칩만 남는다 (누르면 다시 8초) */
@@ -133,7 +136,12 @@
   }
 }
 
+/* 12/01 접힌 「2배」 칩: 위 가장자리 바(GameShell .touchBar, flex) 안에서 채널 줄(.line) 바로 왼쪽 — 화면 가운데 월드 위에 떠 있지 않게.
+   DOM은 채널 줄 뒤(채널 줄이 바의 둘째 칸 규칙을 그대로 받게)라 order로 앞에 놓고, margin-left:auto로 오른쪽 묶음에 붙인다 */
 .eventChip {
+  order: 1;
+  flex: none;
+  margin-left: auto;
   width: auto;
   padding: 2px 8px;
   font-size: 11px;
@@ -217,8 +225,9 @@
   }
 }
 
-/* 터치 화면 위 가장자리 바: 채널·날씨 한 줄 (높이·패널·글자 크기는 ui.top) */
+/* 터치 화면 위 가장자리 바: 채널·날씨 한 줄 (높이·패널·글자 크기는 ui.top). 12/01 order 2 — 접힌 「2배」 칩(order 1)이 바로 왼쪽에 */
 .line {
+  order: 2;
   min-width: 0;
   max-width: 100%;
   border: 0;
@@ -232,6 +241,7 @@
 }
 
 .lineText {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -255,18 +265,33 @@
   pointer-events: none;
 }
 
+/* 12/01 터치 화면 채널 줄: 좁아서 말줄임이 되면 inline-block 날씨 글자가 통째로 잘려 빨간 가로줄 조각만 남았다 →
+   줄 안에서는 보통 글자로(말줄임이 글자 단위로 먹는다) 가로줄은 글자 장식으로 (PC 위쪽 줄은 그대로) */
+.lineText .weatherOff {
+  display: inline;
+  text-decoration: line-through 2px var(--danger);
+}
+
+.lineText .weatherOff::after {
+  content: none;
+}
+
 /* 11/30 가로 폰에서 작은 지도를 펼치면 지도가 [지도] 단추 왼쪽에 놓여(Minimap.module.css) 아래 끝이 올라갔다 →
    가운데 물때 줄이 지도 아래(--minimap-bottom)로 내려오면 왼쪽 채팅 기록 상자(38vw)와 겹쳤다. 펼친 동안은 지도 바로 아래, 지도 오른쪽 끝에 맞춘다
    (지도 왼쪽 위 과자 칸·오른쪽 [타기] 세로줄과도 떨어진다) */
 @media (pointer: coarse) and (max-height: 520px) {
   /* 11/30 포인트 이벤트 띠: 가로 폰에선 칩 묶음 아래 가운데 띠가 왼쪽 채팅 기록·오른쪽 과자 칸·펼친 지도·[앉기] 중 하나에 늘 닿았다 (높이 360px)
      → 맨 위 가장자리 바 가운데 빈칸([메뉴]·음악·설정과 채널 줄 사이)에 한 줄로. 물때 묶음 안에 있어도 따로 놓는다 */
-  .eventCompact,
-  .compactStack > .eventCompact {
+  /* 12/01 한 줄로만 (두 줄이면 바 아래 칩 묶음까지 내려왔다) — 넘치면 말줄임 */
+  .event.eventCompact,
+  :root:has(.tideCompact) .event.eventCompact {
     position: fixed;
     top: calc(var(--safe-top) + 8px);
     left: 50%;
     max-width: calc(100vw - 2 * (var(--safe-left) + 180px));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     transform: translateX(-50%);
   }
 

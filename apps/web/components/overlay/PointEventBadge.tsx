@@ -8,6 +8,7 @@ import {
   POINT_EVENT_NOTICE_PREFIX,
   POINT_EVENT_PEEK_MS,
   pointEventBanner,
+  pointEventBannerShort,
   pointEventChip,
   pointEventOn,
   pointEventPeekKey,
@@ -132,7 +133,8 @@ export default function PointEventBadge({ compact = false, map }: { compact?: bo
     return (
       <button
         type="button"
-        className={cx(ui.top, styles.event, styles.eventCompact, styles.eventChip)}
+        // 12/01 칩은 위 가장자리 바 안에서 채널 줄 바로 왼쪽 (화면 가운데 월드 위에 떠 있지 않게 — Hud.module.css .eventChip)
+        className={cx(ui.top, styles.event, styles.eventChip)}
         onClick={() => setRound((n) => n + 1)}
         aria-label={`${pointEventBanner(ev, t)} (누르면 안내를 다시 보여 줘요)`}
       >
@@ -141,8 +143,9 @@ export default function PointEventBadge({ compact = false, map }: { compact?: bo
     );
   }
   return (
-    <p key={peek ?? undefined} className={cx(ui.top, styles.event, compact && styles.eventCompact, peek && styles.eventPeek)} role="status">
-      {pointEventBanner(ev, t)}
+    // 12/01 폰은 짧은 문구 (항목 목록이 길어 한 줄이 화면 밖으로 잘렸다)
+    <p key={peek ?? undefined} className={cx(ui.top, styles.event, compact && styles.eventCompact, peek && styles.eventPeek)} role="status" title={compact ? pointEventBanner(ev, t) : undefined}>
+      {compact ? pointEventBannerShort(ev, t) : pointEventBanner(ev, t)}
     </p>
   );
 }

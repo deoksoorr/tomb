@@ -8,6 +8,7 @@ import {
   normalizePointEvent,
   paidOf,
   pointEventBanner,
+  pointEventBannerShort,
   pointEventChip,
   pointEventEndText,
   pointEventListText,
@@ -107,6 +108,11 @@ describe("포인트 배수 이벤트 규칙 (lib/pointEvent)", () => {
     expect(pointEventWhat(["bugs", "stars"])).toBe("곤충 채집과 별자리 잇기 포인트");
     expect(pointEventWhat(["hunt", "bugs", "stars", "fish"])).toBe("사냥터 포함 4가지 포인트");
     expect(pointEventBanner(ev({ sources: ["hunt", "stars"] }), SAT_NOON)).toBe("사냥터와 별자리 잇기 포인트 2배 이벤트 중이에요. 월요일 새벽 5시까지");
+  });
+
+  it("12/01 폰 안내 띠 짧은 문구: 항목 목록 없이", () => {
+    expect(pointEventBannerShort(ev({ sources: ["hunt", "stars"] }), SAT_NOON)).toBe(`포인트 2배 이벤트 · 월요일 새벽 5시까지`);
+    expect(pointEventBannerShort(ev({ endAt: null, mult: 3 }), SAT_NOON)).toBe("포인트 3배 이벤트 중");
   });
 
   it("관리자 화면 목록 문구 (이/가)", () => {

@@ -88,18 +88,13 @@ export default function Hud({ onOpenChannels, compact = false }: { onOpenChannel
         </span>
       </span>
     );
-    // 11/16 바닷가 물때 줄과 포인트 이벤트 띠는 바 아래 같은 자리라 한 묶음으로 위아래로 쌓는다 (겹치지 않게)
+    // 11/16 바닷가 물때 줄과 포인트 이벤트 띠는 바 아래 같은 자리 — 띠는 물때 줄 아래로 내려 쌓는다 (12/01부터 띠는 묶음 밖, CSS로 그만큼 내린다)
     return (
       <>
         {line}
-        {tideLine ? (
-          <div className={styles.compactStack}>
-            {tideLine}
-            <PointEventBadge compact map={status?.map} />
-          </div>
-        ) : (
-          <PointEventBadge compact map={status?.map} />
-        )}
+        {tideLine && <div className={styles.compactStack}>{tideLine}</div>}
+        {/* 12/01 띠는 물때 줄 아래 같은 자리(Hud.module.css :has(.tideCompact)), 접힌 「2배」 칩은 위 가장자리 바 안 채널 줄 왼쪽 */}
+        <PointEventBadge compact map={status?.map} />
         {/* 11/17 r2 가진 갈매기 과자 · [과자 던지기] (터치 화면: 11/30 오른쪽 아래 행동 버튼 묶음 맨 위 칸 위에 쌓여요 — GullSnacks.module.css) */}
         {tideLine && <SnackBar compact />}
       </>
