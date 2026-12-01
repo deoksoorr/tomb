@@ -105,15 +105,19 @@ export function computeLobby(s: LobbyState, cfg: LobbyConfig, held: (id: number)
   const channels: ChannelInfo[] = [];
   const base = Math.min(cfg.maxChannels, cfg.baseChannels ?? cfg.maxChannels);
   let total = 0;
+  // 12/1 운영자: 채널 목록에 보이는 인원은 운영자도 센다 (shown). 새 채널 열기·정원 판단은 그대로 운영자 밖(real)
+  const real = new Map<number, number>();
   for (let id = 1; id <= cfg.maxChannels; id++) {
     const count = Math.min(cfg.capacity, countOf(s, id) + held(id));
     const r = s.channels[id];
     const recent = !!r && now - r.lastNonEmptyAt < LOBBY_REFRESH_MS;
-    channels.push({ id, count, cap: cfg.capacity, open: id <= base || count > 0 || recent });
-    total += count;
+    const shown = Math.min(cfg.capacity, count + (r?.staff ?? 0));
+    real.set(id, count);
+    channels.push({ id, count: shown, cap: cfg.capacity, open: id <= base || count > 0 || recent });
+    total += shown;
   }
   const open = channels.filter((c) => c.open);
-  if (open.every((c) => c.count >= c.cap * cfg.threshold)) {
+  if (open.every((c) => (real.get(c.id) ?? 0) >= c.cap * cfg.threshold)) {
     const next = channels.find((c) => !c.open);
     if (next) next.open = true;
   }

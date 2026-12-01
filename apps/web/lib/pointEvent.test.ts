@@ -8,9 +8,11 @@ import {
   normalizePointEvent,
   paidOf,
   pointEventBanner,
+  pointEventChip,
   pointEventEndText,
   pointEventListText,
   pointEventOn,
+  pointEventPeekKey,
   pointEventWhat,
   POINT_EVENT_MULT,
   type PointEvent,
@@ -111,6 +113,24 @@ describe("포인트 배수 이벤트 규칙 (lib/pointEvent)", () => {
     expect(pointEventListText(ALL)).toBe("모든 항목이");
     expect(pointEventListText(["hunt", "bugs"])).toBe("사냥터, 곤충 채집이");
     expect(pointEventListText(["bugs", "hunt"])).toBe("곤충 채집, 사냥터가");
+  });
+});
+
+describe("터치 화면 안내 띠 접기 (lib/pointEvent)", () => {
+  it("이벤트가 켜지거나·바뀌거나 맵을 옮기면 열쇠가 바뀌어 다시 펼친다", () => {
+    const base = pointEventPeekKey(ev(), "village");
+    expect(pointEventPeekKey(ev(), "village")).toBe(base);
+    expect(pointEventPeekKey(ev(), "sea")).not.toBe(base);
+    expect(pointEventPeekKey(ev({ startAt: SAT_NOON }), "village")).not.toBe(base);
+    expect(pointEventPeekKey(ev({ endAt: null }), "village")).not.toBe(base);
+    expect(pointEventPeekKey(ev({ mult: 3 }), "village")).not.toBe(base);
+    expect(pointEventPeekKey(ev({ sources: ["hunt"] as PointEvent["sources"] }), "village")).not.toBe(base);
+    expect(pointEventPeekKey(ev(), undefined)).toBe(pointEventPeekKey(ev(), null));
+  });
+
+  it("접힌 칩 글자는 배수만", () => {
+    expect(pointEventChip(ev())).toBe(`${M}배`);
+    expect(pointEventChip(ev({ mult: 3 }))).toBe("3배");
   });
 });
 

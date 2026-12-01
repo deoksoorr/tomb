@@ -51,13 +51,13 @@ describe("운영자 정원 밖", () => {
     expect(lastN(op)).toBe(40); // 운영자 welcome에도 40/40
   });
 
-  it("인원(count 이벤트·로비 보고)에서 운영자를 뺀다", () => {
+  it("12/1 화면 인원(count 이벤트)은 운영자도 센다 · 정원(count)·로비 보고는 운영자 밖", () => {
     const { core, join, reported } = setup(40);
     const u = join("u");
     join("op", true);
     expect(core.count).toBe(1);
     expect(core.staffCount).toBe(1);
-    expect(lastN(u)).toBe(1);
+    expect(lastN(u)).toBe(2);
     expect(reported.at(-1)).toBe(1);
   });
 
@@ -84,12 +84,12 @@ describe("운영자 정원 밖", () => {
 
 describe("로비: 운영자만 있는 채널", () => {
   const cfg = { capacity: 40, maxChannels: 5, threshold: 0.8, baseChannels: 2 };
-  it("닫힌 채널을 열어 두지 않고 인원·합계에도 없지만, 공지 받을 채널(live)에는 든다", () => {
+  it("닫힌 채널을 열어 두지 않고(보이는 인원엔 12/1부터 센다), 공지 받을 채널(live)에는 든다", () => {
     const s = emptyLobby();
     applyReport(s, 4, 0, 1, 0, true, 1);
     const info = computeLobby(s, cfg, () => 0, 10 * 60_000);
-    expect(info.channels.find((c) => c.id === 4)).toMatchObject({ count: 0, open: false });
-    expect(info.total).toBe(0);
+    expect(info.channels.find((c) => c.id === 4)).toMatchObject({ count: 1, open: false });
+    expect(info.total).toBe(1); // 12/1 보이는 인원엔 운영자도 센다 (열기는 그대로 운영자 밖)
     expect(liveChannels(s, cfg)).toEqual([4]);
   });
 

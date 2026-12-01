@@ -4,7 +4,16 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { bridge } from "@/game/bridge";
 import { meStore } from "@/lib/hooks/useMe";
 import { onVisibleAgain, tabHidden } from "@/lib/hooks/visibleAgain";
-import { POINT_EVENT_NOTICE_PREFIX, pointEventBanner, pointEventOn, type PointEvent, type PointEventResponse } from "@/lib/pointEvent";
+import {
+  POINT_EVENT_NOTICE_PREFIX,
+  POINT_EVENT_PEEK_MS,
+  pointEventBanner,
+  pointEventChip,
+  pointEventOn,
+  pointEventPeekKey,
+  type PointEvent,
+  type PointEventResponse,
+} from "@/lib/pointEvent";
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import styles from "./Hud.module.css";
@@ -88,8 +97,9 @@ export function usePointEvent(): { event: PointEvent | null; at: number } | null
   );
 }
 
-/** 지금 켜져 있으면 안내 띠. compact = 터치 화면 위 가장자리 바 아래 */
-export default function PointEventBadge({ compact = false }: { compact?: boolean }) {
+/** 지금 켜져 있으면 안내 띠. compact = 터치 화면 위 가장자리 바 아래.
+ * 12/01 터치 화면은 처음(들어올 때·이벤트가 켜지거나 바뀔 때·맵을 옮길 때) 8초만 띠를 보여 주고 흐려지며 접어, 작은 「2배」 칩만 남긴다 (누르면 다시 8초). PC는 그대로 */
+export default function PointEventBadge({ compact = false, map }: { compact?: boolean; map?: string | null }) {
   const snap = usePointEvent();
   const ev = snap?.event ?? null;
   // 1분마다 + 끝나는 순간에 다시 그린다 (끝 문구의 "오늘·내일"과 사라지는 때)
@@ -106,9 +116,32 @@ export default function PointEventBadge({ compact = false }: { compact?: boolean
   }, [ev]);
 
   const t = Math.max(now, snap?.at ?? 0);
-  if (!ev || !pointEventOn(ev, t)) return null;
+  const on = !!ev && pointEventOn(ev, t);
+  // 펼친 차례 (열쇠 + 칩을 누른 횟수). 8초 지나면 그 차례를 접힌 것으로 적어 둔다
+  const [round, setRound] = useState(0);
+  const [folded, setFolded] = useState<string | null>(null);
+  const peek = compact && on && ev ? `${pointEventPeekKey(ev, map)}#${round}` : null;
+  useEffect(() => {
+    if (!peek) return;
+    const id = setTimeout(() => setFolded(peek), POINT_EVENT_PEEK_MS);
+    return () => clearTimeout(id);
+  }, [peek]);
+
+  if (!ev || !on) return null;
+  if (peek && folded === peek) {
+    return (
+      <button
+        type="button"
+        className={cx(ui.top, styles.event, styles.eventCompact, styles.eventChip)}
+        onClick={() => setRound((n) => n + 1)}
+        aria-label={`${pointEventBanner(ev, t)} (누르면 안내를 다시 보여 줘요)`}
+      >
+        {pointEventChip(ev)}
+      </button>
+    );
+  }
   return (
-    <p className={cx(ui.top, styles.event, compact && styles.eventCompact)} role="status">
+    <p key={peek ?? undefined} className={cx(ui.top, styles.event, compact && styles.eventCompact, peek && styles.eventPeek)} role="status">
       {pointEventBanner(ev, t)}
     </p>
   );

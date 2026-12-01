@@ -95,10 +95,10 @@ export default function Hud({ onOpenChannels, compact = false }: { onOpenChannel
         {tideLine ? (
           <div className={styles.compactStack}>
             {tideLine}
-            <PointEventBadge compact />
+            <PointEventBadge compact map={status?.map} />
           </div>
         ) : (
-          <PointEventBadge compact />
+          <PointEventBadge compact map={status?.map} />
         )}
         {/* 11/17 r2 가진 갈매기 과자 · [과자 던지기] (터치 화면: 11/30 오른쪽 아래 행동 버튼 묶음 맨 위 칸 위에 쌓여요 — GullSnacks.module.css) */}
         {tideLine && <SnackBar compact />}

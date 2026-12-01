@@ -631,6 +631,11 @@ export class ChannelCore<C extends object> {
     return this.cfg.room ? this.peers.size : this.peers.size - this.staffCount;
   }
 
+  /** 12/1 화면에 보여 주는 채널 인원 (운영자 포함 — HUD 「N/60명」). 정원·입장은 count(운영자 밖)로 본다. 정원을 넘겨 보이지는 않는다 (40명 + 운영자 = 40/40) */
+  get shownCount(): number {
+    return Math.min(this.cfg.capacity, this.peers.size);
+  }
+
   /** 11/20 운영자 포함 전체 (방 모드로 굳히기 전 빈 DO 확인용) */
   get size(): number {
     return this.peers.size;
@@ -984,7 +989,8 @@ export class ChannelCore<C extends object> {
       // 11/15 캠핑장·11/16 바닷가에 있으면 알린다 (마을이면 없다 — 옛 서버와 같은 모양)
       ...awayTag(map),
       // 11/15 채널 전체 인원 (마을·캠핑장 합계 — HUD "N/40명"). 방에는 없다
-      ...(this.cfg.room ? {} : { n: this.count }),
+      // 12/1 운영자: 화면에 보이는 인원은 운영자도 센다 (정원·입장 판정 count는 그대로 운영자 밖)
+      ...(this.cfg.room ? {} : { n: this.shownCount }),
       // 11/22 look 증서를 줄 세운다 → 클라이언트는 기다리지 않고 바로 보낸다 (protocol lookQueue.ts)
       lk: 1,
       // 11/22 내 새싹 표시 끝 시각 (내 머리 위·내 채팅 줄에도 새싹)
@@ -2548,7 +2554,7 @@ export class ChannelCore<C extends object> {
    */
   private broadcastCount(except?: number): void {
     if (this.cfg.room) return;
-    this.broadcast(encodeEvent({ t: "count", n: this.count }), except);
+    this.broadcast(encodeEvent({ t: "count", n: this.shownCount }), except);
   }
 
   private broadcast(data: string | ArrayBuffer, except?: number): void {

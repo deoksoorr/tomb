@@ -132,6 +132,16 @@ export function pointEventBanner(ev: PointEvent, now: number): string {
   return ev.endAt === null ? head : `${head} ${pointEventEndText(ev.endAt, now)}까지`;
 }
 
+/** 12/01 터치 화면 안내 띠는 처음 이만큼만 보여 주고 접는다 (작은 지도를 펼친 폰에서 자리를 많이 차지했다) */
+export const POINT_EVENT_PEEK_MS = 8_000;
+
+/** 12/01 터치 화면 안내 띠를 다시 펼칠 열쇠: 이벤트가 켜지거나(시작 시각)·바뀌거나(끝·배수·항목) 맵을 옮기면 달라진다 */
+export const pointEventPeekKey = (ev: PointEvent, map: string | null | undefined): string =>
+  `${map ?? ""}|${ev.startAt}|${ev.endAt ?? ""}|${ev.mult}|${ev.sources.join()}`;
+
+/** 12/01 접힌 뒤 남는 작은 칩 글자: "2배" */
+export const pointEventChip = (ev: PointEvent): string => `${ev.mult}배`;
+
 // ── 마을 전체 공지 (lib/pointEventNotice가 보낸다) ──
 
 /** 이벤트 공지 줄 id 앞부분. 게임 화면이 이 공지를 들으면 안내 띠·내 정보를 바로 다시 읽는다 (PointEventBadge) */
