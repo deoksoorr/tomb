@@ -11,6 +11,8 @@ import { chairPerkSafe } from "../chairman/settle";
 import { champBoardsSafe } from "../store/champ";
 import { earnBoost } from "../store/pointEvent";
 import { forgetTitles, forgetTowerTitles, wornPerk } from "../titlesServer";
+import { activeFoodBuffs } from "../cooking/service";
+import { foodDealMul, runFoodOf } from "./foodRun";
 import { env } from "../env";
 import { HttpError } from "../http";
 import { recordError } from "../errors";
@@ -41,6 +43,7 @@ import {
   returnUnsold,
   RpgError,
   unpaidPotions,
+  setFavCards,
   setHotbar,
 } from "./character";
 import { isTranscendRun, pioneerEligible, rollDay, RUN_TIERS, runTier, TRANSCEND_EXP_MUL, TRANSCEND_MAX, type RunTier } from "./endgame";
@@ -70,6 +73,7 @@ import { runLevelBase } from "./cards";
 import { pushVillageNotice } from "../weeklyChamp";
 import { grantSunkenCosmetic, ownedPermanent } from "../forage/sunkenGrant";
 import { constellationById } from "./constellations";
+import { storyTick, storyTowerRun } from "../storyServer";
 import { METEOR_ITEM_ID, METEOR_ITEM_NAME, METEOR_PITY, meteorOf, rollMeteor } from "./meteorDrop";
 import { meteorForced } from "./meteorDev";
 import { countsForRace, derive, expToNext, huntPointBlock, MAX_LEVEL } from "./formulas";
@@ -77,7 +81,7 @@ import { ALL_SKILLS_POINTS, respecCost, skillPointsEarned, spentPoints } from ".
 import { isSuperHunter, testServerEnv } from "./superHunter";
 import { takeTestDrops } from "./testDrops";
 import { evaluate, FINISH_GRACE_SEC, type StarsDone } from "./rewards";
-import { maxDealPerSec } from "./dealCap";
+import { DEAL_MAX, maxDealPerSec } from "./dealCap";
 import { CHEST_COSMETICS, cosTierOf, crossesTen, gearPower, nextPity, PROT_PER_WEEK } from "./setGearRoll";
 import { grantSgDrops } from "./enhance";
 import { payNewDex } from "../forage/dexReward";
@@ -206,6 +210,8 @@ export async function characterAction(acct: string, a: z.output<typeof Character
           return { state: resetTranscend(s), result: null };
         case "hotbar":
           return { state: setHotbar(s, a.slots, a.auto), result: null };
+        case "favCards":
+          return { state: setFavCards(s, a.ids), result: null };
         case "equip":
           return { state: equip(s, a.slot, a.itemId, effectiveLevel(s.level, sup)), result: null };
       }
@@ -384,7 +390,12 @@ export async function startRun(
   // 11/15 장비 힘 배율 (세트 장비·강화·옵션): 저장된 장착 칸으로 재서 티켓에 싣는다 → 센 장비로 빨리 잡은 정직한 판이 거절되지 않게
   const gp = game === "hunt" ? gearPower(lv, c.stats, c.equip) : 1;
   // 11/18 한 마리에게 넣을 수 있는 초당 최대 피해 (lib/rpg/dealCap) · 판 시작 때 가진 물약 — 판 끝 검사에 쓴다 (화면 말은 안 믿는다)
-  const dm = game === "hunt" ? maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills) : undefined;
+  // 12/1 요리 버프 (판 시작 때 걸린 것 — 공격력·스킬 쿨타임만큼 dm도 넉넉하게, lib/rpg/foodRun)
+  const food = game === "hunt" ? runFoodOf((await activeFoodBuffs(acct, now)).fn, tower !== undefined) : null;
+  const dm0 = game === "hunt" ? maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills) : undefined;
+  const dm = dm0 && food ? Math.min(DEAL_MAX, Math.ceil(dm0 * foodDealMul(food))) : dm0;
+  // 처치 수 상한(lib/rpg/rewards killRateCeiling × gp · 야근 빌딩 towerKillRate × gp)도 같은 배율만큼 넉넉하게 (티켓 gp 상한 40 안)
+  const gpFood = food ? Math.min(40, Math.round(gp * foodDealMul(food) * 1000) / 1000) : gp;
   const pt = game === "hunt" ? heldPotions(c.potions) : undefined;
   const day = kstDay(now);
   // 11/15 야근 빌딩: 지옥 사냥만, 시작 층은 최고 기록으로 연 체크포인트 (층마다 사냥터는 정해져 있다 — 화면이 보낸 사냥터는 보지 않는다)
@@ -439,11 +450,12 @@ export async function startRun(
     ...(td ? { td } : {}),
     ...(tower ? { tw: tower } : {}),
     ...(tier ? { tt: tier } : {}),
-    ...(gp > 1 ? { gp } : {}),
+    ...(gpFood > 1 ? { gp: gpFood } : {}),
     ...(dm ? { dm } : {}),
     ...(pt ? { pt } : {}),
     // 11/26 엘리베이터 판 시작 레벨 (판 끝 카드 검사가 같은 값으로 센다)
     ...(rb ? { rb } : {}),
+    ...(food ? { fb: food } : {}),
   });
   // 별자리 잇기: 판 시작 시각의 하늘(맑은 밤 = 전설, 계절, 새벽)에 따라 계획에 들어가는 별자리가 달라진다 (끝낼 때 티켓 시각으로 다시 계산)
   const sky = starSkyAt(now);
@@ -462,6 +474,7 @@ export async function startRun(
     ...(td ? { testDrops: td } : {}),
     // 11/15 테스트 서버 슈퍼 계정 시험 드롭 (운영 서버에서는 isSuperHunter가 늘 false)
     ...(sup && game === "hunt" ? { superDrops: true } : {}),
+    ...(food ? { food } : {}),
     // 보통 판은 위에서 읽은 캐릭터를 그대로 (시작은 캐릭터를 바꾸지 않는다 — 다시 읽지 않게)
     view: await rpgView(acct, store, now, started ?? c),
   };
@@ -601,7 +614,12 @@ export async function finishRun(acct: string, token: string, result: RunResult, 
   // 11/18 드롭은 서버 비밀값으로 만든 시드로 굴린다 (판 시작 응답의 시드로는 미리 알 수 없다)
   const dropSeed = await dropSeedOf(t.n);
   const potionsUsed = result.game === "hunt" ? cappedPotions(result.potionsUsed, t.pt) : {};
-  if (t.tw) return finishTower(acct, t, result, elapsed, ipHash, now, dropSeed, potionsUsed);
+  if (t.tw) {
+    const done = await finishTower(acct, t, result, elapsed, ipHash, now, dropSeed, potionsUsed);
+    // 12/3 이야기 4장: 퇴근 결재서 (4장 중일 때만 센다 — 서버가 굴림, 5장까지 · lib/storyServer)
+    await storyTowerRun(acct, result.game === "hunt" ? (result.floors ?? 0) : 0, now);
+    return done;
+  }
 
   // 22번: 별자리 잇기를 진짜 맑은 밤(판 시작 시각, KST)에 했으면 포인트 보너스 + 전설 별자리. 계절·새벽 별자리도 판 시작 시각으로
   const sky = t.g === "stars" ? starSkyAt(t.t) : null;
@@ -635,13 +653,18 @@ export async function finishRun(acct: string, token: string, result: RunResult, 
   // 11/24 회장님 독대 헬 1위·2관왕: 사냥 +20% · 초월 +15% — 사냥왕과 겹치면 더하지 않고 큰 쪽 하나 (lib/chairPerks perkHuntExp·perkTranscendExp)
   const [huntExp, champ, chair] = t.g === "hunt" ? await Promise.all([wornPerk(acct, now).then((p) => p.huntExp), champBoardsSafe(acct, now), chairPerkSafe(acct, now)]) : [0, [], null];
   const titled = huntExp > 0 ? Math.round(v.exp * (1 + huntExp)) : v.exp;
+  // 12/1 요리 버프 「사냥 경험치 +10%」: 판 시작 때 티켓에 실린 값만 (칭호 %에 더한다 — 초월 EXP도 이 값에서)
+  const foodRate = t.g === "hunt" ? (t.fb?.exp ?? 0) : 0;
+  const fooded = foodRate > 0 ? Math.round(v.exp * (1 + huntExp + foodRate)) : titled;
   const perkExp = t.tt ? perkTranscendExp(champ, chair) : perkHuntExp(champ, chair);
   const champExpRate = t.tt ? 0 : perkExp.rate;
-  const exp = champExpRate > 0 ? Math.round(v.exp * (1 + huntExp + champExpRate)) : titled;
-  const tBase = t.tt ? Math.round(titled * TRANSCEND_EXP_MUL * RUN_TIERS[t.tt].rate) : 0;
+  const exp = champExpRate > 0 ? Math.round(v.exp * (1 + huntExp + foodRate + champExpRate)) : fooded;
+  const tBase = t.tt ? Math.round(fooded * TRANSCEND_EXP_MUL * RUN_TIERS[t.tt].rate) : 0;
   const tChamp = t.tt ? perkExp.rate : 0;
-  const tGain = tChamp > 0 ? Math.round(titled * TRANSCEND_EXP_MUL * RUN_TIERS[t.tt!].rate * (1 + tChamp)) : tBase;
+  const tGain = tChamp > 0 ? Math.round(fooded * TRANSCEND_EXP_MUL * RUN_TIERS[t.tt!].rate * (1 + tChamp)) : tBase;
 
+  // 12/3 이야기 3장: 별자리 1개 잇기 (3장 중일 때만 — lib/story)
+  if (t.g === "stars" && v.stars?.length) await storyTick(acct, "star", 1, now);
   // 11/20 유성우 오라: 맑은 밤(판 시작 시각)에 완성 별자리가 있는 판만 굴린다 — 진행은 아래 같은 저장(mt 칸)에 싣는다 (lib/rpg/meteorDrop)
   const meteorRun =
     t.g === "stars" && v.stars?.length
@@ -714,10 +737,11 @@ export async function finishRun(acct: string, token: string, result: RunResult, 
       score: v.score,
       exp,
       ...(titled > v.exp ? { titleExp: titled - v.exp } : {}),
+      ...(fooded > titled ? { foodExp: fooded - titled } : {}),
       // 11/17 사냥왕 혜택으로 더 받은 몫 (초월 판이면 초월 EXP 몫)
-      ...(t.tt ? (tGain > tBase ? { champExp: tGain - tBase } : {}) : exp > titled ? { champExp: exp - titled } : {}),
+      ...(t.tt ? (tGain > tBase ? { champExp: tGain - tBase } : {}) : exp > fooded ? { champExp: exp - fooded } : {}),
       // 11/24 그 몫을 준 1위 이름 (사냥왕 · 맨주먹 협상가 · 차기 회장 — 결과 화면 꼬리표)
-      ...((t.tt ? tGain > tBase : exp > titled) && perkExp.by ? { champBy: perkExp.by } : {}),
+      ...((t.tt ? tGain > tBase : exp > fooded) && perkExp.by ? { champBy: perkExp.by } : {}),
       pointsRaw,
       points: earned,
       capped: earned < pointsRaw,

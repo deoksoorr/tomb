@@ -19,6 +19,7 @@ import {
   CAMP_GARDEN_FIRE,
   CAMP_GRILL,
   CAMP_GRILL_TABLE,
+  CAMP_GRILLS,
   CAMP_HEIGHT,
   CAMP_LOG_BRIDGE_Y,
   CAMP_LOG_RX,
@@ -76,6 +77,7 @@ import {
   type CampLot,
   type CampNpcId,
   type Furniture,
+  COOK_SPOTS,
 } from "@tomb/protocol";
 import { CAMP_BUS_BAY } from "../bus/busBays";
 import type { CampInteractable } from "./campTypes";
@@ -312,6 +314,11 @@ export const CAMP_BBQ = {
   area: { x: 1088, y: 520, w: 140, h: 56 },
 } as const;
 export const BBQ = CAMP_BBQ;
+/** 12/1 캠핑장 바베큐 그릴 전부 (protocol CAMP_GRILLS — 첫째가 원래 그릴) */
+export const GRILLS = CAMP_GRILLS;
+/** 그릴 상호작용 id (첫째는 옛 "bbq" 그대로 — 그릴 창 [요리하기] 칸까지 연다) */
+export const grillInteractId = (i: number): string => (i ? `bbq:${CAMP_GRILLS[i].id}` : "bbq");
+export const isGrillInteract = (id: string): boolean => id === "bbq" || id.startsWith("bbq:");
 export const BUS_STOP = CAMP_BUS_STOP;
 export const ROAD = CAMP_ROAD;
 export const OFFICE = CAMP_OFFICE;
@@ -892,7 +899,7 @@ function propColliders(): Rect[] {
     { x: PG_FIRE.x - 9, y: PG_FIRE.y - 6, w: 18, h: 7 },
     post(SNACK, 40, 8),
     ...WOOD_STACKS.map((w) => post(w, 22, 5)),
-    { x: BBQ.grill.x - 12, y: BBQ.grill.y - 5, w: 24, h: 5 },
+    ...GRILLS.map((g) => ({ x: g.x - 12, y: g.y - 5, w: 24, h: 5 })),
     { x: BBQ.table.x - 22, y: BBQ.table.y - 4, w: 44, h: 4 },
     ...VENDING_ROW.map((v) => ({ x: v.x - 10, y: v.y - 6, w: 20, h: 6 })),
     ...LAMPS.map((p) => post(p, 4, 3)),
@@ -997,7 +1004,9 @@ export const CAMP_INTERACTABLES: readonly CampInteractable[] = [
   { id: "raftBooth", kind: "raftBooth", x: RAFT_BOOTH_SPOT.x, y: RAFT_BOOTH_SPOT.y, r: 16, zone: RAFT_BOOTH_ZONE, promptAt: RAFT_BOOTH_SPOT, label: "좌대 입장권 사기" },
   { id: "sign", kind: "sign", x: CAMP_BUS_SIGN.x, y: CAMP_BUS_SIGN.y + 12, r: 18, label: "표지판 보기" },
   // 11/26 카라반·펜션 분양 입간판은 뺐다 (운영자 「헷갈려한다」 → 「카라반, 촌캉스도 NPC만으로 통일」) — 분양은 언젠가 씨·소슬댁·순이 할머니에게 말을 걸어서만
-  { id: "bbq", kind: "bbq", x: BBQ.grill.x, y: BBQ.grill.y + 14, r: 28, label: "바베큐 사 먹기" },
+  // 12/1 그릴 창에 [사 먹기 | 요리하기] 칸 (components/camp/CampBbq)
+  // 12/1 그릴 넷 모두 같은 창 (첫째 id "bbq" 그대로 — 사 먹기 자리·요리 자리 protocol COOK_SPOTS grill과 같은 곳)
+  ...GRILLS.map((g, i): CampInteractable => ({ id: grillInteractId(i), kind: "bbq", x: g.x, y: g.y + 14, r: 28, label: "바베큐 그릴 · 사 먹기·요리하기" })),
   { id: "snack", kind: "bbq", x: SNACK.x, y: SNACK.y + 12, r: 24, label: "간식 사 먹기" },
   ...VENDING_ROW.map((v, i): CampInteractable => ({ id: i ? `vending${i + 1}` : "vending", kind: "vending", x: v.x, y: v.y + 12, r: 14, label: "음료 뽑기" })),
   // 11/26 놀이터: 트램펄린은 앞 가운데 사다리(입구)에서만, 워터 슬라이드(겨울엔 눈썰매)는 탑 오른쪽 사다리 밑
@@ -1005,6 +1014,9 @@ export const CAMP_INTERACTABLES: readonly CampInteractable[] = [
   { id: "slide", kind: "slide", x: CAMP_SLIDE_SEAT.x, y: CAMP_SLIDE_SEAT.y, r: 18, label: "워터 슬라이드 타기" },
   // 11/26 해먹에 눕기 (펜션 정원 간판 옆 · 캠프파이어 존 해먹 쉼터 둘 — 14번 터 마당 해먹은 집 화면이 끼운다)
   ...MAP_HAMMOCKS.map((h): CampInteractable => ({ id: `hammock:${h.id}`, kind: "hammock", x: h.x, y: h.y + 4, r: 18, label: "해먹에 눕기" })),
+  // 12/1 모닥불 넷 앞 E → 요리 창 (protocol COOK_SPOTS — 서버 확인과 같은 자리)
+  // (촌캉스 아궁이 요리 자리는 집 화면 담당 campHousing이 아궁이 E에 단다 — 분양된 집만)
+  ...COOK_SPOTS.filter((c) => c.map === "camp" && c.kind === "bonfire" && c.lot === undefined).map((c): CampInteractable => ({ id: c.id, kind: "cook", x: c.x, y: c.y, r: c.r, label: "요리하기" })),
 ];
 
 /** 다람쥐가 다니는 나무 (낮). 길 가까운 단풍·노란 잎 나무 몇 그루 */

@@ -5,6 +5,8 @@ import { env } from "./env";
 import { DEX_CATS, dexIdsOf, speciesOf } from "./forage/catalog";
 import { titlesOf } from "./forage/dexReward";
 import { getForageStore } from "./forage/store";
+import { cookStore } from "./cooking/store";
+import { cookTitlesReached } from "./cooking/rules";
 import { getHouseStore, houseIdsOf } from "./housing/service";
 import { lookScore, wornSeasonSets } from "./lookScore";
 import { MAX_LEVEL } from "./rpg/formulas";
@@ -48,7 +50,7 @@ const HALL_TTL_MS = 10 * 60_000;
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
-type Light = { streak: number; body: string | null; equipped: EquippedItem[]; dye: AvatarDye; kills: number; hard: number; hell: number; grad: number };
+type Light = { streak: number; body: string | null; equipped: EquippedItem[]; dye: AvatarDye; kills: number; hard: number; hell: number; grad: number; story1: number; story3: number; story4: number };
 
 const g = globalThis as typeof globalThis & {
   __tombTitleFacts?: Map<string, { at: number; facts: TitleFacts; marks: TitleMarks; equipped: string | null }>;
@@ -113,14 +115,21 @@ async function light(accountId: string, now: number): Promise<Light> {
       accounts.huntCleared(accountId, "hard").then((x) => (x ? 1 : 0)),
       accounts.huntCleared(accountId, "hell").then((x) => (x ? 1 : 0)),
     ]);
-    return { streak: a.streak, body: a.body, equipped: a.equipped, dye: style.dye, kills, hard, hell, grad: a.retain.gp };
+    return { streak: a.streak, body: a.body, equipped: a.equipped, dye: style.dye, kills, hard, hell, grad: a.retain.gp,
+      // 12/3 이야기 칭호: 새 계정은 직접 끝낸 장, 옛 계정은 도감에서 읽고 받은 장 (lib/story storyClaimed — 1 << 장)
+      story1: (a.prologueSeen && a.retain.fsDone) || a.storyClaimed & 2 ? 1 : 0,
+      story3: a.story.s3d || a.storyClaimed & 8 ? 1 : 0,
+      story4: a.story.s4d || a.storyClaimed & 16 ? 1 : 0,
+    };
   }
   const redis = (g.__tombTitleRedis ??= redisClient(conn, "titlesServer"));
   // 11/16 어려움·지옥 완주: 옛 난이도 판 + 사냥터별로 바뀐 뒤의 난이도 판 (lib/store/huntBoards)
   const [acct, look, style, kills, hardOld, hardNew, hellOld, hellNew] = (await redis
     .pipeline()
     // 11/18 gp = 새 이웃 꾸러미 받은 수 (같은 HMGET에 칸만 하나 — 명령 그대로)
-    .hmget(K.acct(accountId), "streak", "body", "gp")
+    // 12/2 fsDone = 첫 걸음 큰 선물 받음 → 이야기 1장 칭호 (같은 HMGET에 칸만 하나)
+    // 12/3 s3d·s4d = 이야기 3장·4장 끝 (같은 HMGET)
+    .hmget(K.acct(accountId), "streak", "body", "gp", "fsDone", "s3d", "s4d", "prologueSeen", "sr1", "sr3", "sr4")
     .hgetall(K.look(accountId))
     .hgetall(styleKey(accountId))
     .zscore(K.rankHuntKills, accountId)
@@ -155,6 +164,10 @@ async function light(accountId: string, now: number): Promise<Light> {
     hard: has(hardOld, hardNew),
     hell: has(hellOld, hellNew),
     grad: Number(a[2]) || 0,
+    // 12/3 1장 칭호: 새 계정(프롤로그)이 첫 걸음을 끝냈거나, 옛 계정이 도감에서 1장을 읽고 받았을 때 (옛 계정 자동 지급은 없앴다)
+    story1: (String(a[6]) === "1" && String(a[3]) === "1") || String(a[7]) === "1" ? 1 : 0,
+    story3: String(a[4]) === "1" || String(a[8]) === "1" ? 1 : 0,
+    story4: String(a[5]) === "1" || String(a[9]) === "1" ? 1 : 0,
   };
 }
 
@@ -195,7 +208,7 @@ function seasonSetMetrics(equipped: readonly EquippedItem[], now: number): Parti
 /** 칭호 사실 새로 읽기 (기억 없이) */
 async function readFacts(accountId: string, now: number): Promise<{ facts: TitleFacts; equipped: string | null }> {
   const safe = <T,>(p: Promise<T>, fb: T) => p.catch(() => fb);
-  const [forage, champ, house, rpg, sup, l, stats, holders, refs] = await Promise.all([
+  const [forage, champ, house, rpg, sup, l, stats, holders, refs, cook] = await Promise.all([
     safe(getForageStore().dex(accountId), null),
     safe(
       Promise.all([hall(now), testServerEnv() ? getChamp().test(accountId, now) : Promise.resolve(null)]).then(([weeks, test]) => {
@@ -223,7 +236,10 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
     safe(towerHolders(now), new Map<string, string>()),
     // 추천 코드 칭호: 데려온 이웃 중 조건을 넘긴 수 (ZSCORE 1명령)
     safe(getReferrals().credited(accountId), 0),
+    // 12/1 요리 칭호: 경험치·만든 요리 (요리 기록 HGETALL 1명령)
+    safe(cookStore().stat(accountId), null),
   ]);
+  const cookReached = cook ? cookTitlesReached(cook) : [];
   const dex = forage?.dex ?? {};
   const has = (id: string) => (dex[id]?.n ?? 0) > 0;
   const metrics: Partial<Record<TitleMetric, number>> = {
@@ -255,12 +271,18 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
     house,
     refs,
     grad: l?.grad ?? 0,
+    story1: l?.story1 ?? 0,
+    story3: l?.story3 ?? 0,
+    story4: l?.story4 ?? 0,
     // 11/19 계절 한정 세트: 지금 만료 전 착용품으로 한 벌을 다 입었는지 (내 정보에서 같이 읽는다 — 명령 추가 없음)
     ...seasonSetMetrics(l?.equipped ?? [], now),
     // 11/27 좌대 입장권: 산 수·산 시간(분)은 칭호 누적 해시에서 같이 읽고, 좌대 영구 한 벌 넷 영구 착용은 내 정보에서 (명령 추가 없음)
     rafts: stats.rafts ?? 0,
     raftMin: stats.raftMin ?? 0,
     raftSet: RAFT_SET_IDS.every((id) => (l?.equipped ?? []).some((e) => e.itemId === id && isPermanentUntil(e.until))) ? 1 : 0,
+    cookXp: cook?.xp ?? 0,
+    cookChef: cookReached.includes("t_cook1200") ? 1 : 0,
+    cookStar: cookReached.includes("t_cook3000") ? 1 : 0,
   };
   for (const cat of DEX_CATS) metrics[`dex_${cat}`] = dexIdsOf(cat).filter(has).length;
   return {

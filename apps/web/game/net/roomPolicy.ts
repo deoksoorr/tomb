@@ -1,4 +1,4 @@
-import { ACT_KINDS, CHAT_MAX, CLIENT_VERSION, CLOSE, isEmoId, isPhraseId, isSproutUntil, parseHuntAct, ROOM_ID_RE, USE_ID_RE, sanitizeDye, type ActKind, type AvatarDye, type EmoId, type HuntAct, type PeerInfo, type PhraseId, type Sid } from "@tomb/protocol";
+import { ACT_KINDS, CHAT_MAX, CLIENT_VERSION, CLOSE, isEmoId, isPhraseId, isSproutUntil, parseHuntAct, ROOM_ID_RE, USE_ID_RE, sanitizeCookFx, sanitizeDye, type ActKind, type CookFx, type AvatarDye, type EmoId, type HuntAct, type PeerInfo, type PhraseId, type Sid } from "@tomb/protocol";
 import { readChatLog, type IncomingChatLine } from "../logic/chatLog";
 
 // 방(room) 연결의 순수 규칙: 접속 URL, 닫힘 코드 → 다음 행동, 받은 JSON 검증. Phaser·WebSocket 없이 테스트한다.
@@ -57,6 +57,8 @@ export type RoomEvent =
   | { t: "join"; p: PeerInfo }
   | { t: "leave"; sid: Sid }
   | { t: "look"; sid: Sid; look: string[]; dye?: AvatarDye; body?: string; champ?: number; mgr?: 0 | 1 }
+  /** 12/1 요리 꾸미기 버프 (목록 전체) */
+  | { t: "cook"; sid: Sid; ck: CookFx[] }
   | { t: "act"; sid: Sid; kind: ActKind; x: number; y: number }
   | { t: "say"; sid: Sid; id: PhraseId }
   | { t: "emo"; sid: Sid; id: EmoId }
@@ -91,7 +93,10 @@ function cleanSeats(raw: unknown): Record<string, Sid> {
 }
 
 function cleanPeer(p: PeerInfo): PeerInfo {
-  return { ...p, look: Array.isArray(p.look) ? p.look.filter((x): x is string => typeof x === "string") : [], body: typeof p.body === "string" ? p.body : "hood" };
+  const ck = sanitizeCookFx(p.ck);
+  const { ck: _drop, ...rest } = p;
+  void _drop;
+  return { ...rest, look: Array.isArray(p.look) ? p.look.filter((x): x is string => typeof x === "string") : [], body: typeof p.body === "string" ? p.body : "hood", ...(ck.length ? { ck } : {}) };
 }
 
 /** 텍스트 프레임 → 방 이벤트 (모르는·잘못된 메시지는 null). 내 sid가 보낸 act/say/join은 걸러 낸다 */
@@ -126,6 +131,8 @@ export function parseRoomMessage(text: string, mySid: Sid | null): RoomEvent | n
             ...(m.mgr === 0 || m.mgr === 1 ? { mgr: m.mgr } : {}),
           }
         : null;
+    case "cook":
+      return isSid(m.sid) ? { t: "cook", sid: m.sid, ck: sanitizeCookFx(m.ck) } : null;
     case "act":
       return isSid(m.sid) && m.sid !== mySid && typeof m.kind === "string" && (ACT_KINDS as readonly string[]).includes(m.kind) && num(m.x) && num(m.y)
         ? { t: "act", sid: m.sid, kind: m.kind as ActKind, x: m.x, y: m.y }

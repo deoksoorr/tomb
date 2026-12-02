@@ -1,0 +1,221 @@
+/* 12/2 프롤로그 겹 (components/overlay/Prologue). 시안 page.js와 같은 크기·색 */
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: hidden;
+  font-family: "Galmuri11", "Galmuri9", sans-serif;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.root::backdrop {
+  background: transparent;
+}
+
+.office {
+  position: absolute;
+  left: 0;
+  top: 0;
+  image-rendering: pixelated;
+}
+
+.white,
+.black {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.white {
+  background: #f4f7ff;
+}
+
+.black {
+  background: #05050a;
+}
+
+.sub {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 70px 18px calc(64px + env(safe-area-inset-bottom));
+  min-height: calc(17px * 3.1);
+  background: linear-gradient(rgba(5, 5, 12, 0), rgba(5, 5, 12, 0.72) 45%);
+  color: #fff1d8;
+  font-size: 17px;
+  line-height: 1.55;
+  text-align: center;
+  white-space: pre;
+  text-shadow:
+    0 2px 0 #0a0810,
+    2px 0 0 #0a0810,
+    -2px 0 0 #0a0810,
+    0 -2px 0 #0a0810;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.root[data-pc] .sub {
+  padding: 60px 40px 46px;
+  min-height: calc(24px * 3.1);
+  font-size: 24px;
+}
+
+.who {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 1px 8px;
+  background: #c98b4a;
+  color: #24180e;
+  font-size: 12px;
+  text-shadow: none;
+}
+
+.root[data-pc] .who {
+  font-size: 14px;
+}
+
+.caret {
+  opacity: 0.8;
+}
+
+.skip {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 14px);
+  right: calc(env(safe-area-inset-right) + 14px);
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  color: rgba(255, 241, 216, 0.85);
+  background: rgba(20, 16, 26, 0.55);
+  box-shadow: 0 0 0 2px rgba(255, 241, 216, 0.25);
+  cursor: pointer;
+}
+
+.root[data-pc] .skip {
+  top: calc(env(safe-area-inset-top) + 18px);
+  right: calc(env(safe-area-inset-right) + 20px);
+  font-size: 13px;
+}
+
+.skip:focus-visible {
+  outline: 2px solid #fff1d8;
+  outline-offset: 2px;
+}
+
+/* 끝 대화 창: 화면 가운데 아래 (폰은 아래 절반 안) */
+.talkWrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(168px + env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  padding: 0 16px;
+  animation: talkIn 0.3s ease-out both;
+}
+
+.root[data-pc] .talkWrap {
+  bottom: 132px;
+}
+
+@keyframes talkIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .talkWrap {
+    animation: none;
+  }
+}
+
+.talk {
+  width: min(520px, 100%);
+  box-sizing: border-box;
+  padding: 12px 16px 10px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  background: rgba(30, 24, 18, 0.94);
+  box-shadow:
+    0 0 0 2px #c98b4a,
+    0 0 0 4px rgba(30, 24, 18, 0.94),
+    0 6px 18px rgba(0, 0, 0, 0.5);
+  color: #fff1d8;
+  cursor: default;
+}
+
+.face {
+  flex: none;
+  width: 52px;
+  height: 44px;
+  margin-top: 4px;
+  image-rendering: pixelated;
+  background: #3a2c20;
+  box-shadow: 0 0 0 2px #c98b4a;
+}
+
+.root[data-pc] .face {
+  width: 60px;
+  height: 51px;
+}
+
+.talkBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  background: #c98b4a;
+  color: #24180e;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.line {
+  margin: 0;
+  min-height: 2.9em;
+  font-size: 16px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.root[data-pc] .line {
+  font-size: 18px;
+}
+
+.talkFoot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.next {
+  min-width: 72px;
+  min-height: 44px;
+}
+
+.root[data-pc] .next {
+  min-height: 36px;
+}

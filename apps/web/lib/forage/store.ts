@@ -381,6 +381,11 @@ export class MemoryForageStore implements ForageStore {
     return had === 0;
   }
 
+  /** 12/2 가방 전체 수 (동기 — 관리자 선물 재료를 받을 때 MemoryGifts가 자리를 본다) */
+  bagTotalNow(acct: string): number {
+    return [...this.acct(acct).bag.values()].reduce((n, v) => n + v, 0);
+  }
+
   /** 가방에 더하기 (동기, 칸 상한은 부르는 쪽이 본다 — 긴급 의뢰 상자 물고기) */
   giveNow(acct: string, id: string, n: number): void {
     const a = this.acct(acct);

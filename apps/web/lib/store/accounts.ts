@@ -71,6 +71,11 @@ export function toMe(accountId: string, a: AccountRecord, day: string, now: numb
     // 첫 변경은 무료, 그다음부터 NAME_CHANGE_PRICE
     nameChange: { nextAllowedAt: nextAllowedAt > now ? nextAllowedAt : 0, cost: a.nameChanges ? NAME_CHANGE_PRICE : 0 },
     tutorialDone: a.tutorialDone,
+    ...(a.prologueSeen ? { prologueSeen: true as const } : {}),
+    // 12/2 이야기 1장: 본 장면 비트 · 완료(첫 걸음 큰 선물 받음 — 옛 계정도)
+    story1: { seen: a.story1, done: a.retain.fsDone },
+    // 12/3 이야기 2·3·4장 (lib/story — 장마다 따로 시작)
+    story: { p: a.story, seen: a.storySeen, claimed: a.storyClaimed },
     ...(a.renameRequired ? { renameRequired: true as const } : {}),
     // 11/18 새 이웃 꾸러미·첫 걸음·오늘의 할 일 (lib/retain — 이미 읽은 계정·오늘 적립 해시에서 계산)
     ...(opts.noRetain ? {} : { retain: retainView(accountId, pathSince(a.createdAt, a.lifetimePoints, now), a.retain, a.stayTicks, day, { camp: campOpen(), sea: seaOpen() }) }),

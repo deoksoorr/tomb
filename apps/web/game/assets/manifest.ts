@@ -293,6 +293,12 @@ export function ensureAvatarTexture(scene: Phaser.Scene, color: string, look: re
   if (!scene.textures.exists(key)) {
     addCanvasTexture(scene, key, { canvas: buildAvatarSheet(color, look, body), frameW: AV_W, frameH: AV_H });
   }
+  registerAvatarAnims(scene, key);
+  return key;
+}
+
+/** 아바타 시트 키 하나의 상태·동작 애니메이션 (없을 때만 만든다 — 12/1 요리 몸 색 변형 시트도 같은 배치라 같이 쓴다) */
+export function registerAvatarAnims(scene: Phaser.Scene, key: string): void {
   if (!scene.anims.exists(avatarAnimKey(key, "idle", DIR.down))) {
     for (const dir of DIR_IDS) {
       for (const state of STATE_NAMES) {
@@ -317,7 +323,6 @@ export function ensureAvatarTexture(scene: Phaser.Scene, color: string, look: re
       }
     }
   }
-  return key;
 }
 
 /** 특정 상태의 첫 프레임 번호 (꽃 놓기 같은 짧은 몸짓에 쓴다) */

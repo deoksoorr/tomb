@@ -1,0 +1,489 @@
+/* 12/1 요리 창 (시안 2a_요리창_PC·폰 · 2a_냄비_연출_v2 · 2a_결과_v2) */
+.panel {
+  position: relative;
+  flex: 1;
+  display: grid;
+  /* 12/1 레시피 북 카드 판(한 줄에 둘)이 넓게: 요리대는 좁게 */
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+  height: 100%;
+}
+
+.bench {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lead {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.slots[data-n="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.slot {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 92px;
+  padding: 10px 4px 6px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.slot:hover {
+  background: var(--surface-hover);
+}
+
+.slot[data-empty] {
+  box-shadow: inset 0 0 0 1px var(--line), inset 0 0 0 3px rgba(0, 0, 0, 0.2);
+  border: 1px dashed var(--line-strong);
+}
+
+.have {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  color: var(--bone);
+  font-size: 13px;
+}
+
+.slotName {
+  font-size: 13px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.slotNote {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.plus {
+  font-size: 22px;
+  color: var(--faint);
+  line-height: 1;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.cardUnknown {
+  opacity: 0.9;
+}
+
+.qmark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  font-size: 26px;
+  color: var(--faint);
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.cardText {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  line-height: 1.45;
+}
+
+.cardText > span {
+  color: var(--text);
+  opacity: 0.85;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.xpToday {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.25);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.stat {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.stat > span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stat > strong {
+  font-size: 20px;
+  font-weight: normal;
+  color: var(--text);
+}
+
+.stat > strong.gold {
+  color: var(--candle);
+}
+
+.stat > small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cookBtn {
+  min-height: 48px;
+  font-size: 17px;
+}
+
+.foot {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.book {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.bookHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.bookHead > b {
+  color: var(--candle);
+  font-weight: normal;
+}
+
+.bookHead > span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.list {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.empty {
+  grid-column: 1 / -1;
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* 고른 레시피 카드의 효과 칩 (결과 카드 칩과 같은 꼴, 왼쪽 정렬) */
+.cardChip {
+  justify-self: start;
+}
+
+/* ── 가방에서 고르기 (창 안 덮개) ── */
+.picker {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+  background: var(--panel-solid);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.pickGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  align-content: start;
+  gap: 6px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.pickItem {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 4px 6px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pickItem:hover {
+  background: var(--surface-hover);
+}
+
+.pickItem > b {
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  font-size: 12px;
+  color: var(--bone);
+}
+
+/* ── 요리 중 · 결과 (같은 자리 가운데) ── */
+/* 12/1 요리 중·결과: 창이 작은 카드(확인창 크기)로 줄어 그 안에 냄비·글·막대만 (빈 큰 판 없이) */
+.stage {
+  display: grid;
+  place-items: center;
+  padding: 10px 2px 4px;
+}
+
+.cooking,
+.result {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  width: 100%;
+  max-width: 420px;
+  min-width: 0;
+}
+
+.caption {
+  font-weight: normal;
+  color: var(--enh);
+}
+
+.potBox {
+  display: grid;
+  place-items: center;
+  width: 132px;
+  height: 120px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.pot {
+  image-rendering: pixelated;
+}
+
+.gauge {
+  width: 180px;
+  height: 8px;
+  background: rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.gauge > span {
+  display: block;
+  height: 100%;
+  background: var(--candle);
+}
+
+.gaugeNote {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 12/1 요리 중 [취소] (서버로 보내기 전까지만) */
+.cancelBtn {
+  margin-top: 6px;
+  min-width: 96px;
+}
+
+.resultIcon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.times {
+  position: absolute;
+  top: -8px;
+  right: -12px;
+  padding: 0 4px;
+  background: var(--candle);
+  color: #1a1a14;
+  font-size: 12px;
+}
+
+.badge {
+  padding: 1px 6px;
+  font-size: 12px;
+  background: var(--candle);
+  color: #1a1a14;
+}
+
+.badge[data-tone="great"] {
+  background: var(--enh);
+}
+
+.badge[data-tone="burnt"],
+.badge[data-tone="mystery"] {
+  background: #5a5850;
+  color: var(--text);
+}
+
+.resultTitle {
+  font-size: 18px;
+  color: var(--bone);
+}
+
+.resultTitle[data-tone="great"] {
+  color: var(--enh);
+}
+
+.resultTitle[data-tone="burnt"],
+.resultTitle[data-tone="mystery"] {
+  color: var(--muted);
+}
+
+/* 12/1 결과 글은 한 줄씩 (폰 360폭에서도 — 긴 요리 이름은 … 로) */
+.resultLine,
+.resultMeta {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resultMeta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.buffChip {
+  max-width: 100%;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--bone);
+  background: rgba(224, 195, 106, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(224, 195, 106, 0.45);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 12/1 칩 아래 한 줄: 버프가 하는 일 (폰에서도 한 줄) */
+.buffDesc {
+  max-width: 100%;
+  margin: -2px 0 0;
+  font-size: 12px;
+  color: var(--bone);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resultLine {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.resultActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+@media (max-width: 560px) {
+  .panel {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .book {
+    grid-template-rows: auto auto auto auto;
+  }
+
+  .list {
+    overflow: visible;
+  }
+
+  .picker {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    padding: calc(var(--safe-top)) var(--gutter) var(--safe-bottom);
+  }
+
+}
+
+/* 12/1 가진 수가 넣을 수보다 적으면 빨갛게 */
+.have[data-short] {
+  color: var(--danger);
+}
+
+/* 12/1 같은 요리 여러 개 (×1·×5·×10·최대) — 좁은 요리대에서도 한 줄에 넷 */
+.timesRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.timeBtn {
+  min-width: 0;
+  min-height: 32px;
+  padding: 2px 4px;
+  white-space: nowrap;
+}
+
+.timeBtn[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--candle);
+  color: var(--bone);
+}

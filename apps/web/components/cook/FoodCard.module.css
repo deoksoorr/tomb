@@ -1,0 +1,273 @@
+/* 12/1 먹거리 카드 공용 (운영자 「사 먹기랑 요리하기가 너무 달라 — 한 줄에 여러 개씩 예쁘게」)
+   요리 창 레시피 북 카드 · 그릴 [사 먹기] · 매점 · 음료 자판기 · 포구 과자 자판기가 같은 카드를 쓴다.
+   카드: 그림 | 이름 / 효과 칩 · 한 줄 설명 · 아래 줄(재료 또는 [값]) */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  align-content: start;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grid > li {
+  display: grid;
+  min-width: 0;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "icon name name"
+    "icon chip chip"
+    "desc desc desc"
+    "foot foot meta";
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+button.card {
+  cursor: pointer;
+}
+
+button.card:hover {
+  background: var(--surface-hover);
+}
+
+.card[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--candle);
+  background: rgba(224, 195, 106, 0.06);
+}
+
+/* 재료가 모자란 레시피: 조금 흐리게 (눌러서 자세히 볼 수는 있다) */
+.card[data-short] .icon,
+.card[data-short] .name {
+  opacity: 0.7;
+}
+
+.card[data-unknown] {
+  opacity: 0.78;
+}
+
+.icon {
+  grid-area: icon;
+  justify-self: center;
+  image-rendering: pixelated;
+}
+
+.name {
+  grid-area: name;
+  align-self: end;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: normal;
+  color: var(--bone);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.25);
+}
+
+/* 효과 칩 「김 모락 · 30분」 (결과 카드 칩과 같은 꼴) */
+.chip {
+  grid-area: chip;
+  justify-self: start;
+  align-self: start;
+  max-width: 100%;
+  padding: 1px 6px;
+  font-size: 12px;
+  color: var(--bone);
+  background: rgba(224, 195, 106, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(224, 195, 106, 0.45);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip[data-quiet] {
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* 한 줄 설명 (넘치면 … — 고르면 위 카드에 다 보인다) */
+.desc {
+  grid-area: desc;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.foot {
+  grid-area: foot;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.meta {
+  grid-area: meta;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* 재료 칸: 그림 + 넣는 수 */
+.ing {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.ing[data-miss] {
+  color: var(--danger);
+}
+
+.ing > img {
+  image-rendering: pixelated;
+}
+
+/* [사 먹기] 카드: 아래 줄 전체가 [값] 단추 */
+.buy {
+  flex: 1;
+  min-height: 34px;
+  white-space: nowrap;
+}
+
+.side {
+  flex: none;
+  min-height: 34px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.side[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--candle);
+  color: var(--bone);
+}
+
+/* 거르기 칩 (전체 · 바로 가능 · 기본 · 고급 · 희귀) */
+.filters {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.filters::-webkit-scrollbar {
+  display: none;
+}
+
+.filter {
+  flex: none;
+  min-height: 30px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.filter[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--candle);
+  color: var(--bone);
+}
+
+.filter > small {
+  margin-left: 3px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* 요리 창 레시피 북 카드: 이름 / 재료·등급 성공률 (그림 옆), 효과 칩·한 줄 설명은 카드 너비 전체 */
+.grid[data-book] .card {
+  grid-template-areas:
+    "icon name name"
+    "icon foot meta"
+    "chip chip chip"
+    "desc desc desc";
+  padding: 7px 6px;
+}
+
+.grid[data-book] .foot {
+  overflow: hidden;
+}
+
+@media (max-width: 560px) {
+  /* 폰 [사 먹기]: 한 줄에 둘 — 그림을 줄이고 효과 칩은 카드 너비 전체 */
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid:not([data-book]) .card {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "icon name name"
+      "chip chip chip"
+      "desc desc desc"
+      "foot foot meta";
+    column-gap: 6px;
+    padding: 7px 6px;
+  }
+
+  .grid:not([data-book]) .icon {
+    width: 32px;
+    height: auto;
+  }
+
+  .grid:not([data-book]) .name {
+    align-self: center;
+  }
+
+  /* 폰 레시피 북: 한 줄에 하나, 낮은 카드 (이름·재료 / 효과 칩·등급 성공률 / 한 줄 설명) */
+  .grid[data-book] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .grid[data-book] .card {
+    grid-template-areas:
+      "icon name foot"
+      "icon chip meta"
+      "icon desc desc";
+    row-gap: 3px;
+    padding: 6px 8px 6px 4px;
+  }
+
+  .grid[data-book] .foot {
+    justify-content: flex-end;
+  }
+
+  .grid[data-book] .meta {
+    text-align: right;
+  }
+}

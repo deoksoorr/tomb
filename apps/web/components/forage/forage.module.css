@@ -698,21 +698,39 @@
 
 /* ── 도감 ── */
 /* 11/19 가로 스크롤(스크롤바 숨김)이라 마지막 탭(몬스터 23/132)이 잘려 보였다 → 넘치면 다음 줄로 */
+/* 12/1 도감 칸 8개(요리 포함): 한 줄로 흘려 두면 마지막 칸만 다음 줄 가운데에 떨어진다 → 4칸씩 두 줄 고정, 이름 위·개수 아래 */
 .dexTabs {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   border-bottom: 2px solid var(--line);
 }
 
 .dexTab {
-  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
   min-height: 44px;
-  padding: 4px 6px;
+  padding: 4px 2px;
   border: 0;
   background: transparent;
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.25;
   white-space: nowrap;
+}
+
+.dexTabName {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dexTabCount {
+  font-size: 11px;
+  opacity: 0.8;
 }
 
 .dexTab[aria-selected="true"] {

@@ -256,7 +256,8 @@ describe("수레에서만 — 잡화점·계절 보따리상·상자·선물 목
     for (let w = 0; w < 30; w++) pools.push(ghostStock(addDays("20261116", w * 7)).map((s) => s.id));
     for (const id of ALLEY_IDS) {
       for (const p of pools) expect(p.includes(id), id).toBe(false);
-      expect(isGiftItem(id), id).toBe(false);
+      // 12/2 운영자 결정: 관리자 선물은 전용 물건까지 전부 보낼 수 있다 (손님 경로로는 여전히 없음)
+      expect(isGiftItem(id), id).toBe(true);
     }
   });
 });

@@ -59,3 +59,10 @@
     bottom: var(--hud-bottom, calc(var(--safe-bottom, 0px) + 150px));
   }
 }
+
+/* 12/01 좁은 PC 창: 왼쪽 아래 채팅창(--dock-w)과 겹쳤다 → 가운데가 채팅창 오른쪽 끝 + 12px + 단추 반 폭보다 왼쪽으로 오지 않게 */
+@media (pointer: fine) {
+  .dock {
+    left: max(50%, calc(var(--safe-left, 16px) + var(--dock-w, 520px) + 12px + 66px));
+  }
+}

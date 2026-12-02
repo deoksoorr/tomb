@@ -1,0 +1,65 @@
+import { COOK_SPOT_SLACK, cookSpotNear, isCookKitchenItem, type PeerWhere } from "@tomb/protocol";
+import { whereOf } from "../ban";
+import { HttpError } from "../http";
+import { mapOfWhere } from "../housing/visitGate";
+import { getHouseStore, houseIdFor } from "../housing/service";
+import type { CookWhere } from "./catalog";
+
+// 12/1 요리하는 곳 확인 (서버): 실시간 서버가 아는 내 자리로 본다 (lib/forage/service assertInMap·assertAtWorkSpot과 같은 방식).
+//  - 모닥불·바베큐 그릴: 그 맵에 접속해 있고, 그 종류 요리 자리(protocol COOK_SPOTS) 반경 + 여유 안
+//  - 집 부엌: 내 캠핑장 집 안에 들어가 있고(실내 표시 house = 내 집 id), 그 집에 부엌 가구(COOK_KITCHEN_ITEMS)가 놓여 있다
+// 실시간 서버에 닿지 못하면 막지 않는다 (낚시·채집과 같다 — 계정마다 한 시간에 한 번 로그)
+
+export const COOK_NOT_HERE_MSG: Record<CookWhere, string> = {
+  bonfire: "모닥불 가까이에서만 요리할 수 있어요.",
+  grill: "바베큐 그릴 앞에서만 요리할 수 있어요.",
+  kitchen: "내 집 부엌에서만 요리할 수 있어요.",
+};
+export const COOK_NOT_IN_GAME_MSG = "게임에 접속해 요리하는 곳에 있을 때만 요리할 수 있어요.";
+
+export type SpotVerdict = "ok" | "notInGame" | "notHere" | "needHouse";
+
+/**
+ * 위치만 보는 판정 (순수 — 시험한다). kitchen은 「내 집 안」까지만 보고 needHouse를 돌려준다 (가구는 저장소에서 따로 본다).
+ * myHouseIds = 내 집 id들 (마을·포구·캠핑장)
+ */
+export function cookSpotVerdict(where: CookWhere, w: PeerWhere | undefined, myHouseIds: readonly string[]): SpotVerdict {
+  if (!w) return "notInGame";
+  if (where === "kitchen") return w.away && w.place === "house" && !!w.house && myHouseIds.includes(w.house) ? "needHouse" : "notHere";
+  if (w.away) return "notHere";
+  return cookSpotNear(mapOfWhere(w), where === "grill" ? "grill" : "bonfire", w.x, w.y, COOK_SPOT_SLACK) ? "ok" : "notHere";
+}
+
+const failOpenLogged = new Map<string, number>();
+function failOpen(acct: string, now: number): void {
+  const hour = Math.floor(now / 3_600_000);
+  if (failOpenLogged.get(acct) === hour) return;
+  if (failOpenLogged.size > 5_000) failOpenLogged.clear();
+  failOpenLogged.set(acct, hour);
+  console.warn(`[cook] 실시간 서버 위치를 몰라 요리 자리 확인 없이 진행 (${acct.slice(0, 8)})`);
+}
+
+/** 그 집 배치에 부엌 가구가 있는지 */
+async function houseHasKitchen(houseId: string): Promise<boolean> {
+  const h = await getHouseStore().get(houseId);
+  return !!h && !h.hidden && h.layout.items.some((p) => isCookKitchenItem(p.i));
+}
+
+export async function assertAtCookSpot(acct: string, where: CookWhere, now: number): Promise<void> {
+  const mine = [houseIdFor(acct), houseIdFor(acct, "sea"), houseIdFor(acct, "camp")];
+  // 10초 기억한 자리 먼저, 아니면 새로 한 번 (방금 걸어왔거나 집에 들어왔다)
+  const cached = await whereOf([acct]).catch(() => null);
+  if (cached === null) return failOpen(acct, now);
+  let v = cookSpotVerdict(where, cached[acct], mine);
+  let w = cached[acct];
+  if (v !== "ok" && v !== "needHouse") {
+    const fresh = await whereOf([acct], true).catch(() => null);
+    if (fresh === null) return failOpen(acct, now);
+    w = fresh[acct];
+    v = cookSpotVerdict(where, w, mine);
+  }
+  if (v === "ok") return;
+  if (v === "notInGame") throw new HttpError(409, "NOT_IN_GAME", COOK_NOT_IN_GAME_MSG);
+  if (v === "notHere") throw new HttpError(409, "NOT_AT_COOK_SPOT", COOK_NOT_HERE_MSG[where]);
+  if (!(await houseHasKitchen(w!.house!))) throw new HttpError(409, "NOT_AT_COOK_SPOT", "부엌 가구가 있는 집에서만 요리할 수 있어요.");
+}

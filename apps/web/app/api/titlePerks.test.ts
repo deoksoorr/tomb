@@ -1,3 +1,4 @@
+import { NO_COOK_PERK } from "@/lib/cooking/catalog";
 import { nanoid } from "nanoid";
 import { MAX_VALID_SPEED, RUN_SPEED, TITLE_IDS, ZOO_PETS, type TitleId } from "@tomb/protocol";
 import { NextRequest } from "next/server";
@@ -60,7 +61,7 @@ async function wear(id: string, title: TitleId | null): Promise<void> {
   forgetTitles(id);
 }
 
-const GROUPS: readonly PerkGroup[] = ["hunt", "tower", "fish", "forage", "stay", "look", "quest", "dex", "house", "champ", "none"];
+const GROUPS: readonly PerkGroup[] = ["hunt", "tower", "fish", "forage", "stay", "look", "quest", "dex", "house", "champ", "cook", "none"];
 
 describe("11/16 칭호 능력 갈래 표", () => {
   it("모든 칭호 id가 갈래 하나에 빠짐없이 (남는 id도 없다)", () => {
@@ -90,7 +91,8 @@ describe("11/16 칭호 능력 갈래 표", () => {
     expect(mythic.map((t) => t.id).sort()).toEqual(["t_first100", "t_first30", "t_first50", "t_firstEnh15", "t_firstStar100", "t_topFloor", "t_weekFloor"]);
     for (const t of mythic) expect(titlePerk(t.id)).toMatchObject({ group: "tower", towerSec: 9, speed: GRADE_SPEED.mythic });
     // 11/28 비밀 수레 「밤의 셀렉트숍」 한 벌 칭호: 신화 능력이지만 서버에 한 사람이 아니다 (산 사람 누구나 — holder 없음)
-    expect(TITLES.filter((t) => t.grade === "mythic" && !t.holder).map((t) => t.id).sort()).toEqual(["t_ssLounge", "t_ssPowder", "t_ssRunway", "t_ssVip", "t_ssYacht"]);
+    // 12/1 요리 「별 셋 주방장」도 신화 등급 (요리 경험치 3,000 + 전설 요리 3종 — 누구나 얻을 수 있다)
+    expect(TITLES.filter((t) => t.grade === "mythic" && !t.holder).map((t) => t.id).sort()).toEqual(["t_cook3000", "t_ssLounge", "t_ssPowder", "t_ssRunway", "t_ssVip", "t_ssYacht"]);
     // 11/29 2차: VIP 라운지 = 의뢰 도장 · 요트 클럽 회원 = 큰 물고기 · 셀렉트숍 VIP = 가구 할인 (다섯이 모두 다른 갈래)
     expect(titlePerk("t_ssLounge")).toMatchObject({ group: "quest", questStamp: PERK_VALUES.quest.mythic, speed: GRADE_SPEED.mythic });
     expect(titlePerk("t_ssYacht")).toMatchObject({ group: "fish", bigFish: PERK_VALUES.fish.mythic, speed: GRADE_SPEED.mythic });
@@ -98,6 +100,14 @@ describe("11/16 칭호 능력 갈래 표", () => {
     expect(titlePerk("t_ssRunway")).toMatchObject({ group: "look", discount: PERK_VALUES.look.mythic, speed: GRADE_SPEED.mythic });
     expect(titlePerk("t_ssPowder")).toMatchObject({ group: "stay", stayBonus: PERK_VALUES.stay.mythic, speed: GRADE_SPEED.mythic });
     expect(TITLE_PERK_GROUP.t_mgr).toBe("none");
+    // 12/1 요리 칭호: 등급 값 대신 칭호마다 정한 요리 능력 (이동 속도는 등급만큼)
+    for (const id of ["t_cook30", "t_cook150", "t_cook500", "t_cook1200", "t_cook3000"] as const) expect(TITLE_PERK_GROUP[id]).toBe("cook");
+    expect(titlePerk("t_cook30")).toMatchObject({ group: "cook", speed: 1, cook: { great: 0.02, success: 0 } });
+    expect(titlePerk("t_cook150")).toMatchObject({ group: "cook", speed: GRADE_SPEED.silver, cook: { great: 0.03, success: 0.03 } });
+    expect(titlePerk("t_cook500").cook.buffTime).toBe(0.15);
+    expect(titlePerk("t_cook1200").cook).toMatchObject({ keepOne: 0.15, buffTime: 0.15 });
+    expect(titlePerk("t_cook3000")).toMatchObject({ speed: GRADE_SPEED.mythic, cook: { sell: 0.1, great: 0.05, ladle: true } });
+    expect(titlePerk("t_fish50").cook.great).toBe(0);
   });
 
   it("값: 은 < 금 < 전설, 신화 = 전설 × 1.5 (알맞게 반올림), 동·매니저는 없다", () => {
@@ -122,11 +132,12 @@ describe("11/16 칭호 능력 갈래 표", () => {
       dex: { silver: 0.05, gold: 0.1, legend: 0.15, mythic: 0.22 },
       house: { silver: 0.03, gold: 0.05, legend: 0.08, mythic: 0.12 },
     });
-    // 동 칭호는 속도도 갈래 능력도 없다
-    for (const t of TITLES.filter((x) => x.grade === "bronze")) expect(titlePerk(t.id)).toMatchObject({ group: "none", speed: 1 });
+    // 동 칭호는 속도도 갈래 능력도 없다 (12/1 요리 「냄비 들고 온 유령」만 운영자 기획대로 대성공 +2%p — 속도는 없다)
+    for (const t of TITLES.filter((x) => x.grade === "bronze" && x.id !== "t_cook30")) expect(titlePerk(t.id)).toMatchObject({ group: "none", speed: 1 });
+    expect(titlePerk("t_cook30")).toMatchObject({ group: "cook", speed: 1 });
     expect(titlePerk("t_mgr")).toMatchObject({ group: "none", speed: 1 });
     // 칭호마다 한 갈래 능력만 (나머지 칸은 0)
-    expect(titlePerk("t_fishn300")).toEqual({ group: "fish", speed: 1.02, bigFish: 0.03, discount: 0, houseDiscount: 0, huntExp: 0, towerSec: 0, rareGather: 0, stayBonus: 0, questStamp: 0, dexBonus: 0, sparkle: false });
+    expect(titlePerk("t_fishn300")).toEqual({ group: "fish", speed: 1.02, bigFish: 0.03, discount: 0, houseDiscount: 0, huntExp: 0, towerSec: 0, rareGather: 0, stayBonus: 0, questStamp: 0, dexBonus: 0, sparkle: false, cook: NO_COOK_PERK });
     expect(titlePerk("t_gath2k")).toMatchObject({ speed: 1.03, rareGather: 0.06 });
     expect(titlePerk("t_att365")).toMatchObject({ speed: 1.04, stayBonus: 0.15 });
     expect(titlePerk("t_look3000")).toMatchObject({ discount: 0.08 });

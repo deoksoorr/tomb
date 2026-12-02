@@ -6,7 +6,10 @@ import { Grid, type Color } from "./pixel";
 //  겨울 니트(꽈배기 목도리 · 체크 담요 숄) · 회사원(어깨 걸친 재킷) · 캠핑(반다나 · 머그 · 배낭) · 바닷가(조개 목걸이 · 아이스크림 · 서핑보드).
 //  그림 규칙은 avatarGear와 같다 (몸 기준점 GearM에 맞춰 여섯 몸 모두에, 외곽선은 avatar.ts가 프레임 전체에 한 번 두른다).
 
-export const THEME_NECK = ["neck_knit", "neck_bandana", "neck_shell"] as const;
+export const THEME_NECK = ["neck_knit", "neck_bandana", "neck_shell", "neck_seashell"] as const;
+
+/** 12/3 이야기 2장 보상 「조개껍데기 목걸이」 조개 네 톤 (염색 = 조개 색 — gearDye GEAR_DYE_REGIONS. 삼끈 갈색·바다 유리 구슬 파랑은 그대로) */
+export const SEASHELL_TONES = { hi: 0xfffaf0, c: 0xf2e6cc, ridge: 0xd8c2a0, lo: 0xb49a74 } as const;
 export const THEME_HAND = ["hand_mug", "hand_icecream"] as const;
 export const THEME_BACK = ["back_shawl", "back_jacket", "back_camppack", "back_surf"] as const;
 
@@ -93,6 +96,49 @@ export function drawThemeNeck(g: Grid, view: GearView, id: string, m: GearM, bod
       g.hline(cx - 2, cx + 1, neck + 2, 0xffb0c4);
       g.set(cx - 1, neck + 2, 0xfff0f4);
       g.hline(cx - 1, cx, neck + 3, 0xe088a0);
+      break;
+    }
+    case "neck_seashell": {
+      // 12/3 조개껍데기 목걸이 (이야기 2장 보상): 삼끈에 작은 조개 둘 + 바다 유리 구슬, 가운데 큰 부채 조개 (위가 넓고 아래 돌쩌귀가 좁다, 세로 골)
+      const cord = 0x7a5232;
+      const cordHi = 0xa07448;
+      const glass = 0x5ab8d0;
+      const { hi, c, ridge, lo } = SEASHELL_TONES;
+      for (let x = cx - half; x < cx + half; x++) g.set(x, neck, (x + neck) % 2 ? cordHi : cord);
+      if (view === "up") {
+        // 뒤: 목덜미 매듭 + 짧은 끈 꼬리
+        g.set(cx - 1, neck, cord);
+        g.set(cx, neck, cord);
+        g.set(cx - 1, neck + 1, cordHi);
+        g.set(cx, neck + 2, cord);
+        break;
+      }
+      if (side) {
+        // 옆: 앞(+x)으로 늘어진 조개 하나 + 끈의 작은 조개
+        g.set(cx - 1, neck, c);
+        g.set(cx + 1, neck + 1, cord);
+        g.hline(cx + 1, cx + 2, neck + 2, c);
+        g.set(cx + 2, neck + 2, hi);
+        g.hline(cx + 1, cx + 2, neck + 3, ridge);
+        g.set(cx + 1, neck + 4, lo);
+        break;
+      }
+      // 앞: 끈 양쪽 작은 조개 · 구슬
+      g.set(cx - half + 1, neck, c);
+      g.set(cx + half - 2, neck, glass);
+      // 늘어진 끈
+      g.set(cx - 2, neck + 1, cord);
+      g.set(cx + 1, neck + 1, cord);
+      // 큰 부채 조개 (4칸 넓이 · 3줄 + 돌쩌귀)
+      g.hline(cx - 1, cx, neck + 1, hi);
+      g.hline(cx - 2, cx + 1, neck + 2, c);
+      g.set(cx - 1, neck + 2, hi);
+      g.set(cx, neck + 2, ridge);
+      g.hline(cx - 2, cx + 1, neck + 3, c);
+      g.set(cx - 2, neck + 3, ridge);
+      g.set(cx, neck + 3, ridge);
+      g.set(cx + 1, neck + 3, lo);
+      g.hline(cx - 1, cx, neck + 4, lo);
       break;
     }
   }
@@ -271,6 +317,10 @@ const ICONS: Record<string, Ascii> = {
   neck_shell: {
     rows: ["..k.k.k.k.k.k...", "..akbkckakbkck..", "...k.......k....", "....k.....k.....", ".....kpppk......", "......pPp.......", ".......q........"],
     pal: { k: 0x8a5a32, a: 0xfff0e0, b: 0xf6c8a8, c: 0xffe0f0, p: 0xffb0c4, P: 0xfff0f4, q: 0xe088a0 },
+  },
+  neck_seashell: {
+    rows: ["..k.K.k.K.k.K...", "..kcK.K.k.KgK...", "...k.......k....", "....k.....k.....", ".....khhhk......", ".....cHcRc......", ".....RcRcL......", "......LLL.......", ".......L........"],
+    pal: { k: 0x7a5232, K: 0xa07448, c: 0xf2e6cc, h: 0xfffaf0, H: 0xfffaf0, R: 0xd8c2a0, L: 0xb49a74, g: 0x5ab8d0 },
   },
   hand_mug: {
     rows: ["....s..s........", ".....s..s.......", "..rrrrrrrr......", "..rkkkkkkr......", "..cwccccclrr....", "..ccccccclr.r...", "..cwccccclr.r...", "..ccccccclrr....", "..ccccccll......", "...llllll......."],

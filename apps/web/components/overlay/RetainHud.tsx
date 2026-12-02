@@ -1,5 +1,6 @@
 "use client";
 
+import { StoryTodoCard } from "./StoryTalk";
 import { itemById } from "@tomb/protocol";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { bridge } from "@/game/bridge";
@@ -811,6 +812,8 @@ function TodoBody({ me, onRoute }: { me: Me; onRoute?: () => void }) {
   return (
     // 11/22 위 안내는 한 문장만 (도장·강화 증폭권 이야기는 아래 도장 카드에 같은 말이 있다). 폰 새 이웃 창에서는 이 칸이 스크롤 칸 (watchMoreBelow → 아래 흐림)
     <div ref={watchMoreBelow} className={cx(styles.todoBody, "more-fade")}>
+      {/* 12/3 하고 있는 이야기 장의 할 것 (새 계정만 — components/overlay/StoryTalk) */}
+      <StoryTodoCard />
       <p className={styles.lead}>날마다 {DAY_RESET_TEXT}에 새 미션 3개가 무작위로 나와요.</p>
       <ul className={styles.todoList}>
         {items.map((it, i) => {

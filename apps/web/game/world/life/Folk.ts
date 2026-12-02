@@ -1,4 +1,5 @@
 import type * as Phaser from "phaser";
+import { storyTakesTalk } from "@/lib/storyHook";
 import { DIR, WALK_SPEED, type DirId } from "@tomb/protocol";
 import type { MapConcept } from "@/lib/mapConcept";
 import { currentMapConcept } from "@/lib/mapConceptClient";
@@ -397,6 +398,11 @@ export class Folk {
     const pnow = performance.now();
     if (pnow - this.talkAt < 700) return true;
     this.talkAt = pnow;
+    // 12/3 이야기 장면이 이 주민 차례면 (조개 할매 — lib/storyHook) 평소 한 마디 대신 이야기 대화 창
+    if (storyTakesTalk(r.sim.def.id)) {
+      pl.faceTo(r.x, r.y, this.d.scene.time.now);
+      return true;
+    }
     const now = this.d.scene.time.now;
     const line = (r.sim.def.kind === "ghost" ? pickConceptLine(r.sim.def.id, this.concept, Math.random, r.lastLine) : null) ?? pickFolkLine(r.sim.def, this.d.lineCtx(), Math.random, Date.now(), r.lastLine);
     r.lastLine = line;

@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ITEMS, itemById, itemName, XMAS_BOX_ID, type ItemDef } from "@tomb/protocol";
+import { ITEMS, itemById, XMAS_BOX_ID, type ItemDef } from "@tomb/protocol";
+import { FOOD_IDS, foodBasePrice, foodName, isBurntId, MYSTERY_FOOD, recipeOfFood } from "@/lib/cooking/catalog";
+import { CAT_LABEL, LIFE_CATS, SPECIES } from "@/lib/forage/catalog";
+import { GIFT_FOOD, GIFT_MAT, giftCountMax, giftItemLabel, giftKindLabel } from "@/lib/giftKinds";
 import type { GiftOnlinePreview } from "@/lib/giftOnline";
 import { ApiRequestError, errorMessage } from "@/lib/api";
 import { BALANCE_CAP } from "@/lib/economy";
@@ -18,7 +21,7 @@ import {
 import type { AdminAccountRow } from "@/app/api/admin/accounts/search/route";
 import { effectLabel, KIND_LABELS } from "../account/items";
 import { SLOT_NAMES, SLOT_ORDER } from "../account/wardrobe";
-import ItemIcon from "../ui/ItemIcon";
+import GiftItemIcon from "../account/GiftItemIcon";
 import { cx } from "../ui/cx";
 import ui from "./AdminUi.module.css";
 import { adminApi } from "./adminApi";
@@ -44,29 +47,47 @@ const when = (ms: number) => {
   const d = new Date(ms);
   return `${d.getMonth() + 1}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
-const clampCount = (n: number) =>
-  Math.max(1, Math.min(GIFT_MAX_COUNT, Math.floor(n) || 1));
+/** 한 줄 개수 (재료는 99, 요리는 20까지 — lib/giftKinds giftCountMax) */
+const clampCount = (n: number, itemId: string) =>
+  Math.max(1, Math.min(giftCountMax(itemId, GIFT_MAX_COUNT), Math.floor(n) || 1));
 const lineText = (i: GiftItem) =>
-  `${itemName(i.itemId)} ${i.term ? `(${GIFT_TERMS[i.term].label})` : `×${i.count}`}`;
+  `${giftItemLabel(i.itemId)} ${i.term ? `(${GIFT_TERMS[i.term].label})` : `×${i.count}`}`;
 /** 여러 명이면 「첫 사람 외 n명」 */
 const manyText = (first: string, count: number) =>
   count > 1 ? `${first} 외 ${count - 1}명` : first;
 
 /** 아이템 묶음: 캐릭터 꾸미기는 부위별, 나머지는 종류별 (실제 카탈로그에 있는 것만, 운영자 전용 꾸미기는 뺀다).
  *  12월 이벤트 한정(크리스마스 선물상자·세트)은 맨 앞 「12월 이벤트」 묶음에 따로 (선물상자가 맨 앞) */
-const PICKABLE = ITEMS.filter((i) => !i.staff && !i.stargaze && !i.alley && !i.select).sort((a, b) => Number(b.id === XMAS_BOX_ID) - Number(a.id === XMAS_BOX_ID));
+const SHOP_ITEMS = ITEMS.filter((i) => !i.staff).sort((a, b) => Number(b.id === XMAS_BOX_ID) - Number(a.id === XMAS_BOX_ID));
+/** 12/2 별자리·골목·셀렉트숍 전용 (관리자 선물로만 — 상점·다른 길엔 안 나온다) */
+const isLimited = (i: ItemDef) => !!(i.stargaze || i.alley || i.select || i.story);
 const groupOf = (i: ItemDef) =>
-  i.event ? "event" : i.kind === "cosmetic" && i.slot ? `cosmetic:${i.slot}` : i.kind;
+  isLimited(i) ? "limited" : i.event ? "event" : i.kind === "cosmetic" && i.slot ? `cosmetic:${i.slot}` : i.kind;
+/** 고를 수 있는 것 한 장: id = 선물 아이템 id (재료 "mat:…", 요리 "food:…") */
+type Pick = { id: string; name: string; desc: string; sub: string; group: string };
+const PICKABLE: Pick[] = [
+  ...SHOP_ITEMS.map((i) => ({ id: i.id, name: i.name, desc: i.desc, sub: `${i.price.toLocaleString("ko-KR")}P · ${effectLabel(i)}`, group: groupOf(i) })),
+  ...SPECIES.map((sp) => ({ id: `${GIFT_MAT}${sp.id}`, name: sp.name, desc: sp.desc, sub: `${CAT_LABEL[sp.cat]} · ${"★".repeat(sp.rarity)} · ${sp.price}P`, group: `mat:${sp.cat}` })),
+  ...FOOD_IDS.map((id) => {
+    const r = recipeOfFood(id);
+    const tag = id === MYSTERY_FOOD ? "정체불명" : isBurntId(id) ? "탄 요리" : "요리";
+    return { id: `${GIFT_FOOD}${id}`, name: foodName(id), desc: r?.name ?? "", sub: `${tag} · ${foodBasePrice(id)}P`, group: isBurntId(id) ? "food:burnt" : "food" };
+  }),
+];
 const GROUPS: { key: string; label: string }[] = [
-  ...(PICKABLE.some((i) => i.event) ? [{ key: "event", label: "12월 이벤트" }] : []),
+  ...(SHOP_ITEMS.some((i) => i.event && !isLimited(i)) ? [{ key: "event", label: "12월 이벤트" }] : []),
   ...SLOT_ORDER.filter((s) =>
-    PICKABLE.some((i) => i.kind === "cosmetic" && i.slot === s),
+    SHOP_ITEMS.some((i) => !isLimited(i) && i.kind === "cosmetic" && i.slot === s),
   ).map((s) => ({ key: `cosmetic:${s}`, label: `꾸미기·${SLOT_NAMES[s]}` })),
   ...[
     ...new Set(
-      PICKABLE.filter((i) => i.kind !== "cosmetic" && !i.event).map((i) => i.kind),
+      SHOP_ITEMS.filter((i) => !isLimited(i) && i.kind !== "cosmetic" && !i.event).map((i) => i.kind),
     ),
   ].map((k) => ({ key: k, label: KIND_LABELS[k] ?? k })),
+  ...(SHOP_ITEMS.some(isLimited) ? [{ key: "limited", label: "전용(별자리·골목·셀렉트숍)" }] : []),
+  ...LIFE_CATS.filter((c) => SPECIES.some((sp) => sp.cat === c)).map((c) => ({ key: `mat:${c}`, label: `재료·${CAT_LABEL[c]}` })),
+  { key: "food", label: "요리" },
+  { key: "food:burnt", label: "요리·탄 요리" },
 ];
 const TERM_KEYS = Object.keys(GIFT_TERMS).filter(isGiftTerm);
 
@@ -157,7 +178,7 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
       return PICKABLE.filter((i) =>
         `${i.name} ${i.desc} ${i.id}`.toLowerCase().includes(q),
       );
-    return PICKABLE.filter((i) => groupOf(i) === group);
+    return PICKABLE.filter((i) => i.group === group);
   }, [itemQuery, group]);
 
   const full = lines.length >= GIFT_MAX_ITEMS;
@@ -169,7 +190,7 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
           ? prev
           : prev.map((l) =>
               l.itemId === itemId
-                ? { ...l, count: clampCount(l.count + 1) }
+                ? { ...l, count: clampCount(l.count + 1, l.itemId) }
                 : l,
             );
       return prev.length >= GIFT_MAX_ITEMS
@@ -481,7 +502,7 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
           <input
             type="search"
             className={ui.input}
-            placeholder="아이템 이름·설명으로 찾기 (모든 종류에서)"
+            placeholder="아이템·재료·요리 이름으로 찾기 (모든 종류에서)"
             value={itemQuery}
             onChange={(e) => setItemQuery(e.target.value)}
             aria-label="아이템 검색"
@@ -518,12 +539,10 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
                     title={i.desc}
                   >
                     <span className={g.icon}>
-                      <ItemIcon itemId={i.id} size={32} />
+                      <GiftItemIcon itemId={i.id} size={32} />
                     </span>
                     <span className={g.name}>{i.name}</span>
-                    <span className={g.sub}>
-                      {i.price.toLocaleString("ko-KR")}P · {effectLabel(i)}
-                    </span>
+                    <span className={g.sub}>{i.sub}</span>
                   </button>
                 );
               })}
@@ -542,11 +561,11 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
                 const termable = giftHasTerm(l.itemId);
                 return (
                   <li key={l.itemId} className={g.cartLine}>
-                    <ItemIcon itemId={l.itemId} size={24} />
+                    <GiftItemIcon itemId={l.itemId} size={24} />
                     <span className={g.cartName}>
-                      {def?.name ?? l.itemId}{" "}
+                      {giftItemLabel(l.itemId)}{" "}
                       <span className={g.sub}>
-                        {def ? `${def.price.toLocaleString("ko-KR")}P` : ""}
+                        {def ? `${def.price.toLocaleString("ko-KR")}P` : (giftKindLabel(l.itemId) ?? "")}
                       </span>
                     </span>
                     {termable && (
@@ -580,7 +599,7 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
                           aria-label="하나 빼기"
                           onClick={() =>
                             patchLine(l.itemId, {
-                              count: clampCount(l.count - 1),
+                              count: clampCount(l.count - 1, l.itemId),
                             })
                           }
                           disabled={l.count <= 1}
@@ -591,12 +610,12 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
                           className={cx(ui.input, g.countInput)}
                           type="number"
                           min={1}
-                          max={GIFT_MAX_COUNT}
+                          max={giftCountMax(l.itemId, GIFT_MAX_COUNT)}
                           value={l.count}
                           aria-label="개수"
                           onChange={(e) =>
                             patchLine(l.itemId, {
-                              count: clampCount(Number(e.target.value)),
+                              count: clampCount(Number(e.target.value), l.itemId),
                             })
                           }
                         />
@@ -606,10 +625,10 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
                           aria-label="하나 더"
                           onClick={() =>
                             patchLine(l.itemId, {
-                              count: clampCount(l.count + 1),
+                              count: clampCount(l.count + 1, l.itemId),
                             })
                           }
-                          disabled={l.count >= GIFT_MAX_COUNT}
+                          disabled={l.count >= giftCountMax(l.itemId, GIFT_MAX_COUNT)}
                         >
                           +
                         </button>

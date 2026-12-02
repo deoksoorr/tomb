@@ -257,55 +257,11 @@
   font-size: 13px;
 }
 
-.menu {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  background: rgba(255, 255, 255, 0.04);
-  box-shadow: inset 0 0 0 1px rgba(232, 220, 192, 0.18);
-}
-
+/* 과자 그림 (16×16을 3배 — 카드 그림 칸 48px) */
 .icon {
   width: 48px;
   height: 48px;
   image-rendering: pixelated;
-}
-
-.text {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.note {
-  font-size: 13px;
-  opacity: 0.75;
-  overflow-wrap: anywhere;
-}
-
-.hand {
-  justify-self: start;
-  min-height: 28px;
-  padding: 2px 10px;
-  font-size: 12px;
-}
-
-.hand[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 2px #8ad0ec;
-}
-
-.buy {
-  min-width: 64px;
 }
 
 .foot {

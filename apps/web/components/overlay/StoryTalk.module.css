@@ -1,0 +1,209 @@
+/* 12/2 이야기 대화 창 (components/overlay/StoryTalk) — 프롤로그 끝 대화 창(Prologue.module.css .talk)과 같은 모양.
+   화면 아래쪽 절반 안에만. 아무 데나 누르면 다음 (조이스틱 자리도 잠깐 덮지만 두세 번 누르면 닫힌다) */
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 8800;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 16px calc(150px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgba(10, 8, 14, 0.42), rgba(10, 8, 14, 0) 55%);
+  font-family: "Galmuri11", "Galmuri9", sans-serif;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  animation: fadeIn 0.25s ease-out both;
+}
+
+.layer[data-pc] {
+  padding-bottom: 120px;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layer {
+    animation: none;
+  }
+}
+
+.talk {
+  width: min(520px, 100%);
+  box-sizing: border-box;
+  padding: 12px 14px 10px;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: rgba(30, 24, 18, 0.94);
+  box-shadow:
+    0 0 0 2px #c98b4a,
+    0 0 0 4px rgba(30, 24, 18, 0.94),
+    0 6px 18px rgba(0, 0, 0, 0.5);
+  color: #fff1d8;
+}
+
+.face {
+  flex: none;
+  width: 44px;
+  height: 37px;
+  margin-top: 4px;
+  image-rendering: pixelated;
+  object-fit: contain;
+  object-position: center top;
+  background: #3a2c20;
+  box-shadow: 0 0 0 2px #c98b4a;
+}
+
+.layer[data-pc] .face {
+  width: 60px;
+  height: 51px;
+}
+
+.body {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  background: #c98b4a;
+  color: #24180e;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.name[data-who="grave"] {
+  background: #8a8698;
+  color: #1a1820;
+}
+
+.name[data-who="collector"] {
+  background: #b8a8e0;
+  color: #1c1630;
+}
+
+.line {
+  margin: 0;
+  min-height: 2.9em;
+  font-size: 15px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.line[data-who="grave"] {
+  color: #d8d4e4;
+  font-style: italic;
+}
+
+.layer[data-pc] .line {
+  font-size: 18px;
+}
+
+.title {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 8px;
+  background: rgba(240, 200, 110, 0.16);
+  box-shadow: 0 0 0 1px #e8c070;
+  color: #ffe0a0;
+  font-size: 13px;
+}
+
+.foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  gap: 8px;
+}
+
+.page {
+  font-size: 12px;
+  color: #b8a88c;
+}
+
+.next {
+  min-width: 72px;
+  min-height: 44px;
+}
+
+.layer[data-pc] .next {
+  min-height: 36px;
+}
+
+/* 12/3 2·3·4장 말하는 사람 이름표 */
+.name[data-who="soul"] {
+  background: #9aa6c0;
+  color: #161a26;
+}
+
+.name[data-who="chairman"] {
+  background: #323c50;
+  color: #f0d890;
+}
+
+.line[data-who="soul"] {
+  color: #d8e0f0;
+}
+
+/* 12/3 오늘 미션 창 맨 위 이야기 칸 (RetainHud TodoBody) */
+.steps {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.steps li[data-done] {
+  color: #8f9a86;
+  text-decoration: line-through;
+}
+
+.stepProg {
+  margin-left: 6px;
+  color: #e8c070;
+}
+
+/* 12/3 자막 쪽 (「한 시간 뒤…」): 검은 화면 가운데 큰 글씨 */
+.caption {
+  position: fixed;
+  inset: 0;
+  z-index: 8800;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: #0a080e;
+  color: #fff1d8;
+  font-family: "Galmuri11", "Galmuri9", sans-serif;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  animation: fadeIn 0.8s ease-out both;
+}
+
+.caption p {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: 0.08em;
+}
+
+.caption[data-pc] p {
+  font-size: 30px;
+}
+
+.captionHint {
+  font-size: 12px;
+  color: #8a7e6c;
+}

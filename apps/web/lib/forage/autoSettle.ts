@@ -2,6 +2,7 @@ import { recordKingCatch } from "./kingFish";
 import { kstDay } from "../store/accounts";
 import {
   autoCatchTimes,
+  autoChanceAt,
   autoHit,
   autoHitInMs,
   autoNextInMs,
@@ -94,7 +95,7 @@ async function gatherRange(store: ForageStore, acct: string, s: AutoSession, fro
   const byDay = new Map<string, GrantItem[]>();
   autoCatchTimes(s, from, to).forEach((t, i) => {
     const k = from + i;
-    if (!autoHit(s.seed, k)) {
+    if (!autoHit(s.seed, k, autoChanceAt(s, t))) {
       missed++;
       return;
     }
@@ -136,7 +137,7 @@ async function grantRange(store: ForageStore, acct: string, s: AutoSession, from
   const force = gearForced(acct, "sunken");
   autoCatchTimes(s, from, to).forEach((t, i) => {
     const k = from + i;
-    if (!autoHit(s.seed, k)) {
+    if (!autoHit(s.seed, k, autoChanceAt(s, t))) {
       missed++;
       return;
     }

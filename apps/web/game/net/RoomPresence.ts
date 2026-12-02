@@ -1,4 +1,5 @@
 import type * as Phaser from "phaser";
+import { cookFxOfBuffs } from "../entities/CookFxView";
 import { DIR, isAvatarBody, isEmoId, maskChat, normalizeChat, sanitizeDye, STATE, type ActKind, type DirId, type HuntAct, type PeerInfo, type Sid, type StateId } from "@tomb/protocol";
 import { avatarColorSpec } from "../sprites/avatar";
 import { nameStyleIds } from "@/lib/nameStyle";
@@ -143,6 +144,10 @@ export class RoomPresence {
           const me = this.client.mySid;
           for (const e of entries) if (e.sid !== me) this.remotes.get(e.sid)?.push(t, e.x, e.y, e.state, e.dir);
         },
+        // 12/1 요리 꾸미기 버프 (같은 방 사람 — 내 것은 요리 API가 바로 알린다)
+        onCook: (sid, ck) => {
+          if (sid !== this.client.mySid) this.remotes.get(sid)?.view.setCook(ck);
+        },
         onLook: (sid, look, extra) => {
           this.remotes.get(sid)?.view.changeLook(this.peerLook(look), extra);
         },
@@ -203,6 +208,10 @@ export class RoomPresence {
     // 11/22 새싹: 내 아바타를 Player 없이 만든 장면(사냥터)도 마지막 값으로 (방 welcome이 다시 알려 준다). Player면 Player가 듣는다
     o.me?.setSprout(bridge.last("me:sprout")?.until);
     this.offs.push(bridge.on("me:sprout", ({ until }) => o.me?.setSprout(until)));
+    // 12/1 요리 꾸미기 버프: 내 아바타(사냥터처럼 Player 없이 만든 장면)에도, 먹은 뒤 증서는 방 사람들에게도
+    o.me?.setCook(cookFxOfBuffs(bridge.last("me:cookBuffs")?.buffs));
+    this.offs.push(bridge.on("me:cookBuffs", ({ buffs }) => o.me?.setCook(cookFxOfBuffs(buffs))));
+    this.offs.push(bridge.on("cook:grant", ({ grant }) => this.client.cook(grant)));
     // 31번 운영자 표시(저승사자 차림·운영자 오라)도 — 사냥터처럼 Player 없이 내 아바타를 만든 장면에서
     if (o.me && !o.me.staff && bridge.last("me:staff")?.on === true) o.me.setStaff(true);
     this.offLook = bridge.on("look:set", ({ look, lookGrant, dye, body, champ, mgr }) => {
@@ -370,6 +379,7 @@ export class RoomPresence {
         r.view.setChamp(p.champ);
         r.view.setMgr(p.mgr === true);
         r.view.setSprout(p.nb);
+        r.view.setCook(p.ck); // 12/1 요리 꾸미기 버프
       }
     }
     for (const [sid, r] of this.remotes) {

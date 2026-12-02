@@ -19,6 +19,14 @@
   animation: cardIn 0.3s ease-out both;
 }
 
+/* 12/01 데스크톱: 왼쪽 위 칸 흐름 안 (먹거리 게이지 아래) — 따로 떠 있으면 게이지를 덮었다 */
+.card[data-flow] {
+  position: relative;
+  top: auto;
+  left: auto;
+  pointer-events: auto;
+}
+
 .open,
 .close {
   border: 0;

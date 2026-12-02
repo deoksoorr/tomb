@@ -25,16 +25,12 @@ const SPAWN_MS = 4_200;
 const CAUGHT_MS = 3_800;
 /** 큰 숫자 연출 시간 */
 const BURST_MS = 2_000;
-/** 사라지는 연출 시간 */
-const LEAVE_MS = 400;
 /** 큰 숫자 둘레에서 튀는 금화 수 */
 const COINS = 12;
 
-type Band = { key: string; kind: "spawn" | "caught"; title: string; sub: string; points?: string; jackpot: boolean; until: number };
 type Burst = { key: string; text: string; jackpot: boolean; until: number };
 
 export default function GoblinClaim() {
-  const [band, setBand] = useState<Band | null>(null);
   const [burst, setBurst] = useState<Burst | null>(null);
 
   useBridgeEvent("goblin:grant", ({ id, grant }) => {
@@ -51,60 +47,27 @@ export default function GoblinClaim() {
       });
   });
 
+  // 12/01 금빛 띠가 위쪽 칩 줄·긴급 의뢰 막대·포인트 띠·지도를 덮었다 (폰·좁은 PC 모두) → 아래 알림 줄에 한 줄로 (운영자 「상단이 깔끔해야」).
+  // 내가 잡은 큰 「+800P!」 연출은 그대로
   useBridgeEvent("goblin:spawn", ({ id, zone, resumed, map, here }) => {
     if (caughtSeen.has(id)) return;
-    setBand({
-      key: `s:${id}`,
-      kind: "spawn",
-      title: goblinSpawnTitle(map, resumed),
-      sub: goblinSpawnSub(zone, map, here),
-      jackpot: false,
-      until: Date.now() + SPAWN_MS,
-    });
+    // 한 줄로: 제목 + 자리만 (「· 가장 먼저 잡으면 최대 …P」는 뺀다)
+    const where = goblinSpawnSub(zone, map, here).split(" · ")[0];
+    showToast(where ? `황금 고블린 등장 · ${where}` : goblinSpawnTitle(map, resumed), SPAWN_MS);
   });
 
   useBridgeEvent("goblin:caught", ({ id, name, points, mine }) => {
     if (caughtSeen.has(id)) return;
     caughtSeen.add(id);
     const jackpot = points >= GOBLIN_JACKPOT_POINTS;
-    setBand({ key: `c:${id}`, kind: "caught", title: goblinCaughtTitle(name, mine), sub: "", points: `+${goblinPointsText(points)}P`, jackpot, until: Date.now() + CAUGHT_MS });
+    showToast(`${goblinCaughtTitle(name, mine)} +${goblinPointsText(points)}P`, CAUGHT_MS);
     if (mine && points > 0) setBurst({ key: id, text: `+${goblinPointsText(points)}P!`, jackpot, until: Date.now() + BURST_MS });
   });
 
   return (
     <>
-      {band && <GoblinBand key={band.key} band={band} onDone={() => setBand((b) => (b?.key === band.key ? null : b))} />}
       {burst && <GoblinBurst key={burst.key} burst={burst} onDone={() => setBurst((b) => (b?.key === burst.key ? null : b))} />}
     </>
-  );
-}
-
-function GoblinBand({ band, onDone }: { band: Band; onDone: () => void }) {
-  const [leaving, setLeaving] = useState(false);
-  useEffect(() => {
-    const left = Math.max(0, band.until - Date.now());
-    const a = setTimeout(() => setLeaving(true), Math.max(0, left - LEAVE_MS));
-    const b = setTimeout(onDone, left);
-    return () => {
-      clearTimeout(a);
-      clearTimeout(b);
-    };
-  }, [band.until, onDone]);
-  return (
-    <div className={styles.layer} aria-hidden={leaving || undefined}>
-      <div className={cx(styles.band, band.kind === "caught" && styles.caught, band.jackpot && styles.jackpot, leaving && styles.leaving)} role="status" aria-live="polite">
-        <span className={styles.shine} aria-hidden="true" />
-        <span className={styles.icon} aria-hidden="true">
-          <GoblinCoinIcon />
-        </span>
-        <span className={styles.words}>
-          {band.jackpot && <span className={styles.tag}>대박!</span>}
-          <b className={styles.title}>{band.title}</b>
-          {band.points && <b className={styles.points}>{band.points}</b>}
-          {band.sub && <span className={styles.sub}>{band.sub}</span>}
-        </span>
-      </div>
-    </div>
   );
 }
 
@@ -122,18 +85,5 @@ function GoblinBurst({ burst, onDone }: { burst: Burst; onDone: () => void }) {
         <span className={styles.big}>{burst.text}</span>
       </div>
     </div>
-  );
-}
-
-/** 띠 왼쪽 작은 금화 (픽셀) */
-function GoblinCoinIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 8 8" shapeRendering="crispEdges">
-      <path d="M2 0h4v1h1v1h1v4h-1v1h-1v1h-4v-1h-1v-1h-1v-4h1v-1h1z" fill="#6a4512" />
-      <path d="M2 1h4v1h1v4h-1v1h-4v-1h-1v-4h1z" fill="#f2c14e" />
-      <path d="M5 5h1v1h-1zM4 6h2v1h-2z" fill="#d09a2c" />
-      <path d="M2 2h2v1h-1v1h-1z" fill="#fff4c0" />
-      <path d="M4 2h1v4h-1z" fill="#b07a1c" />
-    </svg>
   );
 }

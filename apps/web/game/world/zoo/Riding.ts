@@ -42,7 +42,6 @@ function freeToRide(pl: Player): boolean {
 
 export class Riding {
   private riding = false;
-  private lastState = "";
   /** 서버가 내 올라타기를 확인했다 */
   private confirmed = false;
   private sentAt = 0;
@@ -158,9 +157,11 @@ export class Riding {
     const pl = this.d.player();
     const pet = ridePetOfLook(pl?.view.wearing ?? []);
     const can = !!pet && !!pl && freeToRide(pl);
-    const key = `${pet}|${this.riding}|${can}`;
-    if (key === this.lastState) return;
-    this.lastState = key;
+    // 12/1 이 인스턴스가 마지막에 보낸 값이 아니라 지금 브리지 값과 비교한다: 마을 장면은 버스로 캠핑장·바닷가에 가 있는 동안 자고,
+    // 그 사이 그 맵 장면의 Riding이 같은 ride:state를 덮어쓴다(떠날 때 destroy는 null). 마을로 돌아와 자기 기억만 보면 다시 알리지 않아
+    // 탄 모습인데 버튼이 사라지거나 「타기」로 남았다 (폰에서 못 내리던 문제)
+    const prev = bridge.last("ride:state");
+    if (prev && prev.pet === pet && prev.riding === this.riding && prev.can === can) return;
     bridge.emit("ride:state", { pet, riding: this.riding, can });
   }
 

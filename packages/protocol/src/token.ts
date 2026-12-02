@@ -2,6 +2,7 @@ import { JOIN_TOKEN_TTL_SEC, ROOM_ID_RE, isAvatarBody, isChampValue, isDexBadge,
 import { mgrGateLook, sanitizeLook, staffGateLook } from "./items";
 import { isSproutLeft } from "./sprout";
 import { packDye, packItemDye, sanitizeItemDye, unpackWireDye, type AvatarDye } from "./dye";
+import { sanitizeCookFx, type CookFx } from "./cookFx";
 
 // 입장 토큰: base64url(JSON payload) + "." + base64url(HMAC-SHA256(payload, JOIN_SECRET))
 // Web Crypto만 사용하므로 Node(>=20, Vercel)와 Cloudflare Workers 양쪽에서 같은 코드가 돈다.
@@ -39,6 +40,8 @@ export type JoinClaims = {
   rafts?: true;
   /** 11/27 이 채널 좌대 입장권 (n번, u = 끝나는 시각 epoch ms). 웹이 확인한 것만 */
   raft?: { n: number; u: number };
+  /** 12/1 걸린 요리 꾸미기 버프 (cookFx.ts — 웹이 요리 저장소에서 읽은 것만). 없으면 없음 */
+  ck?: CookFx[];
   /** 만료 시각 (unix seconds) */
   exp: number;
 };
@@ -135,7 +138,7 @@ export async function verifyJoinToken(
     return null;
   }
   if (!c || typeof c !== "object") return null;
-  const { visitorId, name, color, channel, exp, look, body: rawBody, room, dye, idye, staff, dex, champ, camp, sea, mgr, nb, rafts, raft } = c as Record<string, unknown>;
+  const { visitorId, name, color, channel, exp, look, body: rawBody, room, dye, idye, staff, dex, champ, camp, sea, mgr, nb, rafts, raft, ck } = c as Record<string, unknown>;
   // 방 id가 있는데 형식이 틀리면 토큰째 버린다 (방 없는 채널 0 토큰 = 대기열 토큰으로 바뀌지 않게)
   if (room !== undefined && !(typeof room === "string" && ROOM_ID_RE.test(room))) return null;
   if (
@@ -154,7 +157,13 @@ export async function verifyJoinToken(
   const lk = mgrGateLook(staffGateLook(sanitizeLook(look), isStaff), mgr === true);
   // 염색: 캐릭터 3부위 + 입은 아이템 색 (착용 목록에 없는 아이템 색은 버린다)
   const wireDye = unpackWireDye(dye, idye, lk);
-  return { visitorId, name, color, channel, exp, look: lk, body: staffGateBody(isAvatarBody(rawBody) ? rawBody : "hood", isStaff), ...(typeof room === "string" && ROOM_ID_RE.test(room) ? { room } : {}), ...(Object.keys(wireDye).length ? { dye: wireDye } : {}), ...(staff === true ? { staff: true as const } : {}), ...(isDexBadge(dex) ? { dex } : {}), ...(isChampValue(champ) ? { champ } : {}), ...(camp === true ? { camp: true as const } : {}), ...(sea === true ? { sea: true as const } : {}), ...(mgr === true ? { mgr: true as const } : {}), ...(isSproutLeft(nb) && staff !== true && mgr !== true ? { nb } : {}), ...(rafts === true ? { rafts: true as const } : {}), ...(isRaftClaim(raft) ? { raft: { n: raft.n, u: raft.u } } : {}) };
+  return { visitorId, name, color, channel, exp, look: lk, body: staffGateBody(isAvatarBody(rawBody) ? rawBody : "hood", isStaff), ...(typeof room === "string" && ROOM_ID_RE.test(room) ? { room } : {}), ...(Object.keys(wireDye).length ? { dye: wireDye } : {}), ...(staff === true ? { staff: true as const } : {}), ...(isDexBadge(dex) ? { dex } : {}), ...(isChampValue(champ) ? { champ } : {}), ...(camp === true ? { camp: true as const } : {}), ...(sea === true ? { sea: true as const } : {}), ...(mgr === true ? { mgr: true as const } : {}), ...(isSproutLeft(nb) && staff !== true && mgr !== true ? { nb } : {}), ...(rafts === true ? { rafts: true as const } : {}), ...(isRaftClaim(raft) ? { raft: { n: raft.n, u: raft.u } } : {}), ...cookOf(ck, nowSec) };
+}
+
+/** 12/1 입장 토큰의 요리 꾸미기 버프 (모양이 맞고 끝나지 않은 것만, 없으면 빈 칸) */
+function cookOf(v: unknown, nowSec: number): { ck?: CookFx[] } {
+  const ck = sanitizeCookFx(v, nowSec * 1000);
+  return ck.length ? { ck } : {};
 }
 
 /** 11/27 입장 토큰의 좌대 입장권 (번호 1~6, 끝나는 시각) */

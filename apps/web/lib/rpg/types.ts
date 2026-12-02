@@ -1,3 +1,4 @@
+import type { RunFood } from "./foodRun";
 import type { TodoTick } from "../retain";
 import type { CardId, CardKindStyle, CardPick, StatPanel } from "./cards";
 import type { Difficulty, DropKind, GameKind, GearSlot, MonsterId, SkillId, Stats, ZoneId } from "./catalog";
@@ -27,6 +28,8 @@ export type CharacterState = {
   hotbar: (SkillId | null)[];
   /** 11/15 자동 스킬 (칸마다·전체 스위치·궁극기 SP 남김). 옛 저장값에는 없다 = 모두 끔 */
   hotAuto?: HotAuto;
+  /** 12/2 야근 빌딩 즐겨찾기 카드 (자동으로 고를 때 등급보다 먼저 — lib/rpg/cardAuto). 옛 저장값에는 없다 = 없음 */
+  favCards?: CardId[];
   /** 11/19 초월 수련 배분 (lib/rpg/transcendTree — 초월 레벨마다 1포인트). 옛 저장값에는 없다 = 아무것도 안 찍음 */
   tSkills?: Partial<Record<TNodeId, number>>;
   /** 스킬 저장 형식 버전 (3 = 갈래 4개·랭크 비용 1·1·2·2·3). 다르면 normalize가 스킬을 비우고 포인트를 돌려준다 */
@@ -208,6 +211,8 @@ export type RunStartResponse = {
   testDrops?: Drop[];
   /** 11/15 테스트 서버 슈퍼 계정: 우두머리마다 드롭이 늘 나온다 (서버가 계정으로 정한다 — 화면은 같은 값으로 미리 굴린다) */
   superDrops?: boolean;
+  /** 12/1 판 시작 때 걸려 있던 요리 버프 (티켓 fb와 같은 값 — 화면이 판 능력치·물약·쿨타임·야근 빌딩 층 시간에 얹는다). 없으면 빠진다 */
+  food?: RunFood;
   view: RpgView;
 };
 
@@ -225,6 +230,8 @@ export type RunReward = {
   exp: number;
   /** 11/16 exp 가운데 사냥 갈래 칭호로 더 받은 몫 (없으면 빠진다) */
   titleExp?: number;
+  /** 12/1 exp 가운데 요리 버프(사냥 경험치 +10%)로 더 받은 몫 (없으면 빠진다) */
+  foodExp?: number;
   /** 11/17 사냥왕(지난주 1위) 혜택으로 더 받은 몫 — 초월 판·야근 빌딩이면 초월 EXP 몫 (없으면 빠진다, lib/champPerks) */
   champExp?: number;
   /** 11/24 champExp를 준 1위 이름 (사냥왕 · 맨주먹 협상가 · 차기 회장 — 사냥왕과 회장님 독대 헬 1위가 겹치면 큰 쪽 하나) */
@@ -343,6 +350,8 @@ export type RpgPlay = {
     /** 11/27 판 시작 때 초월 레벨: 포인트를 못 받는 저층(lib/rpg/tower towerGivesChest)은 상자도 열지 않는다 — 서버 정산과 같은 값. 없으면 0 */
     tLv?: number;
   };
+  /** 12/1 판 시작 때 걸려 있던 요리 버프 (판 시작 응답 food 그대로 — lib/rpg/foodRun) */
+  food?: RunFood;
   /** 11/15 연습 판 (초월 구간을 다 써서 드롭이 없다) — 바닥 드롭 연출을 하지 않는다 */
   noDrops?: boolean;
   /**
@@ -427,6 +436,8 @@ export type RpgHud = {
   /** 11/20 회장님 독대: ms = 버틴 시간(판 시간), crunch = 크런치(10분부터), practice = 연습 판 (청록 테두리) */
   /** heal = 회복 감소 알림 (11/20 「회장님 앞에서는 회복이 70% 줄어요」) */
   chair?: { title: string; practice: boolean; phase: string; sealed: number[]; warn: number[]; ms: number; crunch: boolean; heal?: string };
+  /** 12/1 이 판에 효과가 있는 요리 버프 (판 시작 응답 food 그대로 — 사냥 HUD 요리 칸이 밝게 보여 준다) */
+  food?: RunFood;
 };
 
 export type RpgAction =

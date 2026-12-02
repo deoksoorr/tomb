@@ -5,6 +5,7 @@ import { campOpen } from "@/lib/camp";
 import { seaOpen } from "@/lib/sea";
 import { BBQ_NOT_TIPSY_MESSAGE, BBQ_WRONG_STAND_MESSAGE, type BbqResponse, type BbqStatusResponse } from "@/lib/campBbq";
 import { env } from "@/lib/env";
+import { storyTick } from "@/lib/storyServer";
 import { handler, HttpError, json, notFound } from "@/lib/http";
 import { rateLimit } from "@/lib/ratelimit";
 import { requireVisitor } from "@/lib/session";
@@ -75,6 +76,8 @@ export const POST = handler(async (req) => {
   await bumpQuest(quest).catch((e) => console.error("[camp/bbq] 미션 진행 실패", e));
   const tick = todoTickOf(quest, kstDay(now));
   const me = meWithTick(spent, tick.todo);
+  // 12/3 이야기 3장: 바베큐 그릴(캠핑장)에서 한 접시 (3장 중일 때만 — lib/story)
+  if (item.cat === "food" && (stand === "grill" || (!stand && bbqStands(item).includes("grill")))) await storyTick(visitorId, "bbq", 1, now);
   // 마실 거리(취기): 지금 취기 + 1 (10분에 1씩 깬다) → 증서에 단계·마신 시각, 끝나는 시각 = 다 깨는 시각
   if (item.kind === "drunk") {
     const drunk = drinkOne(await days.drunk(visitorId), now);

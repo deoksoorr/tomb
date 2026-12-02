@@ -1,0 +1,38 @@
+/* 12/01 폰 위쪽 줄 [운영자] 단추와 아래 작은 칸 (StaffMenu) */
+.wrap {
+  position: relative;
+  display: flex;
+}
+
+.toggle {
+  padding-inline: 10px;
+  color: #ffd36a;
+  font-size: 12px;
+}
+
+.pop {
+  position: fixed;
+  z-index: 40;
+  display: grid;
+  gap: 6px;
+  width: max-content;
+  min-width: 180px;
+  max-width: calc(100vw / var(--uz) - 32px);
+  padding: 8px;
+  font-size: 12px;
+}
+
+.item {
+  justify-content: flex-start;
+  min-height: 32px;
+  font-size: 12px;
+}
+
+.ghost:empty {
+  display: none;
+}
+
+.ghost {
+  display: grid;
+  gap: 4px;
+}

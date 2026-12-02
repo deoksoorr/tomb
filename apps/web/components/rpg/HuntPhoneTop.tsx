@@ -11,6 +11,7 @@ import ui from "../ui/ui.module.css";
 import RpgIcon from "./RpgIcon";
 import CurseStrip from "./CurseStrip";
 import RunCards from "./RunCards";
+import { HuntFoodChip } from "../cook/HuntFoodBuffs";
 import s from "./rpg.module.css";
 
 // 11/22 사냥터·야근 빌딩 폰 위 HUD (회장님 독대 시안 B와 같은 모양 — game/chairman/PhoneHud):
@@ -108,6 +109,8 @@ export default function HuntPhoneTop({
         )}
       </div>
       <div className={ph.phR}>
+        {/* 12/1 요리 버프 칩 (누르면 목록) */}
+        <HuntFoodChip food={hud?.food} />
         <button
           type="button"
           className={ph.phDmg}

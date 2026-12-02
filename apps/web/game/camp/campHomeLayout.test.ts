@@ -1,4 +1,4 @@
-import { CAMP_LOTS, CARAVAN_MODELS, DIR, type CampYard } from "@tomb/protocol";
+import { CAMP_AGUNGI_SPOTS, CAMP_LOTS, CARAVAN_MODELS, COOK_SPOTS, DIR, type CampYard } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
 import { FLAT_TAG, campHomePlan, campHomeSeatsOf, homeSeatOpen, type HomePlan, type HomeSeat } from "./campHousingPlan";
 import { CAMP_GRID, drawnBox, installFakeCanvas, type Box } from "./campTestCanvas";
@@ -111,6 +111,16 @@ describe("11/26 캠핑장 집 배치 규칙 (캠핑장_배치규칙.md)", () => 
           if (d <= 8) bad.push(`${c.name}: ${a.id}–${b.id} ${d.toFixed(1)}px`);
         }
     expect(bad).toEqual([]);
+  });
+
+  it("12/1 촌캉스 아궁이 요리 자리(protocol CAMP_AGUNGI_SPOTS)는 그림의 아궁이 E 자리와 같아요 (단계·크리스마스 모두)", () => {
+    const rural = all.filter((c) => c.lot.kind === "rural");
+    expect(new Set(rural.map((c) => c.lot.lot))).toEqual(new Set(CAMP_AGUNGI_SPOTS.map((a) => a.lot)));
+    for (const c of rural) {
+      const a = CAMP_AGUNGI_SPOTS.find((q) => q.lot === c.lot.lot)!;
+      expect({ x: c.plan.fire?.x, y: c.plan.fire?.y }, c.name).toEqual({ x: a.x, y: a.y });
+      expect(COOK_SPOTS.some((s) => s.lot === a.lot && s.kind === "bonfire" && s.x === a.x && s.y === a.y), c.name).toBe(true);
+    }
   });
 
   it("4. 집 문·아궁이·해먹 둘레(반경 + 4)에 앉을 자리·일어서는 자리가 없어요", () => {

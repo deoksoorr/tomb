@@ -1,5 +1,5 @@
 import { itemById, isPermanentUntil, PERMANENT_UNTIL, RAFT_GEAR_TIER_DAYS, raftGearOfTier, raftGearTier, type RaftGearTier } from "@tomb/protocol";
-import { autoCatchTimes, autoHit, type AutoSession } from "../forage/auto";
+import { autoCatchTimes, autoChanceAt, autoHit, type AutoSession } from "../forage/auto";
 import { gearForced } from "../forage/gearDev";
 import { hash01 } from "../forage/rules";
 import type { RaftGearCatch } from "../forage/types";
@@ -27,9 +27,10 @@ export async function grantRaftRange(acct: string, s: AutoSession, from: number,
   const rolls: { tier: RaftGearTier; pick: number }[] = [];
   // 11/28 개발 전용 확인 (lib/forage/gearDev — 운영은 늘 false): 걸린 한 마리마다 7일 단계로
   const force = gearForced(acct, "raft");
-  autoCatchTimes(s, from, to).forEach((_, i) => {
+  autoCatchTimes(s, from, to).forEach((t, i) => {
     const k = from + i;
-    if (!autoHit(s.seed, k)) return;
+    // 12/1 요리 버프 구간이면 자동 확률 +10%p (물고기 정산과 같은 판정 — lib/forage/auto autoChanceAt)
+    if (!autoHit(s.seed, k, autoChanceAt(s, t))) return;
     const r = force ? { tier: "d7" as const, pick: hash01(`auto|${s.seed}|${k}|raftpick`) } : rollRaftGear(s.seed, k, on);
     if (r) rolls.push(r);
   });

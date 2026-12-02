@@ -1,4 +1,8 @@
 import * as Phaser from "phaser";
+import { storyCampLockMsg } from "@/lib/storyHook";
+import { prologueTheme } from "@/lib/prologue";
+import { MANAGER_COLOR, managerFaceUrl, PrologueWorld } from "../world/PrologueWorld";
+import { setCookPpyong } from "../entities/CookFxView";
 import { CAMPFIRES, fireworkShowMs, campfireOfSeat, dexBadgeCats, DIR, MAP_NAME, type AwayMapId, FURNITURE, LAKE_PIER, houseLot, MAP_HEIGHT, MAP_WIDTH, HOUSING_DOOR, HUNT_GATE, isAvatarBody, isPhraseId, sanitizeDye, seatById, seatSlot, SHOP, SHOP_DOOR, SPAWN, spotSeatId, squirrelWaitText, STATE, TELEPORT_DIST, type ActKind, type DirId, type EmoteKind, type PeerInfo, type Seat, type Sid, type SpotKind, type WelcomeMsg } from "@tomb/protocol";
 import { avatarColorSpec, type AppearanceChange } from "../sprites/avatar";
 import { saveResume, type ResumePose, type ResumeState } from "@/lib/resume";
@@ -8,7 +12,7 @@ import { nameStyleIds } from "@/lib/nameStyle";
 import { setDoorHint } from "../logic/doorHint";
 import type { IncomingChatLine } from "../logic/chatLog";
 import type { PublicGrave } from "@/lib/types";
-import { TEX } from "../assets/manifest";
+import { ensureAvatarTexture, TEX } from "../assets/manifest";
 import { bridge, type NetStatus, type UiEvents } from "../bridge";
 import { isSnowy, parseConceptOverride, type MapConcept } from "@/lib/mapConcept";
 import { SnowFight } from "../world/SnowFight";
@@ -208,6 +212,8 @@ export class WorldScene extends Phaser.Scene {
   private dustAt = 0;
   private netStarted = false;
   private cleaned = false;
+  /** 12/2 프롤로그 재생 중 (game/world/PrologueWorld) */
+  private prologue: PrologueWorld | null = null;
   private inShop = false;
   /** 11/15 긴급 의뢰 축하 (100% 폭죽 · 150% 축제 폭죽·금빛 모닥불 — 바닷가·캠핑장도 같은 것, world/urgentFestival) */
   private festival: FestivalShow | null = null;
@@ -371,6 +377,8 @@ export class WorldScene extends Phaser.Scene {
     this.atmos = new Atmosphere(this, this.reduced, window.location.search, { shaderTint: tint });
     this.lighting = new Lighting(this);
     this.sfx = new Sfx();
+    // 12/1 요리 버프 「걸을 때 뿅」 (내 캐릭터·화면 안 다른 사람 — CookFxView)
+    setCookPpyong((g) => this.sfx.ppyong(g));
     this.fireworks = new Fireworks(this, this.reduced, this.sfx);
     this.tooltip = new GraveTooltip(this, this.atlas);
     this.markers = new GraveMarkers(this, this.atlas, this.reduced);
@@ -683,6 +691,8 @@ export class WorldScene extends Phaser.Scene {
           this.spotsJudged = false;
         },
         onPeers: (peers, seats) => this.reconcilePeers(peers, seats),
+        // 12/1 요리 꾸미기 버프 (같은 맵 사람 — 내 것은 요리 API가 바로 알린다)
+        onCook: (sid, ck) => this.remotes.get(sid)?.view.setCook(ck),
         onLook: (sid, look, extra) => {
           this.remotes.get(sid)?.view.changeLook(look ?? [], extra);
         },
@@ -917,6 +927,7 @@ export class WorldScene extends Phaser.Scene {
       r.view.setChamp(p.champ);
       r.view.setMgr(p.mgr === true);
       r.view.setSprout(p.nb);
+      r.view.setCook(p.ck); // 12/1 요리 꾸미기 버프
       r.view.setMood(p.mood ?? null);
       this.riding.applyPeer(r, p);
       this.forage.applyPeer(p);
@@ -1060,7 +1071,18 @@ export class WorldScene extends Phaser.Scene {
         }
       }),
     );
-    on.push(bridge.on("ui:blockKeys", ({ blocked }) => this.hub.setBlocked(blocked)));
+    on.push(bridge.on("ui:blockKeys", ({ blocked }) => this.hub.setBlocked(blocked || !!this.prologue)));
+    // 12/2 프롤로그: 화면이 시계를 갖고 시각을 보낸다
+    on.push(bridge.on("prologue:start", ({ phone }) => this.startPrologue(phone)));
+    on.push(bridge.on("prologue:frame", ({ t }) => this.prologue?.frame(t)));
+    on.push(bridge.on("prologue:stop", () => this.stopPrologue()));
+    // 12/2 이야기 대화 창 얼굴 (관리인 텍스처는 프롤로그와 같은 것 — 한 번 굽는다)
+    on.push(
+      bridge.on("story:faceReq", () => {
+        if (this.cleaned || bridge.last("story:face")?.url) return;
+        bridge.emit("story:face", { url: managerFaceUrl(this, ensureAvatarTexture(this, MANAGER_COLOR, [], "tall")) });
+      }),
+    );
     // 11/19 촬영 모드에 들어가면 묘비·입구로 걸어가던 것도 멈춘다 (촬영 중엔 내 캐릭터가 서 있다)
     on.push(bridge.on("photo:mode", ({ on: v }) => v && this.walker.cancel()));
     on.push(bridge.on("camera:recenter", () => !this.trip.away && this.rig.recenter()));
@@ -1078,6 +1100,8 @@ export class WorldScene extends Phaser.Scene {
       }),
     );
     on.push(bridge.on("look:set", (e) => this.applyLook(e.look, e.lookGrant, e)));
+    // 12/1 먹은 뒤 걸린 요리 꾸미기 버프 증서 → 실시간 서버 (같은 맵 사람에게도 보이게)
+    on.push(bridge.on("cook:grant", ({ grant }) => this.net.cook(grant)));
     const festival = new FestivalShow({
       scene: this,
       reduced: this.reduced,
@@ -1531,7 +1555,8 @@ export class WorldScene extends Phaser.Scene {
         if (o.id === "bus:sea") {
           if (this.net.seaOpen) this.trip.board(null, "sea");
           else this.toast("바닷가 가는 버스는 준비 중이에요.");
-        } else if (this.net.campOpen) this.trip.board();
+        } else if (storyCampLockMsg()) this.toast(storyCampLockMsg()!);
+        else if (this.net.campOpen) this.trip.board();
         else this.toast("캠핑장 가는 버스는 준비 중이에요.");
         break;
       case "dock":
@@ -1556,6 +1581,11 @@ export class WorldScene extends Phaser.Scene {
         pl.faceTo(o.x, o.y - 12, now);
         if (pl.sitting) pl.stand(now, this.seatReq);
         bridge.emit("portal:open", { kind: "wish" });
+        break;
+      case "cook":
+        // 12/1 모닥불 앞 E → 요리 창 (components/cook/CookWindow — 서버가 모닥불 가까이인지 다시 본다)
+        pl.faceTo(o.x, o.y, now);
+        bridge.emit("cook:open", { where: "bonfire" });
         break;
     }
   }
@@ -1700,6 +1730,8 @@ export class WorldScene extends Phaser.Scene {
     this.tripLock = on;
     this.walker.cancel();
     if (on) {
+      // 12/1 버스를 타면 타는 펫에서 내린다 (서버에도 — 캠핑장·바닷가 장면은 새 Riding으로 안 탄 채 시작하고, 마을은 자는 동안 탄 채로 남아 있었다)
+      this.riding?.dismount(true);
       this.leaveCampfire();
       this.sfx.campfire(0);
       this.tooltip.hide();
@@ -1739,6 +1771,8 @@ export class WorldScene extends Phaser.Scene {
   private goToCampFriend(f: CampFriend, map: AwayMapId = "camp", transfer = false): boolean {
     const notice = (message: string) => (bridge.emit("friend:notice", { message }), false);
     if (this.cleaned || !this.net.online) return false;
+    // 12/3 이야기: 새 계정은 2장을 끝내야 캠핑장 (lib/storyHook — 진짜 막기는 입장 토큰)
+    if (map === "camp" && storyCampLockMsg()) return notice(storyCampLockMsg()!);
     if (!(map === "sea" ? this.net.seaOpen : this.net.campOpen)) return notice(`지금은 ${MAP_NAME[map]}에 갈 수 없어요.`);
     if (this.awayScene) return notice("마을로 나온 뒤에 친구한테 갈 수 있어요.");
     // 11/26 집에서 나와 그 집 맵으로 가는 길(door)은 창밖 연출 없는 워프라 몸 크기·탈것을 보지 않는다
@@ -2272,7 +2306,7 @@ export class WorldScene extends Phaser.Scene {
       .setScale((r * 1.6) / 64)
       .setAlpha((0.05 + 0.13 * L.glow) * (lantern ? 1.5 : 1) * Math.min(1, L.darkness * 3));
     // 큰 폭죽(대형·피날레)이 터지는 동안은 화면 전체 어둠이 걷힌다
-    lit.begin(view, L.darkness * (1 - 0.6 * this.fireworks.lift), L.shade);
+    lit.begin(view, L.darkness * (1 - 0.6 * this.fireworks.lift) * (this.prologue?.darkK ?? 1), L.shade);
     if (L.darkness > 0.004) {
       lit.add(pl.x, pl.y - 8, r, 0.92);
       for (const a of this.remotes.values()) {
@@ -2431,8 +2465,10 @@ export class WorldScene extends Phaser.Scene {
     if (this.campfire.active) hidden = true;
     // 11/15 버스를 기다리거나 타고 내리는 동안은 정류장 안내("E 주말 버스 정류장")를 띄우지 않는다
     if (this.tripLock) hidden = true;
-    const obj = seat || pl.sitting ? null : this.objectHint();
-    this.seatHint.update(seat, pl, sittingFor, hidden, labelScale, obj, standText);
+    // 12/1 모닥불 요리 자리 안(통나무 의자 둘레)에서는 「E 요리하기」가 앉기 안내보다 먼저 (앉기는 X·[앉기] 그대로)
+    const cookNear = !!seat && !pl.sitting && nearestObject(this.map.interactables, pl.x, pl.y)?.obj.kind === "cook";
+    const obj = (seat && !cookNear) || pl.sitting ? null : this.objectHint();
+    this.seatHint.update(cookNear ? null : seat, pl, sittingFor, hidden, labelScale, obj, standText);
     // 11/19 폰 [상호작용] 단추: 잡화점 문 앞이면 「들어가기」 (logic/doorHint)
     setDoorHint(hidden || !obj ? null : obj.text.endsWith("유령 잡화점 들어가기") ? "들어가기" : obj.text.endsWith(LIGHTHOUSE_LABEL) ? LIGHTHOUSE_LABEL : null);
   }
@@ -2598,8 +2634,32 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** 12/2 프롤로그 시작: 마을 밖·상점 안이면 못 튼다 (ok=false). 움직임·키는 끝날 때까지 막는다 */
+  private startPrologue(phone: boolean): void {
+    this.stopPrologue();
+    if (this.cleaned || this.inShop || this.awayScene || this.trip.away) {
+      bridge.emit("prologue:ready", { ok: false, face: null });
+      return;
+    }
+    this.walker.cancel();
+    this.hub.setBlocked(true);
+    const pro = new PrologueWorld({ scene: this, rig: this.rig, player: this.player, sfx: this.sfx, reduced: this.reduced, phone, theme: prologueTheme(this.concept) });
+    pro.prepare(ensureAvatarTexture(this, MANAGER_COLOR, [], "tall"));
+    this.prologue = pro;
+    bridge.emit("prologue:ready", { ok: true, face: pro.face() });
+  }
+
+  private stopPrologue(): void {
+    if (!this.prologue) return;
+    this.prologue.destroy();
+    this.prologue = null;
+    if (!this.cleaned) this.hub.setBlocked(bridge.last("ui:blockKeys")?.blocked ?? false);
+  }
+
   private cleanup(): void {
     if (this.cleaned) return;
+    this.prologue?.destroy();
+    this.prologue = null;
     this.cleaned = true;
     this.walker?.cancel();
     this.ctx.disposed = true;
@@ -2629,6 +2689,7 @@ export class WorldScene extends Phaser.Scene {
     this.rig?.destroy();
     this.campfire?.destroy();
     if (bridge.last("view:mode")?.mode === "campfire") bridge.emit("view:mode", { mode: "normal" });
+    setCookPpyong(null);
     this.sfx?.destroy();
     this.scale.off(Phaser.Scale.Events.RESIZE, this.onResize, this);
     if (this.nearId) bridge.emit("grave:near", null);

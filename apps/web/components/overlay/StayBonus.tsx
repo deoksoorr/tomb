@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { meStore, useMe } from "@/lib/hooks/useMe";
 import { showToast } from "@/lib/hooks/useToasts";
@@ -9,6 +9,8 @@ import { equippedPerk } from "@/lib/titles";
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import styles from "./StayBonus.module.css";
+import hc from "./HudChips.module.css";
+import { TopLeftItem, useTopLeftOn } from "./TopLeftCluster";
 
 const TICK_MS = 10 * 60_000; // 머무르기 기록 1번 = 10분
 
@@ -19,6 +21,8 @@ const TICK_MS = 10 * 60_000; // 머무르기 기록 1번 = 10분
  */
 export default function StayBonus() {
   const { me } = useMe();
+  // 12/01 폰은 칩 줄 [+10P] 칩 하나 (누르면 바로 받기, 받은 안내는 아래 알림 줄) — 예전 작은 창이 칩 묶음 아래 떠 있었다
+  const strip = useTopLeftOn();
   const ticks = me ? Math.floor(me.attendance.stayMinutes / 10) : 0;
   const claimed = me?.attendance.bonusClaimed ?? 0;
   // 11/16 출석·접속 갈래 칭호면 받을 보너스도 그만큼 (서버가 같은 규칙으로 준다). 11/19 하루 상한이 없어 구간이 계속 생긴다
@@ -63,13 +67,35 @@ export default function StayBonus() {
           : res.me.staff
             ? `운영자 계정은 포인트가 늘 가득이라 0P (보너스 ${res.count}개)`
             : `지갑이 가득 차서 0P (보너스 ${res.count}개)`;
-      setNotice(text);
-      setTimeout(() => setNotice(null), 2_500);
+      if (strip) showToast(text, 3_000);
+      else {
+        setNotice(text);
+        setTimeout(() => setNotice(null), 2_500);
+      }
     } catch (e) {
       showToast(errorMessage(e));
     } finally {
       setPending(false);
     }
+  }
+
+  if (strip) {
+    if (state.count <= 0) return null;
+    return (
+      <TopLeftItem kind="stay" overlay>
+        <button
+          type="button"
+          className={hc.chip}
+          style={{ "--chip-accent": "#f2c43a" } as CSSProperties}
+          disabled={pending}
+          onClick={() => void claim()}
+          aria-label={`접속 보너스 +${state.points}P 받기 (다음 보너스까지 약 ${nextMin}분)`}
+        >
+          <b className={hc.count}>+{state.points}P</b>
+          받기
+        </button>
+      </TopLeftItem>
+    );
   }
 
   return (

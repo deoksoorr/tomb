@@ -33,7 +33,7 @@ export default function SeaViewHud() {
   if (!hud) return null;
   const label = hud.on ? "돌아가기" : "바다 보기";
   return (
-    <div className={styles.dock}>
+    <div className={styles.dock} data-sea-view="">
       <button type="button" className={styles.view} onClick={() => bridge.emit("sea:view")} aria-label={`${label} (V)`} title="V">
         {label}
         <span className={styles.key} aria-hidden="true">

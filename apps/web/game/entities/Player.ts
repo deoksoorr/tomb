@@ -3,12 +3,14 @@ import { DIR, isAvatarBody, JUMP_MS, STATE, titleOfLook, type DirId, type Seat, 
 import { champSpeedAdd } from "@/lib/champPerks";
 import { chairSpeedAdd } from "@/lib/chairPerks";
 import { titlePerk } from "@/lib/titles";
+import { foodMoveMul } from "@/lib/cooking/rules";
 import { canJump, jumpHeight, shadowScale } from "../logic/jump";
 import { emptyMove, faceToward, resolveMove, type MoveInput } from "../logic/movement";
 import { standPoint } from "../logic/sit";
 import type { NetPose } from "../net/sendThrottle";
 import type { GlyphAtlas } from "../text/GlyphAtlas";
 import { AvatarView, SIT_CHAIR_LIFT } from "./AvatarView";
+import { cookFxOfBuffs } from "./CookFxView";
 import { bridge } from "../bridge";
 import { avatarColorSpec } from "../sprites/avatar";
 import { prefersReducedMotion } from "../config";
@@ -127,6 +129,7 @@ export class Player {
   private readonly offStaff: () => void;
   private readonly offDex: () => void;
   private readonly offSprout: () => void;
+  private readonly offCook: () => void;
   private readonly offLook: () => void;
 
   constructor(
@@ -159,6 +162,12 @@ export class Player {
     // 11/22 새싹 (총 접속 3시간 미만 새 이웃이면 내 이름표 왼쪽에도 — 실시간 서버 welcome이 알려 준 끝 시각)
     this.view.setSprout(bridge.last("me:sprout")?.until);
     this.offSprout = bridge.on("me:sprout", ({ until }) => this.view.setSprout(until));
+    // 12/1 내 요리 꾸미기 버프 (요리 API 응답마다 — 접속이 끊겨도 내 화면엔 바로)
+    this.view.setCook(cookFxOfBuffs(bridge.last("me:cookBuffs")?.buffs));
+    this.offCook = bridge.on("me:cookBuffs", ({ buffs }) => {
+      if (!this.view.sprite.scene) return this.offCook();
+      this.view.setCook(cookFxOfBuffs(buffs));
+    });
     scene.physics.add.existing(this.view.sprite);
     this.body = this.view.sprite.body as Phaser.Physics.Arcade.Body;
     const s = this.view.sprite;
@@ -318,7 +327,9 @@ export class Player {
     // 땅 위 배율: 타는 펫 × 칭호 × 11/15 캠핑장 먹거리 — 실시간 서버 속도 검증(달리기 × 1.5) 안에서 (MAX_GROUND_MUL)
     // 11/24 회장님 독대 2관왕 +2%도 같은 자리 (레이스 다관왕 +1%와 더한다 — 가장 빠른 칭호·펫과 겹치면 MAX_GROUND_MUL이 자른다, lib/chairPerks)
     const perkAdd = this.titleSpeed ? champSpeedAdd(this.view.champBits) + chairSpeedAdd(bridge.last("me:chair")?.perk) : 0;
-    const mul = wet ? (this.diving ? DIVE_SPEED : SWIM_SPEED) : Math.min(MAX_GROUND_MUL, this.rideMul * (this.titleSpeed ? this.titleMul + perkAdd : 1) * this.boost);
+    // 12/1 요리 버프 「이동 속도 +10%」 (마을·캠핑장 — 바베큐 걸음과 같은 자리, lib/cooking foodMoveMul). 실시간 서버 속도 검증은 달리기 × 1.5 고정이라 MAX_GROUND_MUL 안이면 된다
+    const cookMove = this.titleSpeed ? foodMoveMul(bridge.last("me:cookBuffs")?.buffs, Date.now()) : 1;
+    const mul = wet ? (this.diving ? DIVE_SPEED : SWIM_SPEED) : Math.min(MAX_GROUND_MUL, this.rideMul * (this.titleSpeed ? this.titleMul + perkAdd : 1) * this.boost * cookMove);
     // 강물에 떠내려가는 만큼 (가만히 있어도 흘러간다)
     const cur = wet && this.current ? this.current(this.x, this.y) : null;
     const cvx = cur ? cur.vx : 0;
@@ -743,6 +754,7 @@ export class Player {
     this.offStaff();
     this.offDex();
     this.offSprout();
+    this.offCook();
     this.offLook();
     this.snap?.stop();
     this.view.destroy();

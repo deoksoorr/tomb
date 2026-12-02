@@ -19,6 +19,8 @@ import { checkAllocation, checkLearn, cleanAlloc, FREE_RESET_GRANT, SKILL_TREE_V
 import { arrangeHotbar, cleanAuto, emptySlotFor, type HotAuto } from "./hotbar";
 import { checkTAllocation, checkTLearn, cleanTAlloc, type TAlloc, type TNodeId } from "./transcendTree";
 import type { CharacterState } from "./types";
+import { cleanFavCards } from "./cardAuto";
+import type { CardId } from "./cards";
 import { encodeShopPiece, MAT_MAX, normalizeSg, SG_EGG_ALL, SG_INV_MAX, sgUid, shopEnhOf, SHOP_ENH_MAX, shopPieceOf, syncEquip } from "./setGear";
 
 // 캐릭터 상태를 바꾸는 순수 함수들. 저장소(메모리·Redis)는 이 함수를 원자적 갱신(CAS) 안에서 부른다.
@@ -154,6 +156,8 @@ export function normalize(raw: unknown): CharacterState {
     ...(typeof r.fWk === "string" && /^\d{8}$/.test(r.fWk) ? { fWk: r.fWk } : { fWk: undefined }),
     ...(typeof r.tDay === "string" && /^\d{8}$/.test(r.tDay) ? { tDay: r.tDay } : { tDay: undefined }),
     ...(r.pioneer && nat(r.pioneer.n) > 0 && Number.isFinite(r.pioneer.at) ? { pioneer: { n: r.pioneer.n, at: r.pioneer.at } } : { pioneer: undefined }),
+    // 12/2 즐겨찾기 카드 (옛 저장값에는 없다 → 칸을 만들지 않는다)
+    ...(r.favCards !== undefined ? { favCards: cleanFavCards(r.favCards) } : {}),
     // 11/15 세트 장비·재료·강화 (옛 저장값에는 없다 → 빈 가방·0). 장착 칸은 가방·강화 원본에 다시 맞춘다
     ...normSg(r, { ...base.equip, ...(r.equip ?? {}) }, r.inv ?? base.inv),
   };
@@ -320,6 +324,11 @@ export function resetTranscend(s: CharacterState): CharacterState {
   const next = clone(s);
   next.tSkills = {};
   return next;
+}
+
+/** 12/2 야근 빌딩 즐겨찾기 카드 저장 (형식은 스키마가 봤다 — 한 번 더 정리만) */
+export function setFavCards(s: CharacterState, ids: readonly CardId[]): CharacterState {
+  return { ...clone(s), favCards: cleanFavCards(ids) };
 }
 
 /**

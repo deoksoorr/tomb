@@ -101,6 +101,9 @@ describe("계정·출석", () => {
       activityUnread: 0,
       nameChange: { nextAllowedAt: 0, cost: 0 },
       tutorialDone: false,
+      // 12/2·12/3 이야기 (lib/story1·lib/story)
+      story1: { seen: 0, done: false },
+      story: { p: expect.objectContaining({ s2o: 0, s3o: 0, s4o: 0 }), seen: [0, 0, 0], claimed: 0 },
       dye: {},
       // 11/19 리텐션: 처음 만든 세션은 오늘 꾸러미 하나(밀린 것 없음), 첫 걸음 미션 0칸, 오늘의 할 일
       retain: { path: { got: 0, owed: 1, canClaim: true, seen: false }, first: { mask: 0 }, todo: expect.objectContaining({ bonus: false, stamps: 0 }) },

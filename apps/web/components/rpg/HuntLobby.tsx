@@ -175,6 +175,11 @@ export default function HuntLobby({
   useEffect(() => {
     if (view && acct) rememberRpgView(acct, view);
   }, [view, acct]);
+  // 12/2 즐겨찾기 카드 → 카드 고르기 화면(CardPick, 판 HUD 안)이 자동 고르기·별 표시에 쓴다
+  const favCards = view?.character.favCards;
+  useEffect(() => {
+    if (favCards) bridge.emit("rpg:favCards", favCards);
+  }, [favCards]);
 
   useEffect(() => {
     let alive = true;
@@ -378,6 +383,8 @@ export default function HuntLobby({
         ...(c.hotAuto ? { hotAuto: c.hotAuto } : {}),
         potions: c.potions,
         equip: c.equip,
+        // 12/1 판 시작 때 걸려 있던 요리 버프 (서버가 티켓에 실은 값 — 공격력·HP·치명·물약·쿨타임)
+        ...(res.food ? { food: res.food } : {}),
         // 11/19 이미 발견한 숨겨진 5세트 효과 (처음 켜질 때만 「발견!」)
         ...(c.sgEgg ? { sgEgg: c.sgEgg } : {}),
         // 테스트 서버 운영자 시험 드롭 (판 끝에 우두머리 자리에서 떨어진다)
@@ -393,7 +400,8 @@ export default function HuntLobby({
                 // 11/15 테스트 서버 슈퍼 계정만 (서버가 준 superHunter — 운영 서버에서는 늘 없다)
                 ...(boost && res.view.superHunter && towerBoostAllowed() ? { boost: true } : {}),
                 // 11/16 야근 빌딩 갈래 칭호: 층마다 제한 시간 + (lib/titles towerSec)
-                ...(towerSec > 0 ? { bonusSec: towerSec } : {}),
+                // 12/1 요리 버프 「야근 빌딩 층 제한 시간 +10초」 (판 시작 응답 food.tower — 칭호와 더한다)
+                ...(towerSec + (res.food?.tower ?? 0) > 0 ? { bonusSec: towerSec + (res.food?.tower ?? 0) } : {}),
                 // 11/24 회장님 독대 헬 1위·2관왕: 상자 세트 장비 20% (서버 정산과 같은 굴림으로 미리 보여 준다)
                 ...(res.view.chair ? { sgChance: chairChestChance(res.view.chair) } : {}),
                 // 11/26 엘리베이터 판 시작 판 레벨 (티켓과 같은 값)
@@ -645,7 +653,13 @@ export default function HuntLobby({
               ))}
             </div>
             <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-${tab}`} className={s.tabPanel} data-tab={tab}>
-              {tab === "start" && tower && view.endgame && <TowerEntrance view={view} busy={phase === "starting"} onStart={(f, boost) => void start("hunt", "hell", f, boost)} onGuide={() => setGuide(true)} />}
+              {tab === "start" && tower && view.endgame && <TowerEntrance
+                  view={view}
+                  busy={phase === "starting"}
+                  onStart={(f, boost) => void start("hunt", "hell", f, boost)}
+                  onGuide={() => setGuide(true)}
+                  onFavCards={(ids) => void act(() => rpgApi.character({ type: "favCards", ids }))}
+                />}
               {tab === "start" && !tower && (
                 <StartPanel
                   view={view}

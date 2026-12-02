@@ -24,6 +24,8 @@ import ui from "../ui/ui.module.css";
 import { PioneerLine } from "./Endgame";
 import { RunsHourLine } from "./Panels";
 import ShakeToggle from "./ShakeToggle";
+import FavCardsButton from "./FavCards";
+import type { CardId } from "@/lib/rpg/cards";
 import { OddsLink } from "../odds/OddsLayer";
 import s from "./rpg.module.css";
 
@@ -43,12 +45,15 @@ export default function TowerEntrance({
   busy,
   onStart,
   onGuide,
+  onFavCards,
 }: {
   view: RpgView;
   busy: boolean;
   onStart: (start: number, boost: boolean) => void;
   /** 사냥 안내서 열기 */
   onGuide?: () => void;
+  /** 12/2 즐겨찾기 카드 저장 (자동으로 고를 때 먼저) */
+  onFavCards?: (ids: CardId[]) => void;
 }) {
   // 11/15 테스트 서버 슈퍼 계정: 무적·공격력 ×20 (기본 켬). 운영 서버(빌드)에서는 보이지도 않는다
   const canBoost = !!view.superHunter && towerBoostAllowed();
@@ -139,6 +144,7 @@ export default function TowerEntrance({
           </li>
           <li>쓰러지면 바로 끝나고 부활 쿠키는 쓸 수 없어요. {coarse ? "멈춤 버튼으로" : "Esc로"} 나가도 그 층까지는 기록돼요.</li>
         </ul>
+        {onFavCards && <FavCardsButton favs={view.character.favCards ?? []} onSave={onFavCards} />}
         <div className={s.zoneGo}>
           <RunsHourLine today={view.today} />
           {/* 11/17 사냥터 고르는 화면과 같은 설정 (이 기기에 기억 — 한쪽에서 끄면 둘 다 꺼져요) */}

@@ -1,0 +1,354 @@
+// 12/3 이야기 2·3·4장 (1장은 lib/story1). 대본 ~/Desktop/목요일작업/이야기/2장.md·3장.md·4장.md
+//  - 2장 「물때를 기다리는 법」 (조개 할매, 달물결 포구): 바닷가 낚시 1마리 + 갯벌 바지락 3개 (순서 상관없음) → 꾸미기 「조개껍데기 목걸이」 (선물함, 영구)
+//  - 3장 「언젠가는 오늘」 (언젠가 캠핑장): 모닥불 요리 · 바베큐 · 별자리 1개 (순서 상관없음) → 순이 할머니 도시락 → 칭호 「연차 소진 완료」
+//  - 4장 「회장님의 퇴근」 (야근 빌딩): 야근 빌딩 판에서 퇴근 결재서 5장 (4장 중에만 서버가 굴림) → 회장님 독대 한 판 (승패 무관) → 칭호 「사직서 수리 완료」
+// 12/3 운영자 확정:
+//  - 새 계정(프롤로그를 본 계정 — 계정 해시 prologueSeen)만 장을 직접 한다. 2장 = 달물결 포구에 처음 들어올 때 · 3장 = 언젠가 캠핑장에 처음 들어올 때 ·
+//    4장 = 사냥터 Lv.50 (다음 사냥터 입장 GET /api/rpg). 캠핑장은 2장을 끝내야 열린다 (입장 토큰 camp — app/api/join, storyCampLocked)
+//  - 2장은 진짜 물때를 기다리지 않는다: 낚시 1마리 뒤 「한 시간 뒤…」 장면(이 손님 화면에서만 물이 빠짐)에서 바지락 3개를 캐고 끝 (op clams — 낚시 뒤에만)
+//  - 옛 계정(prologueSeen 없음)은 장면·잠금이 하나도 없다. 도감 [이야기]에서 1~4장을 읽고 끝까지 넘기면 그 장 보상을 한 번 받는다
+//    (read = 읽기 시작 시각 srt<장>, claim = 끝까지 읽음 → sr<장>="1" — 읽기 시작 뒤 STORY_READ_MIN_MS가 지나야, 계정마다 한 번)
+// 진행은 계정 해시 칸 (STORY_FIELDS — redis·memory 같은 규칙 applyStory, redis는 STORY_LUA), 본 장면은 st<장>_<장면>="1".
+// 화면은 components/overlay/StoryTalk (대화 창) · RetainHud 오늘 미션 창 맨 위 카드 · 도감 [이야기].
+
+import type { StoryPage } from "./story1";
+
+export type StoryCh = 2 | 3 | 4;
+export const STORY_CHS: readonly StoryCh[] = [2, 3, 4];
+
+/** 계정 해시 진행 칸 (모두 숫자, 없으면 0) */
+/** s<장>o = 그 장 시작함 · s<장>d = 그 장 끝 */
+export type StoryRec = { s2o: number; s2f: number; s2c: number; s2d: number; s3o: number; s3c: number; s3b: number; s3s: number; s3d: number; s4o: number; s4n: number; s4d: number };
+export const STORY_FIELDS = ["s2o", "s2f", "s2c", "s2d", "s3o", "s3c", "s3b", "s3s", "s3d", "s4o", "s4n", "s4d"] as const satisfies readonly (keyof StoryRec)[];
+export const EMPTY_STORY: StoryRec = { s2o: 0, s2f: 0, s2c: 0, s2d: 0, s3o: 0, s3c: 0, s3b: 0, s3s: 0, s3d: 0, s4o: 0, s4n: 0, s4d: 0 };
+
+export const STORY_CLAMS = 3;
+export const STORY_DOCS = 5;
+/** 4장 퇴근 결재서: 야근 빌딩 판 하나(1층 이상 깬 판)에서 한 장 나올 확률, 5층 이상 깼으면 한 장 더 나올 확률 (판당 0~2장 — 평균 8~10판) */
+export const STORY_DOC_P1 = 0.4;
+export const STORY_DOC_P2 = 0.15;
+/** 야근 빌딩 입장 레벨 · 회장님 독대 입장 층 (lib/rpg/tower TOWER_MIN_LEVEL · lib/chairman/rules CHAIR_MIN_FLOOR — 화면 번들을 가볍게 두려고 숫자로, story.test가 같은지 본다) */
+export const STORY_TOWER_LV = 50;
+export const STORY_CHAIR_FLOOR = 100;
+
+/** open = 장 시작 (n = 장 번호) */
+export type StoryOp = "open" | "fish" | "clams" | "cook" | "bbq" | "star" | "lunch" | "docs" | "boss";
+export const STORY_OPS: readonly StoryOp[] = ["open", "fish", "clams", "cook", "bbq", "star", "lunch", "docs", "boss"];
+/** 옛 계정 읽고 받기: 읽기 시작 뒤 이만큼은 지나야 「끝까지 읽음」으로 친다 */
+export const STORY_READ_MIN_MS = 4_000;
+export type StoryReadCh = 1 | StoryCh;
+
+/** 그 장을 시작했고 아직 안 끝냈는지 */
+export function storyActive(r: StoryRec, ch: StoryCh): boolean {
+  return ch === 2 ? !!r.s2o && !r.s2d : ch === 3 ? !!r.s3o && !r.s3d : !!r.s4o && !r.s4d;
+}
+export const storyOpened = (r: StoryRec, ch: StoryCh): boolean => !!(ch === 2 ? r.s2o : ch === 3 ? r.s3o : r.s4o);
+export const storyDone = (r: StoryRec, ch: StoryCh): boolean => !!(ch === 2 ? r.s2d : ch === 3 ? r.s3d : r.s4d);
+/** 지금 하는 장들 (시작했고 안 끝낸 것) */
+export const activeChapters = (r: StoryRec): StoryCh[] => STORY_CHS.filter((ch) => storyActive(r, ch));
+
+/**
+ * 진행 한 번 (순수 — 메모리 저장소가 그대로 쓰고, redis STORY_LUA가 같은 규칙). 그 장을 시작했고 아직 안 끝냈을 때만 센다.
+ * fresh = 새 계정(prologueSeen) — 장 시작은 새 계정만
+ * done = 이번에 끝낸 장 (한 번만 — 보상은 이 값으로 준다)
+ */
+export function applyStory(fresh: boolean, r: StoryRec, op: StoryOp, n = 1): { rec: StoryRec; changed: boolean; done: 0 | StoryCh } {
+  const x = { ...r };
+  let done: 0 | StoryCh = 0;
+  if (op === "open") {
+    if (!fresh) return { rec: x, changed: false, done };
+    if (n === 2) x.s2o = 1;
+    if (n === 3) x.s3o = 1;
+    if (n === 4) x.s4o = 1;
+  } else if (op === "fish" || op === "clams") {
+    if (storyActive(r, 2)) {
+      if (op === "fish") x.s2f = 1;
+      // 「한 시간 뒤…」 장면 끝 = 바지락 3개 (낚시 뒤에만)
+      if (op === "clams" && x.s2f) {
+        x.s2c = STORY_CLAMS;
+        x.s2d = 1;
+        done = 2;
+      }
+    }
+  } else if (op === "docs" || op === "boss") {
+    if (storyActive(r, 4)) {
+      if (op === "docs" && n > 0) x.s4n = Math.min(STORY_DOCS, x.s4n + Math.floor(n));
+      if (op === "boss" && x.s4n >= STORY_DOCS) {
+        x.s4d = 1;
+        done = 4;
+      }
+    }
+  } else if (storyActive(r, 3)) {
+    if (op === "cook") x.s3c = 1;
+    if (op === "bbq") x.s3b = 1;
+    if (op === "star") x.s3s = 1;
+    if (op === "lunch" && x.s3c && x.s3b && x.s3s) {
+      x.s3d = 1;
+      done = 3;
+    }
+  }
+  const changed = STORY_FIELDS.some((k) => x[k] !== r[k]);
+  return { rec: x, changed, done };
+}
+
+/** redis: 계정 해시에서 같은 규칙 (KEYS[1] = 계정 해시, ARGV = op, n). 돌려줌 {바뀜 0/1, 끝낸 장 0/2/3/4} */
+export const STORY_LUA = `
+local k = KEYS[1]
+local op = ARGV[1]
+local n = math.floor(tonumber(ARGV[2]) or 0)
+local v = redis.call('HMGET', k, 's2o', 's2f', 's2c', 's2d', 's3o', 's3c', 's3b', 's3s', 's3d', 's4o', 's4n', 's4d', 'prologueSeen')
+local function num(x) return tonumber(x) or 0 end
+local s2o, s2f, s2c, s2d = num(v[1]), num(v[2]), num(v[3]), num(v[4])
+local s3o, s3c, s3b, s3s, s3d = num(v[5]), num(v[6]), num(v[7]), num(v[8]), num(v[9])
+local s4o, s4n, s4d = num(v[10]), num(v[11]), num(v[12])
+local changed, done = 0, 0
+local function set1(f) redis.call('HSET', k, f, '1'); changed = 1 end
+if op == 'open' then
+  if v[13] ~= '1' then return {0, 0} end
+  if n == 2 and s2o == 0 then set1('s2o') end
+  if n == 3 and s3o == 0 then set1('s3o') end
+  if n == 4 and s4o == 0 then set1('s4o') end
+elseif op == 'fish' or op == 'clams' then
+  if s2o == 1 and s2d == 0 then
+    if op == 'fish' and s2f == 0 then s2f = 1; set1('s2f') end
+    if op == 'clams' and s2f == 1 then redis.call('HSET', k, 's2c', '${STORY_CLAMS}'); set1('s2d'); done = 2 end
+  end
+elseif op == 'docs' or op == 'boss' then
+  if s4o == 1 and s4d == 0 then
+    if op == 'docs' and s4n < ${STORY_DOCS} and n > 0 then s4n = math.min(${STORY_DOCS}, s4n + n); redis.call('HSET', k, 's4n', tostring(s4n)); changed = 1 end
+    if op == 'boss' and s4n >= ${STORY_DOCS} then set1('s4d'); done = 4 end
+  end
+elseif s3o == 1 and s3d == 0 then
+  if op == 'cook' and s3c == 0 then s3c = 1; set1('s3c') end
+  if op == 'bbq' and s3b == 0 then s3b = 1; set1('s3b') end
+  if op == 'star' and s3s == 0 then s3s = 1; set1('s3s') end
+  if op == 'lunch' and s3c == 1 and s3b == 1 and s3s == 1 then set1('s3d'); done = 3 end
+end
+return {changed, done}
+`;
+
+/** redis 옛 계정 읽고 받기 (KEYS[1] = 계정 해시, ARGV = 장, 지금 ms). 새 계정·읽기 시작 없음·너무 빠름·이미 받음이면 0, 받으면 1 */
+export const STORY_CLAIM_LUA = `
+local k = KEYS[1]
+local ch = ARGV[1]
+local now = tonumber(ARGV[2]) or 0
+local v = redis.call('HMGET', k, 'prologueSeen', 'srt' .. ch, 'sr' .. ch)
+if v[1] == '1' or v[3] == '1' then return 0 end
+local at = tonumber(v[2])
+if not at or now - at < ${STORY_READ_MIN_MS} then return 0 end
+redis.call('HSET', k, 'sr' .. ch, '1')
+return 1
+`;
+
+/** 순수: 옛 계정 읽고 받기 (메모리 저장소) */
+export function canClaimStory(fresh: boolean, readAt: number | undefined, claimed: boolean, now: number): boolean {
+  return !fresh && !claimed && readAt !== undefined && now - readAt >= STORY_READ_MIN_MS;
+}
+
+// ── 장면 ──
+
+export type StoryBeat2 = "start" | "meet" | "fish" | "dig" | "end";
+export type StoryBeat3 = "start" | "cook" | "bbq" | "star" | "lunch";
+export type StoryBeat4 = "start" | "doc" | "done";
+export const STORY_BEATS = {
+  2: ["start", "meet", "fish", "dig", "end"] as const,
+  3: ["start", "cook", "bbq", "star", "lunch"] as const,
+  4: ["start", "doc", "done"] as const,
+} satisfies Record<StoryCh, readonly string[]>;
+export type StoryBeat = (typeof STORY_BEATS)[StoryCh][number];
+export const isStoryBeat = (ch: StoryCh, b: unknown): b is StoryBeat => typeof b === "string" && (STORY_BEATS[ch] as readonly string[]).includes(b);
+/** 장면 비트 (장 안에서 순서대로 1, 2, 4, …) */
+export const storyBit = (ch: StoryCh, b: StoryBeat): number => 1 << (STORY_BEATS[ch] as readonly string[]).indexOf(b);
+
+export const STORY_TITLE: Readonly<Record<StoryCh, string>> = { 2: "2장 물때를 기다리는 법", 3: "3장 언젠가는 오늘", 4: "4장 회장님의 퇴근" };
+export const STORY_PLACE: Readonly<Record<StoryCh, string>> = { 2: "달물결 포구", 3: "언젠가 캠핑장", 4: "야근 빌딩" };
+export const STORY2_REWARD_ID = "neck_seashell";
+export const STORY2_REWARD_NAME = "조개껍데기 목걸이";
+export const STORY3_TITLE_ID = "t_story3";
+export const STORY3_TITLE_NAME = "연차 소진 완료";
+export const STORY4_TITLE_ID = "t_story4";
+export const STORY4_TITLE_NAME = "사직서 수리 완료";
+export const STORY_DOC_NAME = "퇴근 결재서";
+
+/** 화면이 장면을 고를 때 물때 쪽 (2장 할매 대사: 물 찼을 때·빠졌을 때 다른 쪽) */
+export type StoryTidePage = StoryPage & { /** 다음 장 예고 쪽: 그 장을 아직 시작 안 했을 때만 (다시 읽기는 늘) */ teaser?: StoryCh };
+
+export const STORY_PAGES: { readonly [C in StoryCh]: Readonly<Record<(typeof STORY_BEATS)[C][number], readonly StoryTidePage[]>> } = {
+  2: {
+    start: [
+      { who: "manager", lines: ["이번 일은 바닷가 출장…", "아니, 나들이예요."] },
+      { who: "manager", lines: ["포구 조개 할매가", "일손을 찾는대요."] },
+      { who: "manager", lines: ["발굴 현장 팻말 옆", "조개 할매에게 말 걸어 봐요."] },
+    ],
+    meet: [
+      { who: "clamgran", lines: ["왔어? 호미 들고 바로", "뛰어들면 안 돼."] },
+      { who: "clamgran", lines: ["바다는 결재가 아니라", "물때로 돌아가."] },
+      { who: "clamgran", lines: ["물 찼다. 이따 와, 이따.", "그새 뭐 하냐고? 낚시나 혀."] },
+      { who: "clamgran", lines: ["선착장이든 방파제든", "고기 한 마리 낚아 와."] },
+    ],
+    fish: [{ who: "clamgran", lines: ["봐, 가만있으니까 고기가 오잖여.", "회사에선 가만있으면 일만 왔지?"] }],
+    // 「한 시간 뒤…」 장면: 이 손님 화면에서만 물이 빠지고(진짜 물때는 그대로) 바지락 3개를 눌러서 캔다 → 끝나면 서버 op clams
+    dig: [
+      { who: "clamgran", lines: [], caption: "한 시간 뒤…", fx: "lowTide" },
+      { who: "clamgran", lines: ["지금이여, 얼른 내려와 캐!", "숨구멍 보고 살살. 세게 하면 깨져."] },
+      { who: "clamgran", lines: ["숨구멍 보이지? 거기여.", "살살 세 번만."], tap: 3 },
+      { who: "clamgran", lines: ["거기 판다고 보고서 안 나와.", "나와도 바다에 도로 넣어."] },
+    ],
+    end: [
+      { who: "clamgran", lines: ["이거, 손주 졸업식 날", "걸어 주려고 꿴 거여."] },
+      { who: "clamgran", lines: ["근데 그날도 물때", "맞춘다고 못 갔어."] },
+      { who: "clamgran", lines: ["물때는 기다리면서,", "갈 때는 몰랐네."] },
+      { who: "clamgran", lines: ["너는 갈 데 있으면 그냥 가.", "알았지?"] },
+      { who: "clamgran", lines: ["이건 너 해. 목에 걸고 다니면", "바닷바람이 좀 덜 차."], reward: `「${STORY2_REWARD_NAME}」 획득 (선물함)` },
+      { who: "manager", lines: ["다음은 캠핑장이에요. 언젠가 씨가", "'언젠가' 말고 '오늘' 하재요."], teaser: 3 },
+    ],
+  },
+  3: {
+    start: [
+      { who: "keeper", lines: ["캠핑은 언젠가 제대로", "해 보려고 했는데요."] },
+      { who: "keeper", lines: ["그 언젠가가", "벌써 백 년째예요."] },
+      { who: "keeper", lines: ["그래서 오늘 해 보려고요. 오늘!", "…근데 오늘은 뭐부터 하는 거예요?"] },
+      { who: "keeper", lines: ["모닥불 요리, 바베큐, 별자리 하나.", "다 하면 순이 할머니한테 가 봐요."] },
+    ],
+    cook: [
+      { who: "firewood", lines: ["불은 큰 나무보다", "잔가지로 살려."] },
+      { who: "firewood", lines: ["회의도 그래. 큰 사람 말고", "막내가 살려."] },
+      { who: "firewood", lines: ["라면은 불멍 하면서", "먹어야 제맛이야."] },
+      { who: "firewood", lines: ["업무 메일 보면서 먹으면", "그건 사료고."] },
+    ],
+    bbq: [
+      { who: "keeper", lines: ["바베큐는 꼭 해 봐야 한대요.", "오늘!"] },
+      { who: "keeper", lines: ["제 몫까지 두 번 구워 주시면", "더 좋고요."] },
+    ],
+    star: [{ who: "keeper", lines: ["별자리는요, 점 몇 개 이어 놓고", "국자라고 우기는 거래요. 좋죠?"] }],
+    lunch: [
+      { who: "suni", lines: ["배고프지? 이거 먹어.", "내가 싼 거여."] },
+      { who: "suni", lines: ["애들 소풍 때 싸 주려던", "도시락이여."] },
+      { who: "suni", lines: ["일 나가느라", "한 번도 같이 못 갔지."] },
+      { who: "suni", lines: ["그래서 오늘은", "너랑 먹을라고."] },
+      { who: "keeper", lines: ["와, 저 오늘 진짜 다 했어요. 오늘!", "내일은… 아니에요."] },
+      { who: "keeper", lines: ["내일 걱정은 내일."], reward: `칭호 「${STORY3_TITLE_NAME}」 획득` },
+      { who: "manager", lines: ["야근 빌딩에 퇴근 못 한 넋들이", "있대요. 이번엔 회장님이에요."], teaser: 4 },
+    ],
+  },
+  4: {
+    start: [
+      { who: "manager", lines: ["야근 빌딩 넋들이 퇴근 결재를", "못 받았대요."] },
+      { who: "manager", lines: ["결재란에 도장 찍을 분이…", "한 분뿐이라서요."] },
+      { who: "manager", lines: [`야근 빌딩에서 ${STORY_DOC_NAME} ${STORY_DOCS}장,`, "그다음 회장님 독대 한 판이에요."] },
+      { who: "manager", lines: [`회장님 독대는 야근 빌딩`, `${STORY_CHAIR_FLOOR}층을 넘어야 들어갈 수 있어요.`] },
+    ],
+    doc: [
+      { who: "soul", lines: ["퇴근… 결재… 올렸는데…", "반려… 사유: 분위기…"] },
+      { who: "soul", lines: ["이거 주시면", "저희 대신 올려 주세요."] },
+      { who: "soul", lines: ["참고로 회장님은 결재 대신", "텀블러를 던져요."] },
+    ],
+    done: [
+      { who: "chairman", lines: ["퇴근? 퇴근이라는 단어는", "우리 회사에 없어."] },
+      { who: "chairman", lines: ["사전에서도 내가 뺐어."] },
+      { who: "chairman", lines: ["헉… 헉… 자네, 그 서류 뭐야.", "퇴근 결재서? 5장이나?"] },
+      { who: "chairman", lines: ["감히 묶음으로?"] },
+      { who: "chairman", lines: ["…나도 퇴근을 안 해 봐서 몰라.", "집에 가면 뭘 하는 건지."] },
+      { who: "chairman", lines: ["회장실 불 끄는 법도 몰라서", "삼십 년을 켜 놨지 뭔가."] },
+      { who: "chairman", lines: ["흠흠. 다들 내일은 일찍…", "아니, 모레."] },
+      { who: "chairman", lines: ["그럼… 나도 오늘은", "일찍 갈까."] },
+      { who: "manager", lines: ["결재 완료. 오늘 빌딩 불,", "처음 꺼졌어요."] },
+      { who: "manager", lines: ["…회장님 텀블러는", "두고 갔네요. 일부러."], reward: `칭호 「${STORY4_TITLE_NAME}」 획득` },
+      { who: "manager", lines: ["진짜 퇴근이 뭔지,", "이제 조금 알 것 같죠?"] },
+      { who: "manager", lines: ["다음 이야기는", "조금 천천히 올게요."] },
+    ],
+  },
+};
+
+export const STORY_BEAT_LABEL: { readonly [C in StoryCh]: Readonly<Record<(typeof STORY_BEATS)[C][number], string>> } = {
+  2: { start: "바닷가 나들이", meet: "조개 할매", fish: "첫 고기", dig: "한 시간 뒤", end: "조개껍데기 목걸이" },
+  3: { start: "언젠가 씨", cook: "모닥불", bbq: "바베큐", star: "별자리", lunch: "도시락" },
+  4: { start: "퇴근 결재", doc: "넋", done: "회장님의 퇴근" },
+};
+
+/** 장면 쪽 고르기: 다시 읽기(live 없음)는 전부, 지금 보는 것은 아직 시작 안 한 장의 예고만 */
+export function storyPages(ch: StoryCh, beat: StoryBeat, live: { rec: StoryRec } | null): StoryPage[] {
+  const all = (STORY_PAGES[ch] as Record<string, readonly StoryTidePage[]>)[beat] ?? [];
+  return all.filter((p) => !live || !p.teaser || !storyOpened(live.rec, p.teaser));
+}
+
+// ── 화면 상태 ──
+
+/** 내 정보(Me.story)로 오는 것: p = 진행 칸, seen = [2장, 3장, 4장] 본 장면 비트, claimed = 옛 계정 읽고 받은 장 비트 (1장 = 2, 2장 = 4 … — 1 << 장) */
+export type StoryView = { p: StoryRec; seen: [number, number, number]; claimed: number };
+export const storyClaimed = (v: StoryView, ch: StoryReadCh) => (v.claimed & (1 << ch)) !== 0;
+/** 새 계정 캠핑장 잠금 (2장 끝나기 전) — 화면 안내용. 진짜 막기는 입장 토큰 (app/api/join) */
+export const storyCampLocked = (fresh: boolean, r: StoryRec) => fresh && !r.s2d;
+export const STORY_CAMP_LOCK_MSG = "캠핑장은 아직이에요. 바닷가 할매부터 만나고 오세요. 달물결 포구행 버스는 옛 묘역 아래 정류장이에요.";
+export const seenOf = (v: StoryView, ch: StoryCh) => v.seen[ch - 2] ?? 0;
+export const storySeen = (v: StoryView, ch: StoryCh, b: StoryBeat) => (seenOf(v, ch) & storyBit(ch, b)) !== 0;
+
+/** 대화를 거는 이야기 NPC (맵 장면이 lib/storyHook으로 먼저 물어본다) */
+export type StoryNpc = "clamgran" | "keeper" | "suni";
+
+export type StoryEnv = {
+  /** 지금 맵 (village·sea·camp …) */
+  map: string | null;
+  /** 이번 접속에 말 건 이야기 NPC */
+  talked: ReadonlySet<StoryNpc>;
+};
+
+/** 지금 보여 줄 장면 (조건을 채웠는데 아직 안 본 것, 장·이야기 순서대로). 장을 끝냈으면 그 장 중간 장면은 건너뛴다 */
+export function pendingStory(v: StoryView, env: StoryEnv): { ch: StoryCh; beat: StoryBeat }[] {
+  const out: { ch: StoryCh; beat: StoryBeat }[] = [];
+  const p = v.p;
+  const push = (ch: StoryCh, want: Record<string, boolean>, keep: readonly string[]) => {
+    if (!storyOpened(p, ch)) return;
+    const done = storyDone(p, ch);
+    for (const b of STORY_BEATS[ch]) if (want[b] && !storySeen(v, ch, b) && (!done || keep.includes(b))) out.push({ ch, beat: b });
+  };
+  push(
+    2,
+    {
+      start: true,
+      meet: env.talked.has("clamgran") || !!p.s2f,
+      fish: !!p.s2f,
+      // 「한 시간 뒤…」는 바닷가에서, 첫 고기 장면 바로 다음
+      dig: env.map === "sea" && !!p.s2f && storySeen(v, 2, "fish"),
+      end: !!p.s2d,
+    },
+    ["start", "end"],
+  );
+  push(3, { start: true, cook: !!p.s3c, bbq: !!p.s3b, star: !!p.s3s, lunch: !!p.s3d }, ["start", "lunch"]);
+  push(4, { start: true, doc: p.s4n > 0, done: !!p.s4d }, ["start", "done"]);
+  return out;
+}
+
+/** 할 일 창 칸: 지금 장의 할 것 (done = 했음) */
+export type StoryStep = { label: string; done: boolean; prog?: string };
+export function storySteps(v: StoryView, ch: StoryCh): { ch: StoryCh; steps: StoryStep[] } | null {
+  if (!storyActive(v.p, ch)) return null;
+  const p = v.p;
+  if (ch === 2)
+    return {
+      ch,
+      steps: [
+        { label: "포구에서 물고기 1마리 낚기", done: !!p.s2f },
+        { label: "할매랑 갯벌에서 바지락 캐기 (낚시 뒤)", done: p.s2c >= STORY_CLAMS },
+      ],
+    };
+  if (ch === 3)
+    return {
+      ch,
+      steps: [
+        { label: "캠프파이어 모닥불에서 요리 1개", done: !!p.s3c },
+        { label: "바베큐 그릴에서 한 접시", done: !!p.s3b },
+        { label: "별바라기 망원경으로 별자리 1개 잇기", done: !!p.s3s },
+        { label: "촌캉스 순이 할머니에게 말 걸기", done: false },
+      ],
+    };
+  if (ch === 4)
+    return {
+      ch,
+      steps: [
+        { label: `야근 빌딩에서 ${STORY_DOC_NAME} 모으기`, done: p.s4n >= STORY_DOCS, prog: `${p.s4n}/${STORY_DOCS}` },
+        { label: `회장님 독대 한 판 (${STORY_CHAIR_FLOOR}층 넘으면 입장, 승패 무관)`, done: false },
+      ],
+    };
+  return null;
+}

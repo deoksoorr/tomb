@@ -2,6 +2,11 @@ import type { Redis } from "@upstash/redis";
 import { redisClient } from "../redisUsage";
 import { itemById, PERMANENT_UNTIL } from "@tomb/protocol";
 import { WALLET_MAX } from "../economy";
+import { FOOD_STACK_MAX, FOOD_TOTAL_MAX } from "../cooking/catalog";
+import { ck } from "../cooking/store";
+import { BAG_MAX, STACK_MAX } from "../forage/catalog";
+import { lk as forageKeys } from "../forage/store";
+import { giftBagNeeds, giftKindOf, giftRoomOk } from "../giftKinds";
 import { GIFT_TERMS, type GiftEntry, type GiftItem, type GiftTerm } from "../types";
 import { econKeyFor, kstDay } from "./accounts";
 import type { MemoryAccounts } from "./accounts-memory";
@@ -53,7 +58,12 @@ export type GiftRecord = {
 /** 관리자 발송 기록 한 줄: 받은 계정 수 포함 */
 export type GiftLogEntry = GiftRecord & { claims: number };
 
-export type GiftClaimResult = { ok: true; gift: GiftRecord; points: number } | { ok: false; reason: "gone" | "done" };
+/** bag·food = 12/2 채집 가방·요리 칸에 자리가 모자라 받지 않았다 (선물은 그대로 남는다) */
+export type GiftClaimResult = { ok: true; gift: GiftRecord; points: number } | { ok: false; reason: "gone" | "done" | "bag" | "food" };
+
+/** 12/2 메모리 구현이 재료·요리를 넣을 칸 (lib/store/index가 채집·요리 메모리 저장소로 잇는다 — 순환 import를 피하려고) */
+export type GiftBagSide = { have(acct: string, id: string): number; total(acct: string): number; give(acct: string, id: string, n: number): void };
+export type GiftBagDeps = { bag: GiftBagSide; food: GiftBagSide };
 
 export interface GiftStore {
   /** 보내기 (전체·한 계정·여러 계정) + 발송 기록 */
@@ -182,7 +192,11 @@ export class MemoryGifts implements GiftStore {
   private claims = new Map<string, number>();
 
   /** 받기는 계정 저장소(MemoryAccounts.deposit)에 포인트·아이템을 넣는다 (HMR로 바뀌어도 최신 것을 쓰게 함수로 받는다) */
-  constructor(private accounts: () => MemoryAccounts) {}
+  constructor(
+    private accounts: () => MemoryAccounts,
+    /** 12/2 재료·요리 선물을 넣을 곳 (없으면 재료·요리 선물은 받을 수 없다 — 시험에서 안 쓰는 경우) */
+    private bags: (() => GiftBagDeps) | null = null,
+  ) {}
 
   private find(accountId: string, giftId: string, created: number, now: number): GiftRecord | null {
     const g = this.all.get(giftId) ?? this.to.get(accountId)?.get(giftId);
@@ -214,6 +228,16 @@ export class MemoryGifts implements GiftStore {
     let st = this.state.get(accountId);
     if (!st) this.state.set(accountId, (st = new Map()));
     if (st.has(giftId)) return { ok: false, reason: "done" };
+    // 12/2 재료·요리: 자리가 모자라면 아무것도 바꾸지 않고 거절 (GIFT_CLAIM_LUA와 같은 차례 — 받음 판정 다음, 반영 전)
+    const need = giftBagNeeds(g.items);
+    if (need.mat.size || need.food.size) {
+      const b = this.bags?.();
+      if (!b) return { ok: false, reason: need.mat.size ? "bag" : "food" };
+      if (!giftRoomOk(need.mat, (id) => b.bag.have(accountId, id), b.bag.total(accountId), STACK_MAX, BAG_MAX)) return { ok: false, reason: "bag" };
+      if (!giftRoomOk(need.food, (id) => b.food.have(accountId, id), b.food.total(accountId), FOOD_STACK_MAX, FOOD_TOTAL_MAX)) return { ok: false, reason: "food" };
+      for (const [id, n] of need.mat) b.bag.give(accountId, id, n);
+      for (const [id, n] of need.food) b.food.give(accountId, id, n);
+    }
     st.set(giftId, `c:${now}`);
     this.claims.set(giftId, (this.claims.get(giftId) ?? 0) + 1);
     const points = this.accounts().deposit(accountId, g.points, g.items, now);
@@ -254,10 +278,31 @@ export class MemoryGifts implements GiftStore {
 // MemoryGifts.claim + MemoryAccounts.deposit과 같은 규칙. 이미 받았거나 지웠으면 -1, 아니면 실제로 들어간 포인트
 // 아이템: 기간 없음(옛 선물·기본) → 가방에 이용권 count개. 기간 있음(꾸미기) → 입고 있으면 그 자리(look), 아니면 벗어 둔 꾸미기(stash)의
 // 만료 시각을 giftTermUntil 규칙으로 늘린다 (MemoryAccounts.deposit과 같은 규칙)
-// KEYS: state, acct, inv, econ, claims, look, stash
-// ARGV: giftId, now, points, balanceCap, accountId, stateTtl, 아이템 수 n, 영구 만료 ms, (itemId, count, 기간 ms|'0' 기본|'perm', 부위) × n
+// 12/2 재료(기간 칸 'mat' → 채집 가방 KEYS[8])·요리('food' → 요리 칸 KEYS[9]): 받음 판정 다음에 자리부터 본다.
+// 한 칸 상한·전체 상한을 넘으면 아무것도 바꾸지 않고 -2(가방)·-3(요리). 넣은 수는 경제 통계 gift:mat·gift:food에 (관리자가 준 재료·요리 구분용)
+// KEYS: state, acct, inv, econ, claims, look, stash, forageBag, cookFood
+// ARGV: giftId, now, points, balanceCap, accountId, stateTtl, 아이템 수 n, 영구 만료 ms, (itemId, count, 기간 ms|'0' 기본|'perm'|'mat'|'food', 부위) × n,
+//       가방 한 칸, 가방 전체, 요리 한 종류, 요리 전체
 const GIFT_CLAIM_LUA = `
 if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 1 then return -1 end
+local n0 = tonumber(ARGV[7])
+local lim = 9 + n0 * 4
+local function room(key, kind, perKind, totalMax)
+  local sum = 0
+  for i = 0, n0 - 1 do
+    if ARGV[11 + i * 4] == kind then
+      local c = tonumber(ARGV[10 + i * 4])
+      if tonumber(redis.call('HGET', key, ARGV[9 + i * 4]) or '0') + c > perKind then return false end
+      sum = sum + c
+    end
+  end
+  if sum == 0 then return true end
+  local total = 0
+  for _, v in ipairs(redis.call('HVALS', key)) do total = total + tonumber(v) end
+  return total + sum <= totalMax
+end
+if not room(KEYS[8], 'mat', tonumber(ARGV[lim]), tonumber(ARGV[lim + 1])) then return -2 end
+if not room(KEYS[9], 'food', tonumber(ARGV[lim + 2]), tonumber(ARGV[lim + 3])) then return -3 end
 redis.call('HSET', KEYS[1], ARGV[1], 'c:' .. ARGV[2])
 redis.call('EXPIRE', KEYS[1], ARGV[6])
 local got = 0
@@ -281,6 +326,12 @@ for i = 0, n - 1 do
   local id, c, t, slot = ARGV[9 + i * 4], tonumber(ARGV[10 + i * 4]), ARGV[11 + i * 4], ARGV[12 + i * 4]
   if t == '0' then
     if c and c > 0 then redis.call('HINCRBY', KEYS[3], id, c) end
+  elseif t == 'mat' or t == 'food' then
+    if c and c > 0 then
+      redis.call('HINCRBY', t == 'mat' and KEYS[8] or KEYS[9], id, c)
+      redis.call('HINCRBY', KEYS[4], 'gift:' .. t, c)
+      redis.call('EXPIRE', KEYS[4], ${ECON_TTL_SEC})
+    end
   else
     local cur = redis.call('HGET', KEYS[6], slot)
     local curItem, curUntil = nil, 0
@@ -383,7 +434,17 @@ export class RedisGifts implements GiftStore {
     const r = Number(
       await this.redis.eval<string[], number>(
         GIFT_CLAIM_LUA,
-        [K.giftState(accountId), K.acct(accountId), K.inv(accountId), await econKeyFor(accountId, kstDay(now)), K.giftClaims, K.look(accountId), K.stash(accountId)],
+        [
+          K.giftState(accountId),
+          K.acct(accountId),
+          K.inv(accountId),
+          await econKeyFor(accountId, kstDay(now)),
+          K.giftClaims,
+          K.look(accountId),
+          K.stash(accountId),
+          forageKeys.bag(accountId),
+          ck.food(accountId),
+        ],
         [
           g.id,
           String(now),
@@ -394,14 +455,23 @@ export class RedisGifts implements GiftStore {
           String(g.items.length),
           String(PERMANENT_UNTIL),
           ...g.items.flatMap((i) => {
+            // 12/2 재료·요리는 앞머리를 뗀 id로 가방·요리 칸에
+            const k = giftKindOf(i.itemId);
+            if (k.kind !== "item") return [k.id, String(i.count), k.kind, ""];
             const slot = i.term ? itemById(i.itemId)?.slot : undefined;
             // 기간이 있어도 부위가 없으면(카탈로그에서 바뀐 경우) 가방 이용권으로
             const t = !slot || !i.term ? "0" : i.term === "perm" ? "perm" : String(GIFT_TERMS[i.term].ms);
             return [i.itemId, String(i.count), t, slot ?? ""];
           }),
+          String(STACK_MAX),
+          String(BAG_MAX),
+          String(FOOD_STACK_MAX),
+          String(FOOD_TOTAL_MAX),
         ],
       ),
     );
+    if (r === -2) return { ok: false, reason: "bag" };
+    if (r === -3) return { ok: false, reason: "food" };
     return r < 0 ? { ok: false, reason: "done" } : { ok: true, gift: g, points: r };
   }
 

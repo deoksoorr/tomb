@@ -24,6 +24,8 @@ export type DyeRegion = { colors?: readonly Color[]; main?: Color; all?: boolean
 export const GEAR_DYE_REGIONS: Readonly<Record<string, DyeRegion>> = {
   // 색동 목도리: 여러 색 줄이 정체라 줄은 남기고 색상을 고른 색 쪽으로 모은다 (흰 줄·검은 테는 그대로)
   sm_saekdong: { all: true, main: 0xe8404a, spread: 0.3 },
+  // 12/3 조개껍데기 목걸이 (이야기 2장): 조개 네 톤 (삼끈 갈색·바다 유리 구슬은 그대로 — themeGear SEASHELL_TONES)
+  neck_seashell: { colors: [0xfffaf0, 0xf2e6cc, 0xd8c2a0, 0xb49a74], main: 0xf2e6cc },
   // 꽃 목걸이: 분홍·주황·노랑 꽃을 고른 색 쪽으로 모은다 (흰 꽃은 그대로)
   neck_lei: { colors: [0xff8ab0, 0xff9a5a, 0xffe066], main: 0xff8ab0, spread: 0.3 },
   // 선물 배달 자루: 자루(삼베) 천 (빨간 리본·초록 끈·금방울은 그대로)

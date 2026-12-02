@@ -1,5 +1,9 @@
 "use client";
 
+import CookDex from "../cook/CookDex";
+import { cookStore, useCook } from "../cook/cookStore";
+import { RECIPES } from "@/lib/cooking/catalog";
+import { foundCount } from "@/lib/cooking/view";
 import { useEffect, useId, useState } from "react";
 import { errorMessage } from "@/lib/api";
 import {
@@ -43,12 +47,14 @@ import { forageApi, type DexPeer } from "@/lib/forage/client";
 import type { DexEntry, PublicDex } from "@/lib/forage/types";
 import { useAmbience } from "@/lib/hooks/useAmbience";
 import { meStore } from "@/lib/hooks/useMe";
+import { bridge } from "@/game/bridge";
 import { showToast } from "@/lib/hooks/useToasts";
 import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
 import { FactGrid, InfoCard } from "../ui/InfoBlocks";
 import ItemIcon from "../ui/ItemIcon";
 import ui from "../ui/ui.module.css";
+import { Story1Card, StoryChapterCard } from "../overlay/StoryTalk";
 import ConstellationDex from "./ConstellationDex";
 import MonsterDex from "./MonsterDex";
 import { OddsLink } from "../odds/OddsLayer";
@@ -101,6 +107,10 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
   const [other, setOther] = useState<PublicDex | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cat, setCat] = useState<DexCat>("fish");
+  // 12/1 [요리] 칸 (내 도감만 — components/cook/CookDex)
+  const [cookTab, setCookTab] = useState(false);
+  // 12/2 [이야기]: 프롤로그 다시 보기
+  const [storyTab, setStoryTab] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const baseId = useId();
@@ -134,6 +144,11 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
   const ambience = useAmbience();
   const entry = pick ? dex[pick.id] : undefined;
   const loaded = mine ? !!state : !!other;
+  const { state: cookState } = useCook();
+  const cookFound = cookState ? foundCount(cookState.first) : 0;
+  useEffect(() => {
+    if (mine) void cookStore.refresh();
+  }, [mine]);
 
   const pending = reward?.pending[cat] ?? 0;
   // 다음 칭호 (절반 → 전부 중 아직 없는 것)
@@ -181,136 +196,203 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
                   type="button"
                   role="tab"
                   id={`${baseId}-${c}`}
-                  aria-selected={cat === c}
+                  aria-selected={!cookTab && !storyTab && cat === c}
                   aria-controls={`${baseId}-panel`}
                   className={s.dexTab}
                   onClick={() => {
                     setCat(c);
                     setSel(null);
+                    setCookTab(false);
+                    setStoryTab(false);
                   }}
                 >
-                  {DEX_CAT_LABEL[c]} {n}/{all.length}
-                  {(reward?.pending[c] ?? 0) > 0 && (
-                    <span className={s.dexDot} aria-label="받을 도감 보상 있음">
-                      {" "}●
-                    </span>
-                  )}
+                  <span className={s.dexTabName}>
+                    {DEX_CAT_LABEL[c]}
+                    {(reward?.pending[c] ?? 0) > 0 && (
+                      <span className={s.dexDot} aria-label="받을 도감 보상 있음">
+                        {" "}●
+                      </span>
+                    )}
+                  </span>
+                  <span className={s.dexTabCount}>
+                    {n}/{all.length}
+                  </span>
                 </button>
               );
             })}
-          </div>
-          <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-${cat}`}>
-            <div className={s.dexHead}>
-              <div>
-                <span>
-                  {DEX_CAT_LABEL[cat]} {got}/{ids.length}
+            {mine && (
+              <button
+                type="button"
+                role="tab"
+                id={`${baseId}-cook`}
+                aria-selected={cookTab && !storyTab}
+                aria-controls={`${baseId}-panel`}
+                className={s.dexTab}
+                onClick={() => {
+                  setCookTab(true);
+                  setStoryTab(false);
+                }}
+              >
+                <span className={s.dexTabName}>요리</span>
+                <span className={s.dexTabCount}>
+                  {cookFound}/{RECIPES.length}
                 </span>
-                <strong>{pct}%</strong>
+              </button>
+            )}
+            {mine && (
+              <button
+                type="button"
+                role="tab"
+                id={`${baseId}-story`}
+                aria-selected={storyTab}
+                aria-controls={`${baseId}-panel`}
+                className={s.dexTab}
+                onClick={() => setStoryTab(true)}
+              >
+                <span className={s.dexTabName}>이야기</span>
+                <span className={s.dexTabCount}>5</span>
+              </button>
+            )}
+          </div>
+          {storyTab ? (
+            <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-story`}>
+              <InfoCard title="프롤로그 · 퇴근하지 못한 밤">
+                <p className={ui.hint}>새벽 3시, 보고서 마지막 장을 고치던 밤. 이 마을에 처음 온 날의 이야기예요.</p>
+                <button
+                  type="button"
+                  className={cx(ui.button, ui.primary)}
+                  onClick={() => {
+                    onClose();
+                    bridge.emit("prologue:play", { replay: true });
+                  }}
+                >
+                  프롤로그 다시 보기
+                </button>
+              </InfoCard>
+              <Story1Card onClose={onClose} />
+              {/* 12/3 이야기 2·3·4장 (lib/story) */}
+              <StoryChapterCard ch={2} onClose={onClose} />
+              <StoryChapterCard ch={3} onClose={onClose} />
+              <StoryChapterCard ch={4} onClose={onClose} />
+            </div>
+          ) : cookTab ? (
+            <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-cook`}>
+              <CookDex />
+            </div>
+          ) : (
+            <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-${cat}`}>
+              <div className={s.dexHead}>
+                <div>
+                  <span>
+                    {DEX_CAT_LABEL[cat]} {got}/{ids.length}
+                  </span>
+                  <strong>{pct}%</strong>
+                </div>
+                <div className={s.track} role="meter" aria-label={`${DEX_CAT_LABEL[cat]} 도감 채움`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                  <span style={{ width: `${pct}%` }} />
+                </div>
+                {mine && (
+                  <div className={s.dexReward}>
+                    <p>
+                      등록 {got}/총 {ids.length} · 이 분류에서 받은 도감 보상 <b>{reward?.got[cat] ?? 0}P</b>
+                    </p>
+                    {pending > 0 && (
+                      <button type="button" className={cx(ui.button, ui.primary, s.tier)} disabled={busy} onClick={() => void payDex()}>
+                        도감 보상 받기 ({pending}P)
+                      </button>
+                    )}
+                    <p className={ui.hint}>
+                      {nextTitle ? `다음 칭호 「${nextTitle.name}」까지 ${Math.max(0, nextTitle.need - got)}종` : "이 분류 칭호를 모두 받았어요"}.{" "}
+                      {cat === "mob"
+                        ? `새 몬스터를 처음 쓰러뜨리면 ${MOB_REWARD_RANGE}를 받아요. 우두머리일수록 많이 받아요.`
+                        : `새 종을 처음 올리면 ${REWARD_RANGE}를 받아요. 희귀할수록 많이 받아요.`}{" "}
+                      {cat !== "star" && cat !== "mob" && <OddsLink section="forage" label="희귀도별 확률 보기" />}
+                      {cat === "mob" && <OddsLink section="hunt" label="드롭 확률 보기" />}
+                    </p>
+                  </div>
+                )}
               </div>
-              <div className={s.track} role="meter" aria-label={`${DEX_CAT_LABEL[cat]} 도감 채움`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                <span style={{ width: `${pct}%` }} />
-              </div>
-              {mine && (
-                <div className={s.dexReward}>
-                  <p>
-                    등록 {got}/총 {ids.length} · 이 분류에서 받은 도감 보상 <b>{reward?.got[cat] ?? 0}P</b>
-                  </p>
-                  {pending > 0 && (
-                    <button type="button" className={cx(ui.button, ui.primary, s.tier)} disabled={busy} onClick={() => void payDex()}>
-                      도감 보상 받기 ({pending}P)
-                    </button>
+              {cat === "star" && <ConstellationDex key={peerKey || accountId || "me"} dex={dex} />}
+              {cat === "mob" && <MonsterDex key={peerKey || accountId || "me"} dex={dex} />}
+              {/* 별자리·몬스터 칸이면 list가 비어 있어 아무것도 그리지 않는다 */}
+              {/* 11/26 맵마다 묶어서 (마을 → 바닷가 → 캠핑장, 번호는 이어서). 한 맵 것만 있는 칸은 제목 없이 */}
+              {groupsOf(list).map((grp, _gi, all) => (
+                <div key={grp.map}>
+                  {all.length > 1 && (
+                    <p className={s.dexGroup}>
+                      {DEX_MAP_LABEL[grp.map]}
+                      <span>
+                        {grp.list.filter((sp) => (dex[sp.id]?.n ?? 0) > 0).length}/{grp.list.length}
+                      </span>
+                    </p>
                   )}
-                  <p className={ui.hint}>
-                    {nextTitle ? `다음 칭호 「${nextTitle.name}」까지 ${Math.max(0, nextTitle.need - got)}종` : "이 분류 칭호를 모두 받았어요"}.{" "}
-                    {cat === "mob"
-                      ? `새 몬스터를 처음 쓰러뜨리면 ${MOB_REWARD_RANGE}를 받아요. 우두머리일수록 많이 받아요.`
-                      : `새 종을 처음 올리면 ${REWARD_RANGE}를 받아요. 희귀할수록 많이 받아요.`}{" "}
-                    {cat !== "star" && cat !== "mob" && <OddsLink section="forage" label="희귀도별 확률 보기" />}
-                    {cat === "mob" && <OddsLink section="hunt" label="드롭 확률 보기" />}
-                  </p>
+                  <div className={s.grid}>
+                    {grp.list.map((sp) => {
+                      const i = list.indexOf(sp);
+                      const known = (dex[sp.id]?.n ?? 0) > 0;
+                      return (
+                        <button
+                          key={sp.id}
+                          type="button"
+                          className={s.cell}
+                          data-known={known}
+                          aria-pressed={sel === sp.id}
+                          aria-label={known ? sp.name : `${i + 1}번 · 아직 모름`}
+                          onClick={() => setSel(sp.id)}
+                        >
+                          <span className={s.num}>{i + 1}</span>
+                          <ItemIcon itemId={sp.id} size={32} />
+                          <span className={s.rare} aria-hidden="true">
+                            {sp.rarity >= 3 ? "★".repeat(sp.rarity - 2) : ""}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+              {!pick && cat !== "star" && cat !== "mob" && <DexGuide list={list} dex={dex} ambience={ambience} />}
+              {pick && (
+                <div className={cx(s.detail, !entry && s.unknown)} role="status">
+                  <ItemIcon itemId={pick.id} size={48} />
+                  <div>
+                    <h4>{entry ? pick.name : "??? (아직 못 잡았어요)"}</h4>
+                    <span className={s.stars} aria-label={RARITY_LABEL[pick.rarity]}>
+                      {stars(pick.rarity)} {RARITY_LABEL[pick.rarity]}
+                    </span>
+                    {entry && <p style={{ margin: "4px 0 0" }}>{pick.desc}</p>}
+                    <dl>
+                      <dt>힌트</dt>
+                      <dd>{hints(pick).join(" · ")}</dd>
+                      <dt>처음 등록 보상</dt>
+                      <dd>{dexRewardLabel(pick.id)}</dd>
+                      {entry ? (
+                        <>
+                          <dt>잡은 수</dt>
+                          <dd>{entry.n}</dd>
+                          {entry.max > 0 && (
+                            <>
+                              <dt>가장 큰</dt>
+                              <dd>{(entry.max / 10).toFixed(1)}cm</dd>
+                            </>
+                          )}
+                          <dt>처음</dt>
+                          <dd>{ymd(entry.first)}</dd>
+                          <dt>파는 곳</dt>
+                          <dd>
+                            {NPCS.filter((n) => npcBuys(n, pick))
+                              .map((n) => n.name)
+                              .join("·")}{" "}
+                            · {gradedPrice(pick, 0)}P
+                          </dd>
+                        </>
+                      ) : null}
+                    </dl>
+                  </div>
                 </div>
               )}
             </div>
-            {cat === "star" && <ConstellationDex key={peerKey || accountId || "me"} dex={dex} />}
-            {cat === "mob" && <MonsterDex key={peerKey || accountId || "me"} dex={dex} />}
-            {/* 별자리·몬스터 칸이면 list가 비어 있어 아무것도 그리지 않는다 */}
-            {/* 11/26 맵마다 묶어서 (마을 → 바닷가 → 캠핑장, 번호는 이어서). 한 맵 것만 있는 칸은 제목 없이 */}
-            {groupsOf(list).map((grp, _gi, all) => (
-              <div key={grp.map}>
-                {all.length > 1 && (
-                  <p className={s.dexGroup}>
-                    {DEX_MAP_LABEL[grp.map]}
-                    <span>
-                      {grp.list.filter((sp) => (dex[sp.id]?.n ?? 0) > 0).length}/{grp.list.length}
-                    </span>
-                  </p>
-                )}
-                <div className={s.grid}>
-                  {grp.list.map((sp) => {
-                    const i = list.indexOf(sp);
-                    const known = (dex[sp.id]?.n ?? 0) > 0;
-                    return (
-                      <button
-                        key={sp.id}
-                        type="button"
-                        className={s.cell}
-                        data-known={known}
-                        aria-pressed={sel === sp.id}
-                        aria-label={known ? sp.name : `${i + 1}번 · 아직 모름`}
-                        onClick={() => setSel(sp.id)}
-                      >
-                        <span className={s.num}>{i + 1}</span>
-                        <ItemIcon itemId={sp.id} size={32} />
-                        <span className={s.rare} aria-hidden="true">
-                          {sp.rarity >= 3 ? "★".repeat(sp.rarity - 2) : ""}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-            {!pick && cat !== "star" && cat !== "mob" && <DexGuide list={list} dex={dex} ambience={ambience} />}
-            {pick && (
-              <div className={cx(s.detail, !entry && s.unknown)} role="status">
-                <ItemIcon itemId={pick.id} size={48} />
-                <div>
-                  <h4>{entry ? pick.name : "??? (아직 못 잡았어요)"}</h4>
-                  <span className={s.stars} aria-label={RARITY_LABEL[pick.rarity]}>
-                    {stars(pick.rarity)} {RARITY_LABEL[pick.rarity]}
-                  </span>
-                  {entry && <p style={{ margin: "4px 0 0" }}>{pick.desc}</p>}
-                  <dl>
-                    <dt>힌트</dt>
-                    <dd>{hints(pick).join(" · ")}</dd>
-                    <dt>처음 등록 보상</dt>
-                    <dd>{dexRewardLabel(pick.id)}</dd>
-                    {entry ? (
-                      <>
-                        <dt>잡은 수</dt>
-                        <dd>{entry.n}</dd>
-                        {entry.max > 0 && (
-                          <>
-                            <dt>가장 큰</dt>
-                            <dd>{(entry.max / 10).toFixed(1)}cm</dd>
-                          </>
-                        )}
-                        <dt>처음</dt>
-                        <dd>{ymd(entry.first)}</dd>
-                        <dt>파는 곳</dt>
-                        <dd>
-                          {NPCS.filter((n) => npcBuys(n, pick))
-                            .map((n) => n.name)
-                            .join("·")}{" "}
-                          · {gradedPrice(pick, 0)}P
-                        </dd>
-                      </>
-                    ) : null}
-                  </dl>
-                </div>
-              </div>
-            )}
-          </div>
+          )}
         </div>
       )}
     </Dialog>
@@ -319,7 +401,10 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
 
 /** 11/26 칸 안의 종을 맵마다 (마을 → 바닷가 → 캠핑장 — 빈 맵은 뺀다) */
 function groupsOf(list: readonly Species[]): { map: DexMap; list: Species[] }[] {
-  return DEX_MAPS.map((map) => ({ map, list: list.filter((sp) => dexMapOf(sp) === map) })).filter((g) => g.list.length > 0);
+  return DEX_MAPS.map((map) => ({
+    map,
+    list: list.filter((sp) => dexMapOf(sp) === map),
+  })).filter((g) => g.list.length > 0);
 }
 
 /**
@@ -377,7 +462,13 @@ function DexGuide({ list, dex, ambience }: { list: readonly Species[]; dex: Reco
   const newNow = now.filter((sp) => (dex[sp.id]?.n ?? 0) === 0);
   return (
     <InfoCard title="모으는 곳" icon="book" aside="칸을 누르면 그 종의 힌트가 보여요">
-      <FactGrid facts={[...where].map(([w, v]) => ({ label: WHERE_LABEL[w], value: `${v.got}/${v.all}`, tone: v.got === v.all ? ("good" as const) : undefined }))} />
+      <FactGrid
+        facts={[...where].map(([w, v]) => ({
+          label: WHERE_LABEL[w],
+          value: `${v.got}/${v.all}`,
+          tone: v.got === v.all ? ("good" as const) : undefined,
+        }))}
+      />
       {ambience && (
         <p className={ui.hint}>
           지금({PHASE_LABEL[ambience.phase]}, {WEATHER_LABEL[ambience.weather]}, {SEASON_LABEL[ambience.season]}) 나오는 건 {now.length}종이에요. 그중{" "}

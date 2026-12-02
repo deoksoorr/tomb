@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FOOD_IDS } from "./cooking/catalog";
 import { GIFT_MAX_TARGETS, GiftSendSchema, sendGift } from "./gifts";
 import { getGifts } from "./store";
 
@@ -149,5 +150,36 @@ describe("GiftSendSchema 여러 계정", () => {
     // 한 명에게 보낸 선물엔 목록이 없다
     const single = await sendGift(sendTo({ target: aid(4) }).data!, 1_800_000_000_000);
     expect(single.targets).toBeUndefined();
+  });
+});
+
+// 12/2 운영자는 다 보낼 수 있게: 채집 재료("mat:")·요리("food:")·별자리·골목·셀렉트숍 전용
+describe("GiftSendSchema 재료·요리·전용 아이템", () => {
+  it("재료·요리·전용 아이템을 받고, 같은 것은 합친다", () => {
+    const r = parse([
+      { itemId: "mat:f_crucian", count: 3 },
+      { itemId: "mat:f_crucian", count: 2 },
+      { itemId: "food:r_chubfry", count: 4 },
+      { itemId: "food:x_mystery", count: 1 },
+      { itemId: "st_meteor", count: 1 },
+      { itemId: "kc_cap", count: 1, term: "7d" },
+      { itemId: "ns_cateye", count: 1, term: "perm" },
+    ]);
+    expect(r.success).toBe(true);
+    expect(r.data?.items).toContainEqual({ itemId: "mat:f_crucian", count: 5 });
+    expect(r.data?.items).toContainEqual({ itemId: "food:r_chubfry", count: 4 });
+    expect(r.data?.items).toContainEqual({ itemId: "ns_cateye", count: 1, term: "perm" });
+  });
+  it("모르는 재료·요리, 재료·요리 기간, 한 칸 상한을 넘는 개수는 거절한다", () => {
+    expect(parse([{ itemId: "mat:nope", count: 1 }]).success).toBe(false);
+    expect(parse([{ itemId: "food:r_nope", count: 1 }]).success).toBe(false);
+    expect(parse([{ itemId: "mat:f_crucian", count: 1, term: "7d" }]).success).toBe(false);
+    expect(parse([{ itemId: "food:r_chubfry", count: 21 }]).success).toBe(false);
+    expect(parse([{ itemId: "mat:f_crucian", count: 100 }]).success).toBe(false);
+  });
+  it("요리 합이 요리 칸 전체(100)를 넘으면 거절한다", () => {
+    const lines = FOOD_IDS.slice(0, 6).map((id) => ({ itemId: `food:${id}`, count: 20 }));
+    expect(parse(lines.slice(0, 5)).success).toBe(true);
+    expect(parse(lines).success).toBe(false);
   });
 });

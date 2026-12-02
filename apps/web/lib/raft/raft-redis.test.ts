@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 import { describe, expect, it } from "vitest";
-import { RAFT_REBUY_WAIT_MS, RAFT_TICKET_MS } from "@tomb/protocol";
+import { RAFT_DAILY_MIN, RAFT_REBUY_WAIT_MS, RAFT_TICKET_MS } from "@tomb/protocol";
 import { env } from "../env";
 import { getAccounts } from "../store";
 import { kstDay } from "../store/accounts";
@@ -44,7 +44,7 @@ describe.skipIf(!conn)("좌대 입장권 저장소 (실제 Redis)", () => {
     if (raw.ledger) expect(raw.ledger[0]).toMatchObject({ amount: -270 });
   });
 
-  it("연장: 10분 전부터 · 한 번 · 하루 4시간 넘으면 남은 만큼 (값 비례)", async () => {
+  it("연장: 10분 전부터 · 한 번만 (하루 한도는 아래 시험)", async () => {
     const a = await account(5000);
     const c = ch + 1;
     await store.buy(a, "검수", c, 5, now);
@@ -53,8 +53,8 @@ describe.skipIf(!conn)("좌대 입장권 저장소 (실제 Redis)", () => {
     expect(await store.renew(a, now + RAFT_TICKET_MS - 11 * 60_000)).toEqual({ ok: false, why: "EARLY", until: now + RAFT_TICKET_MS });
     const r1 = await store.renew(a, now + RAFT_TICKET_MS - 10 * 60_000);
     expect(r1).toEqual({ ok: true, until: now + 2 * RAFT_TICKET_MS, min: 120, price: 270, points: 4460, renews: 1 });
-    // 하루 4시간을 다 썼다
-    expect(await store.renew(a, now + 2 * RAFT_TICKET_MS - 20_000)).toEqual({ ok: false, why: "DAY" });
+    // 연장은 한 번만 (11/27 하루 8시간으로 늘린 뒤로는 하루 한도보다 연장 횟수가 먼저 걸린다)
+    expect(await store.renew(a, now + 2 * RAFT_TICKET_MS - 20_000)).toEqual({ ok: false, why: "MAX" });
     expect((await store.board(c))[0]).toMatchObject({ until: now + 2 * RAFT_TICKET_MS, renews: 1, name: "검수" });
   });
 
@@ -63,14 +63,14 @@ describe.skipIf(!conn)("좌대 입장권 저장소 (실제 Redis)", () => {
     const c = ch + 2;
     const day = kstDay(now);
     const r = new (await import("@upstash/redis")).Redis({ url: conn!.url, token: conn!.token });
-    await r.set(`raft:day:${day}:${a}`, 180);
+    await r.set(`raft:day:${day}:${a}`, RAFT_DAILY_MIN - 60);
     const b1 = await store.buy(a, "검수", c, 1, now);
     expect(b1).toMatchObject({ ok: true, min: 60, price: 140 });
     const own = await store.devLeft(a, 0, now + 1000);
     expect(own).toEqual({ ch: c, n: 1, until: now + 1000, renews: 0 });
     expect(await store.buy(a, "검수", c, 2, now + 2000)).toEqual({ ok: false, why: "WAIT", until: now + 1000 + RAFT_REBUY_WAIT_MS });
     expect(await store.buy(a, "검수", c + 1, 2, now + 2000)).toEqual({ ok: false, why: "DAY" });
-    await r.set(`raft:day:${day}:${a}`, 230);
+    await r.set(`raft:day:${day}:${a}`, RAFT_DAILY_MIN - 10);
     expect(await store.buy(a, "검수", c + 1, 2, now + 2000)).toMatchObject({ ok: true, min: 10, price: 30 });
     // 끝난 것은 다음 사기 때 표에서 지운다
     const b = await account(1000);

@@ -24,6 +24,8 @@ vi.mock("./AvatarView", () => ({
     setChamp() {}
     setMgr() {}
     setSprout() {}
+    // 12/1 요리 꾸미기 버프 (Player가 내 버프를 건다)
+    setCook() {}
     changeLook() {}
     destroy() {}
   },

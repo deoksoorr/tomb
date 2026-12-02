@@ -818,6 +818,49 @@ function contract(make: () => Kit) {
     expect((await accounts.get(id, DAY, 0)).tutorialDone).toBe(true);
   });
 
+  it("12/2 프롤로그 봤음 표시 (계정 기준, 안내 완료와 따로)", async () => {
+    const id = newId();
+    expect((await accounts.get(id, DAY, 0)).prologueSeen).toBeFalsy();
+    await accounts.setPrologueSeen(id);
+    const a = await accounts.get(id, DAY, 0);
+    expect(a.prologueSeen).toBe(true);
+    expect(a.tutorialDone).toBeFalsy();
+  });
+
+  it("12/3 이야기: 새 계정 2장 진행·캠핑장 잠금, 옛 계정은 새 계정으로 못 바뀌고 읽고 받기 한 번 (Lua 계약)", async () => {
+    const { STORY_READ_MIN_MS } = await import("../story");
+    // 막 들어온 계정(안내 전)은 잠금 → 프롤로그 → 2장 → 바지락으로 끝 → 잠금 풀림
+    const fresh = newId();
+    await accounts.enter(fresh, { name: null, color: "#9fc5a8", body: "hood" }, 0);
+    expect(await accounts.storyCampLocked(fresh)).toBe(true);
+    await accounts.setPrologueSeen(fresh);
+    expect((await accounts.get(fresh, DAY, 0)).prologueSeen).toBe(true);
+    expect(await accounts.storyOp(fresh, "clams")).toEqual({ changed: false, done: 0 });
+    expect((await accounts.storyOp(fresh, "open", 2)).changed).toBe(true);
+    expect(await accounts.storyOp(fresh, "clams")).toEqual({ changed: false, done: 0 });
+    expect((await accounts.storyOp(fresh, "fish")).changed).toBe(true);
+    expect(await accounts.storyOp(fresh, "clams")).toEqual({ changed: true, done: 2 });
+    expect((await accounts.storyOp(fresh, "clams")).done).toBe(0);
+    expect(await accounts.storyCampLocked(fresh)).toBe(false);
+    // 새 계정은 읽고 받기 없음
+    await accounts.storyRead(fresh, 2, 1000);
+    expect(await accounts.storyClaim(fresh, 2, 1000 + STORY_READ_MIN_MS + 1)).toBe(false);
+    // 옛 계정: 프롤로그 표시가 안 들어가고, 장 진행 없음, 읽고 받기는 시간이 지난 뒤 한 번
+    const old = newId();
+    await accounts.enter(old, { name: null, color: "#9fc5a8", body: "hood" }, 0);
+    await accounts.setTutorialDone(old);
+    await accounts.setPrologueSeen(old);
+    expect((await accounts.get(old, DAY, 0)).prologueSeen).toBeFalsy();
+    expect(await accounts.storyCampLocked(old)).toBe(false);
+    expect((await accounts.storyOp(old, "open", 2)).changed).toBe(false);
+    expect(await accounts.storyClaim(old, 3, 5000)).toBe(false);
+    await accounts.storyRead(old, 3, 5000);
+    expect(await accounts.storyClaim(old, 3, 5000 + STORY_READ_MIN_MS - 1)).toBe(false);
+    expect(await accounts.storyClaim(old, 3, 5000 + STORY_READ_MIN_MS)).toBe(true);
+    expect(await accounts.storyClaim(old, 3, 5000 + 2 * STORY_READ_MIN_MS)).toBe(false);
+    expect((await accounts.get(old, DAY, 0)).storyClaimed).toBe(1 << 3);
+  });
+
   it("v4 경제 통계: 적립·사용(분류)·환불·관리자 조정이 그날 필드에 더해지고, 지갑 합계", async () => {
     const id = newId();
     const now = Date.now(); // 관리자 조정·구매는 지금 날짜로 센다

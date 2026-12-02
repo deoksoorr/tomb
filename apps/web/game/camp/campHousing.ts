@@ -559,7 +559,8 @@ export class CampHousing {
         const label = h.id === this.myId ? "내 집 들어가기" : `${clampChars(h.name, DOOR_NAME_MAX)} 놀러 가기`;
         homes.push({ id: `house:${l.lot}`, kind: "house", lot: l.lot, x: door.x, y: door.y, r: 16, label });
         const f = b.plan.fire;
-        if (f) homes.push({ id: `agungi:${l.lot}`, kind: "agungi", lot: l.lot, x: f.x, y: f.y, r: 18, label: f.on ? "아궁이 불 끄기" : "아궁이 불 피우기" });
+        // 12/1 불이 붙어 있으면 아궁이에서 요리하기 (모닥불과 같은 요리 창 — protocol CAMP_AGUNGI_SPOTS · COOK_SPOTS), 꺼져 있으면 불부터 피운다
+        if (f) homes.push({ id: `agungi:${l.lot}`, kind: "agungi", lot: l.lot, x: f.x, y: f.y, r: 18, label: f.on ? "아궁이 · 요리하기" : "아궁이 불 피우기" });
         const hm = b.plan.hammock;
         if (hm) homes.push({ id: `hammock:${hm.id}`, kind: "hammock", lot: l.lot, x: hm.x, y: hm.y + 4, r: 18, label: "해먹에 눕기" });
         continue;
@@ -577,9 +578,13 @@ export class CampHousing {
   /** E: 처리했으면 true (집 문 "house"·빈 터 "lot") */
   use(o: { kind: string; lot?: number }): boolean {
     if (o.kind === "agungi" && o.lot) {
-      const on = !(this.built.get(o.lot)?.plan.fire?.on ?? false);
-      this.setFire(o.lot, on);
-      this.d.sendUse?.(fireUseId(o.lot), on ? 1 : 0);
+      // 12/1 불 붙은 아궁이 E → 요리 창 (불 끄기 대신 — 불은 낮·밤이 바뀌면 저절로 처음대로: 밤엔 켜짐, 낮엔 꺼짐)
+      if (this.built.get(o.lot)?.plan.fire?.on) {
+        bridge.emit("cook:open", { where: "bonfire", name: "아궁이" });
+        return true;
+      }
+      this.setFire(o.lot, true);
+      this.d.sendUse?.(fireUseId(o.lot), 1);
       return true;
     }
     if ((o.kind !== "lot" && o.kind !== "house") || !o.lot) return false;

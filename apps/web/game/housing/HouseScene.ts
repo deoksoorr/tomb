@@ -1,5 +1,5 @@
 import * as Phaser from "phaser";
-import { DIR, STATE, type DirId, type Sid } from "@tomb/protocol";
+import { DIR, isCookKitchenItem, STATE, type DirId, type Sid } from "@tomb/protocol";
 import { bgm } from "@/components/bgm/engine";
 import { CAMP_FLOOR, CAMP_WALL, campOnlyBlock, DEFAULT_FLOOR, DEFAULT_WALL, DEFAULT_WINDOW, FURNITURE, furnitureById, houseShape, isFixtureId, type HouseShape } from "@/lib/housing/catalog";
 import { CX_ACT, cxLit, cxToggleVariant } from "@/lib/housing/campExclusive";
@@ -1187,6 +1187,11 @@ export class HouseScene extends Phaser.Scene {
         this.emitUse(t.u, 0);
         return;
       case "season": {
+        // 12/1 내 집 부엌 가구(카라반 간이 부엌·펜션 주방) → 요리 창 (서버가 내 집 안·부엌 가구를 다시 본다). 남의 집은 예전처럼 연출만
+        if (this.data0.mine && isCookKitchenItem(t.item)) {
+          bridge.emit("cook:open", { where: "kitchen", name: furnitureById(t.item)?.name });
+          return;
+        }
         const fx = SEASON_FX[t.item];
         const i = fx?.lines?.length ? Math.floor(Math.random() * fx.lines.length) : 0;
         if (fx?.jump) p.jump(this.time.now, null);

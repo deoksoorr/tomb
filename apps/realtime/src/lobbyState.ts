@@ -57,6 +57,21 @@ export function liveChannels(s: LobbyState, cfg: LobbyConfig, held: (id: number)
   return ids;
 }
 
+/** 12/1 사람(운영자 포함)이 있는 채널인지 — liveChannels에 드는지 (대기열 자리 제외) */
+const isLive = (s: LobbyState, id: number) => countOf(s, id) > 0 || (s.channels[id]?.staff ?? 0) > 0;
+
+/**
+ * 12/1 push 보고(report·admit·재확인)를 반영하고 저장 시점을 정한다: "none" 바뀐 것 없음, "later" 30초 묶음 스냅샷, "now" 바로 저장.
+ * 사람이 있던 채널이 비었거나 빈 채널에 사람(운영자만이라도)이 생겼으면 바로 저장한다 — 30초 안에 로비 DO가 내려가면(로컬은 약 10초 유휴)
+ * 메모리의 보고를 잃고 옛 스냅샷으로 떠서, 운영자만 있는 채널이 liveChannels(위치·공지·사람 목록)에서 빠진 채로 남았다
+ * (운영자만 있으면 인원 0이라 재확인·시작 대상에도 안 들었다)
+ */
+export function applyReportSave(s: LobbyState, id: number, count: number, seq: number, now: number, push: boolean, staff?: number): "none" | "later" | "now" {
+  const was = isLive(s, id);
+  if (!applyReport(s, id, count, seq, now, push, staff)) return "none";
+  return isLive(s, id) !== was ? "now" : "later";
+}
+
 export const countOf = (s: LobbyState, id: number) => s.channels[id]?.count ?? 0;
 
 /**
@@ -67,7 +82,8 @@ export function refreshTargets(s: LobbyState, cfg: LobbyConfig, now: number): nu
   const ids: number[] = [];
   for (let id = 1; id <= cfg.maxChannels; id++) {
     const r = s.channels[id];
-    if (!r || (r.count === 0 && now - r.lastNonEmptyAt >= LOBBY_REFRESH_MS)) continue;
+    // 12/1 운영자만 있는 채널도 (인원 0이라 빠졌다 → 보고를 잃으면 다시 맞출 길이 없었다)
+    if (!r || (r.count === 0 && (r.staff ?? 0) === 0 && now - r.lastNonEmptyAt >= LOBBY_REFRESH_MS)) continue;
     if (now - r.pushedAt >= LOBBY_REFRESH_MS) ids.push(id);
   }
   return ids;
@@ -90,7 +106,7 @@ export function startupTargets(s: LobbyState, cfg: LobbyConfig, now: number): nu
 /** 재확인할 거리가 있는지 (알람을 걸지 정할 때) */
 export const hasRecentChannels = (s: LobbyState, cfg: LobbyConfig, now: number) =>
   Object.entries(s.channels).some(
-    ([id, r]) => Number(id) <= cfg.maxChannels && (r.count > 0 || now - r.lastNonEmptyAt < LOBBY_REFRESH_MS),
+    ([id, r]) => Number(id) <= cfg.maxChannels && (r.count > 0 || (r.staff ?? 0) > 0 || now - r.lastNonEmptyAt < LOBBY_REFRESH_MS),
   );
 
 /**

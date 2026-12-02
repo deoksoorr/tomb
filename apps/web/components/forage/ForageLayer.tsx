@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { cookApi } from "@/lib/cooking/client";
 import type { FishWater } from "@tomb/protocol";
 import { bridge, type ForageUse } from "@/game/bridge";
 import { meadowTone } from "@/game/rpg/meadowLayout";
@@ -89,6 +90,8 @@ export default function ForageLayer() {
   // 처음: 내 가방·도감·피어 있는 지점
   useEffect(() => {
     void forageStore.refresh();
+    // 12/1 걸린 요리 버프 (이동 속도 버프 등 — 게임에 sticky로 알린다, lib/cooking/client)
+    void cookApi.state().catch(() => {});
     // 지난번에 자동 낚시를 켠 채 떠났으면 접속해 있던 동안 낚은 것을 정산하고 끈다 (지금은 앉아 있지 않으니)
     forageApi
       .autoStop()

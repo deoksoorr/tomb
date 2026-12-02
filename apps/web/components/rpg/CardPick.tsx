@@ -37,6 +37,10 @@ const PICK_MS = 300;
 const AUTO_TOTAL_MS = 3500;
 const autoStepMs = (n: number) => Math.min(110, Math.max(25, AUTO_TOTAL_MS / Math.max(1, n)));
 
+/** 12/2 즐겨찾기 카드 (계정 — HuntLobby가 rpg:favCards로 내보낸다) */
+const NO_FAVS: CardId[] = [];
+const useFavs = () => useBridgeValue("rpg:favCards") ?? NO_FAVS;
+
 type Picked = { id: CardId; auto: boolean };
 type StartMode = "ask" | "manual" | "auto";
 
@@ -112,6 +116,7 @@ function useKeys(handle: (e: KeyboardEvent) => boolean) {
 
 /** 첫 장 전에: 직접 고를지, 자동으로 고를지 */
 function AskView({ total, onPick }: { total: number; onPick: (auto: boolean) => void }) {
+  const favs = useFavs();
   useKeys((e) => {
     if (e.code === "Digit1") onPick(false);
     else if (e.code === "Digit2") onPick(true);
@@ -136,7 +141,7 @@ function AskView({ total, onPick }: { total: number; onPick: (auto: boolean) => 
             <b>
               자동으로 고르기 <kbd>2</kbd>
             </b>
-            <small>등급 높은 카드부터 알아서 골라요</small>
+            <small>{favs.length > 0 ? "즐겨찾기 카드, 등급 높은 카드 순으로 골라요" : "등급 높은 카드부터 알아서 골라요"}</small>
           </button>
         </div>
         <p className={c.hint}>직접 고르다가도 남은 카드를 자동으로 고를 수 있어요.</p>
@@ -155,7 +160,7 @@ function AutoView({ view, log, onPick, onLast }: { view: CardOfferView; log: Pic
   const pickOne = (): boolean => {
     const v = bridge.last("rpg:cards");
     if (done.current || !v || v.kind !== "s" || !v.step) return false;
-    const slot = autoPickIndex(v.cards, v.owned);
+    const slot = autoPickIndex(v.cards, v.owned, Math.random, new Set(bridge.last("rpg:favCards") ?? NO_FAVS));
     onPick(v.cards[slot]);
     if (v.step[0] >= v.step[1]) {
       done.current = true;
@@ -299,6 +304,7 @@ function SummaryView({ log, style, onGo }: { log: Picked[]; style: CardKindStyle
 function PickView({ view, onPicked, onAutoRest }: { view: CardOfferView; onPicked: (id: CardId) => void; onAutoRest?: () => void }) {
   const [chosen, setChosen] = useState<number | null>(null);
   const [armed, setArmed] = useState(false);
+  const favs = useFavs();
   useEffect(() => {
     const t = setTimeout(() => setArmed(true), ARM_MS);
     return () => clearTimeout(t);
@@ -380,12 +386,17 @@ function PickView({ view, onPicked, onAutoRest }: { view: CardOfferView; onPicke
                 style={{ "--i": i } as React.CSSProperties}
                 disabled={deal || chosen !== null}
                 onClick={() => !deal && pick(i)}
-                aria-label={`${def.name}, ${RARITY_NAME[def.rarity]}, ${CARD_TYPE_NAME[def.type]}${have > 0 && Number.isFinite(def.max) ? `, 지금 ${have}단계에서 ${have + 1}단계로` : ""}. ${cardText(id, view.style)}`}
+                aria-label={`${favs.includes(id) ? "즐겨찾기, " : ""}${def.name}, ${RARITY_NAME[def.rarity]}, ${CARD_TYPE_NAME[def.type]}${have > 0 && Number.isFinite(def.max) ? `, 지금 ${have}단계에서 ${have + 1}단계로` : ""}. ${cardText(id, view.style)}`}
               >
                 {(def.rarity === "legend" || def.rarity === "unique") && <span className={c.burst} aria-hidden="true" />}
                 <span className={c.back} aria-hidden="true" />
                 <span className={c.face}>
                   {!deal && <span className={c.key}>{i + 1}</span>}
+                  {favs.includes(id) && (
+                    <i className={cx(c.favStar, c.cardFav)} title="즐겨찾기 카드" aria-hidden="true">
+                      ★
+                    </i>
+                  )}
                   <img className={c.art} src={cardWindowUrl(id, 3)} alt="" />
                   <span className={c.tag}>{RARITY_NAME[def.rarity]}</span>
                   <span className={c.name}>

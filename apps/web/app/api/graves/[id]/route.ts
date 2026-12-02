@@ -70,6 +70,7 @@ export const PATCH = handler<Params>(async (req, { id }) => {
     ownerAccountId: current.ownerAccountId,
     style: input.style ?? current.style,
     channel: current.channel,
+    ...(current.permanent ? { permanent: true } : {}),
   };
   await saveGrave(store, getAccounts(), visitorId, next, !!input.style && input.style !== current.style, true);
   if (current.imageUrl !== next.imageUrl) await releaseImage(store, current.imageUrl);

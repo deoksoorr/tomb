@@ -1,0 +1,227 @@
+/* 12/01 폰 칩 줄(TopLeftCluster) 공통 칩·펼친 칸 모양: 높이 --top-h(칩 줄 안 34px) · 어두운 패널 · 위쪽 단추와 같은 픽셀 테두리 · 왼쪽 색 표시 하나.
+   소식·+10P·2배·냄비·물때·과자 칩이 같이 쓴다 (긴급·자동 낚시·할 일 칩은 제 CSS가 같은 규칙) */
+.chip {
+  --chip-accent: #c9962e;
+
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: var(--top-h);
+  max-width: 100%;
+  padding: 0 10px 0 11px;
+  border: 0;
+  background: var(--panel);
+  box-shadow: var(--px-border), inset 3px 0 0 var(--chip-accent);
+  color: var(--bone);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.chip[aria-expanded="true"] {
+  background: #2c2618;
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--candle);
+  outline-offset: 1px;
+}
+
+.count {
+  color: var(--candle);
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 칩 안 말줄임 글 (새 노트 제목 등) */
+.clip {
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 빨간 점 (칩 오른쪽 위 안쪽 — 칩 줄이 넘침을 자르므로 칩 안에) */
+.dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  background: var(--danger, #d65a4a);
+  box-shadow: 0 0 0 1px #1a0f0c;
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  image-rendering: pixelated;
+}
+
+/* 칩 줄 아래 펼친 칸 */
+.pop {
+  display: grid;
+  gap: 4px;
+  width: min(340px, calc(100vw / var(--uz) - var(--safe-left) - var(--safe-right) - 16px));
+  margin: 0;
+  padding: 6px 8px;
+  list-style: none;
+  background: rgba(24, 21, 16, 0.96);
+  box-shadow: var(--px-border-strong);
+  color: var(--bone);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.popTitle {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rowBody {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+div.rowBody {
+  cursor: default;
+}
+
+.tag {
+  flex: none;
+  padding: 0 4px;
+  background: #2a1838;
+  color: #ffd36a;
+  font-family: var(--font-small);
+  font-size: 10px;
+  line-height: 14px;
+  box-shadow: inset 0 0 0 1px #c9962e;
+}
+
+.tagNote {
+  background: #1d2a3a;
+  color: #bfe2ff;
+  box-shadow: inset 0 0 0 1px #5a8ab8;
+}
+
+.tagAll {
+  background: #b4473e;
+  color: #fff3e6;
+  box-shadow: none;
+}
+
+.act {
+  flex: none;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.act:hover,
+.act:focus-visible {
+  color: var(--bone);
+  text-decoration: underline;
+}
+
+.actDanger:hover,
+.actDanger:focus-visible {
+  color: var(--danger);
+}
+
+/* 남은 시간 막대 (냄비 칸) */
+.bar {
+  position: relative;
+  flex: 1 1 60px;
+  height: 6px;
+  min-width: 40px;
+  background: #15110f;
+  box-shadow: inset 0 0 0 1px #4a3a2a;
+}
+
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #9fe07a;
+  transition: width 0.9s linear;
+}
+
+.fill[data-warn="soon"] {
+  background: #ff9a4a;
+}
+
+.fill[data-warn="end"] {
+  background: #e25a4a;
+}
+
+/* 냄비 칸 이름: 길면 두 줄까지 (요리 효과는 이름이 곧 효과라 자르지 않는다) */
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 냄비 칸 한 줄: 이름 | 막대 | 시간 */
+.pop .row .bar {
+  flex: 0 0 64px;
+}
+
+.time {
+  flex: none;
+  min-width: 38px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.fx {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* 12/1 요리 버프 줄: 이름 | 막대 | 시간 아래에 한 줄 설명 (칸 전체 폭, 넘치면 말줄임) */
+.rowWrap {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.rowDesc {
+  flex: 1 0 100%;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

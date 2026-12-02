@@ -73,7 +73,7 @@ export class RemoteAvatar {
     readonly sid: Sid,
     public name: string,
     readonly color: string,
-    init: Pick<PeerInfo, "x" | "y" | "state" | "dir"> & Partial<Pick<PeerInfo, "bbq" | "spd" | "drunk">>,
+    init: Pick<PeerInfo, "x" | "y" | "state" | "dir"> & Partial<Pick<PeerInfo, "bbq" | "spd" | "drunk" | "ck">>,
     now: number,
     look: readonly string[] = [],
     readonly body = "hood",
@@ -81,6 +81,8 @@ export class RemoteAvatar {
     this.view = new AvatarView(scene, atlas, init.x, init.y, color, name, false, look, body);
     // 11/15 캠핑장 먹거리·마실 거리 효과 (접속자 정보에 실려 온다 — 마을에서도 보인다)
     this.food = foodOfPeer(init as PeerInfo);
+    // 12/1 요리 꾸미기 버프 (접속자 정보에 실려 온다)
+    if (init.ck?.length) this.view.setCook(init.ck);
     this.push(now, init.x, init.y, init.state, init.dir);
     this.update(now, null, 1);
   }

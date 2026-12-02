@@ -28,6 +28,8 @@ import ProcToasts from "./ProcToasts";
 import StatBox from "./StatBox";
 // 11/22 사냥터·야근 빌딩 폰 위 HUD (시안 B)
 import HuntPhoneTop from "./HuntPhoneTop";
+// 12/1 요리 버프 (HP·SP 판 안 한 줄)
+import { HuntFoodRow } from "../cook/HuntFoodBuffs";
 import RpgIcon from "./RpgIcon";
 import s from "./rpg.module.css";
 import { usePageZoomLock } from "@/lib/hooks/usePageZoomLock";
@@ -534,6 +536,7 @@ export default function RunHud({
                     </div>
                   )}
                   <Bar value={hud.sp} max={hud.maxSp} className={s.sp} label="SP" />
+                  {!hud.chair && <HuntFoodRow food={hud.food} />}
                   {hud.run && <RunCards run={hud.run} compact chips={hud.stats?.chips} />}
                   {hud.buffs.some((b) => BUFF_NAMES[b.id]) && (
                     <div className={s.buffs}>

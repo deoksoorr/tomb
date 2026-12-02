@@ -41,15 +41,16 @@ export function pickPassing(
   };
 
   const byOwner = new Map<string, GraveRecord[]>();
+  // 12/2 영구 묘비는 어떤 규칙으로도 고르지 않는다 (정원은 차지한다 — 대신 다른 묘비가 앞당겨 성불)
   for (const r of records) {
-    if (!r.ownerAccountId) continue;
+    if (!r.ownerAccountId || r.permanent) continue;
     const list = byOwner.get(r.ownerAccountId) ?? [];
     list.push(r);
     byOwner.set(r.ownerAccountId, list);
   }
   for (const list of byOwner.values()) if (list.length > 1) for (const r of [...list].sort(newestFirst).slice(1)) pick(r.id, "one");
 
-  for (const r of records) if (passAtOf(r, s) <= now) pick(r.id, "time");
+  for (const r of records) if (!r.permanent && passAtOf(r, s) <= now) pick(r.id, "time");
 
   const byChannel = new Map<number, GraveRecord[]>();
   for (const r of records) {
@@ -60,7 +61,12 @@ export function pickPassing(
   }
   for (const list of byChannel.values()) {
     const over = list.length - capacity;
-    if (over > 0) for (const r of [...list].sort(oldestFirst).slice(0, over)) pick(r.id, "full");
+    if (over > 0)
+      for (const r of list
+        .filter((x) => !x.permanent)
+        .sort(oldestFirst)
+        .slice(0, over))
+        pick(r.id, "full");
   }
   return out;
 }

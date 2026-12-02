@@ -77,7 +77,9 @@ export const POST = handler(async (req) => {
   // 31번: 운영자 표시는 여기(서버)에서만 넣는다. 11/15: 운영자도 닉네임 그대로 (머리 위 「운영자」 칭호·이름표 장식은 이 staff 표시로만)
   // 11/22 새싹: 총 접속 3시간 미만 새 이웃이면 남은 분 (운영자·매니저 빼고, lib/sprout)
   const nb = sproutLeftMinutes(account, { staff, mgr });
-  const claims = { visitorId, name: shown, color, body: account.body ?? body ?? "hood", look: lookOf(account), dye: style.dye, ...(staff ? { staff: true as const } : {}), ...(dex ? { dex } : {}), ...(champ ? { champ } : {}), ...(mgr ? { mgr: true as const } : {}), ...(nb ? { nb } : {}), ...(campOpen() ? { camp: true as const } : {}), ...(seaOpen() ? { sea: true as const } : {}) };
+  // 12/3 이야기: 새 계정은 2장(달물결 포구)을 끝내야 캠핑장 허락이 들어간다 (운영자는 늘 — 버스·친구한테 가기·집 방문 모두 실시간 서버가 이 허락으로 막는다)
+  const campLocked = campOpen() && !staff ? await accounts.storyCampLocked(visitorId).catch(() => false) : false;
+  const claims = { visitorId, name: shown, color, body: account.body ?? body ?? "hood", look: lookOf(account), dye: style.dye, ...(staff ? { staff: true as const } : {}), ...(dex ? { dex } : {}), ...(champ ? { champ } : {}), ...(mgr ? { mgr: true as const } : {}), ...(nb ? { nb } : {}), ...(campOpen() && !campLocked ? { camp: true as const } : {}), ...(seaOpen() ? { sea: true as const } : {}) };
   // 친구: 들어오는 순간·나간 뒤 5초에 친구들에게 바로 알리도록 실시간 서버에 맡긴다 (친구가 없으면 아무것도 안 한다, 실패해도 입장은 그대로)
   await announceFriends(visitorId, now).catch(() => undefined);
   return json<JoinResponse>(await issueJoin(channel, claims));

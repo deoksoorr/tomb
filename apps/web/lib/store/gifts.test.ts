@@ -6,7 +6,9 @@ import { BALANCE_CAP } from "../economy";
 import { env } from "../env";
 import { MemoryAccounts } from "./accounts-memory";
 import { RedisAccounts } from "./accounts-redis";
-import { MemoryGifts, RedisGifts, GIFT_KEEP_MS, type GiftRecord, type GiftStore } from "./gifts";
+import { MemoryGifts, RedisGifts, GIFT_KEEP_MS, type GiftBagDeps, type GiftRecord, type GiftStore } from "./gifts";
+import { ck, MemoryCookStore } from "../cooking/store";
+import { lk as forageKeys, MemoryForageStore } from "../forage/store";
 import { K } from "./keys";
 import { MemoryStore } from "./memory";
 import { MEGA_FEED_TTL_MS } from "@tomb/protocol";
@@ -280,4 +282,106 @@ describe.skipIf(!redisEnv)("RedisMegaphone (실제 Redis, 개발용 DB에서만)
   megaContract(() => {
     const raw = new Redis({ ...redisEnv!, automaticDeserialization: false });
     return { store: new RedisMegaphone(redisEnv!), cleanup: async (ids) => void (ids.length && (await raw.del(...ids.map(K.megaCool)))) };
+  }));
+
+// 12/2 재료·요리 선물: 받을 때 채집 가방·요리 칸에 (한 칸·전체 상한을 넘으면 통째로 거절, 선물은 그대로), 한 번만
+type BagProbe = { bag(acct: string, id: string): Promise<number>; food(acct: string, id: string): Promise<number>; fillBag(acct: string, id: string, n: number): Promise<void>; fillFood(acct: string, id: string, n: number): Promise<void> };
+function giftBagContract(make: () => { gifts: GiftStore; accounts: AccountStore; probe: BagProbe; cleanup(ids: string[], giftIds: string[]): Promise<void> }) {
+  it("재료·요리·전용 아이템을 받으면 가방·요리 칸·가방 이용권에 들어가고, 두 번은 못 받는다", async () => {
+    const { gifts, accounts, probe, cleanup } = make();
+    const who = `t-${nanoid(10)}`;
+    const g = gift({ target: who, items: [{ itemId: "mat:f_crucian", count: 3 }, { itemId: "food:r_chubfry", count: 2 }, { itemId: "st_meteor", count: 1 }] });
+    try {
+      await gifts.send(g);
+      const results = await Promise.all([gifts.claim(who, g.id, T0 - 1, T0 + 5), gifts.claim(who, g.id, T0 - 1, T0 + 5)]);
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      expect(results.find((r) => !r.ok)).toEqual({ ok: false, reason: "done" });
+      expect(await probe.bag(who, "f_crucian")).toBe(3);
+      expect(await probe.food(who, "r_chubfry")).toBe(2);
+      const a = await accounts.get(who, "20261112", T0);
+      expect(a.inventory.st_meteor).toBe(1);
+      expect(a.inventory["mat:f_crucian"]).toBeUndefined();
+      expect(a.inventory["food:r_chubfry"]).toBeUndefined();
+    } finally {
+      await cleanup([who], [g.id]);
+    }
+  });
+
+  it("가방 한 칸·요리 칸 전체가 모자라면 아무것도 넣지 않고 거절, 비우면 받을 수 있다", async () => {
+    const { gifts, accounts, probe, cleanup } = make();
+    const [a1, a2] = [`t-${nanoid(10)}`, `t-${nanoid(10)}`];
+    const g1 = gift({ target: a1, points: 10, items: [{ itemId: "mat:f_crucian", count: 3 }, { itemId: "food:r_chubfry", count: 1 }] });
+    const g2 = gift({ target: a2, items: [{ itemId: "mat:f_carp", count: 1 }, { itemId: "food:r_chubfry", count: 1 }] });
+    try {
+      await gifts.send(g1);
+      await gifts.send(g2);
+      await probe.fillBag(a1, "f_crucian", 98);
+      expect(await gifts.claim(a1, g1.id, T0 - 1, T0 + 5)).toEqual({ ok: false, reason: "bag" });
+      expect(await probe.bag(a1, "f_crucian")).toBe(98);
+      expect(await probe.food(a1, "r_chubfry")).toBe(0);
+      expect((await accounts.get(a1, "20261112", T0)).points).toBe(0);
+      expect((await gifts.inbox(a1, T0 - 1, T0 + 6)).find((x) => x.id === g1.id)?.claimedAt).toBeNull();
+
+      // 요리 칸 전체 100개가 차 있으면 거절
+      for (let i = 0; i < 5; i++) await probe.fillFood(a2, `x_fill${i}`, 20);
+      expect(await gifts.claim(a2, g2.id, T0 - 1, T0 + 5)).toEqual({ ok: false, reason: "food" });
+      expect(await probe.bag(a2, "f_carp")).toBe(0);
+
+      // 다른 칸에 들어갈 자리가 있으면 받는다 (a1: 다른 계정의 같은 선물이 아니라 같은 선물을 다시)
+      await probe.fillBag(a1, "f_crucian", -98);
+      const ok = await gifts.claim(a1, g1.id, T0 - 1, T0 + 7);
+      expect(ok.ok).toBe(true);
+      expect(await probe.bag(a1, "f_crucian")).toBe(3);
+      expect((await accounts.get(a1, "20261112", T0)).points).toBe(10);
+    } finally {
+      await cleanup([a1, a2], [g1.id, g2.id]);
+    }
+  });
+}
+
+describe("MemoryGifts 재료·요리", () =>
+  giftBagContract(() => {
+    const graves = new MemoryStore();
+    const accounts = new MemoryAccounts(() => graves);
+    const forage = new MemoryForageStore();
+    const cook = new MemoryCookStore(() => ({ takeBag: () => false }));
+    const deps: GiftBagDeps = {
+      bag: { have: (a, id) => forage.bagNow(a, id), total: (a) => forage.bagTotalNow(a), give: (a, id, n) => forage.giveNow(a, id, n) },
+      food: { have: (a, id) => cook.foodNow(a, id), total: (a) => cook.foodTotalNow(a), give: (a, id, n) => cook.giveFoodNow(a, id, n) },
+    };
+    return {
+      gifts: new MemoryGifts(() => accounts, () => deps),
+      accounts,
+      probe: {
+        bag: async (a, id) => forage.bagNow(a, id),
+        food: async (a, id) => cook.foodNow(a, id),
+        fillBag: async (a, id, n) => forage.giveNow(a, id, n),
+        fillFood: async (a, id, n) => cook.giveFoodNow(a, id, n),
+      },
+      cleanup: async () => {},
+    };
+  }));
+
+describe.skipIf(!redisEnv)("RedisGifts 재료·요리 (실제 Redis, 개발용 DB에서만)", () =>
+  giftBagContract(() => {
+    const raw = new Redis({ ...redisEnv!, automaticDeserialization: false });
+    const num = (v: unknown) => Number(v ?? 0);
+    return {
+      gifts: new RedisGifts(redisEnv!),
+      accounts: new RedisAccounts(redisEnv!),
+      probe: {
+        bag: async (a, id) => num(await raw.hget(forageKeys.bag(a), id)),
+        food: async (a, id) => num(await raw.hget(ck.food(a), id)),
+        fillBag: async (a, id, n) => {
+          if ((await raw.hincrby(forageKeys.bag(a), id, n)) <= 0) await raw.hdel(forageKeys.bag(a), id);
+        },
+        fillFood: async (a, id, n) => void (await raw.hincrby(ck.food(a), id, n)),
+      },
+      async cleanup(ids, giftIds) {
+        const keys = (await Promise.all(ids.map((id) => raw.keys(`acct:${id}*`)))).flat();
+        keys.push(...ids.flatMap((id) => [K.giftsTo(id), K.giftState(id), forageKeys.bag(id), ck.food(id)]));
+        await raw.del(...keys);
+        await raw.hdel(K.giftClaims, ...giftIds);
+      },
+    };
   }));

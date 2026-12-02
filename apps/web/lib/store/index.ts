@@ -13,7 +13,9 @@ import { RedisAccounts } from "./accounts-redis";
 import { MemoryStore } from "./memory";
 import { mockGraves } from "./mock";
 import { MemoryErrors, RedisErrors, type ErrorStore } from "./errors";
-import { MemoryGifts, RedisGifts, type GiftStore } from "./gifts";
+import { MemoryGifts, RedisGifts, type GiftBagDeps, type GiftStore } from "./gifts";
+import { cookStore, type MemoryCookStore } from "../cooking/store";
+import { getForageStore, type MemoryForageStore } from "../forage/store";
 import { MemoryFriends, RedisFriends, type FriendStore } from "./friends";
 import { MemoryMegaphone, RedisMegaphone, type MegaphoneStore } from "./megaphone";
 import { MemoryNotices, RedisNotices, type NoticeStore } from "./notices";
@@ -179,6 +181,16 @@ export function getErrors(): ErrorStore {
   return (g.__tombErrors = cur ? Object.assign(new MemoryErrors(), cur) : new MemoryErrors());
 }
 
+/** 12/2 로컬 선물함이 재료·요리를 넣는 곳: 채집·요리 메모리 저장소 (lib/giftKinds) */
+function memGiftBags(): GiftBagDeps {
+  const forage = getForageStore() as MemoryForageStore;
+  const cook = cookStore() as MemoryCookStore;
+  return {
+    bag: { have: (a, id) => forage.bagNow(a, id), total: (a) => forage.bagTotalNow(a), give: (a, id, n) => forage.giveNow(a, id, n) },
+    food: { have: (a, id) => cook.foodNow(a, id), total: (a) => cook.foodTotalNow(a), give: (a, id, n) => cook.giveFoodNow(a, id, n) },
+  };
+}
+
 /** 11번 선물함 (계정 저장소와 같은 백엔드). 로컬은 받을 때 MemoryAccounts에 포인트·아이템을 넣는다 */
 export function getGifts(): GiftStore {
   const cur = g.__tombGifts;
@@ -186,8 +198,8 @@ export function getGifts(): GiftStore {
   if (conn) return cur instanceof RedisGifts ? cur : (g.__tombGifts = new RedisGifts(conn));
   getStore(); // 운영에서 Redis가 없으면 여기서 실패한다
   if (cur instanceof MemoryGifts) return cur;
-  const fresh = new MemoryGifts(() => getAccounts() as MemoryAccounts);
-  g.__tombGifts = cur ? Object.assign(fresh, cur, { accounts: () => getAccounts() as MemoryAccounts }) : fresh;
+  const fresh = new MemoryGifts(() => getAccounts() as MemoryAccounts, memGiftBags);
+  g.__tombGifts = cur ? Object.assign(fresh, cur, { accounts: () => getAccounts() as MemoryAccounts, bags: memGiftBags }) : fresh;
   return g.__tombGifts;
 }
 
@@ -267,7 +279,7 @@ export function toPublicGrave(
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { ownerTokenHash, hidden, ownerAccountId, decor, channel, revives, ...rest } = r;
   const pub: PublicGrave = { ...rest, revives: 0, channel: channel ?? 1 };
-  if (settings) pub.passAt = passAtOf(r, settings);
+  if (settings && !r.permanent) pub.passAt = passAtOf(r, settings);
   const live = decor?.filter((d) => d.until > now);
   return live?.length ? { ...pub, decor: live } : pub;
 }

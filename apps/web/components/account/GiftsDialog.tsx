@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { itemName } from "@tomb/protocol";
 import { GIFT_TERMS, type GiftItem } from "@/lib/types";
 import { errorMessage } from "@/lib/api";
 import { giftsStore, useGifts } from "@/lib/hooks/useGifts";
@@ -13,13 +12,14 @@ import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
 import { EmptyHero, InfoCard, Shortcuts, TipList } from "../ui/InfoBlocks";
 import TodayFacts from "../overlay/TodayFacts";
-import ItemIcon from "../ui/ItemIcon";
+import { giftItemLabel } from "@/lib/giftKinds";
+import GiftItemIcon from "./GiftItemIcon";
 import ui from "../ui/ui.module.css";
 import styles from "./GiftsDialog.module.css";
 
 const DAY = 86_400_000;
 /** 선물 아이템 한 줄: 기간 선물은 "밀짚모자 (7일)", 기본은 "밀짚모자 ×2" */
-const giftItemText = (i: GiftItem) => `${itemName(i.itemId)} ${i.term ? `(${GIFT_TERMS[i.term].label})` : `×${i.count}`}`;
+const giftItemText = (i: GiftItem) => `${giftItemLabel(i.itemId)} ${i.term ? `(${GIFT_TERMS[i.term].label})` : `×${i.count}`}`;
 const dateText = (t: number) => {
   const d = new Date(t + 9 * 3_600_000); // KST
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
@@ -173,7 +173,7 @@ export default function GiftsDialog({ onClose, onOpenCalendar }: { onClose: () =
                   {g.points > 0 && <span className={styles.chip}>{g.points.toLocaleString("ko-KR")}P</span>}
                   {g.items.map((i) => (
                     <span key={`${i.itemId}|${i.term ?? ""}`} className={styles.chip}>
-                      <ItemIcon itemId={i.itemId} size={20} />
+                      <GiftItemIcon itemId={i.itemId} size={20} />
                       {giftItemText(i)}
                     </span>
                   ))}

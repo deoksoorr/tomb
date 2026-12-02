@@ -10,6 +10,9 @@ import { readItem } from "@/lib/storage";
 import { LS } from "@/lib/types";
 import Dialog from "../ui/Dialog";
 import ForageBag from "../forage/ForageBag";
+import FoodBag from "../cook/FoodBag";
+import { cookStore, useCook } from "../cook/cookStore";
+import { foodTotal } from "@/lib/cooking/hudView";
 import PocketOpen from "../forage/PocketOpen";
 import XmasBoxOpen from "../xmas/XmasBoxOpen";
 import BagDyeSection, { dyeTicketCount } from "../dye/BagDyeSection";
@@ -29,7 +32,8 @@ import styles from "./BagDialog.module.css";
 const OTHER_KINDS: ItemKind[] = ["box", "firework", "megaphone", "decor", "graveStyle"];
 /** look = [지금 모습](장비창), wear = [꾸미기](부위별 카드 목록 — components/account/WardrobePanes) */
 /** 11/30 body = [외형] 가진 몸끼리 바꾸기 (상점·수레까지 가지 않고) */
-type BagTab = "look" | "wear" | "body" | "title" | "other" | "dye" | "forage" | "race";
+/** 12/1 cook = [요리] 요리 칸 (먹기·팔기 — components/cook/FoodBag) */
+export type BagTab = "look" | "wear" | "body" | "title" | "other" | "dye" | "forage" | "cook" | "race";
 
 type Props = {
   cache: GraveCache;
@@ -42,12 +46,19 @@ type Props = {
   onOpenRace?: () => void;
   /** 11/17 [레이스 보상] 칸의 [혜택 보기] (내 정보 [혜택] 탭) */
   onOpenPerks?: () => void;
+  /** 12/1 처음 열 칸 (요리 창 [요리 칸 보기] → "cook") */
+  initialTab?: BagTab;
 };
 
 /** 가방: [지금 모습] 장비창(입은 것), [꾸미기] 부위별 목록·입어 보기, [소모품: 폭죽·확성기·묘비 꾸미기] 쓰기·묘비에 놓기 */
-export default function BagDialog({ cache, myGraves, onClose, avatar, onOpenRace, onOpenPerks }: Props) {
+export default function BagDialog({ cache, myGraves, onClose, avatar, onOpenRace, onOpenPerks, initialTab }: Props) {
   const { me, error } = useMe();
-  const [tab, setTab] = useState<BagTab>("look");
+  const [tab, setTab] = useState<BagTab>(initialTab ?? "look");
+  // 12/1 [요리 N] 칸 수 (가방을 열면 한 번 받는다)
+  const cook = useCook();
+  useEffect(() => {
+    void cookStore.refresh();
+  }, []);
   /** [꾸미기] 부위 칩 ([지금 모습]의 부위 칸을 누르면 그 부위로) */
   const [slotFilter, setSlotFilter] = useState<SlotFilter>("all");
   const [pending, setPending] = useState(false);
@@ -112,6 +123,7 @@ export default function BagDialog({ cache, myGraves, onClose, avatar, onOpenRace
               ["other", `소모품 ${countLabel(others.reduce((n, e) => n + e.count, 0))}`],
               ["dye", `염색권 ${dyeTicketCount(me.inventory)}`],
               ["forage", "물고기·채집물"],
+              ["cook", `요리 ${foodTotal(cook.state?.food)}`],
               ["race", "레이스 보상"],
             ] as const
           ).map(([k, label]) => (
@@ -154,6 +166,8 @@ export default function BagDialog({ cache, myGraves, onClose, avatar, onOpenRace
             <BagDyeSection me={me} avatar={resolveAvatar(avatar, me, savedColor)} onNotice={setNotice} />
           ) : tab === "forage" ? (
             <ForageBag />
+          ) : tab === "cook" ? (
+            <FoodBag />
           ) : tab === "race" ? (
             <ChampRewardsTab me={me} now={now} pending={pending} act={act} onOpenRace={onOpenRace} onOpenPerks={onOpenPerks} />
           ) : (

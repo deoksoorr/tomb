@@ -66,6 +66,9 @@ import { pickSunkenCosmetic, SUNKEN_CHANCE, sunkenFallbackFish, sunkenName } fro
 import { grantSunkenTerm, ownedCosmetics, sunkenDays } from "./sunkenGrant";
 import { getForageStore, type GrantItem, type Granted, type ForageStore, type Snapshot } from "./store";
 import { wornPerk } from "../titlesServer";
+import { activeFoodBuffs } from "../cooking/service";
+import { storyTick } from "../storyServer";
+import { autoFoodWindowAt } from "./autoFood";
 import { signForageTicket, verifyForageTicket, type ForageTicket } from "./ticket";
 import type {
   AutoFishResponse,
@@ -238,14 +241,16 @@ export async function castLine(acct: string, spotId: string, now = Date.now(), i
   const cond = conditionsAt(now);
   // 11/15 긴급 의뢰 마을 축제: 희귀 이상 조금 더 (축제가 있을 수 있는 때에만 저장소를 본다)
   // 11/16 낚시 갈래 칭호: 큰 물고기 확률 (단 칭호는 기억에서 — lib/titlesServer wornPerk)
-  const [fest, perk] = await Promise.all([festivalOn(now), wornPerk(acct, now)]);
+  // 12/1 요리 버프: 직접 낚시 대물 확률 +(칭호 큰 물고기 확률에 더한다) · 입질 대기 − (lib/cooking activeFoodBuffs — 명령 1개)
+  const [fest, perk, food] = await Promise.all([festivalOn(now), wornPerk(acct, now), activeFoodBuffs(acct, now)]);
+  const bigUp = perk.bigFish + (food.fn.bigFish ?? 0);
   // 11/26 물 → 뽑는 곳 (캠핑장 물은 전용 종 + 이어진 물 — catalog WATER_WHERES)
   const s = pickWeighted(candidates("fish", WATER_WHERES[water], cond), rand(), (x) => festWeight(x.rarity, fest));
   if (!s) throw new HttpError(409, "NO_FISH", "지금은 아무것도 물지 않아요.");
   // 11/16 바다 낚시: 만조 앞뒤엔 큰 놈 확률을 더 얹는다 (rules withHighTide — 시각만으로 계산, 저장소 명령 없음)
-  const size = rollFishSize10(s, rand, water === "sea" ? withHighTide(perk.bigFish, tideLevel(now)) : perk.bigFish);
+  const size = rollFishSize10(s, rand, water === "sea" ? withHighTide(bigUp, tideLevel(now)) : bigUp);
   const power = fishPower(s, size);
-  const bite = now + biteDelayMs(rand(), cond);
+  const bite = now + Math.round(biteDelayMs(rand(), cond) * (1 - (food.fn.biteWait ?? 0)));
   const nonce = nanoid(16);
   const payload: FishPayload = { k: "fish", sp: s.id, sz: size };
   // 아주 드물게 물고기 대신 꾸미기 (손맛·입질은 물고기 그대로 → 미리 알 수 없다). 무엇인지는 감을 때 가진 것을 보고 고른다
@@ -285,6 +290,8 @@ export async function reelIn(acct: string, token: string, ok: boolean, now = Dat
   const got = await store.grant(acct, day, "fish", [{ id: payload.sp, size: payload.sz, ...(grade ? { grade } : {}) }], STACK_MAX, undefined, quest);
   // 11/23 낚시왕이면 이번 주 판매 보너스 표에 (lib/forage/kingFish)
   if (got?.[0]) await recordKingCatch(acct, [bagIdOf(payload.sp, grade)], now);
+  // 12/3 이야기 2장: 바닷가(선착장·방파제·배)에서 직접 낚은 한 마리 (2장 중일 때만 — lib/story)
+  if (got?.[0] && anyFishingWaterOf(t.x) === "sea") await storyTick(acct, "fish", 1, now);
   // 최대어 랭킹: 크기는 시작할 때 서버가 굴린 값 (가방이 가득 차 못 넣었어도 잡은 기록은 남는다). 랭킹 저장 실패가 낚시를 막지는 않는다
   // 운영자 계정은 순위에 남기지 않는다
   if (got?.[0] && payload.sz > 0 && !(await isStaff(acct)))
@@ -341,8 +348,10 @@ export async function startAutoFish(acct: string, spotId: string, ch: number | n
   // 11/27 좌대 낚시 자리는 그 채널 그 좌대 입장권이 있어야 (있으면 15초마다, 입장권이 끝나면 같이 끝난다)
   const raft = await raftAutoGate(acct, spotId, ch, now);
   // 11/19 하루 자동 낚시·낚시 수 한도가 없어져 오늘 기록을 읽지 않는다 (명령 2개 줄임)
-  const prev = await settleAuto(store, acct, now, true);
+  const [prev, food] = await Promise.all([settleAuto(store, acct, now, true), autoFoodWindowAt(acct, now)]);
   const session = newAutoSession(newSeed(), spotId, water, ch, now);
+  // 12/1 요리 버프 「자동 확률 +10%p」가 걸려 있으면 그 시간을 세션에 (켜 둔 동안 먹은 것은 lib/cooking eat이 더한다)
+  if (food) session.fa = [food];
   if (raft) {
     session.raft = { ch: raft.ch, n: raft.n };
     session.every = RAFT_AUTO_EVERY_MS;
@@ -393,9 +402,10 @@ async function startAutoGather(acct: string, w: WorkSpot, ch: number | null, now
   await assertAtWorkSpot(acct, w, now);
   const bag = (await store.snapshot(acct, kstDay(now), nodeWindow(now))).bag;
   if (bagCount(bag) >= BAG_MAX) throw new HttpError(409, "BAG_FULL", WORK_BAG_FULL_MSG);
-  const prev = await settleAuto(store, acct, now, true);
+  const [prev, food] = await Promise.all([settleAuto(store, acct, now, true), autoFoodWindowAt(acct, now)]);
   const session = newAutoSession(newSeed(), w.id, zone.map === "sea" ? "sea" : "valley", ch, now);
   session.g = zone.kind;
+  if (food) session.fa = [food];
   for (let i = 0; i < 3 && !(await store.autoSwap(acct, null, JSON.stringify(session))); i++) {
     const more = await settleAuto(store, acct, now, true);
     prev.items.push(...more.items);
@@ -537,11 +547,12 @@ export async function startGather(acct: string, nodeId: string, now = Date.now()
     return { ticket, mode: "bugs", kind: "bug", seed, timeLimitSec: BUG_ROUND_SEC, night: phase === "night" || phase === "dusk", phase };
   }
   // 11/16 채집 갈래 칭호: 희귀 채집물 확률 (단 칭호는 기억에서 — lib/titlesServer wornPerk)
-  const [fest, perk] = await Promise.all([festivalOn(now), wornPerk(acct, now)]);
+  // 12/1 요리 버프 「손 채집 1개 더」 (lib/cooking activeFoodBuffs — 명령 1개)
+  const [fest, perk, food] = await Promise.all([festivalOn(now), wornPerk(acct, now), activeFoodBuffs(acct, now)]);
   // 11/26 캠핑장 지점은 캠핑장 숲·바위 전용 종도 (catalog nodeWheres)
   const s = pickGather(candidates(NODE_CAT[n.kind], nodeWheres(n), conditionsAt(now)), rand, (x) => festWeight(x.rarity, fest), perk.rareGather);
   if (!s) throw new HttpError(409, "NODE_EMPTY", "지금은 비어 있어요. 조금 뒤에 다시 피어나요.");
-  const items = Array.from({ length: gatherCount(n.kind, rand()) }, () => ({ id: s.id, size: 0 }));
+  const items = Array.from({ length: gatherCount(n.kind, rand(), food.fn.gatherExtra ?? 0) }, () => ({ id: s.id, size: 0 }));
   const ms = GATHER_MS[n.kind];
   await begin({ k: "gather", items }, GATHER_TTL_SEC);
   const ticket = await signForageTicket(secret, { n: nonce, a: acct, k: "gather", x: n.id, t: now, w, m: ms });
@@ -611,7 +622,9 @@ export async function sellTo(acct: string, npcId: NpcId, want: Record<string, nu
   const npc = npcById(npcId);
   if (!npc) throw new HttpError(400, "INVALID_INPUT", "그런 상인은 없어요.");
   const day = kstDay(now);
-  const [snap, acc, boost, ev] = await Promise.all([store.snapshot(acct, day, nodeWindow(now)), getAccounts().get(acct, day, now), earnBoost(now), urgentNodeEvent(now)]);
+  // 12/1 요리 버프 「상점 판매가 +10%」 (전설 요리 전용 — 포인트 이벤트 배수와 곱한다, lib/cooking activeFoodBuffs 명령 1개)
+  const [snap, acc, boost, ev, food] = await Promise.all([store.snapshot(acct, day, nodeWindow(now)), getAccounts().get(acct, day, now), earnBoost(now), urgentNodeEvent(now), activeFoodBuffs(acct, now)]);
+  const sellUp = food.fn.sellUp ?? 0;
   // 11/22 id는 가방 칸 (대물·월척은 `${종}~1`·`~2` — 한 개 값은 등급 배수를 반올림, catalog gradedPrice). 사는지는 종으로 본다
   const units: { id: string; price: number; src: SellSource }[] = [];
   const unitPrice: Record<string, number> = {};
@@ -620,7 +633,8 @@ export async function sellTo(acct: string, npcId: NpcId, want: Record<string, nu
     if (!s || !npcBuys(npc, s)) throw new HttpError(400, "INVALID_INPUT", `${npc.name}은(는) 그건 안 사요.`);
     const n = Math.min(Math.max(0, Math.floor(raw)), snap.bag[id] ?? 0);
     const src = sellSourceOf(npc.id, s);
-    const price = (unitPrice[id] = gradedPrice(s, gradeOf(id)));
+    const base = gradedPrice(s, gradeOf(id));
+    const price = (unitPrice[id] = sellUp > 0 ? Math.round(base * (1 + sellUp)) : base);
     for (let i = 0; i < n; i++) units.push({ id, price, src });
   }
   if (!units.length) throw new HttpError(409, "NOTHING_TO_SELL", "팔 게 없어요.");

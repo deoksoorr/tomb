@@ -197,6 +197,15 @@ describe("interaction picker", () => {
     expect(nearestObject([tree, bell], 135, 100)?.obj.id).toBe("b1");
   });
 
+  it("12/1 모닥불 요리 자리는 더 가까운 통나무 의자보다 먼저 (앉기는 X)", () => {
+    const fire: Interactable = { id: "cook:fireS", kind: "cook", x: 200, y: 200, r: 30, ax: 200, ay: 200, label: "요리하기" };
+    const seat = { id: "kSs", furnitureId: "kS", x: 205, y: 222, facing: 0 } as unknown as Parameters<typeof pickInteraction>[0]["seat"];
+    const t = pickInteraction({ ...base, objects: [fire], seat, px: 205, py: 218 });
+    expect(t.kind === "object" && t.obj.kind).toBe("cook");
+    // 요리 자리 밖이면 예전처럼 의자
+    expect(pickInteraction({ ...base, objects: [fire], seat, px: 205, py: 240 }).kind).toBe("seat");
+  });
+
   it("splash only when nothing else is near and standing by the water", () => {
     expect(pickInteraction({ ...base, px: 300, py: 300, nearWater: true }).kind).toBe("splash");
     expect(pickInteraction({ ...base, px: 104, py: 106, nearWater: true }).kind).toBe("object");

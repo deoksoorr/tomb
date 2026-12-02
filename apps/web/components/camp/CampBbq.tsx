@@ -8,8 +8,11 @@ import { myFood } from "@/game/camp/foodState";
 import { errorMessage, request } from "@/lib/api";
 import type { BbqResponse, BbqStatusResponse } from "@/lib/campBbq";
 import { meStore, useMe } from "@/lib/hooks/useMe";
-import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
+import { cx } from "../ui/cx";
+import CookPanel from "../cook/CookPanel";
+import FoodShopGrid from "../cook/FoodShopGrid";
+import { bbqChip, bbqDesc, bbqTitle } from "./bbqCardText";
 import ui from "../ui/ui.module.css";
 import styles from "./CampBbq.module.css";
 
@@ -17,50 +20,57 @@ import styles from "./CampBbq.module.css";
 // 고르면 서버(/api/camp/bbq)가 포인트를 쓰고 증서를 준다 → 게임(camp:bbq:eat)이 먹는·마시는 연출과 효과를 보여 주고,
 // 같은 맵 사람들 화면에도 보인다. 효과는 커지기·빨라지기·취기 세 갈래로 따로 겹친다. 재미용이라 능력치는 그대로.
 
-const css = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
-const minutes = (ms: number) => Math.round(ms / 60_000);
-
 /** 메뉴 그림 (게임과 같은 픽셀 그림을 4배로) */
-function useIcon(id: BbqItemId): string {
+function useIcons(ids: readonly BbqItemId[]): Record<string, string> {
+  const key = ids.join(",");
   return useMemo(() => {
-    try {
-      return bbqPlateIconArt(id).toCanvas().toDataURL();
-    } catch {
-      return "";
+    const out: Record<string, string> = {};
+    for (const id of key.split(",")) {
+      try {
+        out[id] = bbqPlateIconArt(id as BbqItemId).toCanvas().toDataURL();
+      } catch {
+        out[id] = "";
+      }
     }
-  }, [id]);
-}
-
-function Icon({ id }: { id: BbqItemId }) {
-  const src = useIcon(id);
-  // 그 자리에서 그린 작은 픽셀 그림(data URL)이라 next/image가 필요 없다
-  // eslint-disable-next-line @next/next/no-img-element
-  return src ? <img className={styles.icon} src={src} alt="" aria-hidden="true" /> : <span className={styles.icon} aria-hidden="true" />;
-}
-
-/** 효과 한 줄 (메뉴 소개 뒤) */
-function effectText(m: BbqItem): string {
-  if (m.kind === "grow") return m.scale >= 2 && Number.isInteger(m.scale) ? `${minutes(m.ms)}분 동안 몸이 ${m.scale}배로 커져요.` : `${minutes(m.ms)}분 동안 ${Math.round((m.scale - 1) * 100)}% 커져요.`;
-  if (m.kind === "speed") return `${minutes(m.ms)}분 동안 마을·캠핑장·바닷가에서 ${Math.round((m.speed - 1) * 100)}% 빨리 걸어요.${m.trail ? " 걸으면 잔상이 따라와요." : ""}`;
-  if (m.kind === "sober") return "마시면 취기가 한 단계 내려가요.";
-  return "한 잔마다 취기가 하나씩 올라요. 10분에 하나씩 깨요.";
+    return out;
+  }, [key]);
 }
 
 export default function CampBbq() {
-  const [open, setOpen] = useState<{ stand: BbqStand; shop: boolean } | null>(null);
-  useEffect(() => bridge.on("camp:bbq:open", (e) => setOpen({ stand: e?.stand ?? "grill", shop: !!e?.shop })), []);
+  const [open, setOpen] = useState<{
+    stand: BbqStand;
+    shop: boolean;
+    cook: boolean;
+  } | null>(null);
+  useEffect(
+    () =>
+      bridge.on("camp:bbq:open", (e) =>
+        setOpen({
+          stand: e?.stand ?? "grill",
+          shop: !!e?.shop,
+          cook: !!e?.cook,
+        }),
+      ),
+    [],
+  );
+  // 12/1 바베큐 그릴 = 요리하는 곳: 그릴 창에 [사 먹기 | 요리하기] 칸 (매점·자판기는 그대로)
   if (!open) return null;
-  return <BbqDialog key={`${open.stand}:${open.shop}`} stand={open.stand} shop={open.shop} onClose={() => setOpen(null)} />;
+  return <BbqDialog key={`${open.stand}:${open.shop}:${open.cook}`} stand={open.stand} shop={open.shop} cook={open.cook} onClose={() => setOpen(null)} />;
 }
 
 /** shop = 11/27 캠핑장 매점 알바에게 말을 걸어 열었다 (그릴과 같은 먹거리, 제목·소개만 매점) */
-function BbqDialog({ stand, shop, onClose }: { stand: BbqStand; shop: boolean; onClose: () => void }) {
+function BbqDialog({ stand, shop, cook, onClose }: { stand: BbqStand; shop: boolean; cook: boolean; onClose: () => void }) {
   const { me } = useMe();
   const tab = stand === "grill" || stand === "kiosk" ? "food" : "drink";
   const [pending, setPending] = useState<BbqItemId | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 지금 취기: 이 브라우저 기억, 서버 기록(다른 기기에서 마신 것) 중 큰 쪽
   const [tipsy, setTipsy] = useState(() => drunkLevel(myFood().drunk, Date.now()));
+  // 12/1 그릴 앞이면 [사 먹기 | 요리하기] (요리 창 본문은 모닥불·집 부엌과 같다 — components/cook/CookPanel)
+  const grill = stand === "grill" && !shop && cook;
+  const [pane, setPane] = useState<"buy" | "cook">("buy");
+  // 12/1 요리 중·결과는 냄비 그림에 맞춘 작은 카드 (칸 줄도 숨긴다)
+  const [compact, setCompact] = useState(false);
 
   useEffect(() => {
     void meStore.refresh();
@@ -91,6 +101,7 @@ function BbqDialog({ stand, shop, onClose }: { stand: BbqStand; shop: boolean; o
 
   // 11/16 r12 바닷가: 매점은 먹거리, 바닷가 자판기는 술·음료 (bbqStands)
   const items = BBQ_MENU.filter((m) => bbqStands(m).includes(stand));
+  const icons = useIcons(items.map((m) => m.id));
   const title = shop ? "캠핑장 매점" : stand === "kiosk" ? "포구 매점" : stand === "vending" || stand === "seaVend" ? "음료 자판기" : "야외 바베큐";
   const lead = shop
     ? "출출하면 하나 데워 드려요. 먹으면 몸이 커지거나 걸음이 빨라져요."
@@ -99,36 +110,55 @@ function BbqDialog({ stand, shop, onClose }: { stand: BbqStand; shop: boolean; o
       : tab === "drink"
         ? "버튼을 누르면 덜컹 떨어져요. 마실수록 볼이 발그레해져요."
         : "숯불에 막 구웠어요. 먹으면 몸이 커지거나 걸음이 빨라져요.";
+  const tabs = grill && (
+    <div className={styles.tabs} role="tablist" aria-label="바베큐 그릴">
+      {(
+        [
+          ["buy", "사 먹기"],
+          ["cook", "요리하기"],
+        ] as const
+      ).map(([k, label]) => (
+        <button key={k} type="button" role="tab" aria-selected={pane === k} className={styles.tab} onClick={() => setPane(k)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  if (grill && pane === "cook")
+    return (
+      <Dialog title="요리 · 바베큐 그릴" onClose={onClose} kind={compact ? "confirm" : "window"}>
+        {!compact && tabs}
+        <CookPanel where="grill" onClose={onClose} onCompact={setCompact} />
+      </Dialog>
+    );
   return (
-    <Dialog title={title} onClose={onClose} kind="confirm">
+    // 12/1 메뉴는 요리 창과 같은 카드 판 (한 줄에 여러 개) — 그릴은 [요리하기] 칸과 같은 표준 창, 매점·자판기는 내용 높이 (폰은 가운데 카드)
+    <Dialog title={title} onClose={onClose} kind="window" fitHeight={!grill} phoneCard={!grill}>
+      {tabs}
       <div className={styles.wrap}>
         <div className={styles.wrap}>
           <p className={styles.lead}>{lead}</p>
-          <ul className={styles.menu}>
-            {items.map((m) => (
-              <li key={m.id} className={styles.row}>
-                <Icon id={m.id} />
-                <span className={styles.text}>
-                  <b>
-                    <span className={styles.dot} style={{ background: css(m.tint) }} aria-hidden="true" /> {m.name}
-                  </b>
-                  <span className={styles.note}>
-                    {m.note} {effectText(m)}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  className={cx(ui.button, ui.primary, styles.buy)}
-                  onClick={() => void buy(m)}
-                  disabled={pending !== null || (me ? me.points < m.price : false)}
-                >
-                  {pending === m.id ? (stand === "kiosk" || shop ? "받는 중…" : m.cat === "drink" ? "뽑는 중…" : "굽는 중…") : `${m.price}P`}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <FoodShopGrid
+            label="메뉴"
+            items={items.map((m) => ({
+              id: m.id,
+              // 그 자리에서 그린 작은 픽셀 그림(data URL)이라 next/image가 필요 없다
+              // eslint-disable-next-line @next/next/no-img-element
+              icon: (cls: string) => (icons[m.id] ? <img className={cx(cls, styles.icon)} src={icons[m.id]} alt="" aria-hidden="true" /> : <span className={cx(cls, styles.icon)} aria-hidden="true" />),
+              name: m.name,
+              tint: m.tint,
+              chip: bbqChip(m),
+              desc: bbqDesc(m),
+              title: bbqTitle(m),
+              price: pending === m.id ? (stand === "kiosk" || shop ? "받는 중…" : m.cat === "drink" ? "뽑는 중…" : "굽는 중…") : `${m.price}P`,
+              disabled: pending !== null || (me ? me.points < m.price : false),
+              onBuy: () => void buy(m),
+            }))}
+          />
           <p className={styles.foot}>
             {tab === "drink" ? (tipsy >= DRUNK_MAX ? "취기가 끝까지 올랐어요. 더 마시면 깨는 시간만 늘어요." : tipsy > 0 ? `지금 취기는 ${tipsy}단계예요.` : "몇 잔이든 마실 수 있어요.") : "몇 접시든 먹을 수 있어요."}
+            {tab === "drink" && tipsy > 0 && " 취기는 10분에 하나씩 깨요."}
+            {items.some((m) => m.kind === "speed") && " 이동 속도는 마을·캠핑장·바닷가에서 빨라져요."}
             {me && ` 내 포인트는 ${me.points.toLocaleString("ko-KR")}P예요.`}
           </p>
         </div>

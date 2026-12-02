@@ -1,4 +1,6 @@
 import type { RetainRecord } from "../retain";
+import type { Story1Beat } from "../story1";
+import type { StoryBeat, StoryCh, StoryOp, StoryReadCh, StoryRec } from "../story";
 import type { CosmeticSlot } from "@tomb/protocol";
 import type { AttendClaim, CalendarMonthRecord } from "../calendar";
 import type { EarnSource } from "../economy";
@@ -197,6 +199,16 @@ export type AccountRecord = {
   nameChangedAt: number;
   nameChanges: number;
   tutorialDone: boolean;
+  /** 12/2 프롤로그를 봤는지 (lib/prologue) */
+  prologueSeen: boolean;
+  /** 12/2 이야기 1장 본 장면 비트 (lib/story1 STORY1_BIT — 계정 해시 st1_<장면>) */
+  story1: number;
+  /** 12/3 이야기 2·3·4장 진행 칸 (lib/story STORY_FIELDS — 계정 해시 s2f…s4d) */
+  story: StoryRec;
+  /** 12/3 이야기 2·3·4장 본 장면 비트 [2장, 3장, 4장] (계정 해시 st<장>_<장면>) */
+  storySeen: [number, number, number];
+  /** 12/3 옛 계정이 도감에서 읽고 받은 장 비트 (1 << 장 — 계정 해시 sr<장>) */
+  storyClaimed: number;
   /** 휴면(DORMANT_DAYS일 넘게 안 들어옴)에서 돌아왔다 → 닉네임을 다시 정해야 마을에 들어갈 수 있다 */
   renameRequired: boolean;
   /** 11/18 리텐션 (새 이웃 꾸러미·첫 걸음·오늘의 할 일 — lib/retain.ts). 계정·오늘 적립 해시에서 같이 읽는다 */
@@ -477,6 +489,20 @@ export interface AccountStore {
   /** 관리자 일괄 색인: cursor부터 계정 몇 개를 훑어 색인에 채운다. next = "0"이면 끝 */
   reindexNames(cursor: string, count: number, now: number): Promise<{ next: string; indexed: number; dup: number }>;
   setTutorialDone(id: string): Promise<void>;
+  /** 12/2 프롤로그를 봤다고 표시 (계정 해시 prologueSeen). 12/3 첫 방문 안내를 끝냈거나 도감 읽고 받기를 한 옛 계정은 그대로 둔다 */
+  setPrologueSeen(id: string): Promise<void>;
+  /** 12/2 이야기 1장 장면 하나를 봤다고 표시 (계정 해시 st1_<장면>="1" — 두 번 해도 같다) */
+  setStory1Beat(id: string, beat: Story1Beat): Promise<void>;
+  /** 12/3 이야기 2·3·4장 장면 하나를 봤다고 표시 (계정 해시 st<장>_<장면>="1") */
+  setStoryBeat(id: string, ch: StoryCh, beat: StoryBeat): Promise<void>;
+  /** 12/3 이야기 2·3·4장 진행 (lib/story applyStory 규칙, 원자적). done = 이번에 끝낸 장 (한 번만) */
+  storyOp(id: string, op: StoryOp, n?: number): Promise<{ changed: boolean; done: 0 | StoryCh }>;
+  /** 12/3 옛 계정 도감 읽기 시작 (계정 해시 srt<장> = 지금) */
+  storyRead(id: string, ch: StoryReadCh, now: number): Promise<void>;
+  /** 12/3 옛 계정 도감 끝까지 읽음 → 그 장 보상 한 번 (lib/story canClaimStory 규칙). 받았으면 true */
+  storyClaim(id: string, ch: StoryReadCh, now: number): Promise<boolean>;
+  /** 12/3 새 계정 캠핑장 잠금 (2장 끝나기 전) — 입장 토큰 camp를 뺀다 (HMGET 1개) */
+  storyCampLocked(id: string): Promise<boolean>;
   /**
    * 11/18 새 이웃 꾸러미 받기 (원자적으로 한 번): 받은 수가 expect일 때만 받은 수 + grant.count·오늘 날짜를 적고 가방·기간제 꾸미기를 넣는다.
    * 11/19 밀린 꾸러미를 한꺼번에 (하루 한 번 제한 없음 — 받을 수는 서버가 가입한 날부터 센다). 사냥 가방 몫은 gpPot에 적어 두고 서버가 따로

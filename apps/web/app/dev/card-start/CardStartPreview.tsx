@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { bridge } from "@/game/bridge";
 import CardPick from "@/components/rpg/CardPick";
-import { CARD_POOL_VER, cardOffer, replayPicks, startPicks, type CardCounts, type CardPick as Pick, type CardId } from "@/lib/rpg/cards";
+import { CARD_POOL_VER, cardOffer, isCardId, replayPicks, startPicks, type CardCounts, type CardPick as Pick, type CardId } from "@/lib/rpg/cards";
 
 // 게임(CardRun)이 하는 일만 흉내: 시작 카드 제안을 차례로 보내고, 고른 기록을 서버 검사(replayPicks)로 다시 굴려 본다
 
@@ -14,6 +14,8 @@ export default function CardStartPreview() {
     const start = Number(q.get("start") ?? 101);
     const seed = Number(q.get("seed") ?? 777);
     const total = startPicks(start);
+    // 12/2 즐겨찾기 카드 (?fav=raise,brSoul) — 계정 대신 HuntLobby처럼 내보낸다
+    bridge.emit("rpg:favCards", (q.get("fav") ?? "").split(",").filter(isCardId));
     const owned: CardCounts = {};
     const log: Pick[] = [];
     let i = 0;

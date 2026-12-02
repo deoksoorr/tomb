@@ -34,6 +34,7 @@ import MyGraves from "../account/MyGraves";
 import MyPanel from "../account/MyPanel";
 import ShrineDialog from "../account/ShrineDialog";
 import BgmPlayer from "../bgm/BgmPlayer";
+import { soundMix } from "@/lib/soundMix";
 import BuryForm, { type BuryMode } from "../grave/BuryForm";
 import GraveModal from "../grave/GraveModal";
 import PassedDialog from "../grave/PassedDialog";
@@ -42,6 +43,8 @@ import StayBonus from "./StayBonus";
 import { guideToQuestBoard, RetainDock, RetainLayer, RetainPhoneChip, useLookStep, useNewbie } from "./RetainHud";
 import { openDevNotes } from "@/lib/devNotes/open";
 import DevNoteCard from "./DevNoteCard";
+import StaffMenu from "./StaffMenu";
+import PotChip from "./PotChip";
 import { TopLeftCluster, TopLeftProvider, useTopLeftSlots } from "./TopLeftCluster";
 import RankingList from "../grave/RankingList";
 import RankingPanel from "../grave/RankingPanel";
@@ -70,6 +73,9 @@ import { escOpensSettings } from "./settingsEsc";
 import ReportLayer from "./ReportLayer";
 import SproutTip from "./SproutTip";
 import Tutorial from "./Tutorial";
+import Prologue from "./Prologue";
+import StoryTalk from "./StoryTalk";
+import { shouldPlayPrologue } from "@/lib/prologue";
 import UpdateNotice from "./UpdateNotice";
 import styles from "./GameShell.module.css";
 import HousingOffice, { type HousingIntent } from "@/components/housing/HousingOffice";
@@ -107,7 +113,6 @@ import { SnackVendLayer } from "@/components/sea/GullSnacks";
 import UrgentHud from "@/components/forage/UrgentHud";
 import { urgentStore } from "@/components/forage/urgentStore";
 import QuestPeek from "@/components/forage/QuestPeek";
-import FoodGauge from "@/components/camp/FoodGauge";
 import Telescope from "@/components/rpg/Telescope";
 import HauntDialog from "@/components/haunt/HauntDialog";
 import GoblinClaim from "./GoblinClaim";
@@ -125,9 +130,10 @@ import OpShoutSpot from "./OpShoutSpot";
 import CampTalk from "../camp/CampTalk";
 import CampBgm from "../camp/CampBgm";
 import CampBbq from "../camp/CampBbq";
+import CookWindow from "../cook/CookWindow";
 import RaftBooth from "../camp/RaftBooth";
 import RaftRenew from "../camp/RaftRenew";
-import MegaphoneFeed, { MegaPinButton } from "./MegaphoneFeed";
+import MegaphoneFeed from "./MegaphoneFeed";
 import { installViewKeyGuard } from "@/lib/viewKeyGuard";
 import { useSocial } from "./useSocial";
 // 창 빈자리 채우기: 묘비·랭킹 안내, 채널 기록
@@ -326,6 +332,18 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
   const [openGraveId, setOpenGraveId] = useState<string | null>(null);
   const [bury, setBury] = useState<BuryMode | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
+  /** 12/1 가방을 열 때 처음 볼 칸 (요리 창 [요리 칸 보기] → bag:open { tab: "cook" }) */
+  const [bagTab, setBagTab] = useState<"cook" | undefined>(undefined);
+  useBridgeEvent("bag:open", ({ tab }) => {
+    setBagTab(tab);
+    setPanel("bag");
+  });
+  // 가방이 닫히면 다음엔 처음 칸으로 (렌더 중에 맞춘다 — React 「이전 값으로 state 맞추기」)
+  const [bagSeen, setBagSeen] = useState(panel);
+  if (bagSeen !== panel) {
+    setBagSeen(panel);
+    if (panel !== "bag" && bagTab) setBagTab(undefined);
+  }
   /** 오른쪽 접이식 랭킹 (L 키로도 열고 닫는다) */
   const [rankOpen, setRankOpen] = useState(false);
   /** 표현 창(T: 말풍선·이모티콘·벤치 상태)과 즐겨찾기 원형 목록(Y). 집·마을 HUD(panel "housing") 위에서도 열리게 panel과 따로 둔다 */
@@ -453,7 +471,18 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
   // 11/18 첫 걸음 ① 꾸미기 열어 보기: 가방·상점 창을 열면
   useLookStep(panel === "bag" || panel === "shop");
   const [tutorialOn, setTutorialOn] = useState<boolean | null>(null);
-  const showTutorial = ready && !away && (tutorialOn ?? (me ? !me.tutorialDone : false));
+  // 12/2 프롤로그: 새 계정은 첫 방문 안내 전에 한 번 (계정 prologueSeen), 도감 [이야기]에서 다시 보기
+  const [proReplay, setProReplay] = useState(false);
+  const [proDone, setProDone] = useState(false);
+  const proFirst = ready && !away && !proDone && shouldPlayPrologue(me);
+  const showPrologue = proFirst || (ready && proReplay);
+  useBridgeEvent("prologue:play", () => {
+    setPanel(null);
+    setProReplay(true);
+  });
+  // 12/2 이야기 1장 다시 읽기 (도감 [이야기]) — 창을 닫고 대화 창만
+  useBridgeEvent("story:replay", () => setPanel(null));
+  const showTutorial = ready && !away && !showPrologue && (tutorialOn ?? (me ? !me.tutorialDone : false));
   // 11/26 장면이 먼저 거는 인사(캠핑장 처음 도착)는 첫 방문 안내가 닫힌 뒤로 (game/camp/CampScene)
   useEffect(() => {
     bridge.emit("tutorial:on", { on: showTutorial });
@@ -671,6 +700,11 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
     setPhoto(true);
   }
 
+  // 12/01 소리 섞기(환경음·효과음 볼륨)를 게임에 처음 알린다 — 예전엔 위쪽 줄 음악 단추(BgmPlayer)가 했는데 폰은 그 단추를 설정 창 안으로 옮겼다
+  useEffect(() => {
+    if (!bridge.last("audio:mix")) bridge.emit("audio:mix", soundMix.getSnapshot());
+  }, []);
+
   // ?debug=1 QA용: 콘솔·자동화 스크립트에서 브리지 이벤트를 흉내 낼 수 있게
   useEffect(() => {
     if (!options.debug) return;
@@ -855,9 +889,20 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
   const fireworkCount = me ? fireworkEntries(me).reduce((n, e) => n + e.count, 0) : 0;
 
   return (
-    <div className={styles.shell} data-photo={photo ? "" : undefined}>
+    <div className={styles.shell} data-photo={photo ? "" : undefined} data-prologue={showPrologue ? "" : undefined}>
       <TopLeftProvider value={topLeft.value}>
       <GameCanvas {...options} />
+      {/* 12/2 이야기 대화 창 (12/3 2·3·4장 — 마을·바닷가·캠핑장): 프롤로그·첫 방문 안내·상점·버스 창밖 연출 밖일 때 */}
+      <StoryTalk active={ready && !away && !inShop && !showPrologue && !showTutorial && !riding} />
+      {showPrologue && (
+        <Prologue
+          replay={!proFirst}
+          onDone={() => {
+            setProDone(true);
+            setProReplay(false);
+          }}
+        />
+      )}
       {photo && <PhotoMode touch={coarse} onExit={() => setPhoto(false)} />}
       {ready && disconnected && <div className={styles.dim} aria-hidden="true" />}
       {ready && <UpdateNotice />}
@@ -873,6 +918,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
       {ready && <CampTalk />}
       {ready && <CampBgm />}
       {ready && <CampBbq />}
+      {ready && <CookWindow />}
       {/* 11/27 좌대 매표소 창 · 끝나기 10분 전부터 연장 칸 */}
       {ready && <RaftBooth avatar={{ color: options.color, body: options.body }} />}
       {ready && <RaftRenew />}
@@ -893,7 +939,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
       {/* 11/15 긴급 의뢰: 시작 알림 · 위쪽 남은 시간·서버 전체 막대 (마을 어디서든) */}
       {ready && !quietTop && <UrgentHud />}
       {/* 11/22 터치 왼쪽 위 칩 묶음 상자 (칩들이 여기로 포털한다). 예전 월드 HUD 안 칩(소식·첫 걸음)은 HUD가 숨거나 흐려질 때 같이 */}
-      {ready && coarse && <TopLeftCluster setA={topLeft.setA} setB={topLeft.setB} hide={away || riding || viewing} dim={campfire} />}
+      {ready && coarse && <TopLeftCluster setStrip={topLeft.setStrip} setPop={topLeft.setPop} hide={away || riding || viewing} dim={campfire} />}
 
       {ready && (
         <div className={cx(styles.overlay, (away || riding) && styles.away, campfire && styles.campfire, viewing && styles.viewing)}>
@@ -901,7 +947,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
             // 터치: 위 가장자리 바(메뉴 · 음악 · ⚙ 설정 · 채널·날씨) + 아래 조이스틱(그 위 확성기)·행동 버튼. 바로 가기 줄은 없고 모두 메뉴 시트에
             <div className={styles.touchBar}>
               {/* 맨 왼쪽 [메뉴], 그 오른쪽에 노래 버튼·설정 */}
-              <div className={styles.touchLeft}>
+              <div className={styles.touchLeft} data-touch-left="">
                 <button type="button" className={cx(ui.button, ui.top, styles.topButton, styles.menuTop)} onClick={() => setPanel("menu")}>
                   <PixelIcon name="menu" />
                   {/* 11/26 아주 좁은 폰(380px 이하)은 ⚙ 설정 단추 자리만큼 글자를 숨기고 그림만 (읽는 기기에는 그대로) */}
@@ -919,7 +965,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
                     </>
                   )}
                 </button>
-                <BgmPlayer compact />
+                {/* 12/01 [음악]은 설정 창 안으로 (운영자 「상단이 깔끔해야」 — SettingsDialog 「음악」 칸) */}
                 {/* 11/26 설정 ⚙ (터치는 메뉴 시트 칸 대신 위쪽 줄 단추 — 운영자) */}
                 <button
                   type="button"
@@ -932,21 +978,23 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
                 </button>
                 {/* 불멍·놀이기구 중: 폭죽이 있으면 위쪽 줄에서 바로 쏘기 (메뉴 시트를 안 거쳐도) */}
                 {campfire && <FireworkButton variant="top" onOpen={() => setPanel("fireworks")} />}
-                <GhostStaffButton variant="top" className={cx(ui.button, ui.icon, ui.top)} />
-                {/* 11/19 운영자만: 확성기 고정 공지 쓰기 (공지 칩에서 옮겼다) */}
-                <MegaPinButton channel={channel} className={cx(ui.button, ui.icon, ui.top)} />
+                {/* 12/01 운영자만: [운영자] 단추 하나 — 공지 쓰기·유령선·다람쥐 초기화를 그 안에 (예전 📌·유령선 단추 둘) */}
+                <StaffMenu channel={channel} className={cx(ui.button, ui.top)} />
               </div>
               <Hud compact onOpenChannels={() => setPanel("channels")} />
-              {/* 11/15 먹거리 효과 게이지: 위 줄 아래 왼쪽에 작게 */}
-              <FoodGauge compact />
+              {/* 12/01 좌대·먹거리·요리 효과는 칩 줄 [냄비] 칩 하나로 (오른쪽 세로 게이지를 뺐다) */}
+              <PotChip />
             </div>
           ) : (
             <>
               <div className={styles.topLeft}>
                 {/* 11/19 배경 음악 줄과 확성기 줄을 한 줄로 (언덕 위 옛 묘역을 덜 가리게 — 외침 기록은 왔을 때만 아래에) */}
                 <MegaphoneFeed channel={channel} lead={<BgmPlayer />} />
-                {/* 11/15 먹거리 효과 게이지 (효과가 있을 때만) */}
-                <FoodGauge />
+                {/* 12/01 데스크톱도 좌대·먹거리·요리 효과를 [냄비] 칩 하나로 (누르면 아래로 펼침 — 요리 버프가 PC 월드에 안 보이던 것) */}
+                <div className={styles.potPc}>
+                  <PotChip />
+                </div>
+                {!(away || inShop || riding || campfire || viewing || photo) && <DevNoteCard ready={ready} flow />}
                 {options.debug && <NetHud />}
               </div>
               {!narrow && (
@@ -980,8 +1028,8 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
                   <PixelIcon name="gift" />
                   {giftCount > 0 && <span className={cx(styles.dot, styles.redDot)} aria-hidden="true" />}
                 </button>
-                {/* 11/19 운영자만: 확성기 고정 공지 쓰기 (왼쪽 위 확성기 줄에서 옮겼다) */}
-                <MegaPinButton channel={channel} className={cx(ui.button, ui.icon, ui.top, styles.topButton)} />
+                {/* 12/01 운영자만: [운영자] 단추 하나 — 공지 쓰기·다람쥐 초기화(바닷가는 유령선도)를 그 안에 (폰과 같이, 위쪽 줄이 채널 칸을 덮었다) */}
+                <StaffMenu channel={channel} className={cx(ui.button, ui.top, styles.topButton)} />
                 {/* 친구: 위쪽 버튼 줄에 글자와 함께 바로 (받은 신청이 있으면 빨간 점). 11/20 운영자 계정은 같은 창에서 접속 중인 사람에게 순간이동 */}
                 <button
                   type="button"
@@ -991,17 +1039,11 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
                   title={iAmStaff ? "유저 (O)" : "친구 (O)"}
                 >
                   <PixelIcon name="heart" />
-                  {/* 11/20 운영자는 친구 대신 접속 중인 유저 목록 → 이름도 「유저」 */}
-                  {iAmStaff ? "유저" : "친구"}
+                  {/* 11/20 운영자는 친구 대신 접속 중인 유저 목록 → 이름도 「유저」. 12/01 좁은 창은 그림만 (topLabel) */}
+                  <span className={styles.topLabel}>{iAmStaff ? "유저" : "친구"}</span>
                   <span className={cx(styles.dockKey, styles.topKey)} aria-hidden="true">O</span>
                   {friendIncoming > 0 && <span className={cx(styles.dot, styles.redDot)} aria-hidden="true" />}
                 </button>
-                {/* 11/17 운영자만: 「다람쥐를 뿌려라」 채널 쿨타임 바로 풀기 */}
-                {iAmStaff && (
-                  <button type="button" className={cx(ui.button, ui.top, styles.topButton)} onClick={() => bridge.emit("fx:squirrelsReset")}>
-                    다람쥐 초기화
-                  </button>
-                )}
                 {/* 11/19 촬영 모드 (K) */}
                 <button
                   type="button"
@@ -1025,14 +1067,14 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
                 <button type="button" className={cx(ui.button, ui.top, styles.topButton)} onClick={() => setPanel("me")} title="내 정보 (P)">
                   <PixelIcon name="user" />
                   {/* 포인트는 내 정보 창 안에서 보여 준다 (위쪽 단추는 이름만) */}
-                  <span className={styles.meLabel}>내 정보</span>
+                  <span className={cx(styles.meLabel, styles.topLabel)}>내 정보</span>
                   <span className={cx(styles.dockKey, styles.topKey)} aria-hidden="true">P</span>
                 </button>
                 {/* 주간 랭킹 1위 레이스 (시상대·마감·내 순위·명예의 전당): 랭킹 옆 따로.
                     위쪽 줄이 가운데 채널 칸과 겹칠 만큼 좁은 화면에선 숨기고 [메뉴] 시트의 「이번 주 레이스」로 연다 */}
                 <button type="button" className={cx(ui.button, ui.top, styles.topButton, styles.raceTop)} onClick={() => setPanel("race")} title="이번 주 레이스 (U)">
                   <PixelIcon name="trophy" />
-                  레이스
+                  <span className={styles.topLabel}>레이스</span>
                   <span className={cx(styles.dockKey, styles.topKey)} aria-hidden="true">U</span>
                 </button>
                 <RankingPanel open={rankOpen} onOpenChange={setRankOpen} />
@@ -1204,7 +1246,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
         </Dialog>
       )}
       {panel === "bag" && (
-        <BagDialog cache={graves.cache} myGraves={myGraves.entries} onClose={closePanel} avatar={{ color: options.color, body: options.body }} onOpenRace={() => setPanel("race")} onOpenPerks={openPerks} />
+        <BagDialog key={bagTab ?? "look"} initialTab={bagTab} cache={graves.cache} myGraves={myGraves.entries} onClose={closePanel} avatar={{ color: options.color, body: options.body }} onOpenRace={() => setPanel("race")} onOpenPerks={openPerks} />
       )}
       {panel === "activity" && (
         <ActivityDialog
@@ -1333,7 +1375,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
       {/* 11/18 새 이웃 꾸러미·오늘 미션·첫 걸음 창 + 진행 듣기 */}
       {ready && <RetainLayer onOpenBag={() => setPanel("bag")} />}
       {/* 11/20 사용자 「화면 전환이나 시점 변경할 때는 안 떠야」: 집·사냥터·미니게임·상점, 버스, 하늘·바다 보기·불멍, 시점 연출, 촬영 중엔 숨긴다 (닫지 않은 카드는 돌아오면 다시 보인다) */}
-      {!(away || inShop || riding || campfire || viewing || photo) && <DevNoteCard ready={ready} />}
+      {/* 12/01 새 개발자 노트 카드: 데스크톱은 왼쪽 위 칸 흐름 안(먹거리 게이지 아래 — 따로 떠서 게이지를 덮었다), 폰은 칩 줄 [소식] 칩 */}
       {panel === "calendar" && <CalendarDialog onClose={closePanel} />}
       {panel === "gifts" && <GiftsDialog onClose={closePanel} onOpenCalendar={() => setPanel("calendar")} />}
       {panel === "friends" && <FriendsDialog onClose={closePanel} />}

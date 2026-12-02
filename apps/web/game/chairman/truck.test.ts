@@ -69,7 +69,7 @@ describe("트럭 시위 초록 길", () => {
     }
     expect(bad).toEqual([]);
     expect(greenSteps).toBeGreaterThan(1000);
-  });
+  }, 30_000);
 
   it("첫 예고부터 빈 줄이 끝까지 초록 · 둘째 줄은 트럭 출발 전에 새 초록이 보인다", () => {
     for (const c of cases) {

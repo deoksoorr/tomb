@@ -1,4 +1,5 @@
 import * as Phaser from "phaser";
+import { cookInteractables } from "./cookSpots";
 import {
   CAMPFIRES,
   FURNITURE,
@@ -111,7 +112,8 @@ export class WorldMap {
   private readonly cells = new Map<number, Culled[]>();
   private readonly shownCells = new Set<number>();
   private lastCull = "";
-  private fixedItems: Interactable[] = interactables();
+  // 12/1 모닥불 요리 자리 (world/cookSpots — 마을 지문 시험에 넣지 않으려고 여기서 덧붙인다)
+  private fixedItems: Interactable[] = [...interactables(), ...cookInteractables("village")];
   private items: Interactable[] = this.fixedItems;
   /** 주거 구역 집 문·빈 필지 */
   private houseItems: Interactable[] = [];

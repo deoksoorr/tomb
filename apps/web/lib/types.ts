@@ -61,6 +61,8 @@ export type Grave = {
   channel?: number;
   /** 상주의 한마디 (한 줄, 100자) */
   comment?: string;
+  /** 12/2 영구 묘비 (관리자가 지정 — 운영자 묘비 「내일은 꼭 칼퇴근을…」). 기간·정원·1인 1묘비로 성불하지 않는다 */
+  permanent?: boolean;
 };
 
 /** 묘비 꾸미기 (상점 아이템, 7일 유지) */
@@ -213,6 +215,12 @@ export type Me = {
   nameChange: { nextAllowedAt: number; cost: number };
   /** 첫 방문 안내를 끝냈는지 (계정 기준 — 기기를 바꿔도 다시 안 뜬다) */
   tutorialDone: boolean;
+  /** 12/2 프롤로그(첫 가입 애니메이션)를 봤는지 — lib/prologue */
+  prologueSeen?: boolean;
+  /** 12/2 이야기 1장 (lib/story1): seen = 본 장면 비트, done = 1장 완료(첫 걸음 큰 선물 받음). 예전 서버 응답에는 없을 수 있다 */
+  story1?: { seen: number; done: boolean };
+  /** 12/3 이야기 2·3·4장 (lib/story StoryView). 예전 서버 응답에는 없을 수 있다 */
+  story?: import("./story").StoryView;
   points: number;
   /** 오늘(새벽 5시 기준) 모은 포인트 (출석 달력 보상·접속 시간 보너스 빼고 — 한도는 없다) */
   todayEarned: number;
@@ -470,7 +478,8 @@ export type NameChangeResponse = { me: Me; cost: number; nextAllowedAt: number }
 export type ErrorReport = { message: string; stack?: string; url: string; kind: "error" | "unhandledrejection" | "react" | "api"; ua?: string };
 
 /** 관리자: GET /api/admin/economy?days=14 → 날짜별 적립(항목별)·사용(사유별) 합계 */
-export type EconomyDay = { date: string; earned: Record<string, number>; spent: Record<string, number> };
+/** granted = 12/2 관리자 선물로 준 재료(mat)·요리(food) 개수 (포인트 아님, 있을 때만) */
+export type EconomyDay = { date: string; earned: Record<string, number>; spent: Record<string, number>; granted?: Record<string, number> };
 /** totals는 `?totals=1`일 때만 (계정마다 Redis 명령이 들어 화면은 잔액 보기 API를 쓴다) */
 export type EconomyResponse = { days: EconomyDay[]; totals?: { wallets: number; accounts: number } };
 

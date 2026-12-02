@@ -81,6 +81,46 @@ describe("pickPassing (성불 대상 고르기)", () => {
   });
 });
 
+describe("12/2 영구 묘비 (운영자 묘비)", () => {
+  it("기간이 지나도·정원이 넘쳐도·같은 계정 묘비가 여럿이어도 고르지 않는다 (정원은 차지해 다른 묘비가 앞당겨 성불)", () => {
+    const records = [
+      rec("op", { createdAt: 0, permanent: true, ownerAccountId: "STAFF" }),
+      rec("op-new", { createdAt: 5, ownerAccountId: "STAFF" }),
+      rec("c1", { createdAt: 1 }),
+      rec("c2", { createdAt: 2 }),
+    ];
+    // 100일 뒤: 기간은 모두 지났지만 영구 묘비만 남는다
+    expect(pickPassing(records, settings, 100 * DAY_MS).map((p) => p.id).sort()).toEqual(["c1", "c2", "op-new"]);
+    // 기간 안, 정원 2: op(영구)·op-new·c1·c2 중 1인 1묘비는 op-new를 남기고(op는 안 셈), 넘치는 것은 영구가 아닌 가장 오래된 것부터
+    expect(pickPassing(records, settings, 10, 2)).toEqual([
+      { id: "c1", reason: "full" },
+      { id: "c2", reason: "full" },
+    ]);
+  });
+
+  it("sweepPassing을 돌려도 묘역에 남고, 관리자가 풀면 기간대로 성불한다", async () => {
+    const now = 100 * DAY_MS;
+    const { store, accounts } = kit(now);
+    await store.settings(0);
+    await store.put(grave("op", { ownerAccountId: "STAFF", createdAt: 1 }));
+    await accounts.addGrave("STAFF", "op");
+    const { setPermanent } = await import("../admin");
+    expect(await setPermanent(store, "op", true)).toBe(true);
+    expect((await store.get("op"))?.permanent).toBe(true);
+    expect(await sweepPassing(store, accounts, now, { force: true })).toEqual([]);
+    expect(await store.get("op")).not.toBeNull();
+    expect(await setPermanent(store, "op", false)).toBe(true);
+    expect((await sweepPassing(store, accounts, now, { force: true })).map((p) => p.record.id)).toEqual(["op"]);
+    expect(await setPermanent(store, "nope", true)).toBe(false);
+  });
+
+  it("공개 묘비에는 성불 시각(passAt)을 넣지 않는다", async () => {
+    const { toPublicGrave } = await import("./index");
+    expect(toPublicGrave(rec("op", { permanent: true }), 0, settings).passAt).toBeUndefined();
+    expect(toPublicGrave(rec("x"), 0, settings).passAt).toBe(14 * DAY_MS);
+  });
+});
+
 describe("sweepPassing (묘역 정리, 몇 번을 돌려도 같은 결과)", () => {
   it("성불시키고 주인 계정 목록에서 빼고 소식을 남긴다. 다시 돌려도 더 옮기지 않는다", async () => {
     const now = 100 * DAY_MS;

@@ -44,6 +44,8 @@ const DONE: Record<AdminAction, string> = {
   unhide: "다시 공개했어요",
   resetReports: "신고를 초기화했어요",
   delete: "삭제했어요",
+  permanent: "영구 묘비로 정했어요 (성불하지 않아요)",
+  unpermanent: "영구 묘비를 풀었어요",
 };
 
 const toggle = (set: ReadonlySet<string>, id: string) => {

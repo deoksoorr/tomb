@@ -83,7 +83,10 @@ import { signalMaintenance } from "@/lib/maintClient";
 import { sessionSource } from "@/lib/signupSourceClient";
 import { CHANNEL_FULL_MSG, lobbyChannelFull } from "./switchPolicy";
 import { tabId } from "@/lib/tabId";
-import { staffTpDenyText, type StaffTpDenyWhy } from "@tomb/protocol";
+import { sanitizeCookFx, staffTpDenyText, type CookFx, type StaffTpDenyWhy } from "@tomb/protocol";
+
+/** 12/1 요리 증서를 다시 붙을 때 한 번 더 보내는 시간 (증서는 60초짜리) */
+const COOK_GRANT_RESEND_MS = 55_000;
 
 // 실시간 연결 (명세 3-2, 4-1).
 //  - (재)연결마다 POST /api/join 으로 새 토큰을 받는다 (토큰 60초 유효). 같은 채널로 돌아가면 서버 유예(20초) 안에서 sid·좌석 유지
@@ -180,6 +183,8 @@ export type NetCallbacks = {
   /** 11/15 캠핑장 바베큐: sid가 먹고 until(epoch ms)까지 커졌다 (서버가 증서를 확인한 것만, 내 것도 온다) */
   /** 11/15 바베큐 한 접시·한 잔 (같은 맵, 내 것 포함). 마실 거리면 lv·at = 취기 */
   onBbq?(sid: Sid, item: BbqItemId, until: number, lv?: number, at?: number): void;
+  /** 12/1 요리 꾸미기 버프가 바뀌었다 (같은 맵, 내 것 포함 — 목록 전체) */
+  onCook?(sid: Sid, ck: CookFx[]): void;
   /** 11/27 서버가 나를 좌대 마루에서 내려보냈다 → (x,y)로 옮긴다 (캠핑장 장면만) */
   onRaftOut?(n: number, x: number, y: number, why: RaftOutWhy): void;
   /** 11/27 이 채널 좌대 주인 표 (캠핑장에 들어올 때·바뀔 때) */
@@ -221,7 +226,7 @@ const MAP_RETRIES = 2;
  */
 const MAP_GAP_MS = 1_100;
 /** 맵을 옮기는 중에 버리는 옛 맵 소식 (사람·자리·몸짓·말풍선). 11/19 goblinCaught, 11/26 goblin·goblinMap·goblinGone은 채널 모두에게 오는 소식이라 버리지 않는다 */
-const OLD_MAP_EVENTS = new Set(["join", "leave", "seat", "emote", "graveEvent", "look", "act", "say", "emo", "chat", "mood", "ride", "rod", "away", "firework", "peers", "chatLog", "bbq", "snowman", "snowmanGone", "snowHold", "snowStack", "snowStackGone", "snowball", "snowHit", "tpFx", "raftOut", "rafts"]);
+const OLD_MAP_EVENTS = new Set(["join", "leave", "seat", "emote", "graveEvent", "look", "act", "say", "emo", "chat", "mood", "ride", "rod", "away", "firework", "peers", "chatLog", "bbq", "cook", "snowman", "snowmanGone", "snowHold", "snowStack", "snowStackGone", "snowball", "snowHit", "tpFx", "raftOut", "rafts"]);
 
 /** 11/26 끝난 황금 고블린: caught = 누가 잡았다 (mine = 나), 아니면 아무도 못 잡고 사라졌다 */
 export type GoblinEnd = { id: string; caught: boolean; name?: string; points?: number; mine?: boolean };
@@ -636,6 +641,14 @@ export class RealtimeClient {
     this.send({ t: "bbq", grant });
   }
 
+  /** 12/1 요리 꾸미기 버프 증서 (먹을 때 웹이 서명). 다시 붙으면 1분 안 증서는 한 번 더 보낸다 (입장 토큰을 잠깐 다시 쓰면 옛 목록일 수 있다) */
+  cook(grant: string): void {
+    this.cookGrant = { grant, at: Date.now() };
+    this.send({ t: "cook", grant });
+  }
+
+  private cookGrant: { grant: string; at: number } | null = null;
+
   /** 11/27 좌대 입장권 증서 (웹이 사기·연장 때 서명). 서버가 검증해 그 채널 좌대 주인 표에 넣는다 */
   raft(grant: string): void {
     this.send({ t: "raft", grant });
@@ -1008,6 +1021,9 @@ export class RealtimeClient {
           if (isBbqId(m.i) && typeof m.u === "number" && Number.isFinite(m.u))
             this.h.onBbq?.(m.sid, m.i, m.u, typeof m.lv === "number" ? m.lv : undefined, typeof m.at === "number" ? m.at : undefined);
           break;
+        case "cook":
+          if (typeof m.sid === "number") this.h.onCook?.(m.sid, sanitizeCookFx(m.ck));
+          break;
         case "raftOut":
           if (typeof m.n === "number" && typeof m.x === "number" && typeof m.y === "number") this.h.onRaftOut?.(m.n, m.x, m.y, m.why);
           break;
@@ -1306,6 +1322,7 @@ export class RealtimeClient {
     // 새 연결: 서버 간격이 처음부터라 지금 착용 증서를 바로 보낸다 (기다리던 것도 함께 정리)
     // 11/22 lk: 1 = 서버가 look을 줄 세운다 → 이후 바꿈도 기다리지 않고 바로 (옛 서버면 10.5초 간격)
     this.lookPacer.reconnected(this.lookGrant, m.lk === 1);
+    if (this.cookGrant && Date.now() - this.cookGrant.at < COOK_GRANT_RESEND_MS) this.send({ t: "cook", grant: this.cookGrant.grant });
   }
 
   // ── 대기열 ──

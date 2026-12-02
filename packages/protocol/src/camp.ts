@@ -384,9 +384,33 @@ export const CAMP_CAMPFIRES: readonly Campfire[] = [
   { id: "fireP1", x: CAMP_PITS[0].x, y: CAMP_PITS[0].y },
   { id: "fireG", x: CAMP_GARDEN_FIRE.x, y: CAMP_GARDEN_FIRE.y },
 ];
-/** 바베큐 그릴·탁자 (캠프파이어 존 윗줄) */
-export const CAMP_GRILL = { x: 1112, y: 552 } as const;
+/**
+ * 바베큐 그릴·탁자 (캠프파이어 존 윗줄 — 윤슬 낚시터 아래).
+ * 12/1 그릴(1112, 552)이 크리스마스판 광장 트리(CAMP_XTREE_AT 1118, 600 — 64×86) 바로 뒤라 통째로 가려졌다 →
+ * 트리 왼쪽 어깨(트리 꼭대기 옆 · 저수지 둑길 바로 아래)로. 탁자 오른쪽은 비워 둔다 (그쪽 모퉁이는 다른 쓰임이 있다)
+ */
+export const CAMP_GRILL = { x: 1076, y: 526 } as const;
 export const CAMP_GRILL_TABLE = { x: 1160, y: 566 } as const;
+/**
+ * 12/1 캠핑장 바베큐 그릴 전부 (같은 그림·같은 창 — [사 먹기 | 요리하기]). 첫째가 원래 그릴 (상호작용 id "bbq" · 요리 자리 cook:camp-grill).
+ * 사람 모이는 곳마다 하나씩: 낚시터 아래 광장 트리 옆(원래) · 펜션 길 옆 카라반 8·9번 자리 사이 · 불멍 벤치 쉼터 옆(약초 텃밭 위) · 관리소·매점 건너편 숲 가 (길 아래)
+ * 자리 고를 때 본 것: 길·집터·나무·채집 지점·등·상호작용 자리와 떨어짐 (game/camp/campLayout.test)
+ */
+export type CampGrill = { id: string; x: number; y: number };
+export const CAMP_GRILLS: readonly CampGrill[] = [
+  { id: "grill", x: CAMP_GRILL.x, y: CAMP_GRILL.y },
+  { id: "grillW", x: 368, y: 546 },
+  { id: "grillP", x: 922, y: 646 },
+  { id: "grillM", x: 482, y: 760 },
+];
+/**
+ * 12/1 촌캉스 아궁이(가마솥)에서도 요리한다 — 맵 소품이라 모닥불처럼 요리 자리 (protocol cookSpots). 분양된 15·16번 터에만 있다.
+ * x·y = 아궁이 E 자리 (game/camp/campHousingPlan ruralPlan의 plan.fire — 단계·크리스마스와 상관없이 같다. campHomeLayout.test가 맞는지 본다)
+ */
+export const CAMP_AGUNGI_SPOTS: readonly { lot: number; x: number; y: number }[] = [
+  { lot: 15, x: 98, y: 134 },
+  { lot: 16, x: 231, y: 134 },
+];
 /** 마시멜로·핫도그 간식 수레 */
 export const CAMP_SNACK = { x: 1238, y: 756 } as const;
 

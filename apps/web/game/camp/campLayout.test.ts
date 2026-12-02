@@ -23,6 +23,9 @@ import {
   CAMP_STREAM_HALF_W,
   CAMP_CROSSINGS,
   CAMP_STREAM_TOP,
+  CAMP_GRILLS,
+  CAMP_XTREE_AT,
+  CAMP_GRILL_TABLE,
 } from "@tomb/protocol";
 import {
   CAMP_DECOR,
@@ -33,12 +36,17 @@ import {
   campStandable,
   campStaticColliders,
   campWalkGrid,
+  LAMPS,
   pathEdgeDist,
+  SITES,
+  SITE_H,
+  SITE_W,
   RAFT_LADDERS,
   treeCollider,
   type Rect,
 } from "./campLayout";
 import { raft4Art } from "./valleyExtraArt";
+import { CAMP_GATHER_NODES } from "@/lib/forage/catalog";
 import { CAMP_MINIMAP_H, CAMP_MINIMAP_W, campMinimapPixels, toCampMinimap } from "./campMinimap";
 
 const STAND_DY = 9; // logic/sit.ts STAND_OFFSET_Y
@@ -135,6 +143,32 @@ describe("언젠가 캠핑장 배치", () => {
     // 11/26 분양 입간판은 카라반·펜션 모두 뺐다 (운영자 「카라반, 촌캉스도 NPC만으로 통일」 — 분양은 NPC에게 말을 걸어서만)
     expect(CAMP_INTERACTABLES.filter((i) => i.id.startsWith("sale"))).toEqual([]);
     for (const it of CAMP_INTERACTABLES) expect(reachableNear(it.x, it.y, it.r), it.id).toBe(true);
+  });
+
+  it("12/1 바베큐 그릴 넷: 길·카라반 자리·나무·등·채집 지점과 떨어져 있고, 앞에서 E가 닿고, 크리스마스 트리에 가리지 않는다", () => {
+    expect(CAMP_GRILLS).toHaveLength(4);
+    expect(CAMP_INTERACTABLES.filter((i) => i.kind === "bbq" && i.id !== "snack").map((i) => i.id)).toEqual(["bbq", "bbq:grillW", "bbq:grillP", "bbq:grillM"]);
+    for (const g of CAMP_GRILLS) {
+      // 그릴 그림 30×26 (바닥 가운데 x, y)
+      for (const dx of [-15, 0, 15]) for (const dy of [-6, 0]) expect(pathEdgeDist(g.x + dx, g.y + dy), `${g.id} 길`).toBeGreaterThanOrEqual(2);
+      for (const s of SITES) expect(Math.abs(g.x - s.x) < SITE_W / 2 + 16 && g.y > s.y - SITE_H / 2 - 4 && g.y < s.y + SITE_H / 2 + 30, `${g.id} ${s.lot.lot}번 자리`).toBe(false);
+      // 나무 그림이 그릴에 겹치지 않는다 (그릴보다 아래에 선 나무가 앞을 가리거나, 바로 뒤 나무 줄기에 붙지 않게)
+      for (const t of CAMP_TREES) expect(Math.abs(t.x - g.x) < 28 && t.y - g.y > -20 && t.y - g.y < 64, `${g.id} 나무 ${t.x},${t.y}`).toBe(false);
+      for (const l of LAMPS) expect(Math.hypot(l.x - g.x, l.y - g.y), `${g.id} 등`).toBeGreaterThan(24);
+      for (const n of CAMP_GATHER_NODES) expect(Math.hypot(n.x - g.x, n.y - g.y), `${g.id} ${n.id}`).toBeGreaterThan(34);
+      expect(campGroundKind(g.x, g.y - 4), g.id).not.toMatch(/water|pool|pond|river|brook/);
+      // 앞에 서는 자리 (사 먹기·요리하기 E)
+      expect(reachableNear(g.x, g.y + 14, 20), `${g.id} 앞`).toBe(true);
+    }
+    // 크리스마스 트리(64×86 원뿔, 바닥 가운데)·탁자와 그림이 겹치지 않는다 (12/1 원래 그릴이 트리 뒤에 숨었다)
+    for (const g of CAMP_GRILLS) {
+      for (let y = g.y - 26; y <= g.y; y++) {
+        const k = (y - (CAMP_XTREE_AT.y - 86)) / 86;
+        if (k < 0 || k > 1) continue;
+        expect(Math.abs(g.x - CAMP_XTREE_AT.x) < 15 + 32 * k + 2, `${g.id} 트리 y ${y}`).toBe(false);
+      }
+      expect(Math.abs(g.x - CAMP_GRILL_TABLE.x) < 24 + 15 && Math.abs(g.y - CAMP_GRILL_TABLE.y) < 22, `${g.id} 탁자`).toBe(false);
+    }
   });
 
   it("카라반·펜션·촌캉스 터 문 앞에 닿는다 (집 화면 담당이 문 E를 둔다)", () => {

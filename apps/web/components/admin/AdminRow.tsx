@@ -172,6 +172,11 @@ export default function AdminRow({ grave: g, expanded, selected, busy, onToggleE
             >
               신고 초기화
             </button>
+            {/* 12/2 영구 묘비: 기간·정원이 지나도 성불(성황당)로 넘어가지 않는다 — 운영자 묘비용 */}
+            <label className={ui.button}>
+              <input type="checkbox" checked={!!g.permanent} disabled={busy} onChange={(e) => onAction(e.target.checked ? "permanent" : "unpermanent")} />
+              영구 묘비
+            </label>
             <button type="button" className={cx(ui.button, ui.danger)} disabled={busy} onClick={() => onAction("delete")}>
               삭제
             </button>

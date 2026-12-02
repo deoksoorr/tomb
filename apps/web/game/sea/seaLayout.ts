@@ -44,6 +44,7 @@ import {
   SEA_WIDTH,
   seaColliders,
   type Furniture,
+  COOK_SPOTS,
 } from "@tomb/protocol";
 import { SEA_BUS_BAY } from "../bus/busBays";
 import type { SeaInteractable, SeaLight } from "./seaTypes";
@@ -467,6 +468,8 @@ export const SEA_INTERACTABLES: readonly SeaInteractable[] = [
   { id: "snackVend", kind: "snackVend", x: SEA_SNACK_VEND.x - 2, y: SEA_SNACK_VEND.y + 9, r: 14, label: "과자 자판기" },
   { id: "lighthouse", kind: "lighthouse", x: SEA_LIGHTHOUSE_DOOR.x, y: SEA_LIGHTHOUSE_DOOR.y + 6, r: 18, label: "등대 오르기" },
   { id: "keeper", kind: "keeper", x: SEA_KEEPER.x, y: SEA_KEEPER.y + 8, r: 20, label: "등대지기와 이야기하기" },
+  // 12/1 해변 모닥불 앞 E → 요리 창 (protocol COOK_SPOTS)
+  ...COOK_SPOTS.filter((c) => c.map === "sea").map((c): SeaInteractable => ({ id: c.id, kind: "cook", x: c.x, y: c.y, r: c.r, label: "요리하기" })),
 ];
 
 // ── 밤 빛 ──

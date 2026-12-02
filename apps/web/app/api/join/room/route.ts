@@ -21,6 +21,7 @@ import { huntGearIds } from "@/lib/rpg/huntGear";
 import { getRpgStore } from "@/lib/rpg/store";
 import type { RoomJoinResponse } from "@/lib/types";
 import { readBody, RoomJoinSchema } from "@/lib/validate";
+import { cookFxClaim } from "@/lib/cooking/fx";
 
 const ROOM_TOKEN_TTL_SEC = 60;
 
@@ -47,7 +48,7 @@ export const POST = handler(async (req) => {
   const fishEnd = endAutoFishOnLeave(visitorId, now, room.startsWith("house:") ? "fishHouse" : "fishRoom").catch((e) => console.error("[forage] 자동 낚시 끄기 실패", e));
   const accounts = getAccounts();
   // 계정 전체 대신 이름·색·몸·착용만 (명령 9개 → 2개)
-  const [house, a, style, staff, dex, champ, gear, mgr] = await Promise.all([
+  const [house, a, style, staff, dex, champ, gear, mgr, , ck] = await Promise.all([
     houseCheck,
     accounts.appearance(visitorId, now),
     getStyleStore(accounts).get(visitorId),
@@ -59,6 +60,8 @@ export const POST = handler(async (req) => {
     // 11/16 매니저 (전용 칭호·채팅 딱지 — 사냥터에서도)
     isManager(visitorId, now),
     fishEnd,
+    // 12/1 걸린 요리 꾸미기 버프 (집·사냥터 방에서도 — 실패하면 빼고)
+    cookFxClaim(visitorId, now),
   ]);
   // 11/29 보안: 남의 집 방은 /visit와 같은 규칙 (주인 접속 중·그 집 채널·맵에 서 있음). 최근 확인을 지난 표가 있으면 묻지 않는다 (다시 접속 경쟁)
   if (house && house.owner !== visitorId && !staff) await houseRoomGate(visitorId, house, now);
@@ -67,7 +70,7 @@ export const POST = handler(async (req) => {
   const token = await signJoinToken(
     env.joinSecret(),
     // 31번: 운영자 표시는 서버가 확인한 뒤에만. 11/15: 이름은 운영자도 닉네임 그대로
-    { visitorId, name: a.name ?? NO_NAME, color: a.color ?? AVATAR_COLORS[0], body: a.body ?? "hood", look: [...lookOf(a), ...gear], dye: style.dye, channel: 0, room, ...(staff ? { staff: true as const } : {}), ...(dex ? { dex } : {}), ...(champ ? { champ } : {}), ...(mgr ? { mgr: true as const } : {}), ...(nb ? { nb } : {}) },
+    { visitorId, name: a.name ?? NO_NAME, color: a.color ?? AVATAR_COLORS[0], body: a.body ?? "hood", look: [...lookOf(a), ...gear], dye: style.dye, channel: 0, room, ...(staff ? { staff: true as const } : {}), ...(dex ? { dex } : {}), ...(champ ? { champ } : {}), ...(mgr ? { mgr: true as const } : {}), ...(nb ? { nb } : {}), ...ck },
     ROOM_TOKEN_TTL_SEC,
   );
   return json<RoomJoinResponse>({ room, token, wsUrl: `${env.realtimeWsUrl()}/room/${encodeURIComponent(room)}?t=${encodeURIComponent(token)}` });

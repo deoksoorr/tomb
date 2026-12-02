@@ -102,8 +102,9 @@ describe("마을 곳곳 망원경 (VILLAGE_SCOPES)", () => {
 });
 
 describe("캠핑장 별 망원경 (CAMP_SCOPES)", () => {
-  it("11/26 폭포 계곡 개편 때 전망대와 함께 없앴다 — E 자리·지도 표시도 없다", () => {
-    expect(CAMP_SCOPES).toHaveLength(0);
+  it("11/26 폭포 계곡 개편 때 없앴다가 12/3 이야기 3장으로 별바라기 망원경 하나 (장면이 그림·E를 맡아 배치 E 자리·지도 표시는 없다)", () => {
+    expect(CAMP_SCOPES).toHaveLength(1);
+    expect(CAMP_SCOPES[0]).toMatchObject({ kind: "telescope", name: "별바라기 망원경" });
     expect(CAMP_INTERACTABLES.some((o) => o.id.startsWith("scope:"))).toBe(false);
     expect(CAMP_LANDMARKS.some((l) => l.id.startsWith("scope:"))).toBe(false);
   });

@@ -106,7 +106,8 @@ describe("유성우 오라 아이템", () => {
     expect(SUNKEN_POOL.some((i) => i.id === METEOR_ITEM_ID)).toBe(false);
     expect(COSMETIC_DROPS).not.toContain(METEOR_ITEM_ID);
     expect(CHEST_COSMETICS.some((i) => i.id === METEOR_ITEM_ID)).toBe(false);
-    expect(isGiftItem(METEOR_ITEM_ID)).toBe(false);
+    // 12/2 운영자 결정: 관리자 선물은 전용 물건까지 전부 보낼 수 있다
+    expect(isGiftItem(METEOR_ITEM_ID)).toBe(true);
     const buy = ShopBuySchema.safeParse({ itemId: METEOR_ITEM_ID });
     expect(buy.success).toBe(false);
     expect(JSON.stringify(buy.error?.issues)).toContain("망원경에서만");

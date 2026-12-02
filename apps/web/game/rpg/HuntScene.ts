@@ -1,5 +1,6 @@
 import * as Phaser from "phaser";
 import { MONSTERS, potionById, POTION_COOLDOWN_MS, SKILL_FX, skillById, skillMods, zoneFor, type BranchId, type MonsterId, type SkillId, type SkillMods, type ZoneDef } from "@/lib/rpg/catalog";
+import { foodCdMul, foodPotionMul, withFood } from "@/lib/rpg/foodRun";
 import { attackArea, damage, hitChance, huntSpRegen, inAttackArea, monsterStats, workPowerOf, type AttackArea, type Derived, type MonsterStats } from "@/lib/rpg/formulas";
 import { bossPhaseIndex, bossPhaseList, monsterPatterns, type PatternId } from "@/lib/rpg/patterns";
 import { attackCooldownMs, CHAIN_GRACE_MS, FINISHER_EVERY, WEAPON_STYLES, weaponStyleOf, type WeaponStyle, type WeaponStyleId } from "@/lib/rpg/weapons";
@@ -546,7 +547,8 @@ export class HuntScene extends RpgScene {
     this.revealAsked = false;
     // 서버 시간은 게임 시간보다 늘 길다 (멈춘 시간) → 게임 시간으로 이만큼 지난 뒤면 서버도 알려 준다 (여유 1.5초)
     this.revealAt = play.reveal && !play.testDrops?.length && !play.noDrops ? dropRevealMs(play.seed, play.difficulty, play.zone, play.tower?.start) + 1500 : Infinity;
-    this.dv = withPassives(play.derived, this.mods, this.tm);
+    // 12/1 요리 버프 (판 시작 응답 food — 공격력·최대 HP·치명, lib/rpg/foodRun)
+    this.dv = withFood(withPassives(play.derived, this.mods, this.tm), play.food);
     this.dvBase = this.dv;
     this.fields = [];
     this.slowMoUntil = 0;
@@ -1641,7 +1643,8 @@ export class HuntScene extends RpgScene {
     const parade = def?.branch === "soul" && this.buff("soulParade") ? 1 - PARADE_CD : 1;
     // 11/21 등짐 단련: 일꾼 스킬 쿨타임 − (STR 비례, 마공엔 안 붙는다)
     const pack = def?.branch === "worker" ? 1 - packCdCut(this.skillsLive, this.dv.stats.str) : 1;
-    return def ? Math.round(def.cooldownMs(lv) * parade * (magic ? (1 - this.mods.cdCut) * (1 - this.tm.cdCut) * (this.cards?.magicCdMul ?? 1) : (this.cards?.wkCdMul ?? 1) * pack)) : 1;
+    // 12/1 요리 버프 「스킬 쿨타임 −10%」: 마공·일꾼 스킬 모두 (lib/rpg/foodRun foodCdMul)
+    return def ? Math.round(def.cooldownMs(lv) * parade * foodCdMul(this.play.food) * (magic ? (1 - this.mods.cdCut) * (1 - this.tm.cdCut) * (this.cards?.magicCdMul ?? 1) : (this.cards?.wkCdMul ?? 1) * pack)) : 1;
   }
 
   /** 칸의 스킬 쓰기. quiet: 자동 시전 (못 쓸 때 알림·소리 없이). 썼으면 true */
@@ -2631,7 +2634,8 @@ export class HuntScene extends RpgScene {
     // 11/15 번아웃 저주: 물약 회복 절반(2단계~), 받는 회복 절반(6단계~ — SP는 회복이 아니라 그대로)
     // 11/20 회장님 독대: 물약은 회복 감소·초당 상한 없이 그대로 (쿨타임으로만 묶인다)
     this.healFree = !!this.chair;
-    if (p.hp) this.hp = Math.min(d.maxHp, this.hp + p.hp * this.curse.potionMul * (this.chair ? 1 : this.curse.healMul) * this.sg.potionMul());
+    // 12/1 요리 버프 「물약 회복 +15%」 (HP 물약만 — lib/rpg/foodRun foodPotionMul)
+    if (p.hp) this.hp = Math.min(d.maxHp, this.hp + p.hp * this.curse.potionMul * (this.chair ? 1 : this.curse.healMul) * this.sg.potionMul() * foodPotionMul(this.play.food));
     this.healFree = false;
     if (p.sp) this.sp = Math.min(d.maxSp, this.sp + p.sp * this.curse.potionMul);
     this.floatText(this.px, this.py - 20, p.name, "#ffe39a", 11);
@@ -3763,6 +3767,8 @@ export class HuntScene extends RpgScene {
       stats: statPanel(this.dvBase, this.dv, this.wstyle.cdMul, this.cards?.stats ?? null, this.cards?.spare),
       // 11/20 회장님 독대: 체력 막대·웨이브 대신 단계 이름 · 반려 도장
       ...(this.chair ? { chair: this.chair.hudChair(), boss: null, wave: undefined } : {}),
+      // 12/1 판에 실린 요리 버프 (HUD 요리 칸이 이 판에 효과가 있는 것을 밝게)
+      ...(this.play.food ? { food: this.play.food } : {}),
     };
   }
 
@@ -3877,7 +3883,7 @@ export class HuntScene extends RpgScene {
     this.mods = skillMods(live);
     this.syn = {};
     for (const id of Object.keys(SYNERGY) as SkillId[]) this.syn[id] = synergyMul(id, live);
-    this.dv = withPassives(this.play.derived, this.mods, this.tm);
+    this.dv = withFood(withPassives(this.play.derived, this.mods, this.tm), this.play.food);
     this.dvBase = this.dv;
     this.hp = Math.min(this.hp, this.dv.maxHp);
     this.auto.ids = this.auto.ids.filter((id) => !this.sealed.has(id));

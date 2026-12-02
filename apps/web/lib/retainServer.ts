@@ -133,6 +133,8 @@ export async function claimFirstSteps(accountId: string, now = Date.now()): Prom
   if (r === -1) throw new HttpError(409, "FIRST_DONE", "첫 걸음 선물은 이미 받았어요.");
   if (r === -2) throw new HttpError(409, "FIRST_NOT_YET", "아직 다 하지 않았어요.");
   await grantReward(accountId, { points: FIRST_REWARD.points, bundle: FIRST_REWARD.bundle }, "firstSteps");
+  // 12/2 이야기 1장 끝 칭호 「출근 첫날부터 퇴근함」 (지표 story1 = fsDone) — 칭호 기억을 지워 바로 보이게
+  forgetTitles(accountId);
   return { me: await loadMe(accounts, accountId, now), text: firstRewardText() };
 }
 

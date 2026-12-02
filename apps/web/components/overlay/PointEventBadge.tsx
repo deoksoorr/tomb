@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { bridge } from "@/game/bridge";
 import { meStore } from "@/lib/hooks/useMe";
 import { onVisibleAgain, tabHidden } from "@/lib/hooks/visibleAgain";
@@ -18,6 +18,9 @@ import {
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import styles from "./Hud.module.css";
+import hc from "./HudChips.module.css";
+import { TopLeftItem } from "./TopLeftCluster";
+import { showToast } from "@/lib/hooks/useToasts";
 
 // 포인트 배수 이벤트 안내 띠 (게임 화면 위 가운데, 문구는 lib/pointEvent pointEventBanner). /api/point-event(CDN 30초 캐시)를 1분마다 가볍게 확인하고,
 // 끝나는 시각이 되면 다시 묻지 않아도 저절로 사라진다. 바뀌면 내 정보도 다시 읽어 오늘 포인트 게이지의 한도를 맞춘다.
@@ -98,8 +101,7 @@ export function usePointEvent(): { event: PointEvent | null; at: number } | null
   );
 }
 
-/** 지금 켜져 있으면 안내 띠. compact = 터치 화면 위 가장자리 바 아래.
- * 12/01 터치 화면은 처음(들어올 때·이벤트가 켜지거나 바뀔 때·맵을 옮길 때) 8초만 띠를 보여 주고 흐려지며 접어, 작은 「2배」 칩만 남긴다 (누르면 다시 8초). PC는 그대로 */
+/** 지금 켜져 있으면 안내 띠. compact = 터치 화면: 칩 줄 「2배」 칩 + 아래 알림 줄 8초 (PC는 위 가운데 띠 그대로) */
 export default function PointEventBadge({ compact = false, map }: { compact?: boolean; map?: string | null }) {
   const snap = usePointEvent();
   const ev = snap?.event ?? null;
@@ -118,34 +120,32 @@ export default function PointEventBadge({ compact = false, map }: { compact?: bo
 
   const t = Math.max(now, snap?.at ?? 0);
   const on = !!ev && pointEventOn(ev, t);
-  // 펼친 차례 (열쇠 + 칩을 누른 횟수). 8초 지나면 그 차례를 접힌 것으로 적어 둔다
-  const [round, setRound] = useState(0);
-  const [folded, setFolded] = useState<string | null>(null);
-  const peek = compact && on && ev ? `${pointEventPeekKey(ev, map)}#${round}` : null;
+  // 12/01 폰: 안내 띠는 화면 위 대신 아래 알림 줄로 8초 (처음 들어올 때·이벤트가 켜지거나 바뀔 때·맵을 옮길 때), 위에는 칩 줄 「2배」 칩만 — 누르면 다시 8초
+  const peek = compact && on && ev ? pointEventPeekKey(ev, map) : null;
   useEffect(() => {
-    if (!peek) return;
-    const id = setTimeout(() => setFolded(peek), POINT_EVENT_PEEK_MS);
-    return () => clearTimeout(id);
+    if (!peek || !ev) return;
+    showToast(pointEventBannerShort(ev, Date.now()), POINT_EVENT_PEEK_MS);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 열쇠(시작·바뀜·맵)가 바뀔 때만
   }, [peek]);
 
   if (!ev || !on) return null;
-  if (peek && folded === peek) {
+  if (compact)
     return (
-      <button
-        type="button"
-        // 12/01 칩은 위 가장자리 바 안에서 채널 줄 바로 왼쪽 (화면 가운데 월드 위에 떠 있지 않게 — Hud.module.css .eventChip)
-        className={cx(ui.top, styles.event, styles.eventChip)}
-        onClick={() => setRound((n) => n + 1)}
-        aria-label={`${pointEventBanner(ev, t)} (누르면 안내를 다시 보여 줘요)`}
-      >
-        {pointEventChip(ev)}
-      </button>
+      <TopLeftItem kind="event" overlay>
+        <button
+          type="button"
+          className={hc.chip}
+          style={{ "--chip-accent": "#f2c43a" } as CSSProperties}
+          onClick={() => showToast(pointEventBannerShort(ev, t), POINT_EVENT_PEEK_MS)}
+          aria-label={`${pointEventBanner(ev, t)} (누르면 아래에 다시 알려 줘요)`}
+        >
+          <b className={hc.count}>{pointEventChip(ev)}</b>
+        </button>
+      </TopLeftItem>
     );
-  }
   return (
-    // 12/01 폰은 짧은 문구 (항목 목록이 길어 한 줄이 화면 밖으로 잘렸다)
-    <p key={peek ?? undefined} className={cx(ui.top, styles.event, compact && styles.eventCompact, peek && styles.eventPeek)} role="status" title={compact ? pointEventBanner(ev, t) : undefined}>
-      {compact ? pointEventBannerShort(ev, t) : pointEventBanner(ev, t)}
+    <p className={cx(ui.top, styles.event)} role="status">
+      {pointEventBanner(ev, t)}
     </p>
   );
 }

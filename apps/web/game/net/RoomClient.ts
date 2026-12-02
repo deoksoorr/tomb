@@ -1,4 +1,4 @@
-import { decodeSnapshot, DIR, encodeEvent, encodeMove, HUNT_ACT_INTERVAL_MS, isEmoId, isHuntRoom, isPhraseId, MOVE_STEADY_MS, PING, PONG, ROOM_SOLO_STEADY_MS, STATE, type ActKind, type C2S, type HuntAct, type PeerInfo, type PeerState, type Sid } from "@tomb/protocol";
+import { decodeSnapshot, DIR, encodeEvent, encodeMove, HUNT_ACT_INTERVAL_MS, isEmoId, isHuntRoom, isPhraseId, MOVE_STEADY_MS, sanitizeCookFx, type CookFx, PING, PONG, ROOM_SOLO_STEADY_MS, STATE, type ActKind, type C2S, type HuntAct, type PeerInfo, type PeerState, type Sid } from "@tomb/protocol";
 import type { AppearanceChange } from "../sprites/avatar";
 import type { RoomJoinRequest, RoomJoinResponse } from "@/lib/types";
 import type { IncomingChatLine } from "../logic/chatLog";
@@ -33,6 +33,8 @@ export type RoomCallbacks = {
   onLeave?(sid: Sid): void;
   onSnapshot?(entries: readonly PeerState[], t: number): void;
   onLook?(sid: Sid, look: string[], extra?: AppearanceChange): void;
+  /** 12/1 요리 꾸미기 버프가 바뀌었다 (목록 전체, 내 것 포함) */
+  onCook?(sid: Sid, ck: CookFx[]): void;
   onAct?(sid: Sid, kind: ActKind, x: number, y: number): void;
   onSay?(sid: Sid, id: string): void;
   /** 5번 이모티콘 (방 안에서도 서버가 중계한다) */
@@ -312,6 +314,14 @@ export class RoomClient {
   }
 
   private lookGrant: string | null = null;
+
+  /** 12/1 요리 꾸미기 버프 증서 (먹을 때 웹이 서명). 다시 붙으면 55초 안 증서는 한 번 더 */
+  cook(grant: string): void {
+    this.cookGrant = { grant, at: Date.now() };
+    if (this.online) this.ws!.send(encodeEvent({ t: "cook", grant }));
+  }
+
+  private cookGrant: { grant: string; at: number } | null = null;
   private readonly lookPacer = new LookPacer((grant) => {
     if (!this.online) return false;
     this.ws!.send(encodeEvent({ t: "look", grant }));
@@ -447,6 +457,9 @@ export class RoomClient {
         case "look":
           this.cb.onLook?.(ev.sid, ev.look, { dye: ev.dye, body: ev.body, ...(ev.champ !== undefined ? { champ: ev.champ } : {}), ...(ev.mgr !== undefined ? { mgr: ev.mgr } : {}) });
           break;
+        case "cook":
+          if (typeof ev.sid === "number") this.cb.onCook?.(ev.sid, sanitizeCookFx(ev.ck));
+          break;
         case "act":
           this.cb.onAct?.(ev.sid, ev.kind, ev.x, ev.y);
           break;
@@ -527,6 +540,7 @@ export class RoomClient {
     // 방 안에서 꾸미기를 바꿨으면 새 연결에도 알린다 (입장 토큰은 잠깐 재사용돼 옛 착용일 수 있다)
     // 11/22 lk: 1 = 서버가 look을 줄 세운다 → 이후 바꿈도 기다리지 않고 바로 (옛 서버면 10.5초 간격)
     this.lookPacer.reconnected(this.lookGrant, m.lk === 1);
+    if (this.cookGrant && Date.now() - this.cookGrant.at < 55_000 && this.online) this.ws!.send(encodeEvent({ t: "cook", grant: this.cookGrant.grant }));
     // 11/13 사냥터 방: 새 연결마다 지금 자리 비움 상태를 한 번 (이어받은 자리에 옛 값이 남아 있을 수 있다)
     this.awaySent = null;
     this.awaySentAt = -Infinity;

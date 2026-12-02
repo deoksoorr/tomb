@@ -12,6 +12,8 @@ export * from "./sea";
 export * from "./seaForage";
 export * from "./workZones";
 export * from "./bbq";
+export * from "./cookFx";
+export * from "./cookSpots";
 export * from "./raft";
 export * from "./lobby";
 export * from "./names";

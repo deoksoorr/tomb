@@ -6,7 +6,7 @@ import { useBridgeValue } from "@/lib/hooks/useBridge";
 import { useMediaQuery } from "@/lib/hooks/useMedia";
 import { showToast } from "@/lib/hooks/useToasts";
 import { toUi } from "@/lib/uiScale";
-import { TopLeftItem } from "../overlay/TopLeftCluster";
+import { TopLeftItem, TopLeftPop, useTopPop } from "../overlay/TopLeftCluster";
 import { urgentStore, useUrgent } from "./urgentStore";
 import u from "./urgent.module.css";
 
@@ -47,6 +47,11 @@ const mmss = (ms: number) => {
   return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 };
 
+/** 12/01 터치: 펼친 막대가 저절로 접히기까지 */
+const URGENT_PEEK_MS = 6_000;
+/** 12/01 처음 펼쳐 보여 준 의뢰 (새로고침 전까지) */
+const peekedUrgent = new Set<string>();
+
 /** 11/19 안 받은 보상 다시 알리는 간격 */
 const REMIND_MS = 10 * 60_000;
 
@@ -82,10 +87,24 @@ export default function UrgentHud() {
   };
   const toasted = useRef(new Set<string>());
   const coarse = useMediaQuery("(pointer: coarse)");
-  // 터치 화면에서 칩을 펼쳤는지 (데스크톱은 늘 펼친 막대)
-  const [open, setOpen] = useState(false);
+  // 터치 화면에서 칩을 펼쳤는지 (데스크톱은 늘 펼친 막대). 12/01 펼친 막대는 칩 줄 아래 칸(TopLeftPop)에, 6초 뒤 저절로 접힌다
+  const [open, setOpen] = useTopPop("urgent");
   const toggle = () => setOpen(!open);
   const ev = pub?.ev ?? null;
+  // 12/01 새 의뢰를 처음 보면 6초 펼쳐 보여 주고 접는다 (그 뒤엔 칩 [긴급 17:30 42%], 누르면 다시 6초)
+  const evId = ev?.id ?? null;
+  useEffect(() => {
+    if (!coarse || !evId || peekedUrgent.has(evId)) return;
+    peekedUrgent.add(evId);
+    setOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 의뢰가 바뀔 때만
+  }, [coarse, evId]);
+  useEffect(() => {
+    if (!coarse || !open) return;
+    const t = setTimeout(() => setOpen(false), URGENT_PEEK_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 펼칠 때마다 6초
+  }, [coarse, open]);
   // 아무도 내지 않고 끝났으면 한 줄을 몇 초 보여 주고 저절로 닫는다 (닫기 ×도 그대로)
   const nobodyId = ev && now >= ev.end && ev.n <= 0 ? ev.id : null;
   useEffect(() => {
@@ -158,6 +177,7 @@ export default function UrgentHud() {
           </div>
         )}
         {fireworks && (!coarse || open) && (
+          <TopLeftPop kind="urgent">
           <div ref={space} className={u.fwTimer} data-open={coarse || undefined} onClick={coarse ? toggle : undefined} role="status" aria-label={`불꽃축제 남은 시간 ${mmss(fwLeft)}`}>
             <span className={u.fwSpark} aria-hidden="true">
               ✦
@@ -166,6 +186,7 @@ export default function UrgentHud() {
             <span className={u.fwClock}>{mmss(fwLeft)}</span>
             <small>목표의 150%를 채웠어요! 모닥불이 1시간 동안 금빛으로 타요.</small>
           </div>
+          </TopLeftPop>
         )}
         {hidden !== ev.id && !fireworks && nobody && coarse && (
           <div ref={space} className={u.chipRow} role="status" aria-label="긴급 의뢰">
@@ -217,6 +238,7 @@ export default function UrgentHud() {
           </div>
         )}
         {hidden !== ev.id && !fireworks && !nobody && (!coarse || open) && (
+          <TopLeftPop kind="urgent">
           <div
             ref={space}
             className={u.hud}
@@ -321,6 +343,7 @@ export default function UrgentHud() {
               </div>
             )}
           </div>
+          </TopLeftPop>
         )}
       </TopLeftItem>
     </>

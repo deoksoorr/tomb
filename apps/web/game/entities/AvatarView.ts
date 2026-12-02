@@ -1,6 +1,6 @@
 import * as Phaser from "phaser";
-import { champAuraOn, CHAT_SHOW_MS, dexBadgeCats, DIR, isChampBits, isChampValue, isNameSlot, itemById, ridePetOfLook, sanitizeDye, SNOW_FACE_MS, SNOW_WOBBLE_MS, titleOfLook, type ActKind, type DirId, type StateName } from "@tomb/protocol";
-import { hasNameStyle, nameStyleRef } from "@/lib/nameStyle";
+import { champAuraOn, CHAT_SHOW_MS, dexBadgeCats, DIR, isChampBits, isChampValue, isNameSlot, itemById, ridePetOfLook, sanitizeDye, SNOW_FACE_MS, SNOW_WOBBLE_MS, titleOfLook, type ActKind, type CookFx, type DirId, type StateName } from "@tomb/protocol";
+import { hasNameStyle, nameColorSpec, nameStyleRef } from "@/lib/nameStyle";
 import { headTitle, titlePerk, VIP_NAMEPLATE_TITLE } from "@/lib/titles";
 import { addCanvasTexture, avatarActAnimKey, avatarAnimKey, avatarFrame, avatarTexLedger, ensureAvatarTexture, TEX } from "../assets/manifest";
 import { DEPTH, LABEL_ME, LABEL_OTHER, prefersReducedMotion, SIT_IDLE_MS } from "../config";
@@ -17,6 +17,7 @@ import { SpeechBubble } from "./SpeechBubble";
 import { SpeedTrail } from "./SpeedTrail";
 import { TitleSparkle } from "./TitleSparkle";
 import { MoodView } from "./MoodView";
+import { CookFxView, ensureCookSheet, type CookSlots } from "./CookFxView";
 import { photoNamesHidden } from "../photo/photoFlags";
 import { StaffFxView } from "./StaffFxView";
 import { ChampBadgeView } from "./ChampBadgeView";
@@ -81,6 +82,9 @@ const SPARKLE_MS = 520;
 /** 11/15 바베큐로 이만큼 커지면 뒤에 가려진 사람이 보이게 몸을 반투명하게 (SEE_THRU_ALPHA) */
 const SEE_THRU_BIG = 1.6;
 const SEE_THRU_ALPHA = 0.5;
+/** 12/1 요리 버프가 없을 때의 크기·걸음걸이 (프레임마다 새로 만들지 않게) */
+const NO_SIZE = { sx: 1, sy: 1 } as const;
+const NO_WALK = { dx: 0, dy: 0, angle: 0, sx: 1, sy: 1 } as const;
 /** 살아 있는 아바타 그림 (커진 몸이 같은 장면의 누구를 가리는지 본다) */
 const LIVE = new Set<AvatarView>();
 /** 겹침 풀기로 이름표 묶음이 비켜 오르내릴 때 따라가는 시간 (ms, 움직임 줄이기면 바로) */
@@ -105,6 +109,10 @@ export class AvatarView {
   /** 말풍선 자리에 지금 떠 있는 자유 채팅 (신고용) */
   private chatShown: { text: string; until: number } | null = null;
   private texKey: string;
+  /** 12/1 원래 시트 키 (요리 몸 색 변형 시트를 쓰는 동안에도 — 해먹·집 안 자세·특수 색 가면은 이 키로) */
+  private baseKey: string;
+  /** 12/1 요리 꾸미기 버프 (처음 걸릴 때 만든다) */
+  private cook: CookFxView | null = null;
   /** 11/22 원장에 잡아 둔 시트 키 (destroy에서 한 번 놓는다) */
   private heldKey: string | null = null;
   private look: readonly string[] = [];
@@ -276,6 +284,7 @@ export class AvatarView {
     this.labelGap = m.top + 2;
     this.shoulder = m.shoulder;
     this.texKey = ensureAvatarTexture(scene, color, look, this.body);
+    this.baseKey = this.texKey;
     // 11/22 이 시트를 쓴다고 원장에 적는다 (아무도 안 쓰게 되면 원장이 잠깐 뒤 지운다 — assets/avatarTexLedger)
     const ledger = avatarTexLedger(scene.game);
     ledger.hold(this.texKey);
@@ -304,13 +313,20 @@ export class AvatarView {
 
   private retexture(): void {
     if (this.texHeld) return;
-    const key = ensureAvatarTexture(this.scene, this.color, this.look, this.body);
-    if (key !== this.texKey) {
+    const base = ensureAvatarTexture(this.scene, this.color, this.look, this.body);
+    if (base !== this.baseKey) {
       // 11/22 새 시트를 잡고 옛 시트를 놓는다 (옛 시트는 아무도 안 쓰면 원장이 잠깐 뒤 지운다)
       const ledger = avatarTexLedger(this.scene.game);
-      ledger.hold(key);
+      ledger.hold(base);
       if (this.heldKey) ledger.release(this.heldKey);
-      this.heldKey = key;
+      this.heldKey = base;
+      this.baseKey = base;
+    }
+    // 12/1 요리 몸 색 버프: 천만 다시 칠한 변형 시트 (원장에는 CookFxView가 따로 잡는다)
+    const ck = this.cook?.colorKey ?? null;
+    const key = ck ? ensureCookSheet(this.scene, base, this.color, this.look, this.body, ck) : base;
+    this.cook?.holdSheet(ck ? key : null);
+    if (key !== this.texKey) {
       this.texKey = key;
       this.anim = "";
       this.swingFrame = -1;
@@ -328,7 +344,8 @@ export class AvatarView {
 
   /** 46번 특수 색 부위 연출을 지금 색 표기에 맞춘다 (텍스처 키는 바탕 색만 보므로 특수 표시만 바뀌어도 여기서) */
   private refreshDyeFx(): void {
-    if (DyeFxView.wants(this.color)) (this.dyeFx ??= new DyeFxView(this.scene)).set(this.color, this.look, this.body, this.texKey);
+    // 12/1 요리 몸 색 버프가 보이는 동안은 특수 색 연출을 쉰다 (같은 갈래 — 몸 색)
+    if (DyeFxView.wants(this.color) && !this.cook?.colorKey) (this.dyeFx ??= new DyeFxView(this.scene)).set(this.color, this.look, this.body, this.baseKey);
     else if (this.dyeFx) {
       this.dyeFx.destroy();
       this.dyeFx = null;
@@ -425,7 +442,7 @@ export class AvatarView {
   /** 1위 오라·운영자 오라 다시 걸기 (운영자 오라가 우선, 본인이 끄면 CHAMP_AURA_OFF) */
   private refreshAura(): void {
     const staff = !!this.staffFx;
-    if (this.cfx || champAuraOn(this.champ) || staff) this.fxView().setLook(this.look, this.body, this.champ, staff);
+    if (this.cfx || champAuraOn(this.champ) || staff) this.fxView().setLook(this.fxLook(), this.body, this.champ, staff);
   }
 
   /** 11/16 매니저 표시 켜기·끄기: 매니저 전용 칭호는 이 표시가 있을 때만 머리 위에 뜬다 (오라는 없다) */
@@ -685,7 +702,7 @@ export class AvatarView {
     // 11/15 수집가 유령은 채집 등불을 들고 있다 (밤 빛)
     this.lantern = this.look.includes("hand_lantern") || this.look.includes("hand_lantern_blue") || this.look.includes("q_hat_miner") || this.look.includes("q_hand_wishlamp") || b === "collector";
     // 25번 프리미엄 외형 등급 연출은 몸에 딸린다 (다른 사람 화면에서도 몸 id로 똑같이)
-    if (this.cfx || bodyFx(b)) this.fxView().setLook(this.look, b, this.champ, !!this.staffFx);
+    if (this.cfx || bodyFx(b)) this.fxView().setLook(this.fxLook(), b, this.champ, !!this.staffFx);
     this.relayout();
     this.retexture();
   }
@@ -718,6 +735,65 @@ export class AvatarView {
     return this.riding && this.mountPet !== null && (st === "idle" || st === "walk" || st === "run" || st === "jump");
   }
 
+  /**
+   * 12/1 요리 꾸미기 버프 (실시간 서버 PeerInfo.ck·cook 소식, 내 캐릭터는 요리 API가 알린 내 버프).
+   * 몸 색 = 변형 시트, 크기·걸음걸이·점프 = 그림, 둘레·발자국·머리 위 = CookFxView. 끝나는 시각이 지나면 sync가 저절로 뺀다
+   */
+  setCook(list: readonly CookFx[] | null | undefined): void {
+    if (!list?.length && !this.cook) return;
+    this.cook ??= new CookFxView(this.scene, this.reduced, this.isMe);
+    if (this.cook.set(list)) this.cookChanged();
+  }
+
+  /** 지금 걸린 요리 꾸미기 버프 칸 (없으면 null) */
+  get cookSlots(): CookSlots | null {
+    return this.cook?.active ? this.cook.current : null;
+  }
+
+  /** 요리 버프 칸이 바뀌었다 → 시트·이름 글자·같은 갈래 꾸미기 연출을 다시 맞춘다 */
+  private cookChanged(): void {
+    this.retexture();
+    this.setNameStyle(this.look);
+    this.setTitle(this.wornTitle);
+    const vis = this.sprite.visible;
+    this.applyFxLook();
+    const fl = this.fxLook();
+    if (!fl.includes("aura_firefly") && this.aura.length) {
+      for (const a of this.aura) a.destroy();
+      this.aura = [];
+    } else if (fl.includes("aura_firefly") && !this.aura.length)
+      for (let i = 0; i < 3; i++) this.aura.push(this.scene.add.image(0, 0, TEX.firefly).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.fireflies + 1).setVisible(vis));
+    if (!fl.includes("aura_fog") && this.fog.length) {
+      for (const f of this.fog) f.destroy();
+      this.fog = [];
+    } else if (fl.includes("aura_fog") && !this.fog.length)
+      for (let i = 0; i < 3; i++) this.fog.push(markCharTint(this.scene.add.image(0, 0, TEX.glow).setTint(0xa8c8f0).setAlpha(0.22).setScale(0.42, 0.14).setVisible(vis)));
+    if (!fl.includes("feet_flowers") && this.flowers.length) {
+      for (const f of this.flowers) f.destroy();
+      this.flowers = [];
+      this.flowerBorn = [];
+    } else if (fl.includes("feet_flowers") && !this.flowers.length) {
+      for (let i = 0; i < FLOWER_POOL; i++) {
+        this.flowers.push(this.scene.add.image(0, 0, TEX.avFootFlower, i % 3).setDepth(DEPTH.decal + 2).setVisible(false));
+        this.flowerBorn.push(-Infinity);
+      }
+    }
+  }
+
+  /** 꾸미기 연출에 넘길 착용 목록: 요리 둘레·발자국 버프가 보이는 동안은 같은 칸(오라·발) 꾸미기를 뺀다 (시트 그림은 그대로) */
+  private fxLook(): readonly string[] {
+    const c = this.cook?.active ? this.cook.current : null;
+    if (!c || (!c.aura && !c.foot)) return this.look;
+    return this.look.filter((id) => {
+      const slot = itemById(id)?.slot;
+      return !(c.aura && slot === "aura") && !(c.foot && slot === "feet");
+    });
+  }
+
+  private applyFxLook(): void {
+    if (this.cfx || this.look.length || bodyFx(this.body) || champAuraOn(this.champ) || !!this.staffFx) this.fxView().setLook(this.fxLook(), this.body, this.champ, !!this.staffFx);
+  }
+
   /** 꾸미기 착용 변경 (바로 반영) */
   setLook(look: readonly string[]): void {
     this.look = look.slice();
@@ -728,13 +804,15 @@ export class AvatarView {
       this.mountPet = mount;
       this.anim = "";
     }
-    if (this.cfx || look.length || bodyFx(this.body) || champAuraOn(this.champ) || !!this.staffFx) this.fxView().setLook(look, this.body, this.champ, !!this.staffFx);
+    this.applyFxLook();
     this.relayout();
     this.retexture();
     this.setNameStyle(look);
     this.setTitle(titleOfLook(look));
     const vis = this.sprite.visible;
-    const wantAura = look.includes("aura_firefly");
+    // 12/1 요리 둘레·발자국 버프가 보이는 동안은 같은 갈래 꾸미기(오라·발자국)를 쉰다
+    const fl = this.fxLook();
+    const wantAura = fl.includes("aura_firefly");
     if (wantAura && !this.aura.length) {
       for (let i = 0; i < 3; i++) {
         this.aura.push(this.scene.add.image(0, 0, TEX.firefly).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.fireflies + 1).setVisible(vis));
@@ -759,7 +837,7 @@ export class AvatarView {
       this.pet?.destroy();
       this.pet = null;
     }
-    if (look.includes("aura_fog")) {
+    if (fl.includes("aura_fog")) {
       if (!this.fog.length)
         for (let i = 0; i < 3; i++)
           this.fog.push(markCharTint(this.scene.add.image(0, 0, TEX.glow).setTint(0xa8c8f0).setAlpha(0.22).setScale(0.42, 0.14).setVisible(vis)));
@@ -767,7 +845,7 @@ export class AvatarView {
       for (const f of this.fog) f.destroy();
       this.fog = [];
     }
-    if (look.includes("feet_flowers")) {
+    if (fl.includes("feet_flowers")) {
       if (!this.flowers.length) {
         for (let i = 0; i < FLOWER_POOL; i++) {
           this.flowers.push(this.scene.add.image(0, 0, TEX.avFootFlower, i % 3).setDepth(DEPTH.decal + 2).setVisible(false));
@@ -804,7 +882,7 @@ export class AvatarView {
     this.wornTitle = id;
     // 11/16 1위·명예 갈래 칭호: 반짝이는 발자국 (매니저 전용 칭호는 능력이 없어 매니저 표시와 상관없다)
     // 11/16 발 칸 꾸미기(발자국 아이템)를 끼고 있으면 그 발자국만 보이게 별가루는 쉰다 (setLook이 look을 먼저 바꾸고 여기를 부른다)
-    const feet = this.look.some((i) => itemById(i)?.slot === "feet");
+    const feet = this.look.some((i) => itemById(i)?.slot === "feet") || !!this.cook?.current.foot;
     const spark = !this.reduced && !feet && titlePerk(id).sparkle;
     if (spark) this.titleSparkle ??= new TitleSparkle(this.scene);
     else if (this.titleSparkle) {
@@ -834,6 +912,9 @@ export class AvatarView {
   /** 닉네임 꾸미기 (착용 목록에서 이름 글자·이름표 바탕판). 없으면 원래 이름표 색으로 */
   private setNameStyle(look: readonly string[]): void {
     const ref = nameStyleRef(look);
+    // 12/1 요리 이름 글자 버프 (금빛 이름 …): 보이는 동안은 닉네임 글자 꾸미기 대신 (바탕판은 그대로)
+    const ckName = this.cook?.current.name;
+    if (ckName && nameColorSpec(`ck:${ckName}`)) ref.color = `ck:${ckName}`;
     if (!hasNameStyle(ref)) {
       this.nameFx?.destroy();
       this.nameFx = null;
@@ -914,7 +995,7 @@ export class AvatarView {
   }
 
   private lieDown(): void {
-    const key = hammockLieKey(this.texKey, this.hammockSkin);
+    const key = hammockLieKey(this.baseKey, this.hammockSkin);
     if (!this.scene.textures.exists(key)) {
       const lie = hammockLieSheet(this.body, this.color, this.look, this.hammockSkin);
       addCanvasTexture(this.scene, key, { canvas: lie.grid.toCanvas(), frameW: HAMMOCK_W, frameH: HAMMOCK_H });
@@ -934,7 +1015,7 @@ export class AvatarView {
   /** 3번 집 안 자세 그림으로 (프레임 크기·원점이 아바타와 같다) */
   private indoorPose(kind: IndoorPose): void {
     if (this.lying) this.getUp("idle", this.dir);
-    const key = indoorPoseKey(this.texKey, kind, this.lieCover);
+    const key = indoorPoseKey(this.baseKey, kind, this.lieCover);
     if (!this.scene.textures.exists(key)) {
       addCanvasTexture(this.scene, key, { canvas: indoorPoseSheet(kind, this.body, this.color, this.look, this.lieCover).toCanvas(), frameW: POSE_W, frameH: POSE_H });
     }
@@ -996,6 +1077,8 @@ export class AvatarView {
    * 바닥에는 높이에 따라 작아지는 그림자를 남긴다. 바뀐 원점 차이를 돌려준다 (물리 바디 보정용).
    */
   setHop(h: number, shadowScale: number): number {
+    // 12/1 요리 버프 「점프 높이 1.5배」 (그림만 — 발 위치·물리 바디는 그대로)
+    if (h > 0 && this.cook) h *= this.cook.jumpMul;
     const prev = this.hop;
     this.hop = h;
     const s = this.sprite;
@@ -1101,8 +1184,15 @@ export class AvatarView {
       this.apply(this.state, this.dir, now);
     }
 
-    // ── 상태 연출 ──
+    // 12/1 요리 버프: 끝난 것 빼기 (다음 끝나는 시각 전엔 바로 돌아간다) · 걸음걸이 자세 · 몸 크기
+    const ck = this.cook;
+    if (ck && ck.refresh(Date.now())) this.cookChanged();
     const st = this.state;
+    const ckSize = ck ? ck.size : NO_SIZE;
+    const walkOn = !!ck && (st === "idle" || st === "walk" || st === "run" || st === "jump") && !this.mountedIn(st);
+    const wp = walkOn ? ck!.walk(now, st === "walk" || st === "run", st === "run", this.dir === DIR.right ? 1 : this.dir === DIR.left ? -1 : 0) : NO_WALK;
+
+    // ── 상태 연출 ──
     if (st === "hang") {
       const sway = this.reduced ? 0 : Math.round(Math.sin(now / 650) * 1);
       this.setPose(sway, HANG_LIFT);
@@ -1113,7 +1203,7 @@ export class AvatarView {
       const sn = Math.sin(ph);
       this.setPose(0, -Math.round(sn * (this.reduced ? 1 : SWING_AMP)));
       const sc = Math.round((1 + (this.reduced ? 0.02 : 0.07) * sn) * 50) / 50;
-      if (s.scaleX !== sc) s.setScale(sc);
+      if (s.scaleX !== sc * ckSize.sx || s.scaleY !== sc * ckSize.sy) s.setScale(sc * ckSize.sx, sc * ckSize.sy);
       const f = sn > 0 ? 0 : 1;
       if (f !== this.swingFrame && now >= this.gestureUntil) {
         this.swingFrame = f;
@@ -1165,7 +1255,7 @@ export class AvatarView {
       // 타는 펫 등 위로 들어 올린다 (걸으면 발걸음에 맞춰 1px 출렁 — 미끄러지는 잉어는 몸이 그대로라 출렁이지 않는다)
       const bob = (st === "walk" || st === "run") && !this.reduced && riderBobs(this.mountPet) ? Math.floor(now / (st === "run" ? 90 : 140)) % 2 : 0;
       this.setPose(0, riderLift(this.mountPet) + bob);
-    } else this.setPose(0, 0);
+    } else this.setPose(wp.dx, wp.dy);
     if (this.altFrame >= 0 && st !== "boat" && st !== "seesaw" && st !== "trampoline" && st !== "carousel" && st !== "ferris" && st !== "balloon" && st !== "bumper") this.altFrame = -1;
     // 11/15 취기 2↑: 걸을 때 몸이 좌우로 휘청 (발 위치·이동은 그대로, 움직임 줄이기면 작게)
     const sway = this.drunk >= 2 && (st === "walk" || st === "run") ? (this.reduced ? 2 : this.drunk >= 3 ? 7 : 4.5) * Math.sin(now / (st === "run" ? 120 : 170)) : 0;
@@ -1174,14 +1264,19 @@ export class AvatarView {
     // 앉거나 탄 사람은 휘청 없이 (자리에서 떨어뜨리지 않는다 — 퍽·눈만)
     const steady = st === "idle" || st === "walk" || st === "run" || st === "jump";
     const wob = steady && !this.mountedIn(st) && wt >= 0 && wt < SNOW_WOBBLE_MS ? this.wobbleSide * (this.reduced ? 3 : 11) * Math.sin((wt / SNOW_WOBBLE_MS) * Math.PI * 2.5) * (1 - wt / SNOW_WOBBLE_MS) : 0;
-    const angle = sway + wob;
+    const angle = sway + wob + wp.angle;
     if (s.angle !== angle) s.setAngle(angle);
     // 11/15 바베큐로 커진 배율 (부드럽게 커지고 줄어든다)
     if (this.big !== this.bigGoal) {
       this.big += (this.bigGoal - this.big) * Math.min(1, dt / (this.reduced ? 60 : 260));
       if (Math.abs(this.big - this.bigGoal) < 0.005) this.big = this.bigGoal;
     }
-    if (st !== "swing" && s.scaleX !== this.big) s.setScale(this.big);
+    // 12/1 요리 몸 크기·걸음걸이 (발바닥 원점 기준이라 발은 그대로 땅에)
+    const gx = this.big * ckSize.sx * wp.sx;
+    const gy = this.big * ckSize.sy * wp.sy;
+    if (st !== "swing" && (s.scaleX !== gx || s.scaleY !== gy)) s.setScale(gx, gy);
+    /** 세로 배율 (이름표·몸 꼭대기 높이) */
+    const ky = this.big * ckSize.sy;
 
     s.setDepth(this.depthOverride ?? s.y);
     const sitLift = st === "sitGround" ? 3 : st === "sitChair" ? 1 : 0;
@@ -1194,17 +1289,22 @@ export class AvatarView {
     // 24번 벤치 상태 아이콘이 있으면 머리와 이름표 사이에 끼운다 (그만큼 이름표를 올린다)
     // 11/15 바베큐로 커지면 (몸·날개·우산 중 가장 높은 꼭대기)가 커진 만큼 더 올린다 → 칭호·1위 배지·말풍선도 이름표를 따라 올라간다
     // 11/16 앉아서 낮아진 머리도 커진 만큼 (원래 크기에선 그대로)
-    const sitLiftB = this.big === 1 ? sitLift : Math.round(sitLift * this.big);
-    const labelY = headY - this.labelGap + sitLiftB + waterDrop - armsUp - Math.round((this.big - 1) * (this.labelGap - 2));
+    const sitLiftB = ky === 1 ? sitLift : Math.round(sitLift * ky);
+    const labelY = headY - this.labelGap + sitLiftB + waterDrop - armsUp - Math.round((ky - 1) * (this.labelGap - 2));
     // 오라(착용·전용)를 그릴 몸 자리 — 모든 자세에서 보이게 (auraFrame)
     const af = this.auraFrame(st, s.y, headY, labelY, waterDrop, sitLiftB, armsUp);
     const moodLift = this.moodFx?.lift(st) ?? 0;
+    // 12/1 요리 머리 위 아이콘: 머리와 이름표 사이 (벤치 상태 아이콘이 있으면 그것이 먼저 — 요리 아이콘은 쉰다).
+    // 땅에 앉아도 이름표·아이콘을 내리지 않는다 (내리면 후광·우산 같은 높은 머리와 겹친다 — 시안 잘림 검사 규칙)
+    const ckHeadOn = !!ck && !moodLift && ck.headLift > 0 && st !== "dive" && st !== "hammock" && st !== "hang" && st !== "swing" && st !== "lie" && st !== "bath" && !this.lying;
+    const ckDrop = ckHeadOn && st === "sitGround" ? sitLiftB : 0;
+    const ckLift = ckHeadOn ? ck!.headLift + ckDrop : 0;
     // 겹침 풀기 목표(unit.lift)를 부드럽게 따라간다 — 이름표에 붙는 것(바탕판·칭호·배지·말풍선)은 모두 아래에서 이름표 자리 기준으로 놓이므로 함께 움직인다
     const liftGoal = this.unit.lift;
     if (this.liftNow !== liftGoal) {
       this.liftNow = this.reduced || Math.abs(liftGoal - this.liftNow) < 0.5 ? liftGoal : this.liftNow + (liftGoal - this.liftNow) * Math.min(1, dt / LABEL_LIFT_MS);
     }
-    const baseLabelY = labelY - moodLift;
+    const baseLabelY = labelY - moodLift - ckLift;
     this.label.setPosition(Math.round(st === "hammock" ? s.x : s.x - this.poseDx), baseLabelY - Math.round(this.liftNow));
     // 11/22 새싹: 끝나는 시각이 지나면 저절로 없앤다. 있으면 [새싹 이름] 묶음이 머리 가운데 오게 이름을 (새싹 + 간격)의 절반만큼 오른쪽으로
     if (this.sproutUntil && Date.now() >= this.sproutUntil) this.setSprout(0);
@@ -1357,6 +1457,16 @@ export class AvatarView {
     }
 
     this.moodFx?.sync(now, bx, s.y, labelY, this.dir, this.body, this.depthOverride ?? s.y, st, vis, this.big);
+    if (ck) {
+      // 손 흔들기·환호(두 팔이 머리 위로)·꽃 놓기 몸짓 동안은 아이콘만 잠깐 숨긴다 (자리는 그대로 — 이름표가 오르내리지 않게)
+      ck.syncHead(now, bx, labelY - ckDrop, ckHeadOn && vis && now >= this.gestureUntil, fa);
+      const hidden = st === "dive" || st === "hammock" || st === "swim" || st === "hang" || st === "lie" || st === "bath";
+      ck.sync(
+        { now, x: bx, feet: headY, ground: s.y, top: headY - Math.round(this.artTop * ky) + sitLiftB, depth: this.depthOverride ?? s.y, dir: this.dir, moving: (st === "walk" || st === "run") && !this.mountedIn(st), hidden, k: this.big },
+        vis,
+        fa,
+      );
+    }
 
     const speaking = !!this.speech?.active(now);
     // 이름표 높이(height)는 이미 배율이 들어간 월드 높이 (displayHeight는 배율이 한 번 더 곱해져 이름표에 겹쳤다)
@@ -1487,8 +1597,8 @@ export class AvatarView {
    * 매달리기·점프·놀이기구·타는 펫은 들어 올린 몸 아래(headY), 앉기는 낮아진 머리에 맞춘다
    */
   private auraFrame(st: StateName, y: number, headY: number, labelY: number, waterDrop: number, sitLift: number, armsUp: number): { base: number; top: number; dim: number; wide?: number } {
-    // 11/15 바베큐로 커지면 몸 꼭대기도 그만큼 높다
-    const artTop = Math.round(this.artTop * this.big);
+    // 11/15 바베큐로 커지면 몸 꼭대기도 그만큼 높다 (12/1 요리 몸 크기 버프도)
+    const artTop = Math.round(this.artTop * this.big * (this.cook ? this.cook.size.sy : 1));
     if (st === "swim" || st === "dive") return { base: y - WATER_LINE, top: headY - artTop + waterDrop, dim: st === "dive" ? 0.45 : 1 };
     // 타는 펫에 올라탔으면 펫 발밑(땅, 점프하면 같이)을 발밑 줄로, 펫과 사람 전체를 감싸게 넓게 (옆모습은 펫이 길다)
     if (this.mountedIn(st)) {
@@ -1655,6 +1765,7 @@ export class AvatarView {
     this.cfx?.setVisible(v);
     this.dyeFx?.setVisible(v);
     this.moodFx?.setVisible(v);
+    this.cook?.setVisible(v);
     this.staffFx?.setVisible(v);
     this.dexBadge?.setVisible(v);
     this.doingTag?.setVisible(v);
@@ -1741,6 +1852,8 @@ export class AvatarView {
     this.dyeFx = null;
     this.moodFx?.destroy();
     this.moodFx = null;
+    this.cook?.destroy();
+    this.cook = null;
     this.staffFx?.destroy();
     this.staffFx = null;
     for (const f of this.fog) f.destroy();

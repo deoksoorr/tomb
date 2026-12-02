@@ -140,6 +140,8 @@
   pointer-events: none;
 }
 
+/* 12/1 위 흐림(data-less ::before)은 뺐다 — 폰에서 창 머리 아래에 뿌연 띠로 보였다 (운영자). 아래 흐림만 남긴다 */
+
 @keyframes rise {
   from {
     opacity: 0;

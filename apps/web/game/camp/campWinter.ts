@@ -1,7 +1,7 @@
 import { CAMP_CAMPFIRES, CAMP_FIRE, CAMP_PLAZA_R, CAMP_ROAD, CAMP_STREAM_HALF_W, campStreamX } from "@tomb/protocol";
 import { Grid, hash2, mix, rng, vnoise, type Color } from "../sprites/pixel";
 import { ICE, SNOW } from "../sprites/winterArt";
-import { CAMP_BBQ, type CampGround } from "./campLayout";
+import { GRILLS, type CampGround } from "./campLayout";
 
 // 11/17 캠핑장 겨울·크리스마스 판 바닥과 작은 그림 (순수 계산 — Phaser·DOM 없이 테스트한다).
 // 마을 winterGround와 같은 생각: 가을 바닥 색(c0)을 받아 그 자리 바닥 종류에 맞는 겨울 색으로 바꾼다.
@@ -28,7 +28,8 @@ export const CAMP_MELT_SPOTS: readonly { x: number; y: number; r: number }[] = [
   { x: CAMP_FIRE.x, y: CAMP_FIRE.y + 4, r: 70 },
   // 11/26 작은 불 넷 (폭포 다리 앞·불멍 쉼터 둘·펜션 정원 화로대)
   ...CAMP_CAMPFIRES.filter((f) => !f.big).map((f) => ({ x: f.x, y: f.y + 4, r: 22 })),
-  { x: CAMP_BBQ.grill.x, y: CAMP_BBQ.grill.y - 2, r: 22 },
+  // 12/1 그릴 넷
+  ...GRILLS.map((g) => ({ x: g.x, y: g.y - 2, r: 22 })),
 ];
 
 /** 녹은 정도 0(눈) ~ 1(젖은 땅). 경계는 픽셀 디더 (부드러운 번짐 대신) */

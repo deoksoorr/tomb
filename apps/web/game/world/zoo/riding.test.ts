@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { bridge } from "../../bridge";
 import { Riding } from "./Riding";
 
 // 11/17 배·놀이기구·앉기로 저절로 내렸다가 일어나면 같은 펫에 다시 올라탄다 (사용자 피드백)
@@ -134,5 +135,23 @@ describe("올라타기 재전송 간격", () => {
     } finally {
       Date.now = real;
     }
+  });
+});
+
+describe("버스로 다른 맵에 다녀온 뒤 타기 버튼 (12/1 폰에서 못 내리던 문제)", () => {
+  it("자는 동안 다른 장면이 ride:state를 덮어써도, 돌아와 다음 프레임에 지금 상태를 다시 알려요", () => {
+    const village = setup("ns_horse");
+    village.r.toggle();
+    village.r.update();
+    expect(bridge.last("ride:state")).toEqual({ pet: "ns_horse", riding: true, can: true });
+    // 캠핑장·바닷가 장면의 Riding (안 탄 채 시작) → 그 뒤 장면을 닫으며 null
+    const camp = setup("ns_horse");
+    camp.r.update();
+    expect(bridge.last("ride:state")?.riding).toBe(false);
+    camp.r.destroy();
+    expect(bridge.last("ride:state")?.pet).toBeNull();
+    // 마을로 돌아와 다음 프레임
+    village.r.update();
+    expect(bridge.last("ride:state")).toEqual({ pet: "ns_horse", riding: true, can: true });
   });
 });

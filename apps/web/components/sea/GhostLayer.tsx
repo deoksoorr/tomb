@@ -67,18 +67,15 @@ function GhostGlyph({ size }: { size: number }) {
   );
 }
 
-/** 11/18 운영자 유령선 단추: 바닷가에서 운영자에게만. 폭죽 단추와 같은 자리·크기 (variant dock = 아래 줄 동그라미, top = 위쪽 줄 칸) */
-export function GhostStaffButton({ variant = "dock", className }: { variant?: "dock" | "top"; className?: string }) {
+/** 12/01 운영자 유령선 부르기·보내기·시간표대로 (바닷가·운영자). 단추 안 펼친 칸과 폰 위쪽 줄 [운영자] 칸이 같이 쓴다 */
+export function GhostStaffControls() {
   const { me } = useMe();
   const map = useBridgeValue("map:changed")?.map;
   const call = useBridgeValue("sea:ghost:call")?.call ?? null;
   const ch = useBridgeValue("net:status")?.channel ?? null;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const shown = !!me?.staff && map === "sea";
-
-  if (!shown) return null;
+  if (!me?.staff || map !== "sea") return null;
   const set = async (next: GhostCall) => {
     if (ch === null) {
       setMsg("채널에 들어간 뒤에 할 수 있어요");
@@ -96,6 +93,37 @@ export function GhostStaffButton({ variant = "dock", className }: { variant?: "d
       setBusy(false);
     }
   };
+  return (
+    <>
+      <span className={s.title}>운영자 유령선</span>
+      <div className={s.row}>
+        <button type="button" className={s.btn} aria-pressed={call === "on"} disabled={busy} onClick={() => void set("on")}>
+          부르기
+        </button>
+        <button type="button" className={s.btn} aria-pressed={call === "off"} disabled={busy} onClick={() => void set("off")}>
+          보내기
+        </button>
+        <button type="button" className={s.btn} aria-pressed={call === null} disabled={busy} onClick={() => void set(null)}>
+          시간표대로
+        </button>
+      </div>
+      {msg && (
+        <span className={s.msg} role="status">
+          {msg}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** 11/18 운영자 유령선 단추: 바닷가에서 운영자에게만. 폭죽 단추와 같은 자리·크기 (variant dock = 아래 줄 동그라미, top = 위쪽 줄 칸) */
+export function GhostStaffButton({ variant = "dock", className }: { variant?: "dock" | "top"; className?: string }) {
+  const { me } = useMe();
+  const map = useBridgeValue("map:changed")?.map;
+  const [open, setOpen] = useState(false);
+  const shown = !!me?.staff && map === "sea";
+
+  if (!shown) return null;
   const top = variant === "top";
   return (
     <div className={cx(s.wrap, top && s.wrapTop)} role="group" aria-label="운영자 유령선 시험">
@@ -111,23 +139,7 @@ export function GhostStaffButton({ variant = "dock", className }: { variant?: "d
       </button>
       {open && (
         <div className={s.pop}>
-          <span className={s.title}>운영자 유령선</span>
-          <div className={s.row}>
-            <button type="button" className={s.btn} aria-pressed={call === "on"} disabled={busy} onClick={() => void set("on")}>
-              부르기
-            </button>
-            <button type="button" className={s.btn} aria-pressed={call === "off"} disabled={busy} onClick={() => void set("off")}>
-              보내기
-            </button>
-            <button type="button" className={s.btn} aria-pressed={call === null} disabled={busy} onClick={() => void set(null)}>
-              시간표대로
-            </button>
-          </div>
-          {msg && (
-            <span className={s.msg} role="status">
-              {msg}
-            </span>
-          )}
+          <GhostStaffControls />
         </div>
       )}
     </div>

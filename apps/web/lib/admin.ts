@@ -115,7 +115,20 @@ export function applyAdminAction(store: GraveStore, id: string, action: AdminAct
       return store.resetReports(id);
     case "delete":
       return deleteGrave(store, id);
+    case "permanent":
+      return setPermanent(store, id, true);
+    case "unpermanent":
+      return setPermanent(store, id, false);
   }
+}
+
+/** 12/2 영구 묘비 지정·해제 (묘비 JSON에 permanent — 숨김·꾸미기·반응 수는 저장소가 따로 지킨다). 없으면 false */
+export async function setPermanent(store: GraveStore, id: string, on: boolean): Promise<boolean> {
+  const rec = await store.get(id);
+  if (!rec) return false;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { flowers, revives, hidden, decor, permanent, ...grave } = rec;
+  return store.update(on ? { ...grave, permanent: true } : grave);
 }
 
 /** 성불한 묘비 (숨김 포함) 한 쪽 */

@@ -5,6 +5,7 @@ import { packDye, packItemDye, sanitizeItemDye, unpackWireDye, type AvatarDye } 
 import { bbqItem, DRUNK_MAX, DRUNK_STEP_MS, isBbqId, type BbqItemId } from "./bbq";
 import { GOBLIN_POINTS_CAP } from "./npc";
 import { isRaftNum, RAFT_RENEW_WINDOW_MS, RAFT_TICKET_MS } from "./raft";
+import { COOK_FX_MAX_MS, sanitizeCookFx, type CookFx } from "./cookFx";
 
 // Vercel(포인트·가방의 원천)이 서명하고 실시간 서버가 검증하는 짧은 증서. 비밀키는 JOIN_SECRET.
 //  - look: 지금 착용 중인 꾸미기. 실시간 서버는 검증 후 채널에 브로드캐스트한다.
@@ -32,7 +33,9 @@ export type Grant =
    * 11/27 좌대 입장권: ch 채널 n번 좌대를 until(epoch ms)까지 (사기·연장·다시 받기 — 같은 증서를 다시 보내도 그대로 덮어쓸 뿐).
    * 11/29 nonce = 증서마다 새 값 → 실시간 서버가 채널을 건너 한 번만 받는다 (옛 웹이 낸 증서엔 없다 — 그때는 예전처럼)
    */
-  | { kind: "raft"; visitorId: string; ch: number; n: number; until: number; exp: number; nonce?: string };
+  | { kind: "raft"; visitorId: string; ch: number; n: number; until: number; exp: number; nonce?: string }
+  /** 12/1 요리 꾸미기 버프: 먹은 뒤 걸린 꾸미기 버프 목록 전체 (cookFx.ts — 빈 배열이면 다 풀렸다). nonce는 한 번만 */
+  | { kind: "cook"; visitorId: string; ck: CookFx[]; nonce: string; exp: number };
 
 export const GRANT_TTL_SEC = 60;
 /** 증서 최대 길이. 확성기 증서는 닉네임·문장(한글 60자)을 품어 다른 증서보다 길다 */
@@ -133,6 +136,12 @@ export async function verifyGrant(
     return { kind: "bbq", visitorId: g.visitorId, item: g.item, until: g.until, nonce: g.nonce, exp: g.exp };
   }
   if (g.kind === "raft") return raftGrantOf(g, nowSec);
+  // 12/1 요리 꾸미기 버프: 모양이 맞고 끝나는 시각이 (지금 + 가장 긴 버프 + 증서 여유) 안인 것만. 끝난 것은 뺀다
+  if (g.kind === "cook" && Array.isArray(g.ck) && typeof g.nonce === "string" && g.nonce.length > 0 && g.nonce.length <= 32) {
+    const nowMs = nowSec * 1000;
+    if (g.ck.some((x) => !x || typeof x !== "object" || typeof (x as { u?: unknown }).u !== "number" || (x as { u: number }).u > nowMs + COOK_FX_MAX_MS + GRANT_TTL_SEC * 1000)) return null;
+    return { kind: "cook", visitorId: g.visitorId, ck: sanitizeCookFx(g.ck, nowMs - GRANT_TTL_SEC * 1000), nonce: g.nonce, exp: g.exp };
+  }
   return null;
 }
 

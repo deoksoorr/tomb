@@ -60,34 +60,6 @@
   color: #9ad8ff;
 }
 
-/* 터치 화면: 바닷가 물때 줄 (아래 .compactStack 안에서 포인트 이벤트 띠 위에 쌓여요) */
-.tideCompact {
-  height: auto;
-  min-height: 0;
-  padding-block: 3px;
-  font-size: 12px;
-  line-height: 1.35;
-  white-space: nowrap;
-}
-
-/* 11/16 터치 화면: 위 가장자리 바 바로 아래 가운데에 물때 줄 → 포인트 이벤트 띠 순서로 쌓는 묶음.
-   11/17 왼쪽 위 긴급 의뢰 칩·고정 공지 칩(펼치면 넓어진다)과 겹치지 않게 그 높이만큼 내린다.
-   11/22 왼쪽 위 칩은 한 묶음(TopLeftCluster) — 그 맨 아래(--tl-bottom, 화면 기준)보다 아래로 (이 줄은 위 가장자리 바 기준이라 --safe-top을 뺀다).
-   11/25 오른쪽 위 작은 지도를 펼쳐 두면 그 아래로도 (--minimap-bottom — 물때 줄이 지도 왼쪽을 덮었다) */
-.compactStack {
-  position: absolute;
-  top: max(calc(var(--top-h) + 6px), calc(var(--tl-bottom, 0px) - var(--safe-top) + 6px), calc(var(--minimap-bottom, 0px) - var(--safe-top) + 6px));
-  left: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  max-width: calc(100% - 16px);
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-
-
 /* 포인트 배수 이벤트 안내 띠 (PointEventBadge): 채널 줄 아래 가운데, 촛불 색 글자 */
 .event {
   max-width: 100%;
@@ -96,65 +68,14 @@
   pointer-events: none;
 }
 
-/* 터치 화면: 위 가장자리 바 바로 아래 가운데 (바의 배치에 끼지 않게 띄운다). 좁으면 두 줄 */
-/* 11/30 오른쪽 위 작은 지도를 펼치면 그 아래로도 (--minimap-bottom — 세로 폰 마을·캠핑장에서 띠가 지도 왼쪽을 덮었다. 물때 묶음 .compactStack과 같은 규칙) */
-/* 12/01 .event.eventCompact (두 칸): ui.top(높이 고정·한 줄·inline-flex)보다 늘 앞서게 — 실서버 CSS 묶음 순서에서 ui.top이 이겨 띠가 한 줄로 양옆이 잘렸다 */
-.event.eventCompact {
-  position: absolute;
-  top: max(calc(var(--top-h) + 6px), calc(var(--tl-bottom, 0px) - var(--safe-top) + 6px), calc(var(--minimap-bottom, 0px) - var(--safe-top) + 6px));
-  left: 50%;
-  display: block;
-  width: max-content;
-  max-width: min(320px, calc(100vw / var(--uz) - var(--safe-left) - var(--safe-right) - 16px));
+/* 12/01 데스크톱: 위 가운데 칸이 좁으면(좁은 창) 띠가 한 줄로 양옆이 잘렸다 → 줄바꿈해서 두 줄까지 (ui.top의 높이 고정·한 줄보다 앞서게 두 칸 선택자) */
+.hud .event {
   height: auto;
-  min-height: 0;
+  min-height: var(--top-h);
   padding-block: 4px;
-  transform: translateX(-50%);
-  font-size: 12px;
   line-height: 1.35;
   white-space: normal;
   text-align: center;
-}
-
-/* 12/01 바닷가: 물때 줄(.compactStack, 같은 top)이 있으면 그 아래로 (물때 줄 높이 약 23px + 4px) */
-:root:has(.tideCompact) .event.eventCompact {
-  top: calc(max(calc(var(--top-h) + 6px), calc(var(--tl-bottom, 0px) - var(--safe-top) + 6px), calc(var(--minimap-bottom, 0px) - var(--safe-top) + 6px)) + 27px);
-}
-
-/* 12/01 터치 화면: 띠는 처음 8초(POINT_EVENT_PEEK_MS)만 — 끝 0.5초 동안 흐려지고, 그 뒤엔 작은 「2배」 칩만 남는다 (누르면 다시 8초) */
-.eventPeek {
-  animation: eventPeekOut 8s linear forwards;
-}
-
-@keyframes eventPeekOut {
-  0%,
-  93.75% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-/* 12/01 접힌 「2배」 칩: 위 가장자리 바(GameShell .touchBar, flex) 안에서 채널 줄(.line) 바로 왼쪽 — 화면 가운데 월드 위에 떠 있지 않게.
-   DOM은 채널 줄 뒤(채널 줄이 바의 둘째 칸 규칙을 그대로 받게)라 order로 앞에 놓고, margin-left:auto로 오른쪽 묶음에 붙인다 */
-.eventChip {
-  order: 1;
-  flex: none;
-  margin-left: auto;
-  width: auto;
-  padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-  pointer-events: auto;
-  cursor: pointer;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .eventPeek {
-    animation: none;
-  }
 }
 
 .banner {
@@ -191,6 +112,41 @@
   max-width: 100%;
 }
 
+/* 12/01 데스크톱: 알림 줄은 왼쪽 아래 채팅창(왼쪽 가장자리부터 --dock-w) 오른쪽에서 시작한다 — 가운데 두면 좁은 창에서 채팅 글을 덮었다.
+   알림 묶음은 아래 가운데 칸(.bottomCenter)의 오른쪽 끝에 붙이고, 폭은 채팅창 오른쪽 끝 + 12px까지 */
+@media (pointer: fine) {
+  .toasts {
+    justify-self: end;
+    justify-items: end;
+    max-width: calc(50vw / var(--uz) + 50% - var(--safe-left) - var(--dock-w, 520px) - 12px);
+  }
+}
+
+/* 12/01 데스크톱: 바닷가 [바다 보기] 단추(아래 가운데 +84px)가 떠 있으면 알림은 그 위로 */
+@media (pointer: fine) {
+  :root:has([data-sea-view]) .toasts {
+    margin-bottom: 72px;
+  }
+}
+
+/* 12/01 세로 폰: 알림 줄은 오른쪽 행동 단추 세로줄([타기]·[눈 던지기]·[달리기], 오른쪽에서 약 80px) 왼쪽에서 끊는다 — 고블린·2배 알림이 [타기]를 덮었다 */
+@media (pointer: coarse) and (min-height: 521px) {
+  .toasts {
+    justify-self: start;
+    justify-items: start;
+    max-width: calc(100% - 88px);
+  }
+
+  .toast {
+    text-align: left;
+  }
+
+  /* 바닷가 [바다 보기] 단추가 같은 줄(--hud-bottom 가운데)에 떠 있으면 알림은 그 위로 */
+  :root:has([data-sea-view]) .toasts {
+    margin-bottom: 52px;
+  }
+}
+
 .toast {
   max-width: 100%;
   padding: 8px 14px;
@@ -225,9 +181,8 @@
   }
 }
 
-/* 터치 화면 위 가장자리 바: 채널·날씨 한 줄 (높이·패널·글자 크기는 ui.top). 12/01 order 2 — 접힌 「2배」 칩(order 1)이 바로 왼쪽에 */
+/* 터치 화면 위 가장자리 바: 채널·날씨 한 줄 (높이·패널·글자 크기는 ui.top) */
 .line {
-  order: 2;
   min-width: 0;
   max-width: 100%;
   border: 0;
@@ -274,42 +229,4 @@
 
 .lineText .weatherOff::after {
   content: none;
-}
-
-/* 11/30 가로 폰에서 작은 지도를 펼치면 지도가 [지도] 단추 왼쪽에 놓여(Minimap.module.css) 아래 끝이 올라갔다 →
-   가운데 물때 줄이 지도 아래(--minimap-bottom)로 내려오면 왼쪽 채팅 기록 상자(38vw)와 겹쳤다. 펼친 동안은 지도 바로 아래, 지도 오른쪽 끝에 맞춘다
-   (지도 왼쪽 위 과자 칸·오른쪽 [타기] 세로줄과도 떨어진다) */
-@media (pointer: coarse) and (max-height: 520px) {
-  /* 11/30 포인트 이벤트 띠: 가로 폰에선 칩 묶음 아래 가운데 띠가 왼쪽 채팅 기록·오른쪽 과자 칸·펼친 지도·[앉기] 중 하나에 늘 닿았다 (높이 360px)
-     → 맨 위 가장자리 바 가운데 빈칸([메뉴]·음악·설정과 채널 줄 사이)에 한 줄로. 물때 묶음 안에 있어도 따로 놓는다 */
-  /* 12/01 한 줄로만 (두 줄이면 바 아래 칩 묶음까지 내려왔다) — 넘치면 말줄임 */
-  .event.eventCompact,
-  :root:has(.tideCompact) .event.eventCompact {
-    position: fixed;
-    top: calc(var(--safe-top) + 8px);
-    left: 50%;
-    max-width: calc(100vw - 2 * (var(--safe-left) + 180px));
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    transform: translateX(-50%);
-  }
-
-  /* 11/30 물때 줄: 가운데에 두면 왼쪽 위 칩 묶음이 두 줄이 될 때(--tl-bottom이 내려가면) 따라 내려가 왼쪽 채팅 기록 상자(왼쪽 12px부터 38vw, ChatLog.module.css)에 닿았다.
-     → 높이는 그대로 칩 묶음 맨 아래(--tl-bottom)를 따라가고, 가로는 채팅 기록 상자 오른쪽 끝 + 8px부터 (몇 줄이 되든 채팅 기록과 가로로 떨어진다).
-     띠를 고정 위치로 빼려면 이 묶음이 transform을 쓰지 않아야 한다 (transform이 있으면 fixed 기준이 묶음이 된다 — 띠 자신의 transform은 괜찮다) */
-  .compactStack {
-    left: calc(12px + min(300px, 38vw / var(--uz)) + 8px - var(--safe-left));
-    right: auto;
-    align-items: flex-start;
-    transform: none;
-  }
-
-  :root:has(canvas[data-minimap]) .compactStack {
-    top: calc(var(--minimap-bottom, 0px) - var(--safe-top) + 6px);
-    right: calc(100vw - var(--safe-right) - var(--minimap-left, 0px) - var(--minimap-w));
-    left: auto;
-    align-items: flex-end;
-    transform: none;
-  }
 }

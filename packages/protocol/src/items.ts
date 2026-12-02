@@ -53,6 +53,8 @@ export type ItemDef = {
   invite?: true;
   /** 11/20 별자리 잇기(망원경) 전용 「유성우 오라」: 상점 목록에 없고 사거나 팔거나 선물할 수 없다. 맑은 밤 판에서 아주 드물게 영구로 떨어진다 (web lib/rpg/meteorDrop) */
   stargaze?: true;
+  /** 12/3 이야기 보상 꾸미기 (2장 「조개껍데기 목걸이」): 상점·교환소에 없고 사거나 팔 수 없다. 그 장을 끝내면 선물함으로 영구로 한 번 (web lib/storyServer) */
+  story?: true;
   /** 11/27 캠핑장 좌대 전용 코디: 상점·교환소에 없고 살 수 없다. 내 좌대 자동 낚시로 한 마리 걸릴 때 아주 드물게 7일·30일·영구로 나온다 (protocol raft.ts RAFT_GEAR · web lib/raft/gear) */
   raft?: true;
   /**
@@ -693,6 +695,8 @@ export const ITEMS: readonly ItemDef[] = [
   { id: "u_hat_siren", kind: "cosmetic", slot: "head", grade: "rare", name: "사이렌 모자", desc: "긴급 의뢰 무작위 꾸미기에서 아주 드물게 나오는 모자. 머리 위 경광등이 빙글빙글 돌아요.", price: 0, durationMs: COSMETIC_DURATION_MS, urgent: true },
   // 11/19 친구 초대 한정 (상점·교환소에 없다 — 추천 보상 선물함으로 영구). 그림: 손 avatarGear.ts · 아이콘 itemIcons.ts · 불빛 cosmeticFx.ts
   { id: "inv_hand_lantern", kind: "cosmetic", slot: "hand", grade: "rare", name: "마중 등불", desc: "친구를 마을로 데려온 이웃이 드는 초롱. 두 사람의 하트가 따뜻하게 빛나요.", price: 300, durationMs: COSMETIC_DURATION_MS, invite: true },
+  // 12/3 이야기 2장 「물때를 기다리는 법」 보상 (상점·교환소에 없다 — 2장을 끝내면 조개 할매가 선물함으로 영구, web lib/storyServer). 그림 web game/sprites/themeGear.ts
+  { id: "neck_seashell", kind: "cosmetic", slot: "neck", grade: "rare", name: "조개껍데기 목걸이", desc: "조개 할매가 손주 졸업식 날 걸어 주려고 꿴 목걸이. 걸고 다니면 바닷바람이 좀 덜 차요.", price: 200, durationMs: COSMETIC_DURATION_MS, story: true },
   // 11/20 별자리 잇기 전용 전설 오라 (상점·교환소·유령선에 없다 — 맑은 밤 판에서 아주 드물게 영구로, web lib/rpg/meteorDrop). 그림 web game/sprites/meteorFx.ts
   { id: "st_meteor", kind: "cosmetic", slot: "aura", grade: "legend", name: "유성우 오라", desc: "망원경으로 오래 들여다본 사람에게만 떨어지는 별똥별 부스러기예요. 머리 위로 작은 별똥별이 가끔 스쳐 가요.", price: 1500, durationMs: COSMETIC_DURATION_MS, stargaze: true },
   // 11/27 캠핑장 좌대 전용 코디 (상점·교환소에 없다 — 내 좌대 자동 낚시로 7일·30일·영구, protocol raft.ts RAFT_GEAR · web lib/raft/gear). 그림 web game/sprites/raftGear.ts
@@ -831,8 +835,8 @@ export function styleItemId(id: string): string | null {
 export const SHOP_KINDS: readonly ItemKind[] = ["cosmetic", "graveStyle", "dye"];
 /** 상점 목록에 나오는지. 펫은 상점에서 팔지 않는다 (동물원 사육사에게서 영구로만 — ZOO_PETS) */
 /** 11/19 계절 한정 세트(seasonSet)도 잡화점에 없다 (계절 보따리상에서만 — SEASON_SETS). 11/22 붕어빵 수레 한정(alley)도 */
-export function isShopListed(item: Pick<ItemDef, "kind"> & { slot?: CosmeticSlot; staff?: true; champ?: true; chair?: true; quest?: true; urgent?: true; ghost?: true; event?: true; invite?: true; stargaze?: true; seasonSet?: string; alley?: true; raft?: true; select?: true }): boolean {
-  return SHOP_KINDS.includes(item.kind) && item.slot !== "pet" && !item.staff && !item.champ && !item.chair && !item.quest && !item.urgent && !item.ghost && !item.event && !item.invite && !item.stargaze && !item.seasonSet && !item.alley && !item.raft && !item.select;
+export function isShopListed(item: Pick<ItemDef, "kind"> & { slot?: CosmeticSlot; staff?: true; champ?: true; chair?: true; quest?: true; urgent?: true; ghost?: true; event?: true; invite?: true; stargaze?: true; story?: true; seasonSet?: string; alley?: true; raft?: true; select?: true }): boolean {
+  return SHOP_KINDS.includes(item.kind) && item.slot !== "pet" && !item.staff && !item.champ && !item.chair && !item.quest && !item.urgent && !item.ghost && !item.event && !item.invite && !item.stargaze && !item.story && !item.seasonSet && !item.alley && !item.raft && !item.select;
 }
 /** 12월 크리스마스 이벤트 한정인지 (상점·포인트로 살 수 없다 — 선물상자에서만) */
 export function isEventItem(id: unknown): boolean {
@@ -1400,6 +1404,17 @@ export const TITLE_IDS = [
   "t_ssLounge",
   "t_ssYacht",
   "t_ssVip",
+  // 12/1 요리 숙련도 (web lib/cooking/catalog COOK_TITLES): 냄비 들고 온 유령 · 동네 맛집 사장 · 마을 셰프 · 야근 식당 주방장 · 별 셋 주방장
+  "t_cook30",
+  "t_cook150",
+  "t_cook500",
+  "t_cook1200",
+  "t_cook3000",
+  // 12/2 이야기 1장 「신규 입주 교육」 끝 (= 첫 걸음 큰 선물 — web lib/story1): 출근 첫날부터 퇴근함
+  "t_story1",
+  // 12/3 이야기 3장 「언젠가는 오늘」·4장 「회장님의 퇴근」 끝 (web lib/story): 연차 소진 완료 · 사직서 수리 완료 (2장 보상은 꾸미기라 칭호 없음)
+  "t_story3",
+  "t_story4",
 ] as const;
 export type TitleId = (typeof TITLE_IDS)[number];
 const titleSet = new Set<string>(TITLE_IDS);

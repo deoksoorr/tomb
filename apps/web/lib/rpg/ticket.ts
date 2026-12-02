@@ -3,6 +3,7 @@ import { DIFFICULTIES, GAME_KINDS, HUNT_ZONES, isTowerZoneId, isZoneId, type Dif
 import { RUN_TIERS, type RunTier } from "./endgame";
 import { isDeal } from "./dealCap";
 import { isCheckpoint } from "./tower";
+import { okRunFood, type RunFood } from "./foodRun";
 import type { Drop } from "./types";
 
 // 런 티켓: 서버가 판을 시작할 때 서명해 주고, 끝낼 때 그대로 돌려받는다.
@@ -39,6 +40,8 @@ export type TicketClaims = {
   pt?: Record<string, number>;
   /** 11/26 야근 빌딩 판 시작 레벨 (엘리베이터 판 — cards runLevelBase). 없으면 0레벨부터 (옛 티켓) */
   rb?: number;
+  /** 12/1 판 시작 때 걸려 있던 요리 버프 (lib/rpg/foodRun — 서버가 요리 저장소에서 읽었다). 경험치·최대 피해 검사에 쓴다 */
+  fb?: RunFood;
 };
 
 /** 물약 수 형식 (종류 20개까지, 개수 0..9999 정수) */
@@ -93,7 +96,8 @@ export async function verifyTicket(secret: string, token: string): Promise<Ticke
       (c.gp === undefined || (typeof c.gp === "number" && c.gp >= 1 && c.gp <= 40)) &&
       (c.dm === undefined || isDeal(c.dm)) &&
       (c.pt === undefined || okPotions(c.pt)) &&
-      (c.rb === undefined || (Number.isInteger(c.rb) && c.rb >= 0 && c.rb <= 10_000 && c.tw !== undefined));
+      (c.rb === undefined || (Number.isInteger(c.rb) && c.rb >= 0 && c.rb <= 10_000 && c.tw !== undefined)) &&
+      (c.fb === undefined || okRunFood(c.fb));
     return ok ? c : null;
   } catch {
     return null;

@@ -50,7 +50,8 @@ export function pickInteraction(i: InteractInput): Interaction {
   const obj = nearestObject(i.objects, i.px, i.py);
   const gd = i.grave ? i.grave.dist : Infinity;
   const sd = i.seat ? Math.hypot(i.seat.x - i.px, i.seat.y - i.py) : Infinity;
-  const od = obj ? obj.dist : Infinity;
+  // 12/1 모닥불 요리 자리는 둘레 통나무 의자보다 먼저 (앉기는 X·[앉기] — 캠핑장 집 문과 같은 규칙)
+  const od = obj ? (obj.obj.kind === "cook" ? 0 : obj.dist) : Infinity;
   if (i.grave && gd <= sd && gd <= od) return { kind: "grave", graveId: i.grave.id };
   if (i.seat && sd <= od) return { kind: "seat", seat: i.seat };
   if (obj) return { kind: "object", obj: obj.obj };

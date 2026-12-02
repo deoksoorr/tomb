@@ -25,8 +25,11 @@ export type ScopeSpot = {
 const telescope = (id: string, x: number, y: number, name: string): ScopeSpot => ({ id, kind: "telescope", x, y, ax: x, ay: y + 10, name });
 const binocular = (id: string, x: number, y: number, name: string): ScopeSpot => ({ id, kind: "binocular", x, y, ax: x, ay: y - 10, name });
 
-/** 캠핑장 별 망원경 — 11/26 폭포 계곡 개편 때 전망대와 함께 없앴어요 (별자리 미션·퀘스트에 묶인 것 없음). 자리 목록만 남겨 둬요 */
-export const CAMP_SCOPES: readonly ScopeSpot[] = [];
+/**
+ * 캠핑장 별 망원경 — 11/26 폭포 계곡 개편 때 전망대와 함께 없앴다가, 12/3 이야기 3장(별자리 1개)으로 별바라기가 별 보는 자리
+ * (계곡 전망 다리 — camp.ts CAMP_VIEW_BRIDGE) 곁에 하나 다시 세웠어요. 화면 game/camp/CampScene이 바닷가처럼 StarScopes로 그림·충돌·E를 맡아요
+ */
+export const CAMP_SCOPES: readonly ScopeSpot[] = [telescope("scope:stargirl", 708, 392, "별바라기 망원경")];
 
 /**
  * 바닷가 동전 망원경. 11/16 r19 사용자 "바닷가 별자리는 어디서 해? 안 보여" → 눈에 띄는 자리로:

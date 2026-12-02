@@ -2,7 +2,8 @@ import { z } from "zod";
 import { T_NODE_IDS } from "./transcendTree";
 // 11/30 옵션 고정 id는 세트 장비 옵션 표에서 (11/19에 더한 t 명중·f 물공 피해·g 마공 피해가 빠져 「잘못된 옵션」이 나던 것)
 import { SG_OPT_IDS, type SgOpt } from "./setGear";
-import { CARD_IDS, MAX_PICKS } from "./cards";
+import { CARD_IDS, MAX_PICKS, type CardId } from "./cards";
+import { FAV_CARD_IDS, FAV_CARD_MAX } from "./cardAuto";
 import { STAT_MAX } from "./formulas";
 import { DIFFICULTIES, GAME_KINDS, GEAR_SLOTS, HOTBAR_SIZE, MONSTER_IDS, POTION_MAX_STACK, SKILLS, STAT_KEYS, ZONE_IDS, type SkillId } from "./catalog";
 
@@ -96,6 +97,14 @@ export const CharacterActionSchema = z.discriminatedUnion("type", [
   // 11/19 초월 수련: 한 칸 1랭크 올리기 · 모두 되돌리기(무료)
   z.object({ type: z.literal("tlearn"), node: z.enum(T_NODE_IDS) }),
   z.object({ type: z.literal("treset") }),
+  // 12/2 야근 빌딩 즐겨찾기 카드 (자동으로 고를 때 먼저). 물러난 카드·모르는 카드는 거절, 같은 카드는 한 번만
+  z.object({
+    type: z.literal("favCards"),
+    ids: z
+      .array(z.enum(FAV_CARD_IDS as [CardId, ...CardId[]]))
+      .max(FAV_CARD_MAX)
+      .transform((a) => [...new Set(a)]),
+  }),
   // 능력치 초기화: cost = 화면에 보인 비용 (스킬 초기화와 같은 방식. 예전 화면은 cost 없이 보냈다 → 0으로 읽는다)
   z.object({ type: z.literal("resetStats"), cost: z.number().int().min(0).max(10_000).default(0) }),
 ]);

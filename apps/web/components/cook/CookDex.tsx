@@ -1,0 +1,199 @@
+"use client";
+
+/* eslint-disable @next/next/no-img-element -- 캔버스로 만든 dataURL 픽셀아트라 next/image 최적화가 필요 없다 */
+import { useEffect, useMemo, useState } from "react";
+import { foodSilhouetteUrl } from "@/game/sprites/foodArt";
+import { COOK_GRADE_LABEL, COOK_GRADES, COOK_TITLES, COOK_XP, COOK_XP_DAILY_PER_RECIPE, cookPerkOf, cookPerkText, type CookGrade, type CookTitle } from "@/lib/cooking/catalog";
+import { madeKinds } from "@/lib/cooking/rules";
+import { buffNamesText, descOf } from "@/lib/cooking/copy";
+import { bookEntries, foundCount, pct, recipeIngText, titleProgress } from "@/lib/cooking/view";
+import { useMe } from "@/lib/hooks/useMe";
+import { titleOfLook } from "@tomb/protocol";
+import { cx } from "../ui/cx";
+import ui from "../ui/ui.module.css";
+import s from "../forage/forage.module.css";
+import FoodIcon from "./FoodIcon";
+import { cookStore, useCook } from "./cookStore";
+import c from "./CookDex.module.css";
+
+// 12/1 도감 [요리] 칸 (시안 2d): 요리 경험치·다음 칭호 막대, 요리 칭호 5단계(달았을 때만 효과), 등급별 레시피 칸(모르는 것은 실루엣).
+// 레시피별 성공 확률(등급 고정 + 칭호)·대성공·만든 수는 칸을 누르면 아래 자세히에.
+
+const TITLE_GRADE: Record<CookTitle["grade"], string> = {
+  bronze: "일반",
+  silver: "희귀",
+  gold: "영웅",
+  legend: "전설",
+  mythic: "신화",
+};
+const ymd = (d: string) => (d.length === 8 ? `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6)}` : d);
+const n = (x: number) => x.toLocaleString("ko-KR");
+
+export default function CookDex() {
+  const { state, error } = useCook();
+  const { me } = useMe();
+  const [sel, setSel] = useState<string | null>(null);
+  useEffect(() => {
+    void cookStore.refresh();
+  }, []);
+  const worn = titleOfLook(me?.equipped?.map((e) => e.itemId));
+  const perk = cookPerkOf(worn);
+  const entries = useMemo(() => (state ? bookEntries(state, perk) : []), [state, perk]);
+  if (!state) return <p className={error ? ui.error : ui.hint}>{error ?? "레시피 북을 펼치는 중…"}</p>;
+
+  const prog = titleProgress(state.xp, state.first);
+  const next = prog.next;
+  const found = foundCount(state.first);
+  const pick = entries.find((e) => e.recipe.id === sel) ?? null;
+  const grades = COOK_GRADES.filter((g) => entries.some((e) => e.recipe.grade === g));
+  const reached = (t: CookTitle) =>
+    state.xp >= t.xp &&
+    (t.rareKinds === undefined || madeKinds(state.first, "rare") >= t.rareKinds) &&
+    (t.legendKinds === undefined || madeKinds(state.first, "legend") >= t.legendKinds);
+
+  return (
+    <div className={c.dex}>
+      {/* 12/1 다른 도감 칸 머리(이름 n/총 · %, 막대, 아래 작은 한 줄)와 같은 모양 */}
+      <div className={s.dexHead}>
+        <div>
+          <span>
+            요리 경험치 {n(state.xp)}
+            {next ? ` / ${n(next.xp)}` : ""}
+          </span>
+          <strong>{pct(prog.ratio)}</strong>
+        </div>
+        <div className={s.track} role="meter" aria-label="다음 요리 칭호까지" aria-valuenow={Math.round(prog.ratio * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <span style={{ width: `${prog.ratio * 100}%` }} />
+        </div>
+        <div className={s.dexReward}>
+          <p>
+            만들어 본 요리 <b>{found}/{entries.length}</b> · {next ? <>다음 칭호 <b>「{next.name}」</b></> : "요리 칭호를 모두 받았어요"}
+          </p>
+        </div>
+      </div>
+      <p className={ui.hint}>
+        만들 때마다 요리 경험치가 {(["basic", "adv", "rare"] as const).map((g) => `${COOK_GRADE_LABEL[g]} ${COOK_XP[g]}`).join(" · ")}씩 올라요. 실패해도 똑같이
+        올라요. 같은 요리는 하루 {COOK_XP_DAILY_PER_RECIPE}번까지만 올라요. 칭호는 가방 [칭호]에서 달았을 때만 효과가 있어요.
+      </p>
+
+      <h4 className={c.h}>
+        요리 칭호 <span>달았을 때만 효과가 있어요</span>
+      </h4>
+      <div className={c.titles}>
+        {COOK_TITLES.map((t) => {
+          const ok = reached(t);
+          const on = worn === t.id;
+          const ratio = Math.min(1, state.xp / t.xp);
+          const extra = [
+            t.rareKinds !== undefined ? `희귀 요리 ${madeKinds(state.first, "rare")}/${t.rareKinds}종` : "",
+            t.legendKinds !== undefined ? `전설 요리 ${madeKinds(state.first, "legend")}/${t.legendKinds}종` : "",
+          ].filter(Boolean);
+          return (
+            <div key={t.id} className={c.title} data-state={on ? "on" : ok ? "got" : undefined}>
+              <div className={c.titleTop}>
+                <b>{TITLE_GRADE[t.grade]}</b>
+                <span>{on ? "달고 있음" : ok ? "받음" : pct(ratio)}</span>
+              </div>
+              <b className={c.titleName}>「{t.name}」</b>
+              <span className={c.perk}>{cookPerkText(t.perk)}</span>
+              <span className={c.need}>
+                {ok ? `경험치 ${n(t.xp)}` : `경험치 ${n(state.xp)} / ${n(t.xp)}`}
+                {!ok && extra.map((x) => <span key={x}>{x}</span>)}
+              </span>
+              <span className={c.bar} aria-hidden="true">
+                <span style={{ width: `${(ok ? 1 : ratio) * 100}%` }} />
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {grades.map((g: CookGrade) => {
+        const list = entries.filter((e) => e.recipe.grade === g);
+        return (
+          <div key={g}>
+            <p className={s.dexGroup}>
+              {COOK_GRADE_LABEL[g]} 요리
+              <span>
+                {list.filter((e) => !!state.first[e.recipe.id]).length}/{list.length}
+              </span>
+            </p>
+            <div className={s.grid}>
+              {list.map((e) => {
+                const i = entries.indexOf(e);
+                const has = !!state.first[e.recipe.id];
+                return (
+                  <button
+                    key={e.recipe.id}
+                    type="button"
+                    className={s.cell}
+                    data-known={has}
+                    aria-pressed={sel === e.recipe.id}
+                    aria-label={e.known ? e.recipe.name : `${i + 1}번 · 아직 모름`}
+                    onClick={() => setSel(e.recipe.id)}
+                  >
+                    <span className={s.num}>{i + 1}</span>
+                    {/* 아직 못 만든 것은 공개 레시피도 실루엣 (김은 빼고) — 만든 것만 그림 */}
+                    {has ? (
+                      <FoodIcon foodId={e.recipe.id} size={32} />
+                    ) : (
+                      <img src={foodSilhouetteUrl(e.recipe.id, 2)} width={32} height={32} alt="" aria-hidden="true" style={{ imageRendering: "pixelated" }} />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+
+      {pick && (
+        <div className={cx(s.detail, !pick.known && s.unknown)} role="status">
+          {pick.known ? (
+            <FoodIcon foodId={pick.recipe.id} size={48} />
+          ) : (
+            <img src={foodSilhouetteUrl(pick.recipe.id, 3)} width={48} height={48} alt="" aria-hidden="true" style={{ imageRendering: "pixelated" }} />
+          )}
+          <div>
+            <h4>{pick.known ? pick.recipe.name : "? ? ?"}</h4>
+            <dl>
+              <dt>등급</dt>
+              <dd>
+                {COOK_GRADE_LABEL[pick.recipe.grade]} 요리 (재료 {pick.recipe.ing.length}개)
+              </dd>
+              {pick.known ? (
+                <>
+                  <dt>재료</dt>
+                  <dd>{recipeIngText(pick.recipe)}</dd>
+                  <dt>버프</dt>
+                  <dd>{buffNamesText(pick.recipe.id)}</dd>
+                  <dt>효과</dt>
+                  <dd className={c.desc}>{descOf(pick.recipe.id)}</dd>
+                  <dt>성공 확률</dt>
+                  <dd>{pct(pick.chance)}</dd>
+                  <dt>대성공</dt>
+                  <dd>{pct(pick.great)}</dd>
+                  <dt>만든 수</dt>
+                  <dd>
+                    {pick.crafts}번 · 성공 {pick.made}번
+                  </dd>
+                  {state.first[pick.recipe.id] && (
+                    <>
+                      <dt>처음</dt>
+                      <dd>{ymd(state.first[pick.recipe.id])}</dd>
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <dt>재료 힌트</dt>
+                  <dd>{pick.hint}</dd>
+                </>
+              )}
+            </dl>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

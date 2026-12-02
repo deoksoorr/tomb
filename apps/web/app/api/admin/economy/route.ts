@@ -28,14 +28,17 @@ export const GET = handler(async (req) => {
   const out: EconomyDay[] = rows.map(({ date, fields }) => {
     const earned: Record<string, number> = {};
     const spent: Record<string, number> = {};
+    // 12/2 관리자 선물로 준 재료·요리 수 (gift:mat·gift:food — 포인트가 아니라 개수)
+    const granted: Record<string, number> = {};
     for (const [k, v] of Object.entries(fields)) {
       if (k.startsWith("earn:")) earned[k.slice(5)] = v;
       else if (k.startsWith("spend:")) spent[k.slice(6)] = v;
       else if (k === "refund") earned.refund = v;
       // 11/22 꾸미기 되팔기 (환불과 따로 센다)
       else if (k === "resell") earned.resell = v;
+      else if (k.startsWith("gift:")) granted[k.slice(5)] = v;
     }
-    return { date, earned, spent };
+    return { date, earned, spent, ...(Object.keys(granted).length ? { granted } : {}) };
   });
   return json<EconomyResponse>({ days: out, ...(totals ? { totals } : {}) });
 });

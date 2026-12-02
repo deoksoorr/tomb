@@ -20,7 +20,7 @@ export function resellKindBlock(itemId: string): string | null {
   // 11/29 셀렉트숍은 한정판이 아니라 늘 같은 목록 (수레가 드물 뿐) — 「한정」이라 하지 않는다
   if (it.select) return SELECT_RESELL_BLOCK;
   if (it.seasonSet || it.alley || it.ghost) return "기간 한정이라 팔 수 없어요.";
-  if (it.event || it.quest || it.urgent || it.champ || it.chair || it.invite || it.stargaze || it.raft || it.staff) return "보상으로 받은 거라 팔 수 없어요.";
+  if (it.event || it.quest || it.urgent || it.champ || it.chair || it.invite || it.stargaze || it.story || it.raft || it.staff) return "보상으로 받은 거라 팔 수 없어요.";
   if (it.slot === "pet") return "펫은 팔 수 없어요.";
   if (!isShopListed(it) || !permanentPrice(itemId)) return "상점에서 파는 꾸미기가 아니라 팔 수 없어요.";
   return null;

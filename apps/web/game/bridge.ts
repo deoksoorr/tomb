@@ -7,7 +7,8 @@ import type { HouseEditState, HouseTool } from "@/game/housing/events";
 import type { PublicHouse, VillageResponse } from "@/lib/housing/types";
 import type { RpgAction, RpgHud, RpgPlay, RunResult } from "@/lib/rpg/types";
 import type { HotAuto } from "@/lib/rpg/hotbar";
-import type { CardChoice, CardOfferView } from "@/lib/rpg/cards";
+import type { ActiveBuff } from "@/lib/cooking/rules";
+import type { CardChoice, CardId, CardOfferView } from "@/lib/rpg/cards";
 import type { ProcView } from "@/lib/rpg/procs";
 import type { ResumeState } from "@/lib/resume";
 import type { ChairPerk } from "@/lib/chairPerks";
@@ -71,6 +72,10 @@ export type GameStartOptions = {
 
 /** Game → UI */
 export type GameEvents = {
+  /** 12/2 프롤로그 준비 결과 (ok=false면 마을 밖·상점 안이라 못 튼다). face = 관리인 얼굴 data URL */
+  "prologue:ready": { ok: boolean; face: string | null };
+  /** 12/2 이야기 대화 창 얼굴: 마을 관리인 앞모습 머리 data URL (story:faceReq에 답한다, sticky) */
+  "story:face": { url: string | null };
   /** Phaser 부팅이 끝나고 월드가 보이기 시작함 */
   ready: undefined;
   /** 휴식 중: 뒤로 가서(다른 탭·다른 창) 게임 루프를 재웠다 → UI가 "휴식 중" 막을 띄운다 (game/backgroundLoop, sticky) */
@@ -234,6 +239,8 @@ export type GameEvents = {
   "rpg:auto": HotAuto;
   /** 11/15 야근 빌딩 능력 카드 고르기 (sticky, null = 닫힘). 게임은 멈춘 채 rpg:cardPick을 기다린다 */
   "rpg:cards": CardOfferView | null;
+  /** 12/2 야근 빌딩 즐겨찾기 카드 (sticky, HuntLobby가 캐릭터에서 내보낸다) → CardPick 자동 고르기·별 표시 */
+  "rpg:favCards": CardId[];
   /** 11/17 발동형 카드·세트 장비 효과가 터짐 (game/rpg/procToast showProc) → 화면 오른쪽(폰은 위 가운데)에 그 그림을 2초 */
   "rpg:proc": ProcView;
   /** 11/19 숨겨진 5세트 효과가 처음 켜짐 (set = SG_SETS 순번) → 화면이 서버에 발견을 저장한다 (지금 낀 장비로 서버가 확인) */
@@ -277,7 +284,12 @@ export type GameEvents = {
   "snow:cool": { until: number };
   /** 11/15 캠핑장 바베큐 그릴 앞에서 E → 메뉴 창 */
   /** shop = 11/27 캠핑장 매점 알바에게 말을 걸어 연 창 (파는 것은 그릴과 같고 제목만 「캠핑장 매점」) */
-  "camp:bbq:open": { stand: BbqStand; shop?: boolean };
+  /** 12/1 cook = 캠핑장 바베큐 그릴 (간식 수레가 아님) → [사 먹기 | 요리하기] 칸 */
+  "camp:bbq:open": { stand: BbqStand; shop?: boolean; cook?: boolean };
+  /** 12/1 요리하는 곳에서 E → 요리 창 (모닥불·집 부엌 — 바베큐 그릴은 camp:bbq:open의 [요리하기] 칸). 집 부엌은 그 가구 이름 */
+  "cook:open": { where: "bonfire" | "grill" | "kitchen"; name?: string };
+  /** 12/1 가방을 그 칸으로 연다 (요리 결과 [요리 칸 보기]) */
+  "bag:open": { tab?: "cook" };
   // ── 11/27 좌대 입장권 (game/camp/CampRafts ↔ components/camp/RaftBooth·RaftRenew) ──
   /** 좌대 매표소 창구에서 E → 매표소 창 */
   "camp:raft:open": undefined;
@@ -328,6 +340,18 @@ export type GameEvents = {
 
 /** UI → Game */
 export type UiEvents = {
+  /** 12/2 프롤로그 다시 보기 (도감 [이야기] → GameShell) */
+  "prologue:play": { replay: boolean };
+  /** 12/2 이야기 1장 다시 읽기 (도감 [이야기] → components/overlay/StoryTalk) */
+  "story:replay": { ch?: 1 | 2 | 3 | 4 } | undefined;
+  /** 12/2 이야기 대화 창이 관리인 얼굴을 달라고 한다 (WorldScene이 story:face로 답한다) */
+  "story:faceReq": undefined;
+  /** 12/2 프롤로그 시작 (화면 components/overlay/Prologue → 월드 game/world/PrologueWorld). phone = 폰 구도·입자 줄이기 */
+  "prologue:start": { replay: boolean; phone: boolean };
+  /** 12/2 프롤로그 시각(초) — 화면이 시계를 갖고 매 프레임 보낸다 */
+  "prologue:frame": { t: number };
+  /** 12/2 프롤로그 끝 (치우고 되돌리기) */
+  "prologue:stop": undefined;
   /** 11/26 첫 방문 안내(Tutorial)가 떠 있는지 — 장면이 먼저 거는 인사(캠핑장 처음 도착)는 안내가 닫힌 뒤로 미룬다 */
   "tutorial:on": { on: boolean };
   /** 관람차·열기구 탑승 중 [시점 변경하기] (버튼·V): 2D 장면 ↔ 맵 위 보기 */
@@ -418,6 +442,10 @@ export type UiEvents = {
   "staff:selectMark": { mark: { map: string; x: number; y: number } | null };
   /** 11/24 회장님 독대 지난주 1위 혜택 갈래 (sticky, 내 정보 me.chair — 2관왕이면 마을 걷기 +2%, lib/chairPerks chairSpeedAdd). 아니면 null */
   "me:chair": { perk: ChairPerk | null };
+  /** 12/1 내 요리 버프 (sticky — 요리 API 응답이 알린다, lib/cooking/client). 기능 버프 「이동 속도 +10%」는 Player가 마을·캠핑장 걸음에 얹는다 */
+  "me:cookBuffs": { buffs: ActiveBuff[] };
+  /** 12/1 먹은 뒤 걸린 꾸미기 버프 증서 (실시간 서버로 보낸다 — 같은 맵 사람에게도 보이게) */
+  "cook:grant": { grant: string };
   /** 내 도감 100% 배지 (종류별 비트, sticky). 내 캐릭터 이름표 옆에 그린다 (다른 사람에겐 입장 토큰으로 간다) */
   "me:dex": { bits: number };
   /** 11/22 내 새싹 표시가 끝나는 시각 (epoch ms, 0 = 아님, sticky). 실시간 서버 welcome이 알려 준다 → 내 이름표 왼쪽 새싹·내 채팅 줄 */
@@ -634,6 +662,7 @@ type AllEvents = GameEvents & UiEvents;
 type Handler<K extends keyof AllEvents> = (payload: AllEvents[K]) => void;
 
 const STICKY = new Set<keyof AllEvents>([
+  "story:face",
   "firework:show",
   "net:status",
   "graves:set",
@@ -662,6 +691,7 @@ const STICKY = new Set<keyof AllEvents>([
   "me:staff",
   "staff:selectMark",
   "me:chair",
+  "me:cookBuffs",
   "me:dex",
   "me:sprout",
   "whisper:online",
@@ -677,6 +707,7 @@ const STICKY = new Set<keyof AllEvents>([
   "friends:here",
   "house:follow",
   "rpg:cards",
+  "rpg:favCards",
   "urgent:fest",
   "map:concept",
   "urgent:board",

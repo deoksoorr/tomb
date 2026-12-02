@@ -6,6 +6,7 @@ import type { HotAuto } from "./hotbar";
 import type { TNodeId } from "./transcendTree";
 import type { RpgView, RunFinishResponse, RunResult, RunStartResponse, SoldInfo } from "./types";
 import type { GearActionResponse } from "./gearService";
+import type { CardId } from "./cards";
 
 // 브라우저 → 사냥터 API. 실패하면 서버의 한국어 메시지를 담은 ApiRequestError를 던진다 (lib/api의 request).
 
@@ -20,7 +21,8 @@ export type CharacterAction =
   | { type: "ackTree" }
   | { type: "resetStats"; cost: number }
   | { type: "tlearn"; node: TNodeId }
-  | { type: "treset" };
+  | { type: "treset" }
+  | { type: "favCards"; ids: CardId[] };
 
 export type ShopResponse = RpgView & { sold?: SoldInfo };
 

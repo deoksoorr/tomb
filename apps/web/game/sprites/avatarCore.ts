@@ -1995,6 +1995,11 @@ const VIEWS: readonly [number, View, boolean][] = [
 
 /** 색 + 꾸미기 + 몸 조합에 대한 전체 스프라이트 시트 (4행 × AV_COLS열) */
 export function buildAvatarSheet(color: string, look: readonly string[] = [], body: string = "hood"): HTMLCanvasElement {
+  return buildAvatarSheetGrid(color, look, body).toCanvas();
+}
+
+/** 12/1 시트 그리드 (캔버스 없이 — 요리 몸 색 버프가 픽셀을 다시 칠한다, 시험도 node에서 같은 것을 본다) */
+export function buildAvatarSheetGrid(color: string, look: readonly string[] = [], body: string = "hood"): Grid {
   const b = bodyOf(body);
   const pal = palette(avatarColors(color), b);
   const gear = gearOf(look);
@@ -2008,7 +2013,7 @@ export function buildAvatarSheet(color: string, look: readonly string[] = [], bo
       if (view === "side") sheet.draw(f.mirrored(), col * AV_W, AV_H);
     });
   }
-  return sheet.toCanvas();
+  return sheet;
 }
 
 const previewCache = new Map<string, string>();

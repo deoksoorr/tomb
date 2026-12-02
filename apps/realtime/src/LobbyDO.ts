@@ -6,7 +6,7 @@ import { type Config, type Env, channelStub, readConfig } from "./config";
 import {
   LOBBY_REFRESH_MS,
   VisitorRegistry,
-  applyReport,
+  applyReportSave,
   computeLobby,
   countOf,
   emptyLobby,
@@ -103,7 +103,7 @@ export class LobbyDO extends DurableObject<Env> {
     if (!this.validChannel(channel) || !Number.isInteger(count) || count < 0 || !Number.isFinite(seq)) return;
     // 11/20 staff = 운영자 수 (count에 없다. 옛 채널 DO는 보내지 않는다)
     const st = Number.isInteger(staff) && staff! >= 0 ? staff : undefined;
-    if (applyReport(this.state, channel, count, seq, Date.now(), true, st)) this.markDirty();
+    this.saved(applyReportSave(this.state, channel, count, seq, Date.now(), true, st));
     this.settleQueue();
   }
 
@@ -126,9 +126,9 @@ export class LobbyDO extends DurableObject<Env> {
   admit(visitorId: string, channel: number, count: number, seq: number): boolean {
     if (typeof visitorId !== "string" || !this.validChannel(channel) || !Number.isInteger(count) || count < 0) return false;
     const now = Date.now();
-    if (applyReport(this.state, channel, count, seq, now, true)) this.markDirty();
+    this.saved(applyReportSave(this.state, channel, count, seq, now, true));
     const ok = this.queue.admit(visitorId, channel, count, now);
-    if (ok && applyReport(this.state, channel, count + 1, seq, now, true)) this.markDirty();
+    if (ok) this.saved(applyReportSave(this.state, channel, count + 1, seq, now, true));
     this.saveQueue();
     return ok;
   }
@@ -328,7 +328,7 @@ export class LobbyDO extends DurableObject<Env> {
     const now = Date.now();
     ids.forEach((id, i) => {
       const r = results[i];
-      if (r && applyReport(this.state, id, r.count, r.seq, now, false, Number.isInteger(r.staff) ? r.staff : undefined)) this.markDirty();
+      if (r) this.saved(applyReportSave(this.state, id, r.count, r.seq, now, false, Number.isInteger(r.staff) ? r.staff : undefined));
     });
     this.settleQueue();
   }
@@ -344,6 +344,16 @@ export class LobbyDO extends DurableObject<Env> {
     if (!this.queue.dirty) return;
     this.ctx.storage.kv.put(QUEUE_KEY, this.queue.snapshot());
     this.queue.dirty = false;
+  }
+
+  /** 12/1 applyReportSave 결과대로: 채널이 비었다/찼다면 바로 스냅샷 (로비가 30초 안에 내려가도 잃지 않게), 아니면 30초 묶음 */
+  private saved(when: "none" | "later" | "now"): void {
+    if (when === "none") return;
+    if (when === "later") return this.markDirty();
+    this.ctx.storage.kv.put(SNAPSHOT_KEY, this.state);
+    this.dirty = false;
+    this.snapshotDueAt = null;
+    this.ensureAlarm();
   }
 
   private markDirty(): void {

@@ -37,7 +37,8 @@ const lum = (c: Color) => 0.3 * ((c >> 16) & 255) + 0.59 * ((c >> 8) & 255) + 0.
 /** 눈이 녹은 자리 (모닥불·화롯대·그릴) */
 const MELT: readonly { x: number; y: number; r: number }[] = [
   { x: L.FIRE.x, y: L.FIRE.y + 4, r: 66 },
-  { x: L.BBQ.grill.x, y: L.BBQ.grill.y - 2, r: 22 },
+  // 12/1 그릴 넷
+  ...L.GRILLS.map((g) => ({ x: g.x, y: g.y - 2, r: 22 })),
   { x: L.SMALL_FIRE.x, y: L.SMALL_FIRE.y + 4, r: 24 },
   ...L.PITS.map((p) => ({ x: p.x, y: p.y + 4, r: 22 })),
 ];

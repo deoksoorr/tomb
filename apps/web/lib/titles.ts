@@ -1,6 +1,7 @@
 import { CHAMP_TITLE, isTitleId, MANAGER_TITLE_ID, TITLE_IDS, titleOfLook, type ChampBoard, type TitleId } from "@tomb/protocol";
 import { DEX_CAT_LABEL, DEX_TITLES, dexTitleNeed, type DexCat, type DexTitleTier } from "./forage/catalog";
 import { HOUSE_TITLES } from "./housing/catalog";
+import { COOK_TITLES, cookPerkOf, cookPerkText, NO_COOK_PERK, type CookPerk } from "./cooking/catalog";
 
 // 칭호 목록 (화면·게임·서버 공용 순수 정의). id는 @tomb/protocol TITLE_IDS (착용 목록에 실려 다른 사람에게도 보인다).
 //  - 등급 4단계 (동 · 은 · 금 · 전설) + 11/15 신화 (서버에 한 사람 — 서버 최초·꼭대기 층 주인·이번 주 최고층): 머리 위 칭호 모양(game/entities/TitleView)·가방 카드 색·칭호 능력이 등급을 따른다
@@ -39,11 +40,11 @@ export const GRADE_SPEED: Readonly<Record<TitleGrade, number>> = {
  *  hunt 사냥 경험치 · tower 야근 빌딩 층 제한 시간 · fish 큰 물고기 확률 · forage 희귀 채집물 확률 · stay 머무르기 보상 ·
  *  look 상점·염색 할인 · quest 의뢰 도장 추가 확률 · dex 도감 새 칸 보상 · house 가구 할인 · champ 1위·명예 (속도 덧붙임 + 반짝이는 발자국) · none 없음
  */
-export type PerkGroup = "hunt" | "tower" | "fish" | "forage" | "stay" | "look" | "quest" | "dex" | "house" | "champ" | "none";
+export type PerkGroup = "hunt" | "tower" | "fish" | "forage" | "stay" | "look" | "quest" | "dex" | "house" | "champ" | "cook" | "none";
 type PerkGrade = "silver" | "gold" | "legend" | "mythic";
 
 /** 갈래 능력 값 (은 · 금 · 전설 · 신화). %는 비율(0.06 = 6%), tower는 층마다 더하는 초 */
-export const PERK_VALUES: Readonly<Record<Exclude<PerkGroup, "none">, Readonly<Record<PerkGrade, number>>>> = {
+export const PERK_VALUES: Readonly<Record<Exclude<PerkGroup, "none" | "cook">, Readonly<Record<PerkGrade, number>>>> = {
   hunt: { silver: 0.03, gold: 0.06, legend: 0.1, mythic: 0.15 },
   tower: { silver: 2, gold: 4, legend: 6, mythic: 9 },
   fish: { silver: 0.03, gold: 0.06, legend: 0.1, mythic: 0.15 },
@@ -56,6 +57,7 @@ export const PERK_VALUES: Readonly<Record<Exclude<PerkGroup, "none">, Readonly<R
   house: { silver: 0.03, gold: 0.05, legend: 0.08, mythic: 0.12 },
   // 1위·명예: 공통 속도 위에 +2% (등급과 상관없이 — 속도 상한 때문에 신화도 같다)
   champ: { silver: 0.02, gold: 0.02, legend: 0.02, mythic: 0.02 },
+  // 12/1 요리(cook)는 칭호마다 능력이 달라 등급 값이 없다 (lib/cooking/catalog COOK_TITLES — titlePerk가 칭호 id로 붙인다)
 };
 
 /**
@@ -94,6 +96,9 @@ export const TITLE_PERK_GROUP: Readonly<Record<TitleId, PerkGroup>> = {
   t_chairDuo: "champ",
   // 11/18 새 이웃 꾸러미 졸업 칭호 (동 — 능력은 공통 속도뿐)
   t_grad: "none",
+  t_story1: "none",
+  t_story3: "none",
+  t_story4: "none",
   // 집 꾸밈 점수 → 가구 할인
   t_house50: "house",
   t_house150: "house",
@@ -201,6 +206,12 @@ export const TITLE_PERK_GROUP: Readonly<Record<TitleId, PerkGroup>> = {
   t_ssLounge: "quest",
   t_ssYacht: "fish",
   t_ssVip: "house",
+  // 12/1 요리 칭호 (능력은 칭호마다 — lib/cooking/catalog COOK_TITLES)
+  t_cook30: "cook",
+  t_cook150: "cook",
+  t_cook500: "cook",
+  t_cook1200: "cook",
+  t_cook3000: "cook",
 };
 
 /** 칭호 능력 한 벌 (갈래가 아닌 칸은 0). 서버(보상·확률)와 화면(속도·표시)이 같이 쓴다 */
@@ -228,6 +239,8 @@ export type TitlePerk = {
   dexBonus: number;
   /** 반짝이는 발자국 (화면 연출만) — 1위·명예 */
   sparkle: boolean;
+  /** 12/1 요리 칭호 능력 (대성공·성공 확률, 버프 시간, 재료 남음, 요리 판매가 — lib/cooking/catalog) */
+  cook: CookPerk;
 };
 
 const NO_PERK: TitlePerk = {
@@ -243,11 +256,12 @@ const NO_PERK: TitlePerk = {
   questStamp: 0,
   dexBonus: 0,
   sparkle: false,
+  cook: NO_COOK_PERK,
 };
 
 /** 등급의 갈래 능력 값 (동·매니저·none = 0) */
 export function perkValue(group: PerkGroup, grade: TitleGrade): number {
-  if (group === "none" || grade === "bronze" || grade === "manager") return 0;
+  if (group === "none" || group === "cook" || grade === "bronze" || grade === "manager") return 0;
   return PERK_VALUES[group][grade];
 }
 
@@ -273,18 +287,19 @@ export function perkOf(group: PerkGroup, grade: TitleGrade): TitlePerk {
   };
 }
 
-export type TitleGroup = "dex" | "hunt" | "life" | "fish" | "look" | "champ" | "house" | "town";
+export type TitleGroup = "dex" | "hunt" | "life" | "fish" | "cook" | "look" | "champ" | "house" | "town";
 export const TITLE_GROUP_NAMES: Record<TitleGroup, string> = {
   dex: "도감",
   hunt: "사냥",
   fish: "낚시·채집",
+  cook: "요리",
   life: "출석·접속",
   look: "꾸미기",
   champ: "주간 1위",
   house: "내 집",
   town: "이웃",
 };
-export const TITLE_GROUPS: readonly TitleGroup[] = ["dex", "hunt", "fish", "life", "look", "champ", "house", "town"];
+export const TITLE_GROUPS: readonly TitleGroup[] = ["dex", "hunt", "fish", "cook", "life", "look", "champ", "house", "town"];
 
 /**
  * 진행 수치 (서버 lib/titlesServer가 센다). 단위: 레벨·마리·종·일·점, stay = 머문 기록 수(10분씩), big = 가장 큰 물고기 mm,
@@ -321,6 +336,11 @@ export type TitleMetric =
   | "refs"
   // 11/18 새 이웃 꾸러미(가입 첫 7일) 받은 선물 수 (7 = 졸업)
   | "grad"
+  // 12/2 이야기 1장 끝 (첫 걸음 큰 선물 받음 1/0 — 이 기능 전에 끝낸 옛 계정도)
+  | "story1"
+  // 12/3 이야기 3장·4장 끝 (계정 해시 s3d·s4d 1/0 — lib/story)
+  | "story3"
+  | "story4"
   // 11/19 계절 한정 세트 한 벌을 다 입었음 (1/0 — 지금 입은 것으로 재고, 한 번 얻은 칭호는 남는다)
   | "ssSnow"
   | "ssSanta"
@@ -351,6 +371,10 @@ export type TitleMetric =
   | "ssLounge"
   | "ssYacht"
   | "ssVip"
+  // 12/1 요리 경험치 · 「야근 식당 주방장」 조건(경험치 4,800 + 희귀 요리 10종, 1/0) · 「별 셋 주방장」 조건(12,000 + 전설 요리 3종, 1/0) — lib/cooking/rules
+  | "cookXp"
+  | "cookChef"
+  | "cookStar"
   | `dex_${DexCat}`;
 
 export type TitleDef = {
@@ -467,6 +491,11 @@ const STEP_ROWS: readonly StepRow[] = [
     ["t_ref10", "마을의 마당발", "gold", "추천 코드로 데려온 이웃 10명이 마을에 자리 잡으면", "refs", 10, "town"],
     // 11/18 한정: 가입하고 14일 안에 새 이웃 꾸러미 7개를 모두 받으면 (lib/retain)
     ["t_grad", "마을 새내기 졸업", "bronze", "새 이웃 꾸러미 7개를 모두 받으면", "grad", 7, "town"],
+    // 12/2 이야기 1장 「신규 입주 교육」 (lib/story1): 첫 걸음 미션을 다 하고 큰 선물을 받으면 (옛 계정도 소급)
+    ["t_story1", "출근 첫날부터 퇴근함", "bronze", "이야기 1장 「신규 입주 교육」(첫 걸음 미션 전부)을 끝내면", "story1", 1, "town"],
+    // 12/3 이야기 3장·4장 (lib/story)
+    ["t_story3", "연차 소진 완료", "bronze", "이야기 3장 「언젠가는 오늘」을 끝내면", "story3", 1, "town"],
+    ["t_story4", "사직서 수리 완료", "bronze", "이야기 4장 「회장님의 퇴근」을 끝내면", "story4", 1, "town"],
     // 11/19 계절 한정 세트 (protocol SEASON_SETS): 계절 보따리상에서 산 한 벌 다섯 점을 함께 입으면. 동 등급 = 능력 없음
     ["t_ssSnow", "첫눈 출근러", "bronze", "「첫눈 출근길」 다섯 점을 함께 입으면", "ssSnow", 1, "look"],
     ["t_ssSanta", "산타 사무소 수습", "bronze", "「산타 견습 요정」 다섯 점을 함께 입으면", "ssSanta", 1, "look"],
@@ -500,7 +529,17 @@ const STEP_ROWS: readonly StepRow[] = [
     ["t_ssYacht", "요트 클럽 회원", "mythic", "「요트 클럽」 다섯 점을 함께 입으면", "ssYacht", 1, "look"],
     ["t_ssVip", "셀렉트숍 VIP", "mythic", "셀렉트숍 네 벌 칭호(런웨이 모델 · 파우더 데이 · VIP 라운지 · 요트 클럽 회원)를 모두 얻으면", "ssVip", 1, "look"],
 ];
-const STEP_OF = new Map(STEP_ROWS.map((r) => [r[0], r]));
+/** 12/1 요리 칭호 (lib/cooking/catalog COOK_TITLES — 이름·등급·조건은 거기 한 곳). 경험치만 보는 셋은 cookXp, 함께 조건이 있는 둘은 1/0 */
+const COOK_ROWS: readonly StepRow[] = COOK_TITLES.map((t) => [
+  t.id,
+  t.name,
+  t.grade,
+  t.how,
+  t.rareKinds !== undefined ? "cookChef" : t.legendKinds !== undefined ? "cookStar" : "cookXp",
+  t.rareKinds !== undefined || t.legendKinds !== undefined ? 1 : t.xp,
+  "cook",
+]);
+const STEP_OF = new Map([...STEP_ROWS, ...COOK_ROWS].map((r) => [r[0], r]));
 
 /** 11/15 신화 (서버에 한 사람). transient = 지금 주인일 때만 */
 const MYTHIC_ROWS: readonly (readonly [TitleId, string, string, boolean])[] = [
@@ -617,7 +656,10 @@ export const titleOfLookDef = (look: readonly string[] | null | undefined): Titl
 /** 칭호 능력 (모르는 칭호·칭호 없음이면 능력 없음) */
 export function titlePerk(id: string | null | undefined): TitlePerk {
   const t = titleDef(id);
-  return t ? perkOf(TITLE_PERK_GROUP[t.id], t.grade) : NO_PERK;
+  if (!t) return NO_PERK;
+  const base = perkOf(TITLE_PERK_GROUP[t.id], t.grade);
+  // 12/1 요리 칭호: 등급 값 대신 칭호마다 정한 요리 능력 (이동 속도는 다른 칭호처럼 등급만큼)
+  return TITLE_PERK_GROUP[t.id] === "cook" ? { ...base, group: "cook", cook: cookPerkOf(t.id) } : base;
 }
 
 /** 11/16 내 정보(me.equipped)에서 단 칭호의 능력 (화면 표시용 — 서버는 lib/titlesServer wornPerk로 같은 값을 쓴다) */
@@ -646,6 +688,10 @@ function groupText(p: TitlePerk): [string, string] | null {
       return [`도감을 새로 채울 때 포인트를 ${pct(p.dexBonus)}% 더 받아요.`, `도감 포인트 +${pct(p.dexBonus)}%`];
     case "house":
       return [`가구를 ${pct(p.houseDiscount)}% 싸게 사요.`, `가구 ${pct(p.houseDiscount)}% 할인`];
+    case "cook": {
+      const c = cookPerkText(p.cook);
+      return c ? [`${c}.`, c] : null;
+    }
     case "champ":
       // 11/16 발 칸 꾸미기(발자국 아이템)를 끼면 그 발자국이 먼저 보이고 별가루는 쉰다 (AvatarView setTitle)
       return ["걸으면 발밑에 반짝이는 별가루가 남아요. 발자국 아이템을 끼면 그 아이템이 먼저 보여요.", "걸으면 별가루"];
@@ -708,6 +754,7 @@ export function progressText(t: TitleDef, value: number): string {
   if (t.metric === "rafts") return `${v}장 / ${t.need}장`;
   if (t.metric === "raftMin") return `${Math.floor(v / 60)}시간 / ${t.need / 60}시간`;
   if (t.metric === "raftSet") return value > 0 ? "완성" : "아직";
+  if (t.metric === "cookChef" || t.metric === "cookStar") return value > 0 ? "완성" : "아직";
   return `${v.toLocaleString("ko-KR")} / ${t.need.toLocaleString("ko-KR")}`;
 }
 

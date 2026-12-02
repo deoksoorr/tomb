@@ -1,7 +1,7 @@
 import { AVATAR_COLORS, CLOSE, type Grant, type S2C } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
 import { ChannelCore, type ChannelHost, type PeerRecord } from "./channel";
-import { applyReport, computeLobby, emptyLobby, liveChannels } from "./lobbyState";
+import { LOBBY_REFRESH_MS, applyReport, applyReportSave, computeLobby, emptyLobby, hasRecentChannels, liveChannels, refreshTargets, startupTargets, type LobbyState } from "./lobbyState";
 
 // 11/20 운영자는 정원 밖: 꽉 찬 채널에도 들어가고, 인원(count·welcome n·로비 보고)에서 빠지고, 일반 유저 자리를 막지 않는다
 
@@ -101,6 +101,30 @@ describe("로비: 운영자만 있는 채널", () => {
     expect(applyReport(s, 1, 1, 3, 0, true, 0)).toBe(true);
     expect(liveChannels(s, cfg)).toEqual([1]);
     applyReport(s, 1, 0, 4, 0, true, 0);
+    expect(liveChannels(s, cfg)).toEqual([]);
+  });
+
+  it("12/1 운영자 혼자 접속(복원·재접속 보고) 직후 로비가 내려가도 다시 뜬 로비의 liveChannels에 남는다", () => {
+    // 로비 메모리 = s, storage 스냅샷 = disk. 채널 1은 오래전에 비어 저장돼 있다
+    const t0 = 1_000_000;
+    const s = emptyLobby();
+    applyReport(s, 1, 0, t0, t0, true);
+    let disk: LobbyState = structuredClone(s);
+    // 운영자만 있는 채널 1이 복원 뒤 보고한다 (인원 0, 운영자 1)
+    const now = t0 + 60 * 60_000;
+    const when = applyReportSave(s, 1, 0, now, now, true, 1);
+    expect(when).toBe("now"); // 30초 묶음을 기다리지 않고 바로 저장
+    if (when === "now") disk = structuredClone(s);
+    // 로비 DO가 유휴로 내려갔다가 스냅샷으로 다시 뜬다
+    const revived = structuredClone(disk);
+    expect(liveChannels(revived, cfg)).toEqual([1]);
+    expect(startupTargets(revived, cfg, now + 20_000)).toEqual([1]);
+    // 5분 재확인도 운영자만 있는 채널을 다시 맞춘다 (보고를 잃었거나 운영자가 나갔을 때)
+    expect(hasRecentChannels(revived, cfg, now + LOBBY_REFRESH_MS * 3)).toBe(true);
+    expect(refreshTargets(revived, cfg, now + LOBBY_REFRESH_MS)).toEqual([1]);
+    // 인원·운영자 그대로인 보고는 저장하지 않고, 운영자가 나가 비면 바로 저장
+    expect(applyReportSave(s, 1, 0, now + 1, now + 1, true, 1)).toBe("none");
+    expect(applyReportSave(s, 1, 0, now + 2, now + 2, true, 0)).toBe("now");
     expect(liveChannels(s, cfg)).toEqual([]);
   });
 });

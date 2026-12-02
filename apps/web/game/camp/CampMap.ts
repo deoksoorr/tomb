@@ -605,9 +605,9 @@ export class CampMap implements CampMapApi {
     this.cprop(T.timetable, CAMP_BUS_TIMETABLE.x, CAMP_BUS_TIMETABLE.y);
     // 11/26 관리소 문 앞 「카라반 분양」 입간판은 뺐다 (운영자 「카라반, 촌캉스도 NPC만으로 통일」 — 분양은 언젠가 씨에게 말을 걸어서만)
     if (this.xmas) this.prop(this.vt("gifts1"), 250, 604);
-    // 바베큐 그릴·탁자 (캠프파이어 존 윗줄) + 연기
+    // 바베큐 그릴·탁자 (캠프파이어 존 윗줄) + 연기. 12/1 그릴은 넷 (같은 그림 — 탁자는 원래 그릴 옆에만)
     const B = Lay.BBQ;
-    this.prop(T.bbqGrill, B.grill.x, B.grill.y);
+    for (const g of Lay.GRILLS) this.prop(T.bbqGrill, g.x, g.y);
     this.cprop(T.bbqTable, B.table.x, B.table.y);
     if (this.snowy) this.prop(this.vt("woodpile"), B.area.x + 14, B.area.y + 12);
     // 자판기 셋 (달그늘 소 오른쪽 둑 — 빨강 음료 · 파랑 따뜻한 커피 · 초록 간식)
@@ -641,7 +641,7 @@ export class CampMap implements CampMapApi {
     this.light(O.x + 44, O.y - 22, 0.8, 0xffe0a0, 0.85);
     this.light(CAMP_BUS_STOP.x, CAMP_BUS_STOP.y - 40, 0.85, 0xfff0c8, 0.85);
     this.light(CAMP_BUS_TIMETABLE.x, CAMP_BUS_TIMETABLE.y - 18, 0.4, 0xd8f0ff, 0.6);
-    this.light(B.grill.x, B.grill.y - 12, 1.1, 0xff8a40, 0.9);
+    for (const g of Lay.GRILLS) this.light(g.x, g.y - 12, 1.1, 0xff8a40, 0.9);
     // 관리소·매점 처마 줄 조명
     this.addString([O.x - 84, O.y - 40, O.y], [O.x + 84, O.y - 40, O.y], 3);
   }
@@ -1151,10 +1151,11 @@ export class CampMap implements CampMapApi {
     });
   }
 
-  /** 바베큐 그릴 위로 피어오르는 연기 (화면 근처일 때만) */
+  /** 바베큐 그릴 위로 피어오르는 연기 (화면 근처 그릴만 — 12/1 그릴 넷이 연기 묶음 하나를 나눠 쓴다) */
   private updateSmoke(time: number, delta: number, view: Phaser.Geom.Rectangle): void {
-    const g = Lay.BBQ.grill;
-    const near = Lay.inRect({ x: view.x - 60, y: view.y - 60, w: view.width + 120, h: view.height + 120 }, g.x, g.y);
+    const box = { x: view.x - 60, y: view.y - 60, w: view.width + 120, h: view.height + 120 };
+    const seen = Lay.GRILLS.filter((q) => Lay.inRect(box, q.x, q.y));
+    const near = seen.length > 0;
     const dt = delta / 1000;
     for (const p of this.smoke) {
       if (p.t0 < 0 || time - p.t0 > p.life) {
@@ -1163,12 +1164,13 @@ export class CampMap implements CampMapApi {
           p.t0 = -1;
           continue;
         }
+        const g = seen[Math.floor(Math.random() * seen.length)];
         p.t0 = time;
         p.life = 1600 + Math.random() * 1200;
         p.x = g.x - 6 + Math.random() * 12;
         p.y = g.y - 20;
         p.vx = 3 + Math.random() * 5;
-        p.img.setVisible(true);
+        p.img.setDepth(g.y + 30).setVisible(true);
       }
       const k = (time - p.t0) / p.life;
       p.x += p.vx * dt;

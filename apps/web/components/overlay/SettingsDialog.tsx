@@ -8,6 +8,8 @@ import { useMe } from "@/lib/hooks/useMe";
 import { soundMix, type SoundBus } from "@/lib/soundMix";
 import { forgetMyCode, readMyCode } from "@/lib/storage";
 import { useGoogleStatus } from "../account/GoogleSection";
+import { useMediaQuery } from "@/lib/hooks/useMedia";
+import BgmPlayer from "../bgm/BgmPlayer";
 import { bgm, INITIAL_BGM_STATE } from "../bgm/engine";
 import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
@@ -37,6 +39,7 @@ export default function SettingsDialog({ onLeave, onLoggedOut, onOpenMe, onClose
   const settings = useSyncExternalStore(deviceSettings.subscribe, deviceSettings.getSnapshot, deviceSettings.getServerSnapshot);
   const [ending, setEnding] = useState<Ending>(null);
   const lightId = useId();
+  const coarse = useMediaQuery("(pointer: coarse)");
 
   return (
     <Dialog title="설정" onClose={onClose} fitHeight phoneCard className={styles.dialog}>
@@ -64,6 +67,14 @@ export default function SettingsDialog({ onLeave, onLoggedOut, onOpenMe, onClose
             />
           </div>
         </section>
+
+        {/* 12/01 폰: 위쪽 줄 [음악] 단추를 여기로 (한 번 정하면 잘 안 바꾼다 — 운영자 「상단이 깔끔해야」) */}
+        {coarse && (
+          <section className={styles.section} aria-label="음악">
+            <p className={styles.caption}>음악</p>
+            <BgmPlayer inline />
+          </section>
+        )}
 
         <SoundSection />
 

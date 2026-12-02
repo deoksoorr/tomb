@@ -35,6 +35,7 @@ import * as attend from "./me/attend/route";
 import * as nameRoute from "./me/name/route";
 import * as me from "./me/route";
 import * as tutorial from "./me/tutorial/route";
+import * as prologue from "./me/prologue/route";
 import * as rank from "./rank/points/route";
 import * as session from "./session/route";
 import * as buy from "./shop/buy/route";
@@ -223,6 +224,17 @@ describe("튜토리얼", () => {
     const res = await bodyOf<{ me: Me }>(tutorial.POST(call("/api/me/tutorial", { method: "POST", visitor: v })));
     expect(res.me.tutorialDone).toBe(true);
     expect((await getMe(v)).tutorialDone).toBe(true);
+  });
+});
+
+describe("12/2 프롤로그", () => {
+  it("새 계정은 안 봤음 → 보면(건너뛰어도) me.prologueSeen, 안내 완료는 그대로", async () => {
+    const v = await newVisitor();
+    expect((await getMe(v)).prologueSeen).toBeFalsy();
+    const res = await bodyOf<{ me: Me }>(prologue.POST(call("/api/me/prologue", { method: "POST", visitor: v })));
+    expect(res.me.prologueSeen).toBe(true);
+    expect(res.me.tutorialDone).toBe(false);
+    expect((await getMe(v)).prologueSeen).toBe(true);
   });
 });
 

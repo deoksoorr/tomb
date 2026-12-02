@@ -274,3 +274,23 @@
 .creditsFold:hover {
   color: var(--candle);
 }
+
+/* 12/01 폰 설정 창 안 「음악」 칸 (inline) */
+.inline {
+  display: grid;
+  gap: 8px;
+}
+
+.inline .now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 12/01 좁은 PC 창(1279px까지): 곡 이름 칸을 줄인다 — 긴 곡 이름이면 위 가운데 채널 칸에 닿았다 (1024×700) */
+@media (pointer: fine) and (max-width: 1279px) {
+  .titleButton {
+    max-width: 150px;
+  }
+}

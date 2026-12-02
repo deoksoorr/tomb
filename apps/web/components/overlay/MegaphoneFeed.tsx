@@ -12,7 +12,9 @@ import PixelIcon from "../ui/PixelIcon";
 import ui from "../ui/ui.module.css";
 import styles from "./MegaphoneFeed.module.css";
 import MegaphoneSpotlight from "./MegaphoneSpotlight";
-import { TopLeftItem } from "./TopLeftCluster";
+import { TopLeftItem, TopLeftPop, useTopPop } from "./TopLeftCluster";
+import { useDevNoteAlert } from "./DevNoteCard";
+import hc from "./HudChips.module.css";
 import { MegaPinDialog, MegaPinRemove } from "./MegaPinDialog";
 
 /** 기록을 다시 받는 간격 (관리자 숨김 반영·놓친 방송 보충. 새 방송은 실시간으로 오므로 10분, 숨긴 탭은 받지 않는다) */
@@ -96,7 +98,7 @@ export default function MegaphoneFeed({ channel, floating = false, lead }: { cha
   if (floating) {
     return (
       <>
-        <PinChip channel={channel} pins={pins} staff={iAmStaff} onRemove={setRemoving} />
+        <NewsChip channel={channel} pins={pins} staff={iAmStaff} onRemove={setRemoving} />
         <MegaphoneSpotlight entry={flash} until={flashUntil} />
         {removing && iAmStaff && <MegaPinRemove channel={channel} pin={removing} onClose={() => setRemoving(null)} />}
       </>
@@ -195,39 +197,82 @@ export default function MegaphoneFeed({ channel, floating = false, lead }: { cha
 }
 
 /**
- * 11/17 터치 화면 고정 공지 칩: 긴급 의뢰 칩 아래(없으면 그 자리)에 [📌 공지] 한 줄. 누르면 공지 전문이 펼쳐지고 다시 누르면 접힌다.
- * 11/22 왼쪽 위 칩 묶음(TopLeftCluster) 둘째 줄 맨 앞 (펼치면 한 줄을 다 쓴다). 그 아래 칸은 묶음 높이(--tl-bottom)로 내려간다.
- * 운영자에게는 펼친 안에 [지우기] (11/19 [공지 쓰기]는 위쪽 줄 운영자 단추 MegaPinButton으로 옮겼다)
+ * 12/01 폰 [소식 n] 칩 (칩 줄 맨 앞): 운영자 고정 소식 + 새 개발자 노트를 하나로 (운영자 「상단이 지저분하다」).
+ * 누르면 칩 줄 아래 펼친 칸에 목록 (고정 소식 · 새 개발자 노트 [열기]·[닫기]). 새 노트는 처음 6초만 칩에 제목을 보여 주고 접는다 (빨간 점은 닫을 때까지).
+ * 운영자에게는 고정 소식 줄마다 [지우기] ([공지 쓰기]는 위쪽 줄 [운영자] 단추 안)
  */
-function PinChip({ channel, pins, staff, onRemove }: { channel: number; pins: MegaPin[]; staff: boolean; onRemove: (p: MegaPin) => void }) {
-  const [open, setOpen] = useState(false);
-  // 11/19 운영자 쓰기 단추는 위쪽 줄(MegaPinButton)로 옮겼다 — 칩은 공지가 있을 때만
-  if (pins.length === 0) return null;
+const NOTE_PEEK_MS = 6_000;
+function NewsChip({ channel, pins, staff, onRemove }: { channel: number; pins: MegaPin[]; staff: boolean; onRemove: (p: MegaPin) => void }) {
+  const [open, setOpen] = useTopPop("news");
+  const { note, dismiss, open: openNote } = useDevNoteAlert(true);
+  // 제목을 다 보여 준 글 (6초 지나면 그 글은 「소식 n」으로 접는다)
+  const [peekDone, setPeekDone] = useState<string | null>(null);
+  const noteId = note?.id ?? null;
+  useEffect(() => {
+    if (!noteId) return;
+    const t = setTimeout(() => setPeekDone(noteId), NOTE_PEEK_MS);
+    return () => clearTimeout(t);
+  }, [noteId]);
+  const n = pins.length + (note ? 1 : 0);
+  if (n === 0) return null;
+  const peeking = !!note && peekDone !== note.id && !open;
   return (
-    <TopLeftItem kind="pin" overlay>
-      <div className={styles.pinChipBox} data-open={open || undefined}>
+    <>
+      <TopLeftItem kind="news" overlay>
         <button
           type="button"
-          className={cx(styles.pinChip, open && styles.pinChipOpen)}
+          className={hc.chip}
           onClick={() => setOpen(!open)}
           aria-expanded={open}
+          aria-label={`소식 ${n}개${note ? `, 새 개발자 노트 「${note.title}」` : ""}`}
         >
           <span aria-hidden="true">📌</span>
-          소식
-          {pins.length > 1 && <span className={styles.pinMore}>{pins.length}</span>}
+          {peeking ? (
+            <>
+              <span className={hc.count}>새 노트</span>
+              <span className={hc.clip}>{note.title}</span>
+            </>
+          ) : (
+            <>
+              소식
+              <b className={hc.count}>{n}</b>
+            </>
+          )}
+          {note && <span className={hc.dot} aria-hidden="true" />}
         </button>
-        {open && (
-          <ul className={cx(styles.pins, styles.pinsOpen, styles.pinSheet)} aria-label="고정 소식">
-            {pins.map((p) => (
-              <li key={p.scope} className={styles.pin}>
-                <button type="button" className={styles.pinBody} onClick={() => setOpen(false)}>
-                  <span className={cx(styles.pinTag, p.scope === "all" && styles.pinTagAll)}>소식</span>
-                  <span className={styles.pinText}>{p.text}</span>
+      </TopLeftItem>
+      {open && (
+        <TopLeftPop kind="news">
+          <ul className={hc.pop} aria-label="소식">
+            {note && (
+              <li className={hc.row}>
+                <button
+                  type="button"
+                  className={hc.rowBody}
+                  onClick={() => {
+                    openNote();
+                    dismiss();
+                    setOpen(false);
+                  }}
+                >
+                  <span className={cx(hc.tag, hc.tagNote)}>새 노트</span>
+                  <span>{note.title}</span>
                 </button>
+                <button type="button" className={hc.act} onClick={dismiss} aria-label="새 개발자 노트 알림 닫기">
+                  닫기
+                </button>
+              </li>
+            )}
+            {pins.map((p) => (
+              <li key={p.scope} className={hc.row}>
+                <div className={hc.rowBody}>
+                  <span className={cx(hc.tag, p.scope === "all" && hc.tagAll)}>소식</span>
+                  <span>{p.text}</span>
+                </div>
                 {staff && (
                   <button
                     type="button"
-                    className={styles.pinDel}
+                    className={cx(hc.act, hc.actDanger)}
                     aria-label={p.scope === "all" ? "모든 채널 공지 지우기" : `${channel}채널 공지 지우기`}
                     onClick={() => onRemove(p)}
                   >
@@ -237,9 +282,9 @@ function PinChip({ channel, pins, staff, onRemove }: { channel: number; pins: Me
               </li>
             ))}
           </ul>
-        )}
-      </div>
-    </TopLeftItem>
+        </TopLeftPop>
+      )}
+    </>
   );
 }
 

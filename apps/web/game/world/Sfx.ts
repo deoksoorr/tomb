@@ -339,6 +339,32 @@ export class Sfx extends AudioHost {
   }
 
   /** 14번 그네 삐걱 한 번 (앞으로·뒤로). 그네 진자 한 주기마다 씬이 부른다 */
+  private ppyongAt = 0;
+
+  /** 12/1 요리 버프 「걸을 때 뿅」: 짧게 위로 튀는 맑은 음 (파일 없이). 0.12초에 한 번만 — 여러 사람이 걸어도 겹쳐 시끄럽지 않게 */
+  ppyong(gain = 0.5): void {
+    const ac = this.audio();
+    if (!ac || this.hidden) return;
+    const now = ac.currentTime;
+    if (now - this.ppyongAt < 0.12) return;
+    this.ppyongAt = now;
+    const v = Math.min(1, this.busGain() * gain) * 0.22;
+    if (v <= 0) return;
+    const t = now + 0.005;
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(520 + Math.random() * 60, t);
+    o.frequency.exponentialRampToValueAtTime(1180, t + 0.07);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    o.connect(g).connect(this.output);
+    o.start(t);
+    o.stop(t + 0.15);
+    releaseOnEnd(o, g);
+  }
+
   swingCreak(gain = 0.6): void {
     this.play("swing", gain, 0.95 + Math.random() * 0.1, 6);
   }

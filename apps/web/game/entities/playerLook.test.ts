@@ -30,6 +30,8 @@ vi.mock("./AvatarView", () => ({
     setChamp() {}
     setMgr() {}
     setSprout() {}
+    // 12/1 요리 꾸미기 버프 (Player가 내 버프를 건다)
+    setCook() {}
     // 운영자면 내 이름표도 "운영자"로 바꾼다 (Player가 부른다)
     shownName = "";
     setName(n: string) {

@@ -200,6 +200,17 @@ export const api = {
   /** 이름 등록: 계정에 이름이 없을 때·휴면에서 돌아와 다시 정할 때 (무료). 다른 계정이 쓰면 409 NAME_TAKEN */
   claimName: (name: string) => request<NameClaimResponse>("/api/names", jsonInit("POST", { name })),
   finishTutorial: () => request<unknown>("/api/me/tutorial", { method: "POST" }),
+  /** 12/2 프롤로그를 봤다고 계정에 표시 */
+  finishPrologue: () => request<unknown>("/api/me/prologue", { method: "POST" }),
+  /** 12/2 이야기 1장 장면 하나를 봤다고 계정에 표시 (lib/story1) */
+  seeStory1: (beat: string) => request<unknown>("/api/me/story", jsonInit("POST", { beat })),
+  /** 12/3 이야기 2·3·4장 장면을 봤다고 표시 · 진행 다시 읽기 · 3장 도시락 (lib/story) */
+  seeStory: (ch: 2 | 3 | 4, beat: string) => request<{ me: Me }>("/api/me/story", jsonInit("POST", { ch, beat })),
+  storyMe: () => request<{ me: Me }>("/api/me/story"),
+  storyOpen: (ch: 2 | 3) => request<{ me: Me }>("/api/me/story", jsonInit("POST", { open: ch })),
+  storyDo: (what: "lunch" | "clams") => request<{ me: Me }>("/api/me/story", jsonInit("POST", { do: what })),
+  storyRead: (ch: 1 | 2 | 3 | 4) => request<{ me: Me }>("/api/me/story", jsonInit("POST", { read: ch })),
+  storyClaim: (ch: 1 | 2 | 3 | 4) => request<{ me: Me }>("/api/me/story", jsonInit("POST", { claim: ch })),
   /** 11/18 새 이웃 꾸러미·첫 걸음·오늘의 할 일 (lib/retain) */
   retainPath: () => request<RetainResponse>("/api/me/retain", jsonInit("POST", { do: "path" })),
   retainStep: (step: string) => request<RetainResponse>("/api/me/retain", jsonInit("POST", { do: "step", step })),

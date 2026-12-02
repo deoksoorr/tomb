@@ -5,6 +5,8 @@ import { CHAMP_ITEM_IDS, itemById, MAX_DECOR_PER_GRAVE, nameKey, PERMANENT_UNTIL
 import { CALENDAR_TTL_SEC, legacyAttendDays, type AttendClaim, type CalendarMonthRecord } from "../calendar";
 import { earnRule, hasDailyMax, WALLET_MAX, type EarnSource } from "../economy";
 import { questFromEarn, TODO_BONUS_BIT, TODO_CLAIM_FIELD } from "../retain";
+import { STORY1_BEATS, STORY1_BIT, type Story1Beat } from "../story1";
+import { STORY_BEATS, STORY_CHS, STORY_CLAIM_LUA, STORY_FIELDS, STORY_LUA, storyBit, type StoryBeat, type StoryCh, type StoryOp, type StoryReadCh, type StoryRec } from "../story";
 import { stayBonusAmounts, STAY_BONUS_EVERY_TICKS } from "../stayBonus";
 import { STAY_TICK_MINUTES, stayFillDays } from "../stayTime";
 import type { ActivityItem, Grave, GraveDecor } from "../types";
@@ -48,6 +50,14 @@ import {
 
 /** 오늘 적립 기록은 날짜가 지나면 필요 없다 (새벽 5시 경계 여유로 2일) */
 const EARN_TTL_SEC = 2 * 86_400;
+
+/** 12/3 프롤로그 봤음: 첫 방문 안내를 끝냈거나(옛 계정) 도감 읽고 받기(sr1~4)를 한 계정은 새 계정으로 바꾸지 않는다 (accounts-memory와 같은 규칙) */
+const PROLOGUE_SEEN_LUA = `
+local v = redis.call('HMGET', KEYS[1], 'tutorialDone', 'sr1', 'sr2', 'sr3', 'sr4')
+for i = 1, 5 do if v[i] == '1' then return 0 end end
+redis.call('HSET', KEYS[1], 'prologueSeen', '1')
+return 1
+`;
 
 /**
  * 주간 랭킹(포인트·사냥 처치) 더하기. 동점이면 먼저 달성한 사람이 위 (주간 1위 보상 — lib/weeklyChamp):
@@ -961,6 +971,12 @@ export class RedisAccounts implements AccountStore {
       nameChangedAt: Number(a.get("nameChangedAt") ?? 0),
       nameChanges: Number(a.get("nameChanges") ?? 0),
       tutorialDone: a.get("tutorialDone") === "1",
+      prologueSeen: a.get("prologueSeen") === "1",
+      story1: STORY1_BEATS.reduce((m, b) => (a.get(`st1_${b}`) === "1" ? m | STORY1_BIT[b] : m), 0),
+      // 12/3 이야기 2·3·4장 (같은 계정 해시에서 — 명령 추가 없음)
+      story: Object.fromEntries(STORY_FIELDS.map((f) => [f, Number(a.get(f) ?? 0) || 0])) as StoryRec,
+      storyClaimed: [1, 2, 3, 4].reduce((m, ch) => (a.get(`sr${ch}`) === "1" ? m | (1 << ch) : m), 0),
+      storySeen: STORY_CHS.map((ch) => (STORY_BEATS[ch] as readonly StoryBeat[]).reduce((m, b) => (a.get(`st${ch}_${b}`) === "1" ? m | storyBit(ch, b) : m), 0)) as [number, number, number],
       renameRequired: a.get("renameRequired") === "1",
       // 11/18 리텐션: 계정 해시·오늘 적립 해시에서 같이 (읽기 명령 그대로)
       retain: {
@@ -1620,6 +1636,42 @@ export class RedisAccounts implements AccountStore {
 
   async setTutorialDone(id: string): Promise<void> {
     await this.redis.hset(K.acct(id), { tutorialDone: "1" });
+  }
+
+  async setPrologueSeen(id: string): Promise<void> {
+    // 12/3 보안: 첫 방문 안내를 끝냈거나 도감 읽고 받기를 한 옛 계정은 새 계정으로 바뀌지 않는다 (2장 목걸이를 또 받거나 스스로 캠핑장을 잠그지 않게)
+    await this.redis.eval<string[], number>(PROLOGUE_SEEN_LUA, [K.acct(id)], []);
+  }
+
+  async setStory1Beat(id: string, beat: Story1Beat): Promise<void> {
+    await this.redis.hset(K.acct(id), { [`st1_${beat}`]: "1" });
+  }
+
+  async setStoryBeat(id: string, ch: StoryCh, beat: StoryBeat): Promise<void> {
+    await this.redis.hset(K.acct(id), { [`st${ch}_${beat}`]: "1" });
+  }
+
+  async storyOp(id: string, op: StoryOp, n = 1): Promise<{ changed: boolean; done: 0 | StoryCh }> {
+    const r = await this.redis.eval<string[], number[]>(STORY_LUA, [K.acct(id)], [op, String(n)]);
+    const [changed, done] = Array.isArray(r) ? r.map(Number) : [0, 0];
+    return { changed: changed === 1, done: done === 2 || done === 3 || done === 4 ? done : 0 };
+  }
+
+  async storyRead(id: string, ch: StoryReadCh, now: number): Promise<void> {
+    await this.redis.hset(K.acct(id), { [`srt${ch}`]: String(now) });
+  }
+
+  async storyClaim(id: string, ch: StoryReadCh, now: number): Promise<boolean> {
+    return Number(await this.redis.eval<string[], number>(STORY_CLAIM_LUA, [K.acct(id)], [String(ch), String(now)])) === 1;
+  }
+
+  async storyCampLocked(id: string): Promise<boolean> {
+    const r = (await this.redis.hmget(K.acct(id), "prologueSeen", "tutorialDone", "s2d")) as unknown;
+    // HMGET은 배열(또는 옛 클라이언트에선 객체)로 온다
+    const o = r && typeof r === "object" && !Array.isArray(r) ? (r as Record<string, unknown>) : null;
+    const [ps, td, s2d] = Array.isArray(r) ? r : o ? [o.prologueSeen, o.tutorialDone, o.s2d] : [null, null, null];
+    // 막 가입해 프롤로그 전인 계정(안내 전)도 새 계정 — 입장 토큰은 프롤로그보다 먼저 받는다
+    return (String(ps) === "1" || String(td) !== "1") && String(s2d) !== "1";
   }
 
   // ── 11/18 리텐션 받기 (명령: 스크립트 1번 — 안에서 HMGET·HSET 몇 개. 11/19 포인트 없음) ──

@@ -1,4 +1,5 @@
 import type { BbqItemId } from "./bbq";
+import type { CookFx } from "./cookFx";
 import type { AvatarDye } from "./dye";
 import type { SnowHold } from "./snowman";
 
@@ -112,4 +113,6 @@ export type PeerInfo = PeerState & {
   drunk?: { lv: number; at: number };
   /** 11/18 캠핑장 눈사람: 들고 있는 눈덩이 (s = 크기, r = 굴리는 중). 옛 클라이언트는 무시한다 */
   snow?: SnowHold;
+  /** 12/1 요리 꾸미기 버프 (cookFx.ts — 최대 4개, u = 끝나는 시각). 옛 클라이언트는 무시한다 */
+  ck?: CookFx[];
 };

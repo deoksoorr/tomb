@@ -72,6 +72,10 @@ import {
   isRideSpotKind,
   type DrunkState,
   BBQ_INTERVAL_MS,
+  COOK_FX_INTERVAL_MS,
+  sanitizeCookFx,
+  sameCookFx,
+  type CookFx,
   SNOWMAN_BUILD_INTERVAL_MS,
   SNOW_ACT_INTERVAL_MS,
   SNOW_HOLD_INTERVAL_MS,
@@ -189,6 +193,8 @@ export type PeerRecord = {
   snow?: SnowHold;
   /** 11/27 입장 토큰에 좌대 막기 켬(rafts)이 있었다 → 입장권 없이 좌대 마루에 못 올라간다 (웹이 먼저 배포돼 켜야 막는다) */
   rf?: true;
+  /** 12/1 요리 꾸미기 버프 (입장 토큰·요리 증서). 끝난 것은 그대로 두고 화면이 시각으로 거른다 */
+  ck?: CookFx[];
 };
 
 /** 재연결 유예 예약. until(ms)까지 sid·좌석·위치를 지킨다 */
@@ -222,6 +228,8 @@ export type JoinTicket = {
   mgr?: true;
   /** 11/22 새싹 표시가 끝나는 시각 (epoch ms, Worker가 JoinClaims.nb 남은 분으로 계산) */
   nb?: number;
+  /** 12/1 걸린 요리 꾸미기 버프 (JoinClaims.ck) */
+  ck?: CookFx[];
   /** 11/15 캠핑장 허락 (JoinClaims.camp) */
   camp?: true;
   /** 11/16 바닷가 허락 (JoinClaims.sea) */
@@ -463,6 +471,8 @@ type Peer<C> = PeerRecord & {
   lastAwayAt?: number;
   /** 11/15 바베큐 증서 (없으면 아직 안 씀) */
   lastBbqAt?: number;
+  /** 12/1 요리 꾸미기 버프 증서 (없으면 아직 안 씀) */
+  lastCookAt?: number;
   /** 11/27 마지막 좌대 증서 */
   lastRaftAt?: number;
   /** 11/13 사냥터 공격·스킬 동작 (없으면 아직 안 씀) */
@@ -516,6 +526,7 @@ const DEPART_KEEP = [
   "lastRodAt",
   "lastAwayAt",
   "lastBbqAt",
+  "lastCookAt",
   "lastRaftAt",
   "lastWhoOnAt",
   "lastSnowmanAt",
@@ -769,6 +780,7 @@ export class ChannelCore<C extends object> {
       ...(t.champ ? { champ: t.champ } : {}),
       ...(t.mgr ? { mgr: true as const } : {}),
       ...(isSproutUntil(t.nb) ? { nb: t.nb } : {}),
+      ...(t.ck?.length ? { ck: t.ck } : {}),
       joinedAt: now,
       ...mapField(map),
       ...(t.camp ? { camp: true as const } : {}),
@@ -870,7 +882,7 @@ export class ChannelCore<C extends object> {
     }
     const staffFlip = !!p.staff !== !!t.staff;
     const renamed =
-      p.name !== t.name || p.color !== t.color || p.body !== t.body || p.look.join() !== t.look.join() || !sameDye(p.dye, t.dye) || !!p.staff !== !!t.staff || (p.dex ?? 0) !== (t.dex ?? 0) || (p.champ ?? 0) !== (t.champ ?? 0) || !!p.mgr !== !!t.mgr || sproutMoved(p.nb, t.nb);
+      p.name !== t.name || p.color !== t.color || p.body !== t.body || p.look.join() !== t.look.join() || !sameDye(p.dye, t.dye) || !!p.staff !== !!t.staff || (p.dex ?? 0) !== (t.dex ?? 0) || (p.champ ?? 0) !== (t.champ ?? 0) || !!p.mgr !== !!t.mgr || sproutMoved(p.nb, t.nb) || !sameCookFx(p.ck, t.ck);
     p.name = t.name;
     p.color = t.color;
     p.look = t.look;
@@ -881,6 +893,8 @@ export class ChannelCore<C extends object> {
     p.champ = t.champ || undefined;
     p.mgr = t.mgr ? true : undefined;
     p.nb = isSproutUntil(t.nb) ? t.nb : undefined;
+    // 12/1 요리 꾸미기 버프는 새 토큰 값 (웹이 방금 요리 저장소에서 읽었다)
+    p.ck = t.ck?.length ? t.ck : undefined;
     p.camp = t.camp ? true : undefined;
     p.sea = t.sea ? true : undefined;
     p.rf = t.rafts ? true : undefined;
@@ -1280,6 +1294,11 @@ export class ChannelCore<C extends object> {
         // 11/22 간격 안이면 버리지 않고 최신 하나를 들고 있다 토큰이 차자마자 반영 (tick)
         p.lookPending = m.grant;
         return this.flushLook(p, now);
+      case "cook":
+        // 12/1 요리 꾸미기 버프: 웹이 서명한 걸린 버프 목록 → 검증 뒤 같은 맵에 (방·집 안에서도). 목록 전체를 바꿀 뿐이라 같은 증서를 다시 보내도 같다
+        if (now - (p.lastCookAt ?? -Infinity) < COOK_FX_INTERVAL_MS) return;
+        p.lastCookAt = now;
+        return this.verifyThenApply(p, "cook", m.grant);
       case "raft":
         // 11/27 좌대 입장권 증서 (사기·연장·다시 받기) → 검증 뒤 주인 표에 (applyGrant)
         if (this.cfg.room || now - (p.lastRaftAt ?? -Infinity) < 1_000) return;
@@ -1814,6 +1833,15 @@ export class ChannelCore<C extends object> {
       return;
     }
     if (g.kind === "megaphone") return this.applyMegaphone(g);
+    if (g.kind === "cook") {
+      // 12/1 요리 꾸미기 버프: 목록 전체를 바꾼다 (같은 칸은 새 것, 끝난 것은 증서가 이미 뺐다)
+      const ck = sanitizeCookFx(g.ck);
+      p.ck = ck.length ? ck : undefined;
+      this.save(p);
+      this.host.liveChanged?.(true);
+      this.broadcastMap(mapOfPeer(p), encodeEvent({ t: "cook", sid: p.sid, ck }));
+      return;
+    }
     if (g.kind === "raft") {
       const ch = this.host.channelNo?.();
       if (this.cfg.room || (ch !== undefined && ch !== g.ch)) return;
@@ -2591,6 +2619,7 @@ export class ChannelCore<C extends object> {
       ...(p.spd ? { spd: p.spd } : {}),
       ...(p.drunk ? { drunk: p.drunk } : {}),
       ...(p.snow && p.map === "camp" ? { snow: p.snow } : {}),
+      ...(p.ck?.length ? { ck: p.ck } : {}),
     };
   }
 
@@ -2604,7 +2633,7 @@ export class ChannelCore<C extends object> {
     const ride = r.ride === true && !seatId && ridePetOfLook(look) ? { ride: true as const } : {};
     // 배 위 낚싯대는 조각배 자리에 앉아 있을 때만 이어 간다
     const rod = r.rod === true && seatId && boatSeatById(seatId) ? { rod: true as const } : {};
-    return { sid, visitorId, name, color, x, y, state, dir, seatId, look, body: r.body ?? "hood", ...(hasDye(r.dye) ? { dye: r.dye } : {}), ...mood, ...ride, ...rod, ...(r.away === true ? { away: true as const } : {}), ...(r.away === true && isAwayPlace(r.place) ? { place: r.place } : {}), ...(r.away === true && r.place === "house" && typeof r.house === "string" ? { house: r.house } : {}), ...(r.staff === true ? { staff: true as const } : {}), ...(isDexBadge(r.dex) ? { dex: r.dex } : {}), ...(isChampValue(r.champ) ? { champ: r.champ } : {}), ...(r.mgr === true ? { mgr: true as const } : {}), ...(isSproutUntil(r.nb) ? { nb: r.nb } : {}), joinedAt: r.joinedAt ?? 0, ...(isAwayMap(r.map) ? { map: r.map } : {}), ...(r.camp === true ? { camp: true as const } : {}), ...(r.sea === true ? { sea: true as const } : {}), ...(isBbqEffect(r.bbq) ? { bbq: { i: r.bbq.i, u: r.bbq.u } } : {}), ...(isBbqEffect(r.spd) ? { spd: { i: r.spd.i, u: r.spd.u } } : {}), ...(isDrunkState(r.drunk) ? { drunk: { lv: r.drunk.lv, at: r.drunk.at } } : {}), ...snowOfRecord(r), ...(r.rf === true ? { rf: true as const } : {}) };
+    return { sid, visitorId, name, color, x, y, state, dir, seatId, look, body: r.body ?? "hood", ...(hasDye(r.dye) ? { dye: r.dye } : {}), ...mood, ...ride, ...rod, ...(r.away === true ? { away: true as const } : {}), ...(r.away === true && isAwayPlace(r.place) ? { place: r.place } : {}), ...(r.away === true && r.place === "house" && typeof r.house === "string" ? { house: r.house } : {}), ...(r.staff === true ? { staff: true as const } : {}), ...(isDexBadge(r.dex) ? { dex: r.dex } : {}), ...(isChampValue(r.champ) ? { champ: r.champ } : {}), ...(r.mgr === true ? { mgr: true as const } : {}), ...(isSproutUntil(r.nb) ? { nb: r.nb } : {}), joinedAt: r.joinedAt ?? 0, ...(isAwayMap(r.map) ? { map: r.map } : {}), ...(r.camp === true ? { camp: true as const } : {}), ...(r.sea === true ? { sea: true as const } : {}), ...(isBbqEffect(r.bbq) ? { bbq: { i: r.bbq.i, u: r.bbq.u } } : {}), ...(isBbqEffect(r.spd) ? { spd: { i: r.spd.i, u: r.spd.u } } : {}), ...(isDrunkState(r.drunk) ? { drunk: { lv: r.drunk.lv, at: r.drunk.at } } : {}), ...snowOfRecord(r), ...(r.rf === true ? { rf: true as const } : {}), ...ckOfRecord(r) };
   }
 }
 
@@ -2615,6 +2644,12 @@ export class ChannelCore<C extends object> {
 function sproutMoved(prev: number | undefined, next: number | undefined): boolean {
   if (!prev || !next) return !!prev !== !!next;
   return Math.abs(prev - next) > 60_000;
+}
+
+/** 12/1 저장 형태의 요리 꾸미기 버프 (모양이 맞는 것만 — 끝난 것도 그대로, 화면이 거른다) */
+function ckOfRecord(r: PeerRecord): { ck?: CookFx[] } {
+  const ck = sanitizeCookFx(r.ck);
+  return ck.length ? { ck } : {};
 }
 
 /** 11/18 저장 형태의 들고 있는 눈덩이 (캠핑장에 있을 때만, 모양이 맞을 때만) */

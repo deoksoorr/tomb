@@ -97,7 +97,14 @@ export const NAME_PLATES: Readonly<Record<string, NamePlateSpec>> = {
   rs_planner: { kind: "planner", fill: 0xfbf6e8, light: 0xffffff, edge: 0x5a6680, dots: [0xa8c4e8, 0x3aa86a, 0xe88a8a, 0x8a92a4], alpha: 0.97 },
 };
 
+/** 12/1 요리 「이름 글자」 버프 (아이템이 아니다 — 화면이 "ck:이름"으로 부른다). 2차 버프는 그때 더한다 */
+export const COOK_NAME_COLORS: Readonly<Record<string, NameColorSpec>> = {
+  // 금빛 이름: 연금빛 → 짙은 금 + 금빛 빛 무리 (밤 외곽선과 7:1 이상)
+  "ck:gold": { kind: "fx", fx: "glow", stops: [0xfff2a8, 0xffd04a, 0xffb83a], halo: 0xffc850 },
+};
+
 export function nameColorSpec(id: string | null | undefined): NameColorSpec | null {
+  if (id?.startsWith("ck:")) return COOK_NAME_COLORS[id] ?? null;
   return (id && Object.hasOwn(NAME_COLORS, id) && itemById(id)?.slot === "nameColor" && NAME_COLORS[id]) || null;
 }
 

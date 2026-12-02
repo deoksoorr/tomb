@@ -282,7 +282,11 @@ describe("11/22 첫 순위 주 (배포 주 기록은 다음 주로, 첫 정산 1
 });
 
 describe("주간 정리 시뮬레이션", () => {
-  it("1·2·3위 지갑 전용 5,000/3,000/2,000 · 1위 대여·칭호 · 1위 포인트는 인정 뒤 · 두 모드는 큰 쪽 · 한 번만 · 연속 1위 절반", async () => {
+  it("1·2·3위 지갑 전용 5,000/3,000/2,000 · 1위 대여·칭호 · 1위 포인트는 인정 뒤 · 두 모드는 큰 쪽 · 한 번만 · 연속 1위 절반", async ({ onTestFinished }) => {
+    // 메모리 확성기 저장소는 push 때 실제 시계(Date.now)로 하루 지난 줄을 지운다 → 실제 날짜가 W1 마감 하루 뒤를 넘으면
+    // 첫 공지가 둘째 공지를 넣을 때 지워진다. 정리 시각에 시계를 묶어 날짜와 상관없이 돌게 한다
+    const clock = vi.spyOn(Date, "now").mockReturnValue(weekEndMs(W1) + 3_600_000);
+    onTestFinished(() => clock.mockRestore());
     const [a, b, c, d, e, staff] = await Promise.all(["alice", "bob", "carol", "dave", "erin", "boss"].map((n) => player(n)));
     await setStaff(staff.id);
     // 1주차: 일반 a > b > c > d, 지옥 b > d > a > e (운영자는 둘 다 가장 세지만 빠진다)

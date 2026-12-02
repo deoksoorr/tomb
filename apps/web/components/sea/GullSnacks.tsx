@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- 그 자리에서 그린 작은 픽셀 그림 */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { bridge } from "@/game/bridge";
 import { snackBagIcon } from "@/game/sea/gullArt";
 import { errorMessage } from "@/lib/api";
@@ -11,9 +11,11 @@ import { SNACK, SNACK_KINDS, SNACK_NO_LIMIT, type GullSnacks, type SnackKind } f
 import { gullApi, publishSnacks, setSnackHand } from "@/lib/sea/gullClient";
 import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
-import ui from "../ui/ui.module.css";
 import s from "./GullSnacks.module.css";
+import FoodShopGrid from "../cook/FoodShopGrid";
 import { OddsLink } from "../odds/OddsLayer";
+import hc from "../overlay/HudChips.module.css";
+import { TopLeftItem } from "../overlay/TopLeftCluster";
 
 // 11/17 r2 포구 갈매기 과자 UI (사용자 피드백):
 //  - 과자 자판기 창: 선착장 길목 「과자 자판기」 앞 E (게임 sea:snack:vend). 매점 창에서 옮겼어요 — 값·하루 10개는 그대로 (서버 lib/sea/gullService)
@@ -45,6 +47,28 @@ export function SnackBar({ compact = false }: { compact?: boolean }) {
   const icons = useSnackIcons();
   if (map !== "sea" || !snacks) return null;
   const held = thrownKind(snacks);
+  // 12/01 폰: 갈매기 곁에서 던질 수 있을 때만 오른쪽 아래 칸을 펼치고, 아니면 칩 줄에 [과자 7·2] 칩 하나 (누르면 손에 든 과자를 바꿔요)
+  if (compact && !(can && snacks[can.kind] > 0)) {
+    const other: SnackKind = held === "plain" ? "spicy" : "plain";
+    return (
+      <TopLeftItem kind="snack">
+        <button
+          type="button"
+          className={hc.chip}
+          style={{ "--chip-accent": "#8ad0ec" } as CSSProperties}
+          onClick={() => setSnackHand(other)}
+          aria-label={`가진 갈매기 과자 ${SNACK.plain.name} ${snacks.plain}개, ${SNACK.spicy.name} ${snacks.spicy}개. 손에 든 것 ${SNACK[held].name} (누르면 ${SNACK[other].name}로 바꿔요)`}
+        >
+          {SNACK_KINDS.map((k) => (
+            <span key={k} className={hc.row} style={{ gap: 2, opacity: held === k ? 1 : 0.55 }}>
+              {icons[k] ? <img className={hc.icon} src={icons[k]} alt="" aria-hidden="true" /> : null}
+              <b className={held === k ? hc.count : hc.muted}>{snacks[k]}</b>
+            </span>
+          ))}
+        </button>
+      </TopLeftItem>
+    );
+  }
   return (
     <div className={s.bar} data-compact={compact || undefined} data-snack-bar="" role="group" aria-label="가진 갈매기 과자">
       {/* 11/17 다 써도 개수 칸(0)만 그대로 보여요 — 「자판기에서 사요」 안내는 뺐어요 (사용자: 계속 떠서 거슬려요) */}
@@ -121,7 +145,7 @@ function SnackVend({ onClose }: { onClose: () => void }) {
   const have = { plain: live?.plain ?? st?.plain ?? 0, spicy: live?.spicy ?? st?.spicy ?? 0 };
   const left = st ? Math.max(0, st.limit - st.bought) : null;
   return (
-    <Dialog title="과자 자판기" onClose={onClose}>
+    <Dialog title="과자 자판기" onClose={onClose} fitHeight phoneCard>
       <div className={s.vend}>
         <p className={s.lead}>포구 갈매기가 좋아하는 과자예요. 백사장이나 선착장, 방파제에서 던져 줘요.</p>
         <div className={s.status} role="status">
@@ -136,23 +160,22 @@ function SnackVend({ onClose }: { onClose: () => void }) {
           </span>
           <span className={s.left}>{left === null ? "불러오는 중…" : st && st.limit >= SNACK_NO_LIMIT ? `하나에 ${SNACK.plain.price}P, 매운 건 ${SNACK.spicy.price}P예요` : left > 0 ? `오늘 ${left}개 더 살 수 있어요` : "오늘은 다 샀어요. 내일 새벽 5시에 다시 팔아요."}</span>
         </div>
-        <ul className={s.menu}>
-          {SNACK_KINDS.map((k) => (
-            <li key={k} className={s.row} data-kind={k}>
-              {icons[k] ? <img className={s.icon} src={icons[k]} alt="" aria-hidden="true" /> : <span className={s.icon} aria-hidden="true" />}
-              <span className={s.text}>
-                <b>{SNACK[k].name}</b>
-                <span className={s.note}>{k === "spicy" ? "받아먹은 갈매기가 30초 동안 빨개져요. 가끔 붉은 깃털을 줘요." : "던지면 갈매기들이 몰려와요. 가끔 고맙다며 깃털을 줘요."}</span>
-                <button type="button" className={cx(ui.button, s.hand)} aria-pressed={hand === k} onClick={() => setSnackHand(k)}>
-                  {hand === k ? "손에 들었어요" : "손에 들기"}
-                </button>
-              </span>
-              <button type="button" className={cx(ui.button, ui.primary, s.buy)} onClick={() => void buy(k)} disabled={pending !== null || !st || (left ?? 0) <= 0 || (me ? me.points < SNACK[k].price : false)}>
-                {pending === k ? "받는 중…" : `${SNACK[k].price}P`}
-              </button>
-            </li>
-          ))}
-        </ul>
+        {/* 12/1 요리 창·그릴 [사 먹기]와 같은 카드 판 (components/cook/FoodShopGrid) */}
+        <FoodShopGrid
+          label="과자"
+          items={SNACK_KINDS.map((k) => ({
+            id: k,
+            icon: (cls: string) => (icons[k] ? <img className={cx(cls, s.icon)} src={icons[k]} alt="" aria-hidden="true" /> : <span className={cx(cls, s.icon)} aria-hidden="true" />),
+            name: SNACK[k].name,
+            chip: k === "spicy" ? "갈매기 빨개짐 · 30초" : "갈매기 모으기",
+            desc: k === "spicy" ? "가끔 붉은 깃털을 줘요" : "가끔 고맙다며 깃털을 줘요",
+            title: k === "spicy" ? "받아먹은 갈매기가 30초 동안 빨개져요. 가끔 붉은 깃털을 줘요." : "던지면 갈매기들이 몰려와요. 가끔 고맙다며 깃털을 줘요.",
+            price: pending === k ? "받는 중…" : `${SNACK[k].price}P`,
+            disabled: pending !== null || !st || (left ?? 0) <= 0 || (me ? me.points < SNACK[k].price : false),
+            onBuy: () => void buy(k),
+            side: { label: hand === k ? "들었어요" : "손에 들기", pressed: hand === k, onClick: () => setSnackHand(k) },
+          }))}
+        />
         <p className={s.foot} role="status">
           {msg ?? "던질 때마다 하나씩 줄어요."}
           {me && ` 내 포인트는 ${me.points.toLocaleString("ko-KR")}P예요.`}{" "}

@@ -1,5 +1,8 @@
 import * as Phaser from "phaser";
+import { StarScopes } from "../scopes/StarScopes";
+import { storyTakesTalk } from "@/lib/storyHook";
 import {
+  CAMP_SCOPES,
   CAMP_ARRIVE,
   CAMP_CAMPFIRES,
   CAMP_PLUNGE,
@@ -82,7 +85,7 @@ import { CampMap } from "./CampMap";
 import { FoodFx } from "./foodFx";
 import { BIG_RIDE_TOAST, BIG_SEAT_TOAST, bigSeatBlocked, foodOfPeer, myBig, RIDING_EAT_TOAST } from "./foodState";
 import { friendRoute, nextAfterVillage } from "@/lib/friendRoute";
-import { CAMP_BBQ } from "./campLayout";
+import { CAMP_BBQ, isGrillInteract } from "./campLayout";
 import { CampForage } from "./campForage";
 import { WorkZones } from "../world/forage/WorkZones";
 import { BungeoCartView } from "../world/BungeoCartView";
@@ -160,6 +163,8 @@ export class CampScene extends Phaser.Scene {
   private goblin: ReturnType<typeof campGoblin> | null = null;
   /** 11/26 윤슬 낚시터 2인 나룻배 (game/camp/CampRowboats) */
   private rowboats: CampRowboats | null = null;
+  /** 12/3 별바라기 망원경 (이야기 3장 「별자리 1개」 — 마을·바닷가 망원경과 같은 흐름, protocol CAMP_SCOPES) */
+  private stars: StarScopes | null = null;
   /** 11/27 좌대 입장권 (매표소 직원·마루 막이·이름표·연장 칸) */
   private rafts: CampRafts | null = null;
   /** 11/26 오늘 미션 「팔기」 길 안내 → 낚시터 사장님 (game/world/AwayRoute) */
@@ -388,6 +393,17 @@ export class CampScene extends Phaser.Scene {
     });
     this.life = new CampLife({ scene: this, atlas: h.atlas, sfx: h.sfx, reduced: h.reduced, player: () => this.player, net: () => h.net, override: this.hourOverride });
     this.goblin = campGoblin(this, h, () => this.player, () => this.rig.labelScale);
+    this.stars = new StarScopes(this, {
+      spots: CAMP_SCOPES,
+      style: "camp",
+      player: () => this.player,
+      net: () => h.net,
+      seats: () => this.seats,
+      judged: () => h.net.online,
+      toast: (m) => this.toast(m),
+      sfx: h.sfx,
+      colliders: this.map.colliders,
+    });
     this.rowboats = new CampRowboats({
       scene: this,
       reduced: h.reduced,
@@ -682,6 +698,7 @@ export class CampScene extends Phaser.Scene {
         this.forage.f.seatChanged(seatId, sid);
         this.work?.seatChanged(seatId, sid);
         this.rowboats?.onSeat(seatId, sid);
+        this.stars?.onSeat(seatId, sid);
         this.play?.onSeat(seatId, sid);
         this.onSeat(seatId, sid);
       },
@@ -689,6 +706,7 @@ export class CampScene extends Phaser.Scene {
         if (this.forage.f.seatDenied(seatId)) return;
         if (this.work?.seatDenied(seatId)) return;
         if (this.rowboats?.onSeatDenied(seatId)) return;
+        if (this.stars?.onSeatDenied(seatId)) return;
         if (this.play?.onSeatDenied(seatId)) return;
         if (this.player.seat?.id === seatId) this.player.seatDenied(seatId, this.time.now);
       },
@@ -700,6 +718,8 @@ export class CampScene extends Phaser.Scene {
         this.spotsJudged = false;
       },
       onPeers: (peers, seats) => this.reconcile(peers, seats),
+      // 12/1 요리 꾸미기 버프 (같은 맵 사람 — 내 것은 요리 API가 바로 알린다)
+      onCook: (sid, ck) => this.remotes.get(sid)?.view.setCook(ck),
       onLook: (sid, look, extra) => {
         const v = this.remotes.get(sid)?.view;
         v?.setLook(look ?? []);
@@ -861,6 +881,7 @@ export class CampScene extends Phaser.Scene {
       r.view.setChamp(p.champ);
       r.view.setMgr(p.mgr === true);
       r.view.setSprout(p.nb);
+      r.view.setCook(p.ck); // 12/1 요리 꾸미기 버프
       r.view.setMood(p.mood ?? null);
       this.riding.applyPeer(r, p);
       r.setAway(p.away === true, now);
@@ -984,6 +1005,7 @@ export class CampScene extends Phaser.Scene {
         else if (route.do === "block") bridge.emit("friend:notice", { message: route.message });
         else {
           this.closeTalk();
+          this.riding.dismount(true); // 12/1 버스로 마을을 거쳐 가니 타는 펫에서 내린다 (정류장에서 타는 것과 같게)
           const next = nextAfterVillage(route);
           this.host.goVillage({ sid, name, x, y, ...(next ? { next } : {}), ...(tp ? { tp } : {}), ...(door !== undefined ? { door } : {}) });
         }
@@ -1110,13 +1132,16 @@ export class CampScene extends Phaser.Scene {
       return;
     }
     if (this.life?.talk()) return;
+    // 12/3 별바라기 망원경 앞이면 별자리 잇기
+    if (!moving && this.stars?.interact()) return;
     // 11/17 눈더미 앞이면 눈 뭉치기, 내려놓은 내 덩이 앞이면 다시 들기
     if (this.snow?.interact()) return;
     const seat = moving ? null : this.pickSeat(pl.x, pl.y, occupied, mySid);
     const obj = this.nearestObject(pl.x, pl.y);
     const sd = seat ? Math.hypot(seat.x - pl.x, seat.y - pl.y) : Infinity;
     // 11/26 집 문(펜션·촌캉스 테라스 식탁·평상 옆)은 닿으면 앉을 자리보다 먼저 (운영자 「입구가 어디인지」 — 문 앞에서 E가 의자로 갔다)
-    const od = obj ? (isDoorItem(obj) ? 0 : reachDist(obj, pl.x, pl.y)) : Infinity;
+    // 12/1 모닥불 요리 자리도 둘레 통나무 의자보다 먼저 (앉기는 X·[앉기])
+    const od = obj ? (isDoorItem(obj) || obj.kind === "cook" ? 0 : reachDist(obj, pl.x, pl.y)) : Infinity;
     // A-6 낚시 자리·채집 지점이 더 가까우면 그것부터 (마을 Foraging.use와 같다)
     const fo = this.forage.nearest(pl.x, pl.y);
     if (fo && Math.hypot(fo.x - pl.x, fo.y - pl.y) <= Math.min(sd, od)) {
@@ -1188,7 +1213,15 @@ export class CampScene extends Phaser.Scene {
         if (pl.sitting) pl.stand(now, this.seatReq);
         pl.faceTo(o.x, o.y - 14, now);
         this.closeTalk();
-        bridge.emit("camp:bbq:open", { stand: o.kind === "vending" ? "vending" : "grill" });
+        // 12/1 그릴(간식 수레 말고)은 [요리하기] 칸도 연다
+        bridge.emit("camp:bbq:open", { stand: o.kind === "vending" ? "vending" : "grill", ...(isGrillInteract(o.id) ? { cook: true } : {}) });
+        break;
+      case "cook":
+        // 12/1 모닥불 앞 E → 요리 창 (components/cook/CookWindow)
+        if (pl.sitting) pl.stand(now, this.seatReq);
+        pl.faceTo(o.x, o.y, now);
+        this.closeTalk();
+        bridge.emit("cook:open", { where: "bonfire" });
         break;
       case "raftBooth":
         // 11/27 좌대 매표소 창구 (매표소 직원) → 매표소 창
@@ -1272,6 +1305,11 @@ export class CampScene extends Phaser.Scene {
   // ── NPC 말 걸기 ──
 
   private talkTo(id: CampNpcId): void {
+    // 12/3 이야기 3장: 언젠가 씨·순이 할머니 차례면 (lib/storyHook) 분양 창·평소 대사 대신 이야기 대화 창
+    if (storyTakesTalk(id)) {
+      this.closeTalk();
+      return;
+    }
     // 11/26 분양 세 사람: 말을 걸면 그 사람이 파는 종류 하나만의 분양 창 (카라반 = 언젠가 씨, 펜션 = 소슬댁, 촌캉스 = 순이 할머니 — components/housing).
     // 캠핑장 분양 창은 여기서만 연다 (운영자 「카라반, 촌캉스도 NPC만으로 통일」 — 입간판·빈 터 팻말 없음, 빈 터 E는 안내만)
     const sale = campSaleKindOf(id);
@@ -1325,7 +1363,7 @@ export class CampScene extends Phaser.Scene {
     const pl = this.player;
     if (pl.sitting) pl.stand(this.time.now, this.seatReq);
     this.leaveCampfire();
-    this.riding.dismount(false);
+    this.riding.dismount(true); // 12/1 서버에도 (서버는 맵을 옮겨도 ride를 그대로 둔다 — 마을에선 안 탔는데 남들 눈에 탄 채로 보였다)
     // 11/16 내려 준 버스가 아직 흐려지는 중이면 치워요 (그 버스가 사라질 때 새 버스까지 지워 버스가 오지 않던 문제)
     this.dropBus();
     this.bus = createBusArrival(this, { doorX: CAMP_BUS_STOP.x, laneY: CAMP_ROAD.y + CAMP_ROAD.h - 6, fromLeft: true, reduced: this.host.reduced, leave: "fade", waitMs: CAMP_BUS_WAIT_MS });
@@ -1430,6 +1468,7 @@ export class CampScene extends Phaser.Scene {
     const started = pl.update(this.benchInput(now), now, this.seatReq);
     this.rowboats?.steer(this.move, dt);
     this.rowboats?.update(dt);
+    this.stars?.update();
     this.updatePlunge(now);
     if (this.furnitureCollider) this.furnitureCollider.active = !pl.airborne;
     if (net.online && pnow >= this.peerCheckAt) {
@@ -1543,11 +1582,14 @@ export class CampScene extends Phaser.Scene {
     // 11/26 해먹에 누워 있으면 물건 안내 대신 「이동하면 일어나요」 (seatHint standText)
     const obj = !pl.sitting && !this.locked && !pl.anchored ? this.nearestObject(pl.x, pl.y) : null;
     const objSd = seat ? Math.hypot(seat.x - pl.x, seat.y - pl.y) : Infinity;
-    const objOd = obj ? (isDoorItem(obj) ? 0 : reachDist(obj, pl.x, pl.y)) : Infinity;
+    const objOd = obj ? (isDoorItem(obj) || obj.kind === "cook" ? 0 : reachDist(obj, pl.x, pl.y)) : Infinity;
     // 바닥 영역(버스 정차 칸)은 넓어서 안내를 내 발밑에
     // 11/27 좌대 매표소처럼 안내 자리를 정해 둔 영역은 그 자리에 (promptAt)
     let other: { x: number; y: number; text: string; dim?: boolean } | null =
-      obj && objOd <= objSd ? { x: obj.promptAt?.x ?? (obj.zone ? pl.x : obj.x), y: (obj.promptAt?.y ?? (obj.zone ? pl.y : obj.y)) + 2, text: `${this.seatHint.prefix}${obj.label}` } : null;
+      obj && objOd <= objSd
+        ? // 12/1 모닥불 요리 안내는 불 그림·둘레 사람을 가리지 않게 내 발밑에 (마을과 같다)
+          { x: obj.promptAt?.x ?? (obj.zone || obj.kind === "cook" ? pl.x : obj.x), y: (obj.promptAt?.y ?? (obj.zone || obj.kind === "cook" ? pl.y : obj.y)) + 2, text: `${this.seatHint.prefix}${obj.label}` }
+        : null;
     // 11/26 누가 누운 해먹: 마을처럼 회색 「누가 누워 있어요」 (useHammock이 거절하는 것과 같은 판정)
     if (other && obj?.kind === "hammock" && net.online) {
       const owner = this.seats.get(obj.id.slice("hammock:".length));
@@ -1576,6 +1618,9 @@ export class CampScene extends Phaser.Scene {
     // 11/26 나룻배 타기·내리기·배 위 낚시
     const rowHint = !this.locked && !pl.sitting ? (this.rowboats?.hint(this.seatHint.prefix) ?? null) : null;
     if (rowHint) other = rowHint;
+    // 12/3 별바라기 망원경
+    const starHint = !this.locked && !pl.sitting ? (this.stars?.hint(this.seatHint.prefix) ?? null) : null;
+    if (starHint && !other) other = starHint;
     if (this.play?.busy) other = this.play.rideHint(this.seatHint.prefix);
     // 11/26 좌대 사다리 (물속 밑: E 올라가기 · 마루 위 사다리 앞: 아래로 내려가기)
     if (!this.locked && !pl.sitting && !this.climb) {
@@ -1845,6 +1890,8 @@ export class CampScene extends Phaser.Scene {
     this.homes = null;
     this.rowboats?.destroy();
     this.rowboats = null;
+    this.stars?.destroy();
+    this.stars = null;
     try {
       this.rafts?.destroy();
     } catch {

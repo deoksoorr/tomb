@@ -197,7 +197,7 @@ export default function WorkPanel({ spot, onLeave }: { spot: string; onLeave: ()
         <div className={s.autoChip} role="region" aria-label={`자동 채집 · ${title}`}>
           <div className={s.autoChipMain} role="status" aria-live="polite" style={{ cursor: "default" }}>
             <span className={s.autoDot} aria-hidden="true" />
-            <b>자동 채집 중</b>
+            <b>자동 채집</b>
             <span className={s.autoCount}>{chip ? chip.count : "…"}</span>
           </div>
           <button type="button" className={s.autoChipStop} onClick={onLeave} aria-label="자동 채집 끄기">

@@ -244,7 +244,8 @@ describe("셀렉트숍에서만 — 잡화점·동물원·분양소·되팔기·
           p.some((x) => x === id || x.includes(`"${id}"`)),
           id,
         ).toBe(false);
-      expect(isGiftItem(id), id).toBe(false);
+      // 12/2 운영자 결정: 관리자 선물은 전용 물건까지 전부 보낼 수 있다 (손님 경로로는 여전히 없음). "boutique"는 상점 묶음 이름이라 아이템이 아니다
+      if (id !== "boutique") expect(isGiftItem(id), id).toBe(true);
     }
   });
 });

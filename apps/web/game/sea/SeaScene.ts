@@ -697,6 +697,8 @@ export class SeaScene extends Phaser.Scene {
         this.seats.clear();
       },
       onPeers: (peers, seats) => this.reconcile(peers, seats),
+      // 12/1 요리 꾸미기 버프 (같은 맵 사람 — 내 것은 요리 API가 바로 알린다)
+      onCook: (sid, ck) => this.remotes.get(sid)?.view.setCook(ck),
       onLook: (sid, look, extra) => {
         const v = this.remotes.get(sid)?.view;
         v?.setLook(look ?? []);
@@ -853,6 +855,7 @@ export class SeaScene extends Phaser.Scene {
       r.view.setChamp(p.champ);
       r.view.setMgr(p.mgr === true);
       r.view.setSprout(p.nb);
+      r.view.setCook(p.ck); // 12/1 요리 꾸미기 버프
       r.view.setMood(p.mood ?? null);
       this.riding.applyPeer(r, p);
       r.setAway(p.away === true, now);
@@ -948,6 +951,7 @@ export class SeaScene extends Phaser.Scene {
         else if (route.do === "warp") this.goToFriend(sid, name, x, y, tp);
         else if (route.do === "block") bridge.emit("friend:notice", { message: route.message });
         else {
+          this.riding.dismount(true); // 12/1 버스로 마을을 거쳐 가니 타는 펫에서 내린다 (정류장에서 타는 것과 같게)
           const next = nextAfterVillage(route);
           this.host.goVillage({ sid, name, x, y, ...(next ? { next } : {}), ...(tp ? { tp } : {}), ...(door !== undefined ? { door } : {}) });
         }
@@ -1093,7 +1097,7 @@ export class SeaScene extends Phaser.Scene {
     }
     const obj = this.nearestObject(pl.x, pl.y);
     const sd = seat ? Math.hypot(seat.x - pl.x, seat.y - pl.y) : Infinity;
-    const od = obj ? reachDist(obj, pl.x, pl.y) : Infinity;
+    const od = obj ? (obj.kind === "cook" ? 0 : reachDist(obj, pl.x, pl.y)) : Infinity;
     // 11/16 갯바위 낚시 자리가 더 가까우면 그것부터 (캠핑장과 같아요)
     const fo = this.forage.nearest(pl.x, pl.y);
     if (fo && Math.hypot(fo.x - pl.x, fo.y - pl.y) <= Math.min(sd, od)) {
@@ -1353,6 +1357,13 @@ export class SeaScene extends Phaser.Scene {
         this.player.faceTo(o.x, o.y - 10, this.time.now);
         bridge.emit("camp:bbq:open", { stand: o.kind === "kiosk" ? "kiosk" : "seaVend" });
         break;
+      case "cook":
+        // 12/1 해변 모닥불 앞 E → 요리 창 (components/cook/CookWindow)
+        if (this.rest) this.leaveRest(this.time.now);
+        if (this.player.sitting) this.player.stand(this.time.now, this.seatReq);
+        this.player.faceTo(o.x, o.y, this.time.now);
+        bridge.emit("cook:open", { where: "bonfire" });
+        break;
       case "lighthouse":
         // 11/16 밤이면 꼭대기 등불도 켜요 (채널에서 그날 처음이면 「오늘의 등대지기」 — seaHousing)
         this.housing?.use(o);
@@ -1447,7 +1458,7 @@ export class SeaScene extends Phaser.Scene {
     this.locked = true;
     const pl = this.player;
     if (pl.sitting) pl.stand(this.time.now, this.seatReq);
-    this.riding.dismount(false);
+    this.riding.dismount(true); // 12/1 서버에도 (서버는 맵을 옮겨도 ride를 그대로 둔다 — 마을에선 안 탔는데 남들 눈에 탄 채로 보였다)
     this.rides?.dismount();
     this.kayaks?.dismount();
     // 11/16 내려 준 버스가 아직 흐려지는 중이면 치워요 (그 버스가 사라질 때 새 버스까지 지워 버스가 오지 않던 문제)
@@ -1684,9 +1695,10 @@ export class SeaScene extends Phaser.Scene {
     const sittingFor = pl.sitting && pl.view.sitSince > 0 ? now - pl.view.sitSince : -1;
     const obj = !pl.sitting && !this.locked ? this.nearestObject(pl.x, pl.y) : null;
     const objSd = seat ? Math.hypot(seat.x - pl.x, seat.y - pl.y) : restNear ? Math.hypot(rest!.x - pl.x, rest!.y - pl.y) : Infinity;
-    const objOd = obj ? reachDist(obj, pl.x, pl.y) : Infinity;
+    // 12/1 모닥불 요리 자리는 둘레 통나무 의자보다 먼저 (앉기는 X·[앉기])
+    const objOd = obj ? (obj.kind === "cook" ? 0 : reachDist(obj, pl.x, pl.y)) : Infinity;
     // 바닥 영역(버스 정차 칸)은 넓어서 안내를 내 발밑에
-    let other = obj && objOd <= objSd ? { x: obj.zone ? pl.x : obj.x, y: (obj.zone ? pl.y : obj.y) + 2, text: `${this.seatHint.prefix}${obj.label}` } : null;
+    let other = obj && objOd <= objSd ? { x: obj.zone || obj.kind === "cook" ? pl.x : obj.x, y: (obj.zone || obj.kind === "cook" ? pl.y : obj.y) + 2, text: `${this.seatHint.prefix}${obj.label}` } : null;
     // 쉴거리 자리 안내는 자리 위에 (라벨 depth라 파라솔 갓보다 위에 그려져요)
     if (!other && restNear) other = { x: rest!.x, y: rest!.y - 4, text: `${this.seatHint.prefix}${rest!.kind === "lounger" ? "눕기" : "앉기"}` };
     // 11/16 갯바위 낚시 자리·갯벌 구멍 안내 ("E 낚시하기" · "E 갯벌 캐기", 물때로 못 쓰면 그 까닭 — seaForage tideHint)

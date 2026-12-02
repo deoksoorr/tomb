@@ -1,4 +1,4 @@
-import { AVATAR_COLORS, CAMP_FIRE, CAMP_GRILL, CAMP_STREAM_HALF_W, CAMP_VIEW_BRIDGE, CAMP_VIEW_BRIDGE_X, campStreamX, DIR, type DirId } from "@tomb/protocol";
+import { AVATAR_COLORS, CAMP_FIRE, CAMP_GRILLS, CAMP_STREAM_HALF_W, CAMP_VIEW_BRIDGE, CAMP_VIEW_BRIDGE_X, campStreamX, DIR, type DirId } from "@tomb/protocol";
 import { ambienceAt, type AmbienceOverride } from "@/lib/ambience";
 import { folkGrid, type FolkCtx, type FolkDef, type FolkPlan, type FolkSpot, type FolkWorld } from "../world/life/folkSim";
 import { campStandable, campWalkGrid } from "./campLayout";
@@ -35,7 +35,8 @@ const CHOP = many([
 /** 모닥불 돌보기 (통나무 의자 안쪽, 불을 본다) */
 const FIRE_TEND = [sp(CAMP_FIRE.x, CAMP_FIRE.y + 30, DIR.up), sp(CAMP_FIRE.x - 34, CAMP_FIRE.y + 14, DIR.right), sp(CAMP_FIRE.x + 34, CAMP_FIRE.y + 14, DIR.left)];
 /** 바베큐 그릴 앞 (고기 굽기) */
-const GRILL = [sp(CAMP_GRILL.x, CAMP_GRILL.y + 14, DIR.up)];
+// 12/1 그릴 넷 앞 (굽는 사람이 이 그릴 저 그릴)
+const GRILL = CAMP_GRILLS.map((g) => sp(g.x, g.y + 14, DIR.up));
 /** 카라반 골목 · 펜션 정원 (아이가 뛰노는 곳) */
 const VAN_YARD_RAW = many([
   [470, 470],

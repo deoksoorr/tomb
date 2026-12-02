@@ -473,9 +473,9 @@ export default function FishingPanel({
         <div className={s.autoChip} role="region" aria-label="자동 낚시">
           <button type="button" className={s.autoChipMain} data-full={bagFull || undefined} onClick={() => setUnfold(true)} aria-expanded={false}>
             <span className={s.autoDot} aria-hidden="true" />
-            <b>{chip.head}</b>
+            {/* 12/01 칩 줄 한 칸: 「자동 낚시 12마리」만 (속도·쉬는 중 안내는 펼친 창에) */}
+            <b>{auto.raft ? "좌대 낚시" : "자동 낚시"}</b>
             <span className={s.autoCount}>{chip.count}</span>
-            {chip.next && <span className={s.autoNext}>{chip.next}</span>}
             <span className="visually-hidden">, 낚시 창 펼치기</span>
           </button>
           <button type="button" className={s.autoChipStop} onClick={toggleAuto} disabled={autoBusy} aria-label="자동 낚시 끄기">

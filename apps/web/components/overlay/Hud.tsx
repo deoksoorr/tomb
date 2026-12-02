@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "react";
 import type { QueueStatus } from "@tomb/protocol";
 import { onTideShift, tideText } from "@/game/sea/tideClock";
 import { bridge, type NetMode } from "@/game/bridge";
@@ -9,10 +9,13 @@ import { deviceSettings } from "@/lib/deviceSettings";
 import { useAmbience } from "@/lib/hooks/useAmbience";
 import { useBridgeValue } from "@/lib/hooks/useBridge";
 import { hudPlace } from "@/lib/placeName";
-import type { Toast } from "@/lib/hooks/useToasts";
+import { showToast, type Toast } from "@/lib/hooks/useToasts";
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import styles from "./Hud.module.css";
+import hc from "./HudChips.module.css";
+import { TopLeftItem } from "./TopLeftCluster";
+import { tideShort } from "@/lib/hud/tideShort";
 import { SnackBar } from "../sea/GullSnacks";
 import PointEventBadge, { usePointEvent } from "./PointEventBadge";
 
@@ -69,10 +72,18 @@ export default function Hud({ onOpenChannels, compact = false }: { onOpenChannel
         <WeatherWord weather={ambience.weather} />
       </>
     ) : null;
-    const tideLine = tide ? <span className={cx(ui.top, styles.tide, styles.tideCompact)} role="status">{tide}</span> : null;
+    // 12/01 물때는 칩 줄 [물때 썰물 40분] 칩 하나 (누르면 긴 문구를 아래 알림 줄에) — 예전 가운데 줄이 칩 묶음 아래 떠 있었다
+    const tideChip = tide ? (
+      <TopLeftItem kind="tide">
+        <button type="button" className={hc.chip} style={{ "--chip-accent": "#5ab0d8" } as CSSProperties} onClick={() => showToast(tide, 4_000)} aria-label={`물때: ${tide}`}>
+          <span className={hc.muted}>물때</span>
+          {tideShort(tide)}
+        </button>
+      </TopLeftItem>
+    ) : null;
     // 이벤트 띠는 바 아래에 띄운다 (바의 배치에 끼지 않는다)
     const line = mode === "online" && channel !== null ? (
-      <button type="button" className={cx(ui.top, styles.line)} onClick={onOpenChannels} aria-haspopup="dialog">
+      <button type="button" className={cx(ui.top, styles.line)} onClick={onOpenChannels} aria-haspopup="dialog" data-touch-line="">
         <span className={styles.live} aria-hidden="true" />
         <span className={styles.lineText}>
           {where}
@@ -81,22 +92,20 @@ export default function Hud({ onOpenChannels, compact = false }: { onOpenChannel
         <span className="visually-hidden">, 채널 이동</span>
       </button>
     ) : (
-      <span className={cx(ui.top, styles.line)} data-mode={mode} role="status">
+      <span className={cx(ui.top, styles.line)} data-mode={mode} role="status" data-touch-line="">
         <span className={styles.lineText}>
           {where}
           {sky}
         </span>
       </span>
     );
-    // 11/16 바닷가 물때 줄과 포인트 이벤트 띠는 바 아래 같은 자리 — 띠는 물때 줄 아래로 내려 쌓는다 (12/01부터 띠는 묶음 밖, CSS로 그만큼 내린다)
+    // 12/01 칩 줄(TopLeftCluster)로: 물때 · 「2배」 · 과자(갈매기 곁에서 던질 수 있을 때만 오른쪽 아래에 펼친 칸)
     return (
       <>
         {line}
-        {tideLine && <div className={styles.compactStack}>{tideLine}</div>}
-        {/* 12/01 띠는 물때 줄 아래 같은 자리(Hud.module.css :has(.tideCompact)), 접힌 「2배」 칩은 위 가장자리 바 안 채널 줄 왼쪽 */}
+        {tideChip}
         <PointEventBadge compact map={status?.map} />
-        {/* 11/17 r2 가진 갈매기 과자 · [과자 던지기] (터치 화면: 11/30 오른쪽 아래 행동 버튼 묶음 맨 위 칸 위에 쌓여요 — GullSnacks.module.css) */}
-        {tideLine && <SnackBar compact />}
+        {tide && <SnackBar compact />}
       </>
     );
   }

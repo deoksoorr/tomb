@@ -3,7 +3,7 @@ import { handler, json } from "@/lib/http";
 import { serverNow } from "@/lib/devClock";
 import { beatAutoFishAt } from "@/lib/forage/service";
 import { rateLimit } from "@/lib/ratelimit";
-import { requireVisitor } from "@/lib/session";
+import { ipHash, requireVisitor } from "@/lib/session";
 import { staffAccountId } from "@/lib/staff";
 import { getAccounts } from "@/lib/store";
 import { kstDay, loadMe } from "@/lib/store/accounts";
@@ -15,6 +15,10 @@ import { ensureLotterySettled } from "@/lib/lotteryService";
 import { ensureGhostNotice } from "@/lib/sea/ghostService";
 import { STAY_TICK_MINUTES } from "@/lib/attendStay";
 import { presenceOnline } from "@/lib/presenceOnline";
+import { activeFoodBuffs } from "@/lib/cooking/service";
+import { presenceBonusOf } from "@/lib/cooking/rules";
+import { earnRule } from "@/lib/economy";
+import { earnPointsOnly } from "@/lib/store";
 import type { PresenceResponse } from "@/lib/types";
 
 /**
@@ -37,7 +41,11 @@ export const POST = handler(async (req) => {
   const rawSid = req.nextUrl.searchParams.get("sid") ?? "";
   const online = await presenceOnline(visitorId, now);
   const tick = online ? await accounts.presenceTick(visitorId, kstDay(now), now, SID_RE.test(rawSid) ? rawSid : "") : null;
-  const earned = tick?.earned ?? 0;
+  // 12/1 요리 버프 「머무르기 포인트 +10%」: 이번에 받은 기록이 있을 때만 버프를 읽는다 (명령 1개) — 오늘 기록 수로 0.5P씩 나눠 (두 번에 1P)
+  const foodRate = tick && tick.earned > 0 ? ((await activeFoodBuffs(visitorId, now)).fn.presence ?? 0) : 0;
+  const bonusAsk = tick && foodRate > 0 ? presenceBonusOf(tick.stayTicks - tick.ticks, tick.stayTicks, earnRule("presence").points, foodRate) : 0;
+  const bonus = bonusAsk > 0 ? (await earnPointsOnly(visitorId, "presence", bonusAsk, ipHash(req)).catch((e) => (console.error("[cook] 머무르기 버프 적립 실패", e), { earned: 0 }))).earned : 0;
+  const earned = (tick?.earned ?? 0) + bonus;
   // 자동 낚시: 숨은 탭에서도 오는 이 기록을 "접속해 있음" 신호로 쓴다 (끊긴 구간은 세지 않게). 실패해도 머무르기는 그대로
   // 11/27 실시간 서버에 연결이 없으면 늘리지 않고, 켠 자리(맵·채널)를 떠났으면 끈다 (lib/forage/autoSpot)
   await beatAutoFishAt(visitorId, now).catch((e) => console.error("[forage] 자동 낚시 신호 실패", e));
@@ -65,7 +73,7 @@ export const POST = handler(async (req) => {
       tick
         ? {
             earned,
-            tick: { points: tick.points, lifetimePoints: tick.lifetimePoints, todayEarned: tick.todayEarned, stayMinutes: tick.stayTicks * STAY_TICK_MINUTES },
+            tick: { points: tick.points + bonus, lifetimePoints: tick.lifetimePoints + bonus, todayEarned: tick.todayEarned + bonus, stayMinutes: tick.stayTicks * STAY_TICK_MINUTES },
           }
         : { earned },
     );

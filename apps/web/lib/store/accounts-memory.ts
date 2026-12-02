@@ -1,10 +1,13 @@
 import { assertPointAmount } from "./pointAmount";
+import { giftKindOf } from "../giftKinds";
 import { CHAMP_ITEM_IDS, itemById, nameKey, PERMANENT_UNTIL, type CosmeticSlot } from "@tomb/protocol";
 import { tierUntil } from "../attendTiers";
 import { legacyAttendDays, type AttendClaim, type CalendarMonthRecord } from "../calendar";
 import { earnRule, hasDailyMax, WALLET_MAX, type EarnSource } from "../economy";
 import { askOf, earnTerms, NO_BOOST } from "../pointEvent";
 import { questFromEarn, TODO_BONUS_BIT, TODO_CLAIM_FIELD } from "../retain";
+import { STORY1_BIT, type Story1Beat } from "../story1";
+import { applyStory, canClaimStory, EMPTY_STORY, storyBit, storyCampLocked, type StoryBeat, type StoryCh, type StoryOp, type StoryReadCh, type StoryRec } from "../story";
 import { staffAccountIdNow } from "../staff";
 import { stayBonusAmounts, stayBonusAt, stayBonusTiers } from "../stayBonus";
 import { STAY_TICK_MINUTES, stayFillDays } from "../stayTime";
@@ -59,6 +62,12 @@ type Acct = {
   nameChangedAt: number;
   nameChanges: number;
   tutorialDone: boolean;
+  prologueSeen?: boolean;
+  story1?: number;
+  story?: StoryRec;
+  storySeen?: [number, number, number];
+  storyReadAt?: Partial<Record<number, number>>;
+  storyClaimed?: number;
   streak: number;
   lastAttend: string | null;
   codeHash: string | null;
@@ -278,6 +287,11 @@ export class MemoryAccounts implements AccountStore {
       nameChangedAt: a.nameChangedAt ?? 0,
       nameChanges: a.nameChanges ?? 0,
       tutorialDone: a.tutorialDone ?? false,
+      prologueSeen: a.prologueSeen ?? false,
+      story1: a.story1 ?? 0,
+      story: { ...EMPTY_STORY, ...a.story },
+      storySeen: [...(a.storySeen ?? [0, 0, 0])] as [number, number, number],
+      storyClaimed: a.storyClaimed ?? 0,
       renameRequired: a.renameRequired ?? false,
       retain: {
         gp: a.gp ?? 0,
@@ -763,6 +777,12 @@ export class MemoryAccounts implements AccountStore {
     }
     this.prune(a, now);
     for (const { itemId, count, term } of items) {
+      // 12/2 재료·요리 선물은 MemoryGifts.claim이 가방·요리 칸에 넣는다 — 여기선 경제 통계(gift:mat·gift:food)만
+      const k = giftKindOf(itemId);
+      if (k.kind !== "item") {
+        if (count > 0) this.stat(a, kstDay(now), `gift:${k.kind}`, count);
+        continue;
+      }
       const slot = term ? itemById(itemId)?.slot : undefined;
       if (!term || !slot) {
         if (count > 0) a.inv.set(itemId, (a.inv.get(itemId) ?? 0) + count);
@@ -1045,6 +1065,51 @@ export class MemoryAccounts implements AccountStore {
 
   async setTutorialDone(id: string): Promise<void> {
     this.acct(id).tutorialDone = true;
+  }
+
+  async setPrologueSeen(id: string): Promise<void> {
+    const a = this.acct(id);
+    // 12/3 보안: 옛 계정(첫 방문 안내 끝·도감 읽고 받기 함)은 새 계정으로 바뀌지 않는다 (accounts-redis PROLOGUE_SEEN_LUA와 같은 규칙)
+    if (a.tutorialDone || (a.storyClaimed ?? 0) !== 0) return;
+    a.prologueSeen = true;
+  }
+
+  async setStory1Beat(id: string, beat: Story1Beat): Promise<void> {
+    const a = this.acct(id);
+    a.story1 = (a.story1 ?? 0) | STORY1_BIT[beat];
+  }
+
+  async setStoryBeat(id: string, ch: StoryCh, beat: StoryBeat): Promise<void> {
+    const a = this.acct(id);
+    const seen: [number, number, number] = [...(a.storySeen ?? [0, 0, 0])] as [number, number, number];
+    seen[ch - 2] |= storyBit(ch, beat);
+    a.storySeen = seen;
+  }
+
+  async storyOp(id: string, op: StoryOp, n = 1): Promise<{ changed: boolean; done: 0 | StoryCh }> {
+    const a = this.acct(id);
+    const r = applyStory(!!a.prologueSeen, { ...EMPTY_STORY, ...a.story }, op, n);
+    if (r.changed) a.story = r.rec;
+    return { changed: r.changed, done: r.done };
+  }
+
+  async storyRead(id: string, ch: StoryReadCh, now: number): Promise<void> {
+    const a = this.acct(id);
+    a.storyReadAt = { ...a.storyReadAt, [ch]: now };
+  }
+
+  async storyClaim(id: string, ch: StoryReadCh, now: number): Promise<boolean> {
+    const a = this.acct(id);
+    const bit = 1 << ch;
+    if (!canClaimStory(!!a.prologueSeen, a.storyReadAt?.[ch], ((a.storyClaimed ?? 0) & bit) !== 0, now)) return false;
+    a.storyClaimed = (a.storyClaimed ?? 0) | bit;
+    return true;
+  }
+
+  async storyCampLocked(id: string): Promise<boolean> {
+    const a = this.accts.get(id);
+    // 막 가입해 프롤로그 전인 계정(안내 전)도 새 계정 — 입장 토큰은 프롤로그보다 먼저 받는다
+    return !!a && storyCampLocked(!!a.prologueSeen || !a.tutorialDone, { ...EMPTY_STORY, ...a.story });
   }
 
   // ── 11/18 리텐션 받기 (accounts-redis.ts PATH_LUA·FIRST_STEP_LUA·FIRST_CLAIM_LUA·TODO_LUA와 같은 규칙) ──

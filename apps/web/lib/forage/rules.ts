@@ -291,8 +291,9 @@ export const GATHER_SLACK_MS = 400;
 export const GATHER_TTL_SEC = 90;
 
 /** 게이지 채집 한 번에 나오는 것: 대부분 1개, 가끔 같은 것 2개 (광석·약초·11/16 갯벌) */
-export function gatherCount(kind: NodeKind, rand: number): number {
-  return kind !== "dig" && rand < 0.18 ? 2 : 1;
+/** 손 채집 한 번에 캐는 수: 땅 파기 말고는 18% 확률로 2개. extra = 12/1 요리 버프 「손 채집 1개 더」(+15%p — lib/cooking FN_VALUE.gatherExtra) */
+export function gatherCount(kind: NodeKind, rand: number, extra = 0): number {
+  return kind !== "dig" && rand < 0.18 + extra ? 2 : 1;
 }
 
 // ── 곤충 (수풀 미니게임 = 옛 사냥터 "벌레 잡기"를 옮겼다) ──

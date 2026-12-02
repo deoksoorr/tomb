@@ -1,6 +1,7 @@
 import { campRaftOfSpot, RAFT_AUTO_EVERY_MS, RAFT_GEAR_TIER_NAME, tideOpen, workZoneById, type FishWater, type RaftGearTier, type WorkKind, type WorkZoneId } from "@tomb/protocol";
 import { GATHER_NODES, GRADE_LABEL, NODE_CAT, nodeOnMap, nodeWheres, WATER_WHERES, type Species, type Where } from "./catalog";
 import { BITE_MAX_MS, BITE_MIN_MS, candidates, conditionsAt, hash01, reelMinMs, rollSize10, sizeText, weightOf, type Cond } from "./rules";
+import { FN_VALUE } from "../cooking/catalog";
 
 // 자동 낚시 규칙 (순수 함수 — 서버가 쓰고 테스트한다).
 // 클라이언트 프레임이 아니라 서버 시각으로 센다: 켤 때 세션(시작 시각·자리·채널·물 종류·시드)을 저장하고,
@@ -22,6 +23,10 @@ export const AUTO_FISH_EVERY_MS = Math.round(DIRECT_FISH_AVG_MS * 2.5);
  * 12/1 운영자: 25% → 35% (한 시간 약 42마리 · 좌대 약 84마리). 자동 채집도 같은 값을 쓴다
  */
 export const AUTO_CATCH_CHANCE = 0.35;
+/** 12/1 요리 버프 「자동 낚시 확률 +10%p」 (lib/cooking FN_VALUE.auto) — 그 시도 시각에 버프가 걸려 있었으면 0.35 → 0.45. 자동 채집·좌대도 같다 */
+export const AUTO_FOOD_BONUS = FN_VALUE.auto;
+/** 세션에 적어 두는 버프 시간 구간 수 상한 (오래된 것부터 버린다) */
+export const AUTO_FOOD_WINDOWS_MAX = 8;
 /**
  * 11/22 운영자: 한 세션 6시간 제한(예전 AUTO_FISH_MAX_MS)을 없앴다. 끝나는 것은 끄기(움직임·일어남·탭 닫기 — AUTO_BEAT_GAP_MS)와
  * 바닷가 갯바위 물때(tide)뿐이고, 가방이 가득 차면 팔 때까지 쉰다. 저장 값 end는 그대로 두되(JSON에 Infinity를 못 넣는다) 물때가 아니면 이 값 —
@@ -73,6 +78,11 @@ export type AutoSession = {
    * 접속 구간·신호·30초마다·25%·정산은 자동 낚시와 똑같다. 가방이 가득 차면 쉬지 않고 끝난다 (ended "full" — 화면이 일터 밖으로 내보낸다)
    */
   g?: WorkKind;
+  /**
+   * 12/1 요리 버프 「자동 확률 +10%p」가 걸려 있던 시간 [시작, 끝] (켤 때 걸려 있던 것 + 켜 둔 동안 먹은 것 — lib/forage/autoFood).
+   * 시도마다 그 시각이 이 안이면 AUTO_FOOD_BONUS를 더한다 (버프가 끝난 뒤에 정산해도 그때 걸려 있었는지로 — 결정적)
+   */
+  fa?: [number, number][];
 };
 
 /** 그 세션의 찌 올리는 간격 */
@@ -125,15 +135,35 @@ export const autoTriesTotal = (s: AutoSession) => Math.floor(autoAliveMs(s) / ev
 /** 다음 찌 올리기까지 남은 접속 시간 (ms) */
 export const autoNextInMs = (s: AutoSession) => everyOf(s) - (autoAliveMs(s) % everyOf(s));
 
-/** k번째(1부터) 시도에 걸렸는지 (시드 + 번호로 결정적 — 다시 정산해도 같다) */
-export const autoHit = (seed: number, k: number) => hash01(`auto|${seed}|${k}|hit`) < AUTO_CATCH_CHANCE;
+/** k번째(1부터) 시도에 걸렸는지 (시드 + 번호로 결정적 — 다시 정산해도 같다). chance = 그 시도 시각의 확률 (autoChanceAt) */
+export const autoHit = (seed: number, k: number, chance = AUTO_CATCH_CHANCE) => hash01(`auto|${seed}|${k}|hit`) < chance;
+
+/** 12/1 시각 t의 자동 확률 (요리 버프 구간 안이면 +AUTO_FOOD_BONUS) */
+export const autoChanceAt = (s: Pick<AutoSession, "fa">, t: number): number =>
+  AUTO_CATCH_CHANCE + (s.fa?.some(([a, b]) => t >= a && t < b) ? AUTO_FOOD_BONUS : 0);
+
+/** 12/1 요리 버프 구간 더하기 (겹치거나 맞닿으면 합친다, 많아지면 오래된 것부터 버린다). 바뀌지 않으면 같은 세션 */
+export function addFoodWindow(s: AutoSession, from: number, until: number): AutoSession {
+  if (!(until > from)) return s;
+  const list = [...(s.fa ?? []).map((w) => [w[0], w[1]] as [number, number]), [from, until] as [number, number]].sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  for (const w of list) {
+    const last = out[out.length - 1];
+    if (last && w[0] <= last[1]) last[1] = Math.max(last[1], w[1]);
+    else out.push(w);
+  }
+  const fa = out.slice(-AUTO_FOOD_WINDOWS_MAX);
+  if (JSON.stringify(fa) === JSON.stringify(s.fa ?? [])) return s;
+  return { ...s, fa };
+}
 
 /** 11/27 다음에 걸리는 찌까지 남은 접속 시간 (ms). AUTO_HIT_LOOK번 안에 없으면 null (무엇이 걸리는지는 정산 때 굴린다) */
 export function autoHitInMs(s: AutoSession): number | null {
   const every = everyOf(s);
   const alive = autoAliveMs(s);
   const total = Math.floor(alive / every);
-  for (let k = total + 1; k <= total + AUTO_HIT_LOOK; k++) if (autoHit(s.seed, k)) return k * every - alive;
+  // 12/1 앞으로의 시도 시각은 마지막 신호부터 쭉 접속해 있다고 보고 (요리 버프 구간을 본다 — 정산은 실제 시각으로 다시 굴린다)
+  for (let k = total + 1; k <= total + AUTO_HIT_LOOK; k++) if (autoHit(s.seed, k, autoChanceAt(s, s.beat + (k * every - alive)))) return k * every - alive;
   return null;
 }
 
