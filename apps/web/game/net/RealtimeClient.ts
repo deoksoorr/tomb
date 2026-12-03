@@ -1339,6 +1339,8 @@ export class RealtimeClient {
     this.welcomeTimer = null;
     this.mySid = m.sid;
     this.channel = m.channel;
+    // 12/4 지난 연결의 눈싸움 경기·준비 확인은 지운다 (지금 경기는 서버가 마을 입장 때 다시 보낸다)
+    arenaClient.reset();
     // 11/15 서버가 아는 내 맵 (없으면 마을 — 허락이 없거나 옛 서버)
     this.map = mapOf(m.m);
     this.mapPending = null;

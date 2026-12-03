@@ -1,6 +1,6 @@
 import { ARENA_BOARD, ARENA_FENCE, ARENA_FIELD, ARENA_GATE, ARENA_THROW_CD_MS, seatById, type ArenaStateView } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
-import { aliveEnemies, arenaActive, arenaThrowing, canThrow, checkOk, clampFighter, clockText, fighterOf, keepOut, keepOutHint, mayEnterArena, nearArena, phaseLeft, teamOf, type ArenaCheckView } from "./ArenaClientModel";
+import { aliveEnemies, arenaActive, arenaStale, ARENA_STALE_MS, freeSpotNear, arenaThrowing, canThrow, checkOk, clampFighter, clockText, fighterOf, keepOut, keepOutHint, mayEnterArena, nearArena, phaseLeft, teamOf, type ArenaCheckView } from "./ArenaClientModel";
 
 // 12/3 눈싸움 배틀존 화면 쪽 계산 (서버 arState를 읽기만)
 
@@ -127,5 +127,25 @@ describe("준비 확인", () => {
     expect(checkOk(a, "other", 4)).toBe(a);
     expect(checkOk(a, "m-1", 5)?.answered).toBe(true);
     expect(checkOk(null, "m-1", 5)).toBeNull();
+  });
+});
+
+describe("12/4 입구에 갇힘 막기", () => {
+  it("단계 마감이 한참 지난 상태는 지난 것으로 본다 (놓친 arState)", () => {
+    const s = S({ end: 10_000 });
+    expect(arenaStale(s, 10_000 + ARENA_STALE_MS - 1)).toBe(false);
+    expect(arenaStale(s, 10_000 + ARENA_STALE_MS + 1)).toBe(true);
+    expect(arenaStale(null, 1e12)).toBe(false);
+  });
+  it("옮겨진 자리가 막혀 있으면 가까운 빈 곳으로, 울타리 안팎은 바꾸지 않는다", () => {
+    const blocked = (x: number, y: number) => !(Math.abs(x - 524) < 6 && Math.abs(y - 806) < 6);
+    expect(freeSpotNear(600, 700, blocked)).toEqual({ x: 600, y: 700 });
+    const p = freeSpotNear(524, 806, blocked);
+    expect(blocked(p.x, p.y)).toBe(true);
+    expect(Math.hypot(p.x - 524, p.y - 806)).toBeLessThanOrEqual(12);
+    expect(p.y < ARENA_FENCE.y0).toBe(true);
+    // 입구 바로 밖에서 막혀도 울타리 안으로는 밀지 않는다
+    const out = freeSpotNear(524, ARENA_FENCE.y0 - 1, (x, y) => y < ARENA_FENCE.y0 - 8 || y > ARENA_FENCE.y0);
+    expect(out.y < ARENA_FENCE.y0).toBe(true);
   });
 });

@@ -1835,8 +1835,9 @@ export class ChannelCore<C extends object> {
    */
   private onMap(p: Peer<C>, target: MapId, at: Point, now: number): void {
     const cur = mapOfPeer(p);
-    // 12/3 배틀존 선수는 경기 중 같은 맵 안 옮기기(순간이동)를 받지 않는다 (다른 맵으로 가면 끊김과 같다)
-    const ok = mapAllowed(target, p) && inMapBounds(target, at.x, at.y) && !(target === cur && this.arena?.locked(p.visitorId));
+    // 12/3 배틀존 선수는 경기 중 같은 맵 안 옮기기(순간이동)를 받지 않는다.
+    // 12/4 다른 맵(버스·친구에게 가기)도 받지 않는다 — 준비 확인 「준비」부터 경기 끝 화면까지 (지금 맵 그대로 mapped → 화면이 되돌린다)
+    const ok = mapAllowed(target, p) && inMapBounds(target, at.x, at.y) && !this.arena?.travelLocked(p.visitorId);
     if (ok && target === cur) {
       if (p.seatId) this.releaseSeat(p);
       if (p.state === STATE.sitChair || p.state === STATE.sitGround || spotKindOfState(p.state)) p.state = STATE.idle;

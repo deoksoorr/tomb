@@ -9,9 +9,9 @@ import { cx } from "../ui/cx";
 import FloatingStick, { tapCanvasAt } from "../ui/FloatingStick";
 import PixelIcon from "../ui/PixelIcon";
 import RideButton from "../zoo/RideButton";
-import { ArenaThrowButton } from "../arena/ArenaTouchButtons";
 import { ExprButton } from "./ExprRadial";
 import { pressProps } from "./pressProps";
+import { coolLabel, coolSec } from "@/game/world/snowCool";
 import styles from "./MobileControls.module.css";
 
 /**
@@ -20,7 +20,7 @@ import styles from "./MobileControls.module.css";
  * + 그 위 같은 크기 [채팅] (누르면 키보드 위 한 줄 입력칸, ChatSheet). 채팅 중에는 조이스틱·버튼을 숨긴다.
  * 11/18 캠핑장 눈덩이를 들고 있으면 [점프] 자리가 [굴리기]가 된다 (RollButton — 누르고 있는 동안 굴리기, 떼면 다시 안기).
  * 11/18 겨울판 마을·캠핑장 바깥에서 던질 수 있으면 [달리기] 위에 [눈 던지기](11/19 [앉기] 위는 채팅에 가려 옮김) (SnowButton — 게임이 snow:can으로 알려 준다).
- * 12/3 눈싸움 배틀존 선수(경기 중)면 [상호작용] 자리에 [던지기] (components/arena/ArenaTouchButtons), [달리기]는 그대로 — [점프]·[앉기]·[눈 던지기]·[타기]는 숨긴다 (12/4 퍼 담기 없앰·달리기 허용).
+ * 12/3 눈싸움 배틀존 선수(경기 중)면 [상호작용] 자리에 마을과 같은 [눈 던지기](12/4 — 게임이 배틀존 던지기로 받는다), [달리기]는 그대로 — [점프]·[앉기]·[타기]는 숨긴다 (12/4 퍼 담기 없앰·달리기 허용).
  */
 export default function MobileControls({
   onSay,
@@ -82,7 +82,8 @@ export default function MobileControls({
       <div className={styles.actions} data-hidden={chatOpen || undefined} data-viewing={viewing || undefined}>
         {arena ? (
           <>
-            <ArenaThrowButton off={chatOpen || viewing} />
+            {/* 12/4 운영자 「기존 던지는 거 똑같이」: 경기 중에도 마을과 같은 [눈 던지기] (엄지 큰 자리 — 게임이 F와 같은 배틀존 던지기로 받는다) */}
+            <SnowButton slot="interact" />
             {runButton}
           </>
         ) : (
@@ -283,7 +284,7 @@ function RollButton({ off }: { off: boolean }) {
  * 11/18 [눈 던지기]: 누르면 보는 쪽으로 던진다. 사용자 「쿨타임을 잡아서 막 못 던지게」 — 3초에 한 번,
  * 던진 뒤에는 게임이 알려 준 다시 던질 시각(snow:cool)까지 남은 시간을 시계처럼 어둡게 덮고 초를 보여 준다
  */
-function SnowButton() {
+function SnowButton({ slot = "snow" }: { slot?: "snow" | "interact" }) {
   const cool = useBridgeValue("snow:cool");
   const until = cool?.until ?? 0;
   // 12/3 요리 버프로 짧아진 쿨타임이면 그 길이를 한 바퀴로
@@ -304,14 +305,15 @@ function SnowButton() {
     <button
       type="button"
       className={cx(styles.action, styles.snow)}
-      data-slot="snow"
+      data-slot={slot}
       data-cool={cooling || undefined}
-      aria-label={cooling ? `눈 던지기, ${Math.ceil(left / 1000)}초 뒤에 다시 던질 수 있어요` : "눈 던지기, 보는 쪽으로 눈뭉치를 던져요"}
+      aria-label={cooling ? `눈 던지기, ${coolLabel(left)}` : "눈 던지기, 보는 쪽으로 눈뭉치를 던져요"}
       {...pressProps(() => bridge.emit("input:snowball"))}
     >
       {cooling && <span className={styles.snowClock} style={{ background: `conic-gradient(rgba(8, 14, 22, 0.62) ${turn}deg, transparent 0)` }} aria-hidden="true" />}
-      <span className={styles.snowIcon}>{cooling ? <b className={styles.snowLeft}>{Math.ceil(left / 1000)}</b> : <PixelIcon name="snowball" size={16} />}</span>
-      눈 던지기
+      {/* 12/4 운영자 「쿨타임이면 쿨타임이라고」: 남은 초 + 「쿨타임」 (눌러도 게임이 「쿨타임이에요 (n초)」로 알려 준다) */}
+      <span className={styles.snowIcon}>{cooling ? <b className={styles.snowLeft}>{coolSec(left)}</b> : <PixelIcon name="snowball" size={16} />}</span>
+      {cooling ? "쿨타임" : "눈 던지기"}
     </button>
   );
 }

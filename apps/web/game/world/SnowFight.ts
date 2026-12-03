@@ -24,6 +24,7 @@ import { FONT_KEY, FONT_PX, type GlyphAtlas } from "../text/GlyphAtlas";
 import { markCharTint } from "./charTint";
 import type { Sfx } from "./Sfx";
 import { snowBodyHit, type SnowBody } from "./snowHit";
+import { coolText } from "./snowCool";
 import { frameMask, markSpot, opaqueRect, type SnowImg, type SnowOccluders } from "./snowMask";
 import { SNOW_NPC_LINES, type SnowNpc } from "./snowNpc";
 import { BALL_FRAME, ensureSnowFightTextures, MARK_VARIANTS, PUFF_FRAMES, SNOWFIGHT_TEX } from "./snowFightArt";
@@ -123,6 +124,8 @@ const NPC_SNOW_MS = 3_000;
 const NPC_BUBBLE_MS = 1_600;
 /** 내 이름 옆 오늘 기록이 떠 있는 시간 */
 const TALLY_MS = 2_600;
+/** 쿨타임 안내 간격 */
+const COOL_TIP_MS = 1_000;
 /** 막힌 안내 간격 */
 const TIP_MS = 2_500;
 /** 맞힌 사람 쪽으로 맞춰 주는 각도 (보는 쪽에서 양옆으로) */
@@ -162,6 +165,7 @@ export class SnowFight {
   private lastThrowAt = -Infinity;
   private gatherUntil = -Infinity;
   private tipAt = -Infinity;
+  private coolTipAt = -Infinity;
   private tally: { text: Phaser.GameObjects.BitmapText; icon: Phaser.GameObjects.Image; until: number } | null = null;
 
   constructor(private readonly d: SnowFightDeps) {
@@ -189,6 +193,14 @@ export class SnowFight {
     return this.d.live() && pl.state !== "dive" && pl.view.visible;
   }
 
+  /** 쿨타임 중 누름: 「쿨타임이에요 (1.2초)」 (1초에 한 번까지 — 숫자가 바뀌어도) */
+  private coolTip(left: number): void {
+    const now = this.d.scene.time.now;
+    if (now - this.coolTipAt < COOL_TIP_MS) return;
+    this.coolTipAt = now;
+    this.d.toast(coolText(left));
+  }
+
   private tip(m: string): void {
     const now = this.d.scene.time.now;
     if (now - this.tipAt < TIP_MS) return;
@@ -210,7 +222,8 @@ export class SnowFight {
     // 12/3 요리 기능 버프 「눈싸움 던지기 쿨타임 −30%」 (3초 → 2.1초 — 실시간 서버는 2초보다 잦은 것만 버린다)
     const cool = snowCooldownMs(bridge.last("me:cookBuffs")?.buffs, Date.now());
     const left = cool - (now - this.lastThrowAt);
-    if (left > 0) return this.tip(`${Math.ceil(left / 1000)}초 뒤에 다시 던질 수 있어요.`);
+    // 12/4 운영자 「쿨타임이면 쿨타임이라고」
+    if (left > 0) return this.coolTip(left);
     const aim = this.aim(pl);
     this.lastThrowAt = now;
     this.gatherUntil = now + SNOWBALL_GATHER_MS;
@@ -594,17 +607,22 @@ export class SnowFight {
 
   /** 땅에 닿았다: 작은 눈 자국 (물이면 물방울) */
   private land(b: Ball): void {
+    this.landAt(b.tx, b.ty);
+  }
+
+  /** (x,y) 바닥에 떨어진 눈: 퍽 + 소리 + 작은 눈 자국 (물이면 물방울). 12/4 배틀존 눈덩이도 같은 그림 (arena/ArenaMatch) */
+  landAt(x: number, y: number): void {
     const s = this.d.scene;
-    const wet = this.d.water?.(b.tx, b.ty) ?? false;
-    if (this.onScreen(b.tx, b.ty)) this.d.sfx.snow("land", 0.6);
+    const wet = this.d.water?.(x, y) ?? false;
+    if (this.onScreen(x, y)) this.d.sfx.snow("land", 0.6);
     if (wet) {
       this.d.sfx.splash(0.15);
-      this.puffAt(b.tx, b.ty - 1, b.ty + 1, false, 0xbfdcf0);
+      this.puffAt(x, y - 1, y + 1, false, 0xbfdcf0);
       return;
     }
-    this.puffAt(b.tx, b.ty - 2, b.ty + 1, false);
-    const v = (Math.abs(Math.round(b.tx * 7 + b.ty * 3)) % MARK_VARIANTS) | 0;
-    const img = markCharTint(s.add.image(b.tx, b.ty + 1, SNOWFIGHT_TEX.mark(v)).setDepth(DEPTH.decal + b.ty));
+    this.puffAt(x, y - 2, y + 1, false);
+    const v = (Math.abs(Math.round(x * 7 + y * 3)) % MARK_VARIANTS) | 0;
+    const img = markCharTint(s.add.image(x, y + 1, SNOWFIGHT_TEX.mark(v)).setDepth(DEPTH.decal + y));
     this.pushMark(img, s.time.now + MARK_MS);
   }
 
@@ -614,8 +632,8 @@ export class SnowFight {
     if (this.marks.length > MARK_MAX) this.marks.shift()?.img.destroy();
   }
 
-  /** 쪼그려 눈을 긁어모으는 발치에 눈가루 몇 알 */
-  private scoop(x: number, y: number, dir: DirId): void {
+  /** 쪼그려 눈을 긁어모으는 발치에 눈가루 몇 알 (12/4 배틀존 던지기도 같은 그림) */
+  scoop(x: number, y: number, dir: DirId): void {
     if (!this.onScreen(x, y)) return;
     const [dx, dy] = DIR_VEC[dir] ?? [0, 1];
     const n = this.d.reduced ? 1 : 3;
@@ -623,7 +641,7 @@ export class SnowFight {
   }
 
   /** 퍽: 네 장짜리 터짐 + 튀는 조각 (big = 사람·눈사람에 맞음 — 조각이 더 많고 멀리) */
-  private puffAt(x: number, y: number, depthY: number, big: boolean, tint?: number): void {
+  puffAt(x: number, y: number, depthY: number, big: boolean, tint?: number): void {
     if (!this.onScreen(x, y)) return;
     const s = this.d.scene;
     const img = markCharTint(s.add.sprite(Math.round(x), Math.round(y), SNOWFIGHT_TEX.puff, 0).setDepth(depthY + 0.6));

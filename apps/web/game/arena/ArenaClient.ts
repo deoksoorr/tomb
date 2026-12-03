@@ -1,6 +1,6 @@
 import type { ArenaCancelWhy, ArenaDenyWhy, ArenaPay, ArenaQEntry, ArenaRoundWhy, ArenaStateView, ArenaTeam, S2C, Sid } from "@tomb/protocol";
 import { bridge } from "../bridge";
-import { checkOk, teamOf, type ArenaCheckView, type ArenaResultView } from "./ArenaClientModel";
+import { arenaStale, checkOk, fighterOf, teamOf, type ArenaCheckView, type ArenaResultView } from "./ArenaClientModel";
 
 // 12/3 눈싸움 배틀존 소식 보관소 (채널 하나에 하나 — 장면이 바뀌어도 그대로).
 // RealtimeClient가 받은 ar* 소식을 그대로 넘기면 여기서 마지막 줄 서기·준비 확인·경기 상태·결과를 들고,
@@ -128,6 +128,35 @@ class ArenaClient {
     this.emitCheck();
   }
 
+  /**
+   * 12/4 새로 접속했다 (다시 붙기·채널 옮기기): 지난 연결의 경기·준비 확인을 지운다. 지금 경기가 있으면 서버가 마을 입장 때 arState를 다시 보낸다.
+   * (예전엔 다른 채널·끝난 경기의 상태가 남아 화면이 자기를 선수로 알고 울타리 안으로 당기고, 서버는 입구 밖으로 내보내 입구에 갇혔다)
+   */
+  reset(): void {
+    if (this.check) {
+      this.check = null;
+      this.emitCheck();
+    }
+    if (this.state) {
+      this.state = null;
+      this.emitState();
+      for (const fn of this.fns) fn({ t: "arState", s: null });
+    }
+  }
+
+  /**
+   * 12/4 운영자 「경기 중엔 순간이동·이동 막기」: 준비 확인에 「준비」를 누른 때부터 경기 끝 화면까지 (선수일 때).
+   * 내 집 가기·친구에게 가기·버스·채널 옮기기·집 들르기·사냥터 들어가기를 막는다 (운영자 순간이동 tp는 뺀다)
+   */
+  travelLocked(): boolean {
+    const me = this.mySid;
+    if (me === null) return false;
+    const c = this.check;
+    if (c && c.answered && c.who.some((w) => w.sid === me)) return true;
+    const s = this.state;
+    return !!s && !!fighterOf(s, me) && !arenaStale(s, this.serverNow());
+  }
+
   /** 결과 창을 닫았다 */
   closeResult(): void {
     if (!this.result) return;
@@ -145,3 +174,12 @@ class ArenaClient {
 }
 
 export const arenaClient = new ArenaClient();
+
+export const ARENA_TRAVEL_MSG = "눈싸움 중에는 이동할 수 없어요.";
+
+/** 경기 중 이동을 막는다: 막았으면 안내를 띄우고 true */
+export function arenaTravelBlocked(): boolean {
+  if (!arenaClient.travelLocked()) return false;
+  bridge.emit("toast", { message: ARENA_TRAVEL_MSG });
+  return true;
+}

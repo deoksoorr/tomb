@@ -21,6 +21,12 @@ export function arenaActive(s: ArenaStateView | null | undefined): s is ArenaSta
   return !!s && (s.ph === "count" || s.ph === "live" || s.ph === "sudden" || s.ph === "break");
 }
 
+/** 12/4 단계 마감이 이만큼 지나도 다음 소식이 없으면 지난 상태로 본다 (끊겼다 붙는 사이 놓친 arState — 선수로 알고 울타리 안으로 당기지 않게) */
+export const ARENA_STALE_MS = 15_000;
+export function arenaStale(s: ArenaStateView | null | undefined, serverNow: number): boolean {
+  return !!s && serverNow > s.end + ARENA_STALE_MS;
+}
+
 /** 던지기가 되는 단계 */
 export function arenaThrowing(s: ArenaStateView | null | undefined): boolean {
   return !!s && (s.ph === "live" || s.ph === "sudden");
@@ -125,3 +131,17 @@ export type ArenaResultView = {
   tm: ArenaTeam;
   pay: ArenaPay | null;
 };
+
+/** (x,y)가 설 수 없으면 둘레를 4px씩 넓혀 가며 가장 가까운 설 수 있는 곳 (40px 안에 없으면 그대로) */
+export function freeSpotNear(x: number, y: number, ok: (x: number, y: number) => boolean): { x: number; y: number } {
+  if (ok(x, y)) return { x, y };
+  for (let r = 4; r <= 40; r += 4)
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const nx = Math.round(x + Math.cos(a) * r);
+      const ny = Math.round(y + Math.sin(a) * r);
+      // 울타리 안팎은 바꾸지 않는다 (밖으로 내보낸 사람을 안으로 밀어 넣지 않게)
+      if (inArenaFence(nx, ny) === inArenaFence(x, y) && ok(nx, ny)) return { x: nx, y: ny };
+    }
+  return { x, y };
+}

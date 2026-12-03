@@ -1,3 +1,4 @@
+import { arenaTravelBlocked } from "../arena/ArenaClient";
 import type * as Phaser from "phaser";
 import type { MapId } from "@tomb/protocol";
 import type { PublicHouse, VillageResponse } from "@/lib/housing/types";
@@ -258,7 +259,8 @@ export function installHousing(game: Phaser.Game, ctx: GameContext): void {
       if (where?.at !== "village") return;
       (game.scene.getScene("village") as VillageScene).leave();
     }),
-    bridge.on("house:enter", ({ house, mine, edit }) => enterHouse(house, mine, !!edit)),
+    // 12/4 눈싸움 경기 중엔 내 집 가기·집 들르기를 막는다
+    bridge.on("house:enter", ({ house, mine, edit }) => !arenaTravelBlocked() && enterHouse(house, mine, !!edit)),
     bridge.on("house:exit", () => {
       const s = game.scene.getScene("house") as HouseScene | null;
       // 창이 닫혀 나온다 (채널 옮기기·다른 창·친구 따라가기 등). 집 장면의 문으로 나오면 exitDoor 그대로

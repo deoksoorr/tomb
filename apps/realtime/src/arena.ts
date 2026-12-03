@@ -5,7 +5,7 @@ import {
   ARENA_BREAK_MS,
   ARENA_COUNTDOWN_MS,
   ARENA_DC_LOSE_MS,
-  ARENA_EXIT,
+  arenaExitSpot,
   ARENA_FIELD,
   ARENA_HIT_DMG,
   ARENA_HIT_R,
@@ -66,7 +66,6 @@ export const ARENA_WALL_RETRY_MS = 1_000;
 /** 눈덩이가 경기장(ARENA_FIELD) 밖으로 이만큼 나가면 떨어진다 */
 const BALL_FIELD_SLACK = 8;
 /** 내보내는 자리 사람 사이 간격 (px) */
-const EXIT_GAP = 14;
 /** 선수 걷기 예산 (초당 ARENA_SPEED = 마을 기본 달리기 × 여유, 모아 둘 수 있는 건 0.5초 분량) */
 const FIGHTER_RATE = ARENA_SPEED * ARENA_SPEED_TOLERANCE;
 const FIGHTER_BURST = FIGHTER_RATE * 0.5;
@@ -195,6 +194,14 @@ export class ArenaHall {
   /** 경기 중(끝 화면 전) 선수인가 — 걷기 제한·자리·탈것·눈싸움 막기 */
   locked(visitorId: string): boolean {
     return !!this.m && this.m.ph !== "end" && this.m.f.some((f) => sameEntry(f, visitorId));
+  }
+
+  /**
+   * 12/4 맵 옮기기·순간이동을 막는가: 준비 확인에 「준비」한 사람 + 지금 경기(끝 화면 포함) 선수 (운영자 「경기 중엔 이동 막기」)
+   */
+  travelLocked(visitorId: string): boolean {
+    if (this.check?.ok.has(visitorId)) return true;
+    return this.mayEnter(visitorId);
   }
 
   /**
@@ -626,7 +633,10 @@ export class ArenaHall {
         if (s !== null && (!best || s < best.s)) best = { s, k, ...extra };
       };
       for (let i = 0; i < ARENA_WALLS.length; i++) if (m.w[i] > 0) take(segBox(p0.x, p0.y, p1.x, p1.y, arenaWallBallBox(ARENA_WALLS[i])), "w", { w: i });
-      for (const r of ARENA_RAMPARTS) take(segBox(p0.x, p0.y, p1.x, p1.y, arenaWallBallBox(r)), "r");
+      // 12/4 내 팀 진지 둔덕(ARENA_RAMPARTS[팀])은 내 팀 눈덩이를 지나보낸다 — 시작 자리가 둔덕 바로 뒤라 시작 자리에서 던지면 늘 제 둔덕에 맞았다
+      ARENA_RAMPARTS.forEach((r, i) => {
+        if (i !== ball.tm) take(segBox(p0.x, p0.y, p1.x, p1.y, arenaWallBallBox(r)), "r");
+      });
       for (const f of m.f) {
         if (f.tm === ball.tm || f.out || f.hp <= 0 || f.gone !== null) continue;
         const p = this.host.peerOf(f.visitorId);
@@ -859,6 +869,4 @@ export function segLeave(ax: number, ay: number, bx: number, by: number): number
 }
 
 /** 내보내는 자리 (n명 중 i번째 — 아치 바깥에 옆으로 벌린다) */
-export function exitSpot(i: number, n: number): { x: number; y: number } {
-  return { x: Math.round(ARENA_EXIT.x + (i - (n - 1) / 2) * EXIT_GAP), y: ARENA_EXIT.y };
-}
+export const exitSpot = arenaExitSpot;

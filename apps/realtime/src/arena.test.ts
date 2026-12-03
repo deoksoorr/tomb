@@ -556,14 +556,67 @@ describe("arena match", () => {
     h.run(1_100);
     expect(h.lastState()!.w[0]).toBe(3);
     expect(h.lastState()!.wr[0]).toBe(0);
-    // 둔덕은 몇 번을 맞아도 막는다
-    h.at(420, 913, "a");
+    // (상대 팀) 둔덕은 몇 번을 맞아도 막는다
+    h.at(620, 913, "a");
     for (let i = 0; i < 4; i++) {
-      h.throwBall("a", 180);
+      h.throwBall("a", 0);
       h.run(ARENA_THROW_SERVER_CD_MS + 50);
       expect(h.of(h.bc, "arHit").at(-1)).toMatchObject({ k: "r" });
     }
     expect(ARENA_WALL_RESPAWN_MS).toBe(30_000);
+  });
+
+  it("12/4 own base rampart lets your own team's balls through (start spot right behind it); it still blocks the enemy", async () => {
+    const h = hallSetup();
+    await h.startMatch(["a", "b"]);
+    h.run(ARENA_COUNTDOWN_MS);
+    const st = h.lastState()!;
+    const red = st.p.find((p) => p.tm === 0)!.name.toLowerCase();
+    const blue = st.p.find((p) => p.tm === 1)!.name.toLowerCase();
+    // 시작 자리(진지 둔덕 바로 뒤)에서 상대 쪽으로 던지면 제 둔덕을 지나간다 (상대는 멀리 남쪽)
+    h.at(ARENA_SPAWNS[0][0].x, ARENA_SPAWNS[0][0].y, red);
+    h.at(600, 990, blue);
+    const before = h.of(h.bc, "arHit").length;
+    h.throwBall(red, 0);
+    h.run(ARENA_BALL_MAX_MS + 100);
+    const hits = h.of(h.bc, "arHit").slice(before);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].k).not.toBe("r");
+    expect(hits[0].x).toBeGreaterThan(ARENA_RAMPARTS[0].x + ARENA_RAMPARTS[0].w + 20);
+    // 파랑이 빨강 진지 쪽으로 던지면 빨강 둔덕이 막는다
+    h.at(ARENA_SPAWNS[1][0].x, ARENA_SPAWNS[1][0].y, blue);
+    h.at(ARENA_SPAWNS[0][0].x, 990, red);
+    h.at(430, 913, blue);
+    h.run(ARENA_THROW_SERVER_CD_MS + 50);
+    h.throwBall(blue, 180);
+    h.run(ARENA_BALL_MAX_MS + 100);
+    expect(h.of(h.bc, "arHit").at(-1)).toMatchObject({ k: "r" });
+    // 파랑도 제 둔덕은 지나간다
+    h.at(ARENA_SPAWNS[1][0].x, ARENA_SPAWNS[1][0].y, blue);
+    h.run(ARENA_THROW_SERVER_CD_MS + 50);
+    const b2 = h.of(h.bc, "arHit").length;
+    h.throwBall(blue, 180);
+    h.run(ARENA_BALL_MAX_MS + 100);
+    expect(h.of(h.bc, "arHit").slice(b2).map((e) => e.k)).not.toContain("r");
+  });
+
+  it("12/4 travel lock: from ready-check accept through the end screen, fighters only", async () => {
+    const h = hallSetup();
+    h.add("a");
+    h.add("b");
+    h.add("c");
+    h.join("a");
+    h.join("b");
+    const id = h.checkId("a");
+    expect(h.hall.travelLocked("a")).toBe(false);
+    h.hall.ready("a", id, true, h.now);
+    expect(h.hall.travelLocked("a")).toBe(true);
+    expect(h.hall.travelLocked("b")).toBe(false);
+    h.hall.ready("b", id, true, h.now);
+    await h.flush();
+    h.hall.tick(h.now);
+    expect(h.hall.travelLocked("a") && h.hall.travelLocked("b")).toBe(true);
+    expect(h.hall.travelLocked("c")).toBe(false);
   });
 
   it("time up: higher team HP wins; tie → sudden death, first hit wins", async () => {
@@ -933,6 +986,15 @@ describe("arena in ChannelCore", () => {
     expect(s.core.arenaHall!.queue).toHaveLength(1);
     s.core.disconnect(b, 1006, 2_100);
     expect(s.core.arenaHall!.queue).toHaveLength(0);
+  });
+
+  it("12/4 a fighter can't take the bus / warp to another map during the match (mapped back to the village)", async () => {
+    const { core, a } = await coreMatch();
+    (core as unknown as { peers: Map<number, { camp?: true }> }).peers.get(1)!.camp = true;
+    a.out.length = 0;
+    core.message(a, send({ t: "map", m: "camp", x: 900, y: 600 }), 3_000);
+    expect(evOf(a, "mapped").at(-1)!.m).toBe("village");
+    expect(core.peer(1)).toMatchObject(ARENA_SPAWNS[0][0]);
   });
 
   it("rate limits arJoin/arLeave", () => {

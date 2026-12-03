@@ -38,6 +38,28 @@ export const ARENA_BOARD_REACH = 72;
 export const ARENA_FIELD = { x0: 362, y0: 830, x1: 686, y1: 994 } as const;
 /** 경기가 끝난 선수·경기 시작 때 안에 있던 구경꾼을 내보내는 자리 (아치 바깥, 사람 수만큼 옆으로 벌린다) */
 export const ARENA_EXIT: ArenaPt = { x: 524, y: 806 };
+/** 내보내는 자리 옆 간격 · 한 줄 사람 수 · 줄 사이 (북쪽 오솔길 쪽으로) */
+const EXIT_GAP = 14;
+const EXIT_ROW = 6;
+const EXIT_ROW_GAP = 12;
+/** 줄 수 (그 북쪽은 강 건너 오솔길 둑 — 넘으면 앞줄부터 다시 겹쳐 선다) */
+const EXIT_ROWS = 4;
+/**
+ * 내보내는 자리 (n명 중 i번째 — 아치 바깥에 옆으로 벌린다). 12/4 한 줄에 EXIT_ROW명까지, 넘으면 북쪽으로 줄을 더 둔다
+ * (13명 넘게 한 줄로 벌리면 양 끝이 구경 벤치·나무 충돌에 박혔다 — web arenaLayout.test가 모든 자리가 설 수 있는지 본다)
+ */
+export function arenaExitSpot(i: number, n: number): ArenaPt {
+  const cap = EXIT_ROW * EXIT_ROWS;
+  if (n > cap) {
+    // 많으면 앞줄부터 다시 겹쳐 선다 (사람끼리는 겹쳐 서도 된다)
+    n = cap;
+    i %= cap;
+  }
+  const row = Math.floor(i / EXIT_ROW);
+  const inRow = Math.min(EXIT_ROW, n - row * EXIT_ROW);
+  const k = i - row * EXIT_ROW;
+  return { x: Math.round(ARENA_EXIT.x + (k - (inRow - 1) / 2) * EXIT_GAP), y: ARENA_EXIT.y - row * EXIT_ROW_GAP };
+}
 /** 시작 자리 [팀][번호] — 진지(눈 둔덕) 뒤 */
 export const ARENA_SPAWNS: readonly (readonly ArenaPt[])[] = [
   [

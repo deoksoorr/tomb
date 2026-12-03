@@ -1,11 +1,14 @@
 import * as Phaser from "phaser";
 import {
   ARENA_BALL_MAX_MS,
+  ARENA_BALL_RANGE,
   ARENA_BOARD,
   ARENA_BOARD_REACH,
   ARENA_HIT_DMG,
   ARENA_HP,
   ARENA_THROW_CD_MS,
+  SNOWBALL_GATHER_MS,
+  SNOWBALL_HAND_Z,
   arenaBallPos,
   inArenaFence,
   type ArenaFighterView,
@@ -25,12 +28,15 @@ import type { MoveInput } from "../logic/movement";
 import type { RealtimeClient } from "../net/RealtimeClient";
 import { FONT_KEY, FONT_PX, type GlyphAtlas } from "../text/GlyphAtlas";
 import { markCharTint } from "../world/charTint";
+import { standable } from "../world/layout";
 import type { Sfx } from "../world/Sfx";
+import type { SnowFight } from "../world/SnowFight";
+import { coolText } from "../world/snowCool";
 import { ensureSnowFightTextures, PUFF_FRAMES, SNOWFIGHT_TEX } from "../world/snowFightArt";
 import { arenaClient, type ArenaS2C } from "./ArenaClient";
-import { aliveEnemies, arenaActive, arenaThrowing, canThrow, clampFighter, fighterOf, keepOut, keepOutHint, mayEnterArena, nearArena } from "./ArenaClientModel";
+import { aliveEnemies, arenaActive, arenaStale, freeSpotNear, arenaThrowing, canThrow, clampFighter, fighterOf, keepOut, keepOutHint, mayEnterArena, nearArena } from "./ArenaClientModel";
 import { ARENA_VEST } from "./ArenaMatchLook";
-import { aimEnd, autoAim, dirOfAngle, moveAngle } from "./arenaAim";
+import { autoAim, dirOfAngle, moveAngle } from "./arenaAim";
 
 // 12/3 눈싸움 배틀존 — 마을 장면 쪽 (그리기 + 내 입력). 판정은 실시간 서버, 소식은 ArenaClient가 들고 있다.
 //  - 모두(구경꾼 포함): 선수 머리 위 HP 막대(팀 색) · 날아가는 눈덩이(서버 시각으로 arenaBallPos — 그림자·살짝 포물선) ·
@@ -66,14 +72,18 @@ export type ArenaMatchDeps = {
   labelScale: () => number;
   /** 지금 이동 입력 (던지는 쪽 — 마을 눈싸움과 같게 걷는 쪽이 먼저) */
   move: () => { ax: number; ay: number };
+  /** 12/4 마을 눈싸움 그림 (쪼그려 뭉치기 눈가루·퍽·바닥 눈 자국 — 던지기를 마을과 똑같이). 없으면 이 파일의 퍽만 */
+  snow: () => SnowFight | null;
 };
 
 type Ball = { n: number; sid: Sid; x: number; y: number; a: number; at: number; img: Phaser.GameObjects.Sprite | null; shadow: Phaser.GameObjects.Image | null; z: number };
 type Floater = { text: Phaser.GameObjects.BitmapText; born: number; x: number; y: number };
 
-/** 공이 손을 떠나는 높이 (발에서 px)와 가운데에서 더 올라가는 높이 — 그림만 (판정은 땅 위 길) */
-const BALL_Z0 = 9;
-const BALL_ARC = 5;
+/** 공 높이 — 마을 눈싸움(snowballAt)과 같은 포물선: 손 높이에서 살짝 올라갔다 땅으로 (그림만 — 판정은 땅 위 길) */
+const BALL_Z0 = SNOWBALL_HAND_Z;
+const BALL_ARC_K = 20 + ARENA_BALL_RANGE * 0.15;
+/** 쿨타임 안내 간격 */
+const COOL_TIP_MS = 1_000;
 /** 끝 자리에서 arHit를 기다리는 시간 (못 받으면 그 자리에서 떨어진 것으로) */
 const BALL_GRACE_MS = 700;
 const PUFF_STEP_MS = 75;
@@ -89,13 +99,13 @@ export class ArenaMatch {
   private readonly balls = new Map<number, Ball>();
   private readonly floaters: Floater[] = [];
   private readonly gfx: Phaser.GameObjects.Graphics;
-  private readonly aimGfx: Phaser.GameObjects.Graphics;
   private readonly off: (() => void)[] = [];
   /** 지금 경기복을 입힌 원격 선수 (경기가 끝나면 벗긴다) */
   private readonly dressed = new Set<Sid>();
   private lastThrowAt = -Infinity;
-  /** 폰 [던지기]를 끄는 중 방향 (null = 아님) */
-  private touchAim: number | null = null;
+  /** 쪼그려 눈을 뭉치는 중 (마을 눈싸움과 같은 SNOWBALL_GATHER_MS — 끝나면 서버에 arThrow) */
+  private gatherUntil = -Infinity;
+  private coolTipAt = -Infinity;
   private prevX = NaN;
   private prevY = NaN;
   /** 서버가 나를 울타리 안(시작 자리)에 놓은 화면 시각 — arPos가 arState보다 먼저 와도 잠깐은 밀어내지 않는다 */
@@ -111,7 +121,6 @@ export class ArenaMatch {
   constructor(private readonly d: ArenaMatchDeps) {
     ensureSnowFightTextures(d.scene);
     this.gfx = d.scene.add.graphics().setDepth(DEPTH.labels + 2);
-    this.aimGfx = d.scene.add.graphics().setDepth(DEPTH.bubble - 1);
     this.off.push(arenaClient.on((m) => this.onMsg(m)));
     this.off.push(bridge.on("arena:join", ({ mode, stake, tm }) => this.join(mode, stake, tm)));
     this.off.push(bridge.on("arena:leave", () => this.d.net().arLeave()));
@@ -121,8 +130,6 @@ export class ArenaMatch {
         else this.d.toast("연결이 끊겨 답하지 못했어요. 잠시 후 다시 눌러 주세요.");
       }),
     );
-    this.off.push(bridge.on("input:arThrow", ({ a }) => this.touchThrow(a)));
-    this.off.push(bridge.on("input:arAim", ({ a }) => (this.touchAim = a)));
     // 이미 경기 중인 채널에 들어왔으면 바로 맞춘다
     const s = arenaClient.state;
     if (s) this.d.walls(s.w);
@@ -142,7 +149,9 @@ export class ArenaMatch {
   /** 지금 경기 선수인 내 자리 (경기가 열려 있을 때만) */
   private get me(): ArenaFighterView | null {
     const s = this.state;
-    return arenaActive(s) ? fighterOf(s, this.mySid) : null;
+    // 12/4 마감이 한참 지난 상태(놓친 arState)면 선수로 보지 않는다 — 울타리 안으로 당기다 서버 sweep과 입구에서 서로 밀던 것
+    if (!arenaActive(s) || arenaStale(s, arenaClient.serverNow())) return null;
+    return fighterOf(s, this.mySid);
   }
 
   /** 내가 지금 경기 선수다 (점프·앉기·탭 메뉴 등을 막는다) */
@@ -203,17 +212,27 @@ export class ArenaMatch {
     return a === "jump" || a === "sit" || a === "ride" || a === "interact";
   }
 
-  /** F·[눈 던지기]: 선수면 배틀존 던지기로 (평소 눈싸움 대신). 가로챘으면 true */
+  /**
+   * F·[눈 던지기]: 선수면 배틀존 던지기로 (평소 눈싸움 대신). 가로챘으면 true.
+   * 12/4 경기에 걸린 사람(준비 확인·3·2·1·쉬는 시간·끝 화면 선수, 울타리 안)은 마을 눈싸움으로 새지 않게 안내만 (1분 한도 마을 던지기가 섞이던 것)
+   */
   throwKey(): boolean {
-    if (!this.fighting) return false;
-    this.throwAt(this.autoAngle());
-    return true;
+    if (this.fighting) {
+      this.throwAt();
+      return true;
+    }
+    if (!this.d.here()) return false;
+    const pl = this.d.player();
+    if (arenaClient.travelLocked() || inArenaFence(pl.x, pl.y)) {
+      this.say("경기 시작 전이에요.");
+      return true;
+    }
+    return false;
   }
 
-  private touchThrow(a: number | undefined): void {
-    this.touchAim = null;
-    if (!this.fighting || !this.d.here()) return;
-    this.throwAt(a ?? this.autoAngle());
+  /** 던지는 중이라 이동을 멈춘다 (마을 눈싸움 gathering과 같다) */
+  get gathering(): boolean {
+    return performance.now() < this.gatherUntil;
   }
 
   /** 마을 눈싸움과 같은 겨누기: 걷는 쪽(멈춰 있으면 보는 쪽) 부채꼴 안 가장 가까운 상대 (없으면 그 쪽 그대로) */
@@ -228,22 +247,47 @@ export class ArenaMatch {
     return autoAim(pl.x, pl.y, pl.dir, targets.filter((t) => Number.isFinite(t.x)), undefined, moveAngle(this.d.move())).a;
   }
 
-  private throwAt(a: number): void {
+  /**
+   * 12/4 마을 눈싸움과 똑같이: 누르면 그 자리에서 쪼그려 눈을 뭉치고(SNOWBALL_GATHER_MS, 눈가루) 걷는 쪽(멈춰 있으면 보는 쪽)으로 던진다.
+   * 손을 떠나는 순간 서버에 arThrow (판정은 서버) + 던지는 소리. 쿨타임 중이면 「쿨타임이에요 (n초)」
+   */
+  private throwAt(): void {
     const s = this.state;
     const me = this.me;
     const now = performance.now();
     const ok = canThrow(s, me, this.lastThrowAt, now);
-    if (ok === "cool") return;
+    // 뭉치는 중(쿨타임 안)에 또 눌러도 쿨타임 안내
+    if (now < this.gatherUntil) return this.coolTip(ARENA_THROW_CD_MS - (now - this.lastThrowAt));
+    if (ok === "cool") return this.coolTip(ARENA_THROW_CD_MS - (now - this.lastThrowAt));
     if (ok === "wait") {
-      if (s?.ph === "count") this.say("곧 시작해요!");
+      if (me?.out || (me && me.hp <= 0)) this.say("이번 판은 쉬어요.");
+      else this.say("경기 시작 전이에요.");
       return;
     }
-    if (!this.d.net().arThrow(a)) return this.say("연결이 끊겨 던지지 못했어요.");
-    this.lastThrowAt = now;
+    if (!this.d.net().online) return this.say("연결이 끊겨 던지지 못했어요.");
     const pl = this.d.player();
-    pl.dir = dirOfAngle(a);
-    pl.view.apply(pl.state, pl.dir, this.d.scene.time.now);
-    this.d.sfx.snow("toss", 0.7);
+    const a0 = this.autoAngle();
+    this.lastThrowAt = now;
+    this.gatherUntil = now + SNOWBALL_GATHER_MS;
+    bridge.emit("snow:cool", { until: Date.now() + ARENA_THROW_CD_MS, ms: ARENA_THROW_CD_MS });
+    pl.dir = dirOfAngle(a0);
+    const t = this.d.scene.time.now;
+    pl.view.gesture(pl.dir, SNOWBALL_GATHER_MS, t);
+    this.d.snow()?.scoop(pl.x, pl.y, pl.dir);
+    this.d.scene.time.delayedCall(SNOWBALL_GATHER_MS, () => {
+      if (this.destroyed || !this.me || !arenaThrowing(this.state) || !this.d.here()) return;
+      // 뭉치는 동안 상대가 움직였으면 손을 떠나는 순간 다시 겨눈다 (보는 쪽 부채꼴 안 가장 가까운 상대)
+      const a = this.autoAngle();
+      if (!this.d.net().arThrow(a)) return this.say("연결이 끊겨 던지지 못했어요.");
+      this.d.sfx.snow("toss", 0.8);
+    });
+  }
+
+  private coolTip(left: number): void {
+    const now = performance.now();
+    if (now - this.coolTipAt < COOL_TIP_MS) return;
+    this.coolTipAt = now;
+    this.d.toast(coolText(left));
   }
 
   private say(message: string): void {
@@ -265,7 +309,7 @@ export class ArenaMatch {
       return;
     }
     pl.arenaPlain = true;
-    if (this.state?.ph === "count") move.ax = move.ay = 0;
+    if (this.state?.ph === "count" || this.gathering) move.ax = move.ay = 0;
   }
 
   /** 내 캐릭터를 움직인 뒤: 선수는 경기장 안으로, 구경꾼은 경기 중 울타리 밖으로 */
@@ -349,7 +393,6 @@ export class ArenaMatch {
     this.drawBars(s, active, labelScale);
     this.updateBalls();
     this.updateFloaters(now, labelScale);
-    this.drawAim(me, pl);
     this.publishHud(me, pl, now);
   }
 
@@ -385,41 +428,6 @@ export class ArenaMatch {
       g.fillStyle(0x0c0f14, 0.6 * dim);
       for (let k = 1; k < ARENA_HP / ARENA_HIT_DMG; k++) g.fillRect(x + (w * k * ARENA_HIT_DMG) / ARENA_HP - ls * 0.25, top, ls * 0.5, h);
     }
-  }
-
-  /** 내 발밑: 쿨타임 막대 · 폰 [던지기]를 끄는 동안 겨누기 점선 (12/4 든 눈덩이 수·마우스 점선은 없앴다) */
-  private drawAim(me: ArenaFighterView | null, pl: Player): void {
-    const g = this.aimGfx;
-    g.clear();
-    if (!me || !this.d.here()) return;
-    const now = performance.now();
-    // 쿨타임
-    const y = pl.y + 4;
-    const cd = Math.max(0, ARENA_THROW_CD_MS - (now - this.lastThrowAt));
-    if (cd > 0) {
-      g.fillStyle(0x0c0f14, 0.55).fillRect(pl.x - 9, y + 3, 18, 1.5);
-      g.fillStyle(0xbfe0ff, 0.9).fillRect(pl.x - 9, y + 3, 18 * (1 - cd / ARENA_THROW_CD_MS), 1.5);
-    }
-    if (!arenaThrowing(this.state) || me.out) return;
-    const a = this.touchAim;
-    if (a === null) return;
-    const sx = pl.x;
-    const sy = pl.y - 6;
-    const end = aimEnd(sx, sy, a);
-    const len = Math.hypot(end.x - sx, end.y - sy);
-    // 쿨타임 중이면 흐리게 — 얼음판(밝은 바닥)에서도 보이게 어두운 테를 두른다
-    const col = 0xffffff;
-    const al = cd <= 0 ? 0.95 : 0.55;
-    for (let d = 6; d <= len; d += 7) {
-      const k = d / len;
-      const x = sx + ((end.x - sx) * d) / len;
-      const y2 = sy + ((end.y - sy) * d) / len;
-      g.fillStyle(0x1a2430, 0.5 * al * (1 - k * 0.5)).fillCircle(x, y2, 1.7);
-      g.fillStyle(col, al * (1 - k * 0.5)).fillCircle(x, y2, 1);
-    }
-    // 가장 멀리 가는 곳
-    g.lineStyle(1.4, 0x1a2430, 0.45 * al).strokeCircle(end.x, end.y, 3.2);
-    g.lineStyle(0.8, col, 0.8 * al).strokeCircle(end.x, end.y, 3.2);
   }
 
   private publishHud(me: ArenaFighterView | null, pl: Player, now: number): void {
@@ -458,8 +466,15 @@ export class ArenaMatch {
   private addBall(n: number, sid: Sid, x: number, y: number, a: number, at: number): void {
     if (this.balls.has(n) || ![n, x, y, a, at].every(Number.isFinite)) return;
     this.balls.set(n, { n, sid, x, y, a, at, img: null, shadow: null, z: BALL_Z0 });
-    // 내 던지기 소리는 누른 순간 이미 냈다
-    if (sid !== this.mySid && this.onScreen(x, y)) this.d.sfx.snow("toss", 0.4);
+    // 내 던지기 소리·몸짓은 이미 냈다. 남은 마을 눈싸움처럼 던진 사람이 쪼그렸다 던지는 몸짓 + 소리
+    if (sid === this.mySid) return;
+    const r = this.d.remotes().get(sid);
+    if (r?.visible) {
+      const dir = dirOfAngle(a);
+      r.view.gesture(dir, SNOWBALL_GATHER_MS, performance.now());
+      this.d.snow()?.scoop(r.x, r.y, dir);
+    }
+    if (this.onScreen(x, y)) this.d.sfx.snow("toss", 0.45);
   }
 
   private updateBalls(): void {
@@ -470,20 +485,21 @@ export class ArenaMatch {
       const t = now - b.at;
       if (t > ARENA_BALL_MAX_MS + BALL_GRACE_MS) {
         const p = arenaBallPos(b.x, b.y, b.a, ARENA_BALL_MAX_MS);
-        this.puff(p.x, p.y - 1, p.y, false);
+        this.land(p.x, p.y);
         this.dropBall(b);
         continue;
       }
       const tt = Math.max(0, Math.min(ARENA_BALL_MAX_MS, t));
       const p = arenaBallPos(b.x, b.y, b.a, tt);
       const u = tt / ARENA_BALL_MAX_MS;
-      b.z = BALL_Z0 + BALL_ARC * Math.sin(Math.PI * u) - 4 * u;
+      // 마을 눈싸움 snowballAt과 같은 식 (끝까지 날면 땅에 닿는다)
+      b.z = BALL_Z0 * (1 - u) + BALL_ARC_K * u * (1 - u);
       if (!b.img) {
         b.shadow = markCharTint(s.add.image(p.x, p.y, SNOWFIGHT_TEX.shadow).setDepth(DEPTH.decal + p.y));
         b.img = markCharTint(s.add.sprite(p.x, p.y, SNOWFIGHT_TEX.ball, 0).setOrigin(0.5, 0.5));
       }
       b.img.setPosition(Math.round(p.x), Math.round(p.y - b.z)).setDepth(p.y + 0.5).setFrame(this.d.reduced ? 0 : Math.floor(tt / 70) % 2);
-      b.shadow!.setPosition(Math.round(p.x), Math.round(p.y)).setDepth(DEPTH.decal + p.y).setAlpha(0.5);
+      b.shadow!.setPosition(Math.round(p.x), Math.round(p.y)).setDepth(DEPTH.decal + p.y).setAlpha(0.35 + 0.4 * (1 - Math.min(1, b.z / 22)));
     }
   }
 
@@ -506,12 +522,19 @@ export class ArenaMatch {
       return;
     }
     if (m.k === "w" || m.k === "r") {
-      this.puff(m.x, m.y - 5, m.y + 1, true);
+      // 벽·둔덕에 막혔다: 맞은 자리에 퍽 (막힌 것도 보이게)
+      this.puff(m.x, m.y - Math.max(4, z), m.y + 1, true);
       return;
     }
-    // 아무것도 못 맞히고 떨어졌다
-    this.puff(m.x, m.y - 1, m.y, false);
-    if (this.onScreen(m.x, m.y)) this.d.sfx.snow("land", 0.45);
+    // 아무것도 못 맞히고 떨어졌다 — 마을 눈싸움처럼 퍽 + 바닥 눈 자국
+    this.land(m.x, m.y);
+  }
+
+  private land(x: number, y: number): void {
+    const f = this.d.snow();
+    if (f) return f.landAt(x, y);
+    this.puff(x, y - 1, y, false);
+    if (this.onScreen(x, y)) this.d.sfx.snow("land", 0.6);
   }
 
   private dropBall(b: Ball): void {
@@ -529,6 +552,8 @@ export class ArenaMatch {
     if (!Number.isFinite(x) || !Number.isFinite(y) || !this.d.here()) return;
     const pl = this.d.player();
     this.d.leaveRides();
+    // 12/4 옮겨진 자리가 충돌에 박혔으면 가까운 설 수 있는 곳으로 (입구에 갇히지 않게)
+    ({ x, y } = freeSpotNear(x, y, standable));
     pl.warp(x, y, this.d.scene.time.now, null);
     if (inArenaFence(x, y)) this.placedInAt = performance.now();
     this.prevX = x;
@@ -546,6 +571,12 @@ export class ArenaMatch {
   /** 퍽 (big = 사람·벽에 맞음) */
   private puff(x: number, y: number, depthY: number, big: boolean): void {
     if (!this.onScreen(x, y)) return;
+    const fight = this.d.snow();
+    if (fight) {
+      // 마을 눈싸움과 같은 퍽 (튀는 눈 조각까지)
+      fight.puffAt(x, y, depthY, big);
+      return;
+    }
     const s = this.d.scene;
     const img = markCharTint(s.add.sprite(Math.round(x), Math.round(y), SNOWFIGHT_TEX.puff, 0).setDepth(depthY + 0.6));
     img.setScale(big ? 0.85 : 0.55);
@@ -601,7 +632,6 @@ export class ArenaMatch {
     for (const f of this.floaters) f.text.destroy();
     this.floaters.length = 0;
     this.gfx.destroy();
-    this.aimGfx.destroy();
     // 장면이 내려가는 중이라 그림(경기복)은 건드리지 않는다 — 장면을 다시 만들면 새 아바타가 경기 상태대로 다시 입는다
     this.dressed.clear();
     const pl = this.d.player();

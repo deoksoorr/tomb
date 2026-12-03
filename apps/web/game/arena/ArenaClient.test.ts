@@ -1,7 +1,7 @@
 import type { ArenaStateView } from "@tomb/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bridge } from "../bridge";
-import { arenaClient, isArenaMsg, type ArenaNetInfo } from "./ArenaClient";
+import { arenaClient, arenaTravelBlocked, ARENA_TRAVEL_MSG, isArenaMsg, type ArenaNetInfo } from "./ArenaClient";
 
 // 12/3 눈싸움 배틀존 소식 보관소: 서버 시각을 화면 시각으로 옮기고, 준비 확인·경기·결과를 bridge로 알린다
 
@@ -78,6 +78,41 @@ describe("배틀존 소식 보관소", () => {
     arenaClient.receive({ t: "arPos", x: 384, y: 900 }, NET(1));
     arenaClient.receive({ t: "arDeny", why: "far" }, NET(1));
     expect(fn.mock.calls.map((c) => c[0].t)).toEqual(["arBall", "arPos"]);
+    off();
+  });
+  it("12/4 새로 접속하면 지난 경기·준비 확인을 지운다 (다른 채널·끝난 경기 상태로 선수 행세하지 않게)", () => {
+    arenaClient.receive({ t: "arState", s: S("live") }, NET(1));
+    const seen: unknown[] = [];
+    const off = arenaClient.on((m) => seen.push(m));
+    arenaClient.reset();
+    off();
+    expect(arenaClient.state).toBeNull();
+    expect(bridge.last("arena:state")?.s).toBeNull();
+    expect(seen).toEqual([{ t: "arState", s: null }]);
+  });
+  it("12/4 이동 막기: 준비 확인 「준비」부터 경기 끝 화면까지 선수만 (구경꾼·지난 상태는 아님)", () => {
+    const toasts: string[] = [];
+    const off = bridge.on("toast", ({ message }) => toasts.push(message));
+    const now = Date.now();
+    arenaClient.receive({ t: "arCheck", id: "1-abc-def", mode: "1v1", stake: 0, until: now + 20_000, who: [{ sid: 1, name: "가", tm: 0 }, { sid: 2, name: "나", tm: 1 }] }, NET(1));
+    expect(arenaClient.travelLocked()).toBe(false);
+    arenaClient.answered("1-abc-def", true);
+    expect(arenaClient.travelLocked()).toBe(true);
+    expect(arenaTravelBlocked()).toBe(true);
+    expect(toasts).toEqual([ARENA_TRAVEL_MSG]);
+    arenaClient.receive({ t: "arState", s: { ...S("live"), end: now + 5_000 + 60_000 } }, NET(1));
+    expect(arenaClient.travelLocked()).toBe(true);
+    arenaClient.receive({ t: "arState", s: { ...S("end"), end: now + 5_000 + 3_000 } }, NET(1));
+    expect(arenaClient.travelLocked()).toBe(true);
+    // 구경꾼
+    arenaClient.receive({ t: "arState", s: { ...S("live"), end: now + 5_000 + 60_000 } }, NET(9));
+    expect(arenaClient.travelLocked()).toBe(false);
+    // 마감이 한참 지난 상태 (놓친 arState)
+    arenaClient.receive({ t: "arState", s: { ...S("live"), end: now - 60_000 } }, NET(1));
+    expect(arenaClient.travelLocked()).toBe(false);
+    arenaClient.receive({ t: "arState", s: null }, NET(1));
+    expect(arenaClient.travelLocked()).toBe(false);
+    expect(arenaTravelBlocked()).toBe(false);
     off();
   });
 });

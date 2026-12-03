@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARENA_ARCH, ARENA_BLOCK_BOXES, ARENA_BOARD, BUMPER_RINK, arenaWalk, sweepArenaBox, ARENA_EXIT, ARENA_FENCE, ARENA_GATE, ARENA_PILES, ARENA_PROPS_SOLID, ARENA_RAMPARTS, ARENA_SPAWNS, ARENA_WALL_HITS, ARENA_WALLS, ARENA_YARD, FURNITURE, SEATS } from "@tomb/protocol";
+import { arenaExitSpot, ARENA_ARCH, ARENA_BLOCK_BOXES, ARENA_BOARD, BUMPER_RINK, arenaWalk, sweepArenaBox, ARENA_EXIT, ARENA_FENCE, ARENA_GATE, ARENA_PILES, ARENA_PROPS_SOLID, ARENA_RAMPARTS, ARENA_SPAWNS, ARENA_WALL_HITS, ARENA_WALLS, ARENA_YARD, FURNITURE, SEATS } from "@tomb/protocol";
 import { standPoint } from "../logic/sit";
 import { allFurnitureColliders, allProps, groundKind, inWater, interactables, isLiveTree, nearWater, propCollider, standable, staticColliders, walkableGrid, WALK, type Rect } from "../world/layout";
 import { critterGrid, restSpots, CRITTERS } from "../world/life/critterSim";
@@ -104,6 +104,15 @@ describe("눈싸움장 충돌", () => {
       expect(seen[at(x, y)], k).toBe(1);
     }
     for (const team of ARENA_SPAWNS) for (const p of team) expect(seen[at(p.x, p.y)] && standable(p.x, p.y), `시작 ${p.x},${p.y}`).toBeTruthy();
+    // 12/4 서버가 내보내는 자리(끝난 선수·울타리 안 구경꾼 — 몇 명이든)는 모두 설 수 있고 울타리 밖이며 길로 이어진다 (입구에 갇히던 것)
+    for (let n = 1; n <= 30; n++)
+      for (let i = 0; i < n; i++) {
+        const p = arenaExitSpot(i, n);
+        const k = `내보내는 자리 ${i}/${n} ${p.x},${p.y}`;
+        expect(standable(p.x, p.y), k).toBe(true);
+        expect(p.y < F.y0 - 6, k).toBe(true);
+        expect(seen[at(p.x, p.y)], k).toBe(1);
+      }
     // 울타리 밖 바로 둘레(서쪽 오솔길·남쪽 담 앞이 아닌 북쪽 마당)는 입구 아닌 곳으로는 못 들어간다
     expect(open(at(F.x0, 900))).toBe(false);
     expect(open(at(600, F.y0))).toBe(false);

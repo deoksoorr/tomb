@@ -73,6 +73,7 @@ import { Sfx } from "../world/Sfx";
 import { WorldMap } from "../world/WorldMap";
 import { BoatRide } from "../world/BoatRide";
 import { BumperRide } from "../bumper/BumperRide";
+import { arenaTravelBlocked } from "../arena/ArenaClient";
 import { ArenaMatch } from "../arena/ArenaMatch";
 import { ARENA_VIEW_BOX } from "../arena/arenaCamera";
 import { ArenaView, preloadArenaArt } from "../arena/ArenaView";
@@ -553,6 +554,7 @@ export class WorldScene extends Phaser.Scene {
       },
       labelScale: () => this.rig.labelScale,
       move: () => this.move,
+      snow: () => this.fight,
     });
     const look = bridge.last("look:set");
     if (look) this.applyLook(look.look, look.lookGrant, look);
@@ -1053,6 +1055,8 @@ export class WorldScene extends Phaser.Scene {
     on.push(
       bridge.on("friend:goto", ({ sid, name, x, y, map, tp, door }) => {
         if (this.trip.away) return;
+        // 12/4 눈싸움 경기 중엔 친구에게 가기·집 문 앞으로 가지 않는다 (운영자 순간이동 tp는 그대로)
+        if (!tp && arenaTravelBlocked()) return;
         // 11/26 door: 집에서 나와 그 집 문 앞으로 (다른 맵이면 버스 길로, 마을이면 그 번지 문 앞)
         if (map) this.goToCampFriend({ sid, name, x, y, ...(tp ? { tp } : {}), ...(door !== undefined ? { door } : {}) }, map);
         else if (door !== undefined) this.standAtHouseDoor(door);
@@ -1551,6 +1555,8 @@ export class WorldScene extends Phaser.Scene {
         this.doAct("splash");
         break;
       case "portal":
+        // 12/4 눈싸움 경기 중엔 사냥터·상점·분양 사무소·등대 같은 들어가는 곳을 막는다 (관리인 말 걸기는 그대로)
+        if (o.portal !== "manager" && arenaTravelBlocked()) break;
         // 11/20 판교의 등대: 회장님 독대 입장 창 (components/chairman)
         if (o.portal === "lighthouse") {
           pl.faceTo(o.x, o.y - 10, now);
@@ -1570,6 +1576,7 @@ export class WorldScene extends Phaser.Scene {
         }
         break;
       case "door":
+        if (arenaTravelBlocked()) break;
         // 주거 구역의 집 문 → UI(하우징)가 집 정보를 받아 house:enter. 나오면 이 문 앞으로 돌아온다
         pl.faceTo(o.x, o.y - 10, now);
         if (pl.sitting) pl.stand(now, this.seatReq);
@@ -1604,6 +1611,8 @@ export class WorldScene extends Phaser.Scene {
         this.bumper.use();
         break;
       case "bus":
+        // 12/4 눈싸움 경기 중엔 버스를 타지 않는다
+        if (arenaTravelBlocked()) break;
         // 11/15 주말 버스 정류장 (버스 정류장 마당): 캠핑장이 열린 서버면 버스가 온다 (CampTrip). 운영에서 닫혀 있으면 지금처럼 안내만
         // 11/16 옛 묘역 아래 바닷가행 정류장 (bus:sea): 바닷가가 열린 서버면 바닷가 버스
         pl.faceTo(o.x, o.y - 20, now);
@@ -1696,6 +1705,8 @@ export class WorldScene extends Phaser.Scene {
   private switchChannel(channel: number, fullMsg?: string): void {
     this.walker.cancel();
     if (this.net.online && this.net.channel === channel) return;
+    // 12/4 눈싸움 경기 중(준비 확인 「준비」부터 끝 화면까지)엔 채널을 옮기지 않는다
+    if (arenaTravelBlocked()) return;
     // 11/27 운영 기록 (채널 창·집 채널로 옮기기 모두 여기로 온다. 꽉 차 되돌아와도 시도는 남는다)
     reportMove({ m: "channel", ...(this.net.channel ? { from: String(this.net.channel) } : {}), to: String(channel) });
     void this.net.switchChannel(channel, fullMsg);
@@ -2223,7 +2234,7 @@ export class WorldScene extends Phaser.Scene {
     this.arena?.preMove(this.move);
     this.walker.steer(this.move, Math.hypot(this.move.ax, this.move.ay) >= DEADZONE_ENTER, now);
     // 11/18 눈을 뭉치는 잠깐은 그 자리에 선다
-    if (this.fight?.gathering) this.move.ax = this.move.ay = 0;
+    if (this.fight?.gathering || this.arena?.gathering) this.move.ax = this.move.ay = 0;
     const started = pl.update(this.benchInput(now), now, this.seatReq);
     this.arena?.postMove();
     this.boats.steer(this.move, dt);

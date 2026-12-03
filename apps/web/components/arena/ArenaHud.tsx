@@ -5,6 +5,7 @@ import { ARENA_HP, type ArenaStateView } from "@tomb/protocol";
 import { arenaActive, clockText, fighterOf, phaseLeft } from "@/game/arena/ArenaClientModel";
 import { ARENA_VEST } from "@/game/arena/ArenaMatchLook";
 import { isTouchUi } from "@/game/input/keyHint";
+import { coolLabel } from "@/game/world/snowCool";
 import { useBridgeEvent, useBridgeValue } from "@/lib/hooks/useBridge";
 import { cx } from "../ui/cx";
 import hc from "../overlay/HudChips.module.css";
@@ -88,11 +89,29 @@ function PcBoard({ s: st, serverNow, mySid }: { s: ArenaStateView; serverNow: nu
               <span style={{ width: `${(me.hp / ARENA_HP) * 100}%` }} />
             </span>
           </span>
-          {me.out ? <span className={s.muted}>이번 판은 쉬어요</span> : <span className={s.muted}>F 던지기 · Shift 달리기</span>}
+          {me.out ? <span className={s.muted}>이번 판은 쉬어요</span> : <ThrowHint />}
         </div>
       )}
     </div>
   );
+}
+
+/** 12/4 운영자 「쿨타임이면 쿨타임이라고」: 던진 뒤엔 「쿨타임 0.6초」, 아니면 조작 안내 (게이지 없이 글자로) */
+function ThrowHint() {
+  const cd = useBridgeValue("arena:hud")?.cd ?? 0;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (cd <= Date.now()) return;
+    const t = setInterval(() => {
+      const n = Date.now();
+      setNow(n);
+      if (n >= cd) clearInterval(t);
+    }, 100);
+    return () => clearInterval(t);
+  }, [cd]);
+  const left = cd - now;
+  if (left > 0) return <span className={s.cool}>{coolLabel(left)}</span>;
+  return <span className={s.muted}>F 던지기 · Shift 달리기</span>;
 }
 
 function PhoneChip({ s: st, serverNow, mySid }: { s: ArenaStateView; serverNow: number; mySid: number | null }) {
