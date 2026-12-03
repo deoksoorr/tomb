@@ -1,6 +1,10 @@
 import { WALLET_MAX } from "../economy";
 import { HttpError } from "../http";
-import { earnPointsOnly, getAccounts } from "../store";
+import { displayName, earnPointsOnly, getAccounts } from "../store";
+import { isStaff } from "../staff";
+import { pushVillageNotice } from "../weeklyChamp";
+import { claimSecretFirst } from "./secretFirst";
+import { josa } from "./view";
 import { kstDay, loadMe } from "../store/accounts";
 import { earnTerms } from "../pointEvent";
 import { earnBoost } from "../store/pointEvent";
@@ -46,6 +50,7 @@ import type { CookResponse, CookState, EatResponse, FoodSellResponse } from "./t
 import { noteAutoFoodWindow } from "../forage/autoFood";
 import { assertAtCookSpot } from "./spot";
 import { cookForced } from "./devForce";
+import { orderBoardOf } from "./orders";
 
 // 12/1 요리 (1차 서버 핵심): 요리하기·먹기·팔기·상태, 그리고 다른 기능이 읽는 걸린 기능 버프 (activeFoodBuffs).
 // 확률·판매가·버프 시간은 모두 서버가 정한다 (화면이 보낸 건 재료와 고른 레시피·요리하는 곳뿐).
@@ -84,6 +89,12 @@ export async function activeFoodBuffs(acct: string, now = Date.now(), store: Coo
 /** 기능 버프 하나의 값 (없으면 0) */
 export const foodFn = async (acct: string, kind: FnKind, now = Date.now()): Promise<number> => (await activeFoodBuffs(acct, now)).fn[kind] ?? 0;
 
+/**
+ * 12/3 전설 요리 「상점 구매가 −10%」 (불로초 백숙): 상점·염색·가구 값에 칭호·포인트왕·독대 할인과 함께 pickDiscount — 겹치면 큰 쪽 하나만 (12/1 운영자).
+ * 읽기에 실패하면 0 (activeFoodBuffs가 버프 없음으로 본다)
+ */
+export const foodBuyDown = (acct: string, now = Date.now()): Promise<number> => foodFn(acct, "buyDown", now);
+
 function stateOf(snap: CookSnap, now: number): CookState {
   return {
     food: snap.food,
@@ -93,6 +104,8 @@ function stateOf(snap: CookSnap, now: number): CookState {
     made: snap.stat.made,
     first: snap.stat.first,
     xpToday: snap.today,
+    // 12/3 오늘의 주문 (snapshot에 그날을 넘겨 읽은 낸 기록)
+    orders: orderBoardOf(kstDay(now), snap.orders),
   };
 }
 
@@ -117,7 +130,12 @@ export async function cook(
   times = 1,
 ): Promise<CookResponse> {
   await assertAtCookSpot(acct, where, now);
-  const matches = matchRecipes(items);
+  let matches = matchRecipes(items);
+  // 12/3 비밀 「숯 장인 정식」: 먹은 탄 요리가 모자라면 맞는 레시피가 아니다 (정체불명 죽)
+  if (matches.some((r) => r.needBurnt)) {
+    const st = await store.stat(acct);
+    matches = matches.filter((r) => !r.needBurnt || st.burntEaten >= r.needBurnt);
+  }
   if (pick && !recipeById(pick)) throw new HttpError(400, "INVALID_INPUT", "모르는 레시피예요.");
   if (!matches.length || (pick && !matches.some((r) => r.id === pick))) return cookMystery(acct, items, now, store);
   const [snap, perk] = await Promise.all([store.snapshot(acct), cookPerk(acct, now)]);
@@ -175,6 +193,12 @@ export async function cook(
   const outcome: CookOutcome = great ? "great" : ok ? "ok" : "burnt";
   const lost = ok + great * GREAT_SERVINGS - r.got;
   const keptIds = Object.keys(kept);
+  // 12/3 비밀 레시피를 서버에서 처음 찾았으면 마을 소식으로 (운영자 계정은 조용히)
+  const secretFirst = r.isNew && !!recipe.secret && !(await isStaff(acct).catch(() => false)) && (await claimSecretFirst(recipe.id, acct));
+  if (secretFirst) {
+    const name = await displayName(acct, now).catch(() => "누군가");
+    await pushVillageNotice(`🍳 ${name}님이 서버 최초로 비밀 요리 「${recipe.name}」${josa(recipe.name, "을", "를")} 찾아냈어요!`, now).catch((e) => console.warn("[cook] 비밀 레시피 알림 실패", e));
+  }
   return {
     outcome,
     recipe: recipe.id,
@@ -184,6 +208,7 @@ export async function cook(
     ...(keptIds.length ? { kept: keptIds[0] } : {}),
     ...(n > 1 ? { batch: { n, ok, great, burnt: burntN, got: r.got, gotBurnt: r.gotBurnt, ...(keptIds.length ? { kept } : {}) } } : {}),
     isNew: r.isNew,
+    ...(secretFirst ? { secretFirst: true as const } : {}),
     xp: r.xp,
     gainedXp: r.gained,
     xpLeft: Math.max(0, COOK_XP_DAILY_PER_RECIPE - r.today),
@@ -248,7 +273,7 @@ export async function eat(acct: string, food: string, now = Date.now(), store: C
  */
 export async function sellFood(acct: string, want: Record<string, number>, ipHash: string, now = Date.now(), store: CookStore = cookStore()): Promise<FoodSellResponse> {
   const day = kstDay(now);
-  const [snap, acc, boost, perk, buffs] = await Promise.all([store.snapshot(acct), getAccounts().get(acct, day, now), earnBoost(now), cookPerk(acct, now), activeFoodBuffs(acct, now, store)]);
+  const [snap, acc, boost, perk, buffs] = await Promise.all([store.snapshot(acct, day), getAccounts().get(acct, day, now), earnBoost(now), cookPerk(acct, now), activeFoodBuffs(acct, now, store)]);
   const units: { id: string; price: number }[] = [];
   const unitPrice: Record<string, number> = {};
   for (const [id, raw] of Object.entries(want)) {

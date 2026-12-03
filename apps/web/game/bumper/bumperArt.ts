@@ -1,5 +1,5 @@
 import type * as Phaser from "phaser";
-import { BUMPER_GATE, BUMPER_RIM, BUMPER_RINK } from "@tomb/protocol";
+import { BUMPER_CAR_COLORS, BUMPER_GATE, BUMPER_RIM, BUMPER_RINK } from "@tomb/protocol";
 import type { MapConcept } from "@/lib/mapConcept";
 import { seasonKey } from "../sprites/npcSeasonArt";
 import { darken, hash2, lighten, makeCanvas, mix } from "../sprites/pixel";
@@ -29,8 +29,10 @@ export const BTEX = {
   carFront: (c: number) => `bumper-car-front-${c}`,
 } as const;
 
-/** 범퍼카 색 (차 번호 순서 = BUMPER_SEATS의 car) */
-export const CAR_COLORS: readonly number[] = [0xe8434f, 0xf28c38, 0xf2cf3a, 0x5cc85a, 0x3fc4d8, 0x4a78e0, 0x9a5ae0, 0xf27ab8];
+/** 범퍼카 팔레트 (예전 8대 때 차 번호 순서: 빨강·주황·노랑·초록·하늘·파랑·보라·분홍) */
+export const CAR_PALETTE: readonly number[] = [0xe8434f, 0xf28c38, 0xf2cf3a, 0x5cc85a, 0x3fc4d8, 0x4a78e0, 0x9a5ae0, 0xf27ab8];
+/** 범퍼카 색 (차 번호 순서 = BUMPER_SEATS의 car). 12/3 링크 2/3 — 5대: 팔레트에서 protocol BUMPER_CAR_COLORS 칸만 (빨강·노랑·초록·파랑·분홍) */
+export const CAR_COLORS: readonly number[] = BUMPER_CAR_COLORS.map((i) => CAR_PALETTE[i]);
 /** 차머리 방향 갈래 */
 export const CAR_DIRS = 16;
 /** 차 그림 한 칸 (가운데 아래 CAR_CX, CAR_CY = 차 가운데 바닥 = 탄 사람 발) */
@@ -677,7 +679,7 @@ export function ensureBumperTextures(scene: Phaser.Scene): void {
   add(scene, BTEX.beam, beamCanvas());
 }
 
-/** 범퍼카 8색 × 16방향 (조금 무겁다 — 처음 가까이 갔을 때 한 번) */
+/** 범퍼카 5색(12/3, 예전 8색) × 16방향 (조금 무겁다 — 처음 가까이 갔을 때 한 번) */
 export function ensureCarTextures(scene: Phaser.Scene): void {
   CAR_COLORS.forEach((base, i) => {
     if (scene.textures.exists(BTEX.carBack(i))) return;

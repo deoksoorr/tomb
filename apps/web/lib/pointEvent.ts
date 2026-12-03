@@ -13,7 +13,8 @@ export const POINT_EVENT_MULT = 2;
 export const POINT_EVENT_MAX_MS = 14 * 86_400_000;
 
 /** 이벤트와 상관없는 항목 (출석 달력 보상은 늘 그대로) */
-const UNBOOSTED: ReadonlySet<EarnSource> = new Set<EarnSource>(["attend", "streak", "monthly"]);
+// 12/3 눈싸움 참가 보상은 경기 결과 Lua가 정한 값 그대로 (배수를 받지 않는다 — lib/arena)
+const UNBOOSTED: ReadonlySet<EarnSource> = new Set<EarnSource>(["attend", "streak", "monthly", "arena"]);
 /** 이벤트로 고를 수 있는 항목 (EARN_RULES 순서) */
 export const BOOSTABLE_SOURCES: readonly EarnSource[] = EARN_RULES.map((r) => r.source).filter((s) => !UNBOOSTED.has(s));
 

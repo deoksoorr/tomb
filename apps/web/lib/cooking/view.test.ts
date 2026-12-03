@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COOK_TITLES, RECIPES } from "./catalog";
-import { buffIconFood, buffLine, buffShort, clock, eatNotice, foodBuffsText, hintOf, josa, titleProgress } from "./view";
+import { bookEntries, buffIconFood, buffLine, buffShort, clock, eatNotice, foodBuffsText, hintOf, josa, titleProgress } from "./view";
 
 describe("요리 화면 글 (12/1)", () => {
   it("버프 글: 꾸미기는 칸 이름 + 「이름」, 기능은 표준 게임 용어", () => {
@@ -68,5 +68,16 @@ describe("요리 화면 글 (12/1)", () => {
     const q = titleProgress(5200, {});
     expect(q.next?.id).toBe("t_cook1200");
     expect(q.need).toContain("희귀 요리 0/10종");
+  });
+});
+
+describe("12/3 비밀 레시피는 찾기 전엔 레시피 북에 없다", () => {
+  it("칸·힌트 모두 없고, 처음 성공하면 보인다", () => {
+    const none = bookEntries({ crafts: {}, made: {}, first: {} }, { success: 0 });
+    expect(none.some((e) => e.recipe.secret)).toBe(false);
+    expect(none).toHaveLength(96);
+    const one = bookEntries({ crafts: {}, made: {}, first: { r_overtime: "20261203" } }, { success: 0 });
+    expect(one.find((e) => e.recipe.id === "r_overtime")).toMatchObject({ known: true, hint: null });
+    expect(one).toHaveLength(97);
   });
 });

@@ -93,6 +93,7 @@ import { towerTaunt } from "@/lib/rpg/tower";
 import ForageLayer from "@/components/forage/ForageLayer";
 import RideButton from "@/components/zoo/RideButton";
 import ZooLayer from "@/components/zoo/ZooLayer";
+import ArenaLayer from "@/components/arena/ArenaLayer";
 import WishDialog from "@/components/plaza/WishDialog";
 import LotteryDialog from "@/components/plaza/LotteryDialog";
 import SkyHud from "@/components/sky/SkyHud";
@@ -131,6 +132,7 @@ import CampTalk from "../camp/CampTalk";
 import CampBgm from "../camp/CampBgm";
 import CampBbq from "../camp/CampBbq";
 import CookWindow from "../cook/CookWindow";
+import CookShareChip from "../cook/CookShareChip";
 import RaftBooth from "../camp/RaftBooth";
 import RaftRenew from "../camp/RaftRenew";
 import MegaphoneFeed from "./MegaphoneFeed";
@@ -925,6 +927,8 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
       {/* 4·32·51번 낚시·채집·판매·도감 (자기 창·HUD를 스스로 연다) */}
       {ready && <ForageLayer />}
       {ready && <ZooLayer />}
+      {/* 12/3 눈싸움 배틀존: 게시판·준비 확인·결과 창, 점수판(PC 위 가운데 · 폰 칩 하나), 가운데 띠 */}
+      {ready && <ArenaLayer coarse={coarse} />}
       {/* 놀이기구 2: 관람차·열기구 안내 (지나가는 곳·남은 시간) */}
       {ready && <SkyHud />}
       {/* 11/24 시간 미션 게이지: 범퍼카(몬 시간)·불멍 (관람차·열기구는 SkyHud 안) */}
@@ -1158,6 +1162,8 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
           <div className={styles.bottomCenter}>
             {showTutorial && <Tutorial touch={coarse} onDone={() => setTutorialOn(false)} />}
             <ToastList toasts={toasts} />
+            {/* 12/4 모닥불 나눠먹기: 같은 모닥불 옆 이웃의 나눔 칩 (한 번에 하나) */}
+            <CookShareChip />
             {(huntWalking || shopWalking || housingWalking) && (
               <button type="button" className={cx(ui.button, styles.walkHint)} onClick={() => bridge.emit("portal:walkTo", { kind: null })} aria-live="polite">
                 {shopWalking ? shopWalkHint(coarse) : housingWalking ? housingWalkHint(coarse) : huntWalkHint(coarse)}

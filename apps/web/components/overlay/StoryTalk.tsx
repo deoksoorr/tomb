@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { bridge } from "@/game/bridge";
 import { npcPortraitUrl } from "@/game/world/forage/art";
 import { api } from "@/lib/api";
@@ -24,6 +24,7 @@ import {
 import { FIRST_STEPS } from "@/lib/retain";
 import { onApiJson } from "@/lib/api";
 import { setStoryCampLock, setStoryTalkHook } from "@/lib/storyHook";
+import { managerStage, managerTalk } from "@/lib/storyManager";
 import { setTideMinute } from "@/game/sea/tideClock";
 import {
   pendingStory,
@@ -60,6 +61,11 @@ import styles from "./StoryTalk.module.css";
 
 /** 조건을 채운 뒤 대화 창을 띄우기까지 (낚시 끝 연출·앉는 동작이 먼저 보이게) */
 const SHOW_DELAY_MS = 1_200;
+/**
+ * 12/3 창이 뜬 직후 이만큼은 누르기(click)를 받지 않는다: 폰 [상호작용]은 누르는 순간(pointerdown) 말을 걸어
+ * 같은 탭의 click이 막 뜬 창 위에 떨어졌다 (첫 쪽 글자가 저절로 다 채워짐 — 마을 관리인 말 걸기). Enter·Space는 그대로
+ */
+const GHOST_TAP_MS = 400;
 
 /** 묘비 얼굴 (픽셀 묘비 20×17) */
 const GRAVE_FACE =
@@ -145,6 +151,7 @@ export default function StoryTalk({ active }: { active: boolean }) {
   const [talked, setTalked] = useState<ReadonlySet<StoryNpc>>(() => new Set());
   const [faces, setFaces] = useState<Partial<Record<StorySpeaker, string | null>>>({});
   const lunchRef = useRef(false);
+  const shownAt = useRef(0);
   const fresh = !!me?.prologueSeen;
 
   // 묘역 언덕: 묘비 가까이 처음 간 때 (이번 접속 안에서)
@@ -168,7 +175,8 @@ export default function StoryTalk({ active }: { active: boolean }) {
     const tryShow = () => {
       // 다른 창(새 이웃 꾸러미·도감 등 모달)이 떠 있으면 닫힐 때까지 기다린다 — 모달이 맨 위라 대화 창이 가려진다.
       // 12/3 캠핑장 NPC 말 상자(처음 도착 인사 등 camp:talk)가 떠 있어도 기다린다 (두 창이 겹쳤다)
-      if (document.querySelector("dialog[open]") || bridge.last("camp:talk")) {
+      // 12/3 눈싸움 경기 중(선수)·준비 확인 중에도 기다린다 (대화 창이 키를 막아 경기가 멈췄다)
+      if (document.querySelector("dialog[open]") || bridge.last("camp:talk") || bridge.last("arena:hud")?.fighter || bridge.last("arena:check")) {
         t = window.setTimeout(tryShow, 700);
         return;
       }
@@ -234,6 +242,20 @@ export default function StoryTalk({ active }: { active: boolean }) {
     const beats = STORY1_BEATS.filter((b) => seenHas(seen, b) || (cur.story1?.done && seen === 0));
     if (!beats.length) return;
     setShow({ pages: beats.flatMap((b) => STORY1_PAGES[b]), replay: true });
+  });
+
+  // 12/3 광장 마을 관리인에게 말 걸기 (game/world/ManagerView): 이야기 진행에 맞는 한마디 — 다시 읽기처럼 표시·보상 없이 보여 주기만.
+  // 다른 장면이 떠 있으면 그 장면이 먼저다 (말 걸기는 무시)
+  const mgrLast = useRef(-1);
+  useBridgeEvent("story:manager", () => {
+    const cur = meStore.getSnapshot().me;
+    if (!cur || show) return;
+    const t = managerTalk(managerStage(!!cur.prologueSeen, !!cur.story1?.done, cur.story?.p), Math.random(), mgrLast.current);
+    mgrLast.current = t.index;
+    setPage(0);
+    setN(0);
+    setTaps(0);
+    setShow({ pages: t.pages, replay: true });
   });
 
   // 12/3 2장·3장 시작: 달물결 포구·언젠가 캠핑장에 들어오면 (새 계정만, 처음 한 번 — 이미 시작했으면 안 보낸다)
@@ -339,11 +361,18 @@ export default function StoryTalk({ active }: { active: boolean }) {
   const [covered, setCovered] = useState(false);
   useEffect(() => {
     if (!show) return;
-    const check = () => setCovered(!!document.querySelector("dialog[open]"));
+    // 12/3 눈싸움 경기 중(선수)·준비 확인 중에도 숨었다가 끝나면 이어서 (말 상자가 키·화면을 막았다)
+    const check = () => setCovered(!!document.querySelector("dialog[open]") || !!bridge.last("arena:hud")?.fighter || !!bridge.last("arena:check"));
     check();
     const iv = window.setInterval(check, 400);
     return () => window.clearInterval(iv);
   }, [show]);
+
+  // 창이 뜬(다시 보인) 때 — 같은 탭의 따라오는 click을 거른다 (GHOST_TAP_MS)
+  const visible = !!show && !covered;
+  useLayoutEffect(() => {
+    if (visible) shownAt.current = performance.now();
+  }, [visible, show]);
 
   // 타자기
   const cur = show?.pages[page];
@@ -413,6 +442,28 @@ export default function StoryTalk({ active }: { active: boolean }) {
     } else close(true);
   }
 
+  /** 누르기(탭·클릭) — 창이 막 떴을 때 따라온 click은 버린다 */
+  function tapAdvance() {
+    if (performance.now() - shownAt.current < GHOST_TAP_MS) return;
+    advance();
+  }
+
+  /**
+   * 바깥 겹 누르기: 12/3 겹 아래에 깔린 또렷한 HUD 칩([data-undim] — 모닥불 나눠먹기 [먹기])의 버튼 자리를 누른 것이면 그 버튼을 대신 누른다
+   * (겹이 화면 전체를 덮어 칩을 못 눌렀다). 그 밖은 다음 쪽
+   */
+  function onLayerClick(e: MouseEvent) {
+    const btn = document
+      .elementsFromPoint(e.clientX, e.clientY)
+      .map((el) => el.closest<HTMLButtonElement>("[data-undim] button"))
+      .find((b): b is HTMLButtonElement => !!b && !b.disabled);
+    if (btn) {
+      btn.click();
+      return;
+    }
+    tapAdvance();
+  }
+
   // Enter·Space = 다음, Esc = 닫기 (떠 있을 때만 — 채팅창 Enter보다 먼저 받는다)
   useEffect(() => {
     if (!show || covered) return;
@@ -435,7 +486,7 @@ export default function StoryTalk({ active }: { active: boolean }) {
   // 자막 쪽 (검은 화면 가운데 큰 글씨 — 「한 시간 뒤…」)
   if (cur.caption)
     return (
-      <div className={styles.caption} data-pc={pc ? "" : undefined} data-story-talk="" onClick={advance} role="presentation">
+      <div className={styles.caption} data-pc={pc ? "" : undefined} data-story-talk="" onClick={onLayerClick} role="presentation">
         <p aria-live="polite">{cur.caption}</p>
         <span className={styles.captionHint}>{pc ? "클릭·Enter로 계속" : "눌러서 계속"}</span>
       </div>
@@ -445,7 +496,7 @@ export default function StoryTalk({ active }: { active: boolean }) {
   const last = page + 1 >= show.pages.length;
   const tapping = !!cur.tap && !show.replay && n >= len;
   return (
-    <div className={styles.layer} data-pc={pc ? "" : undefined} data-story-talk="" onClick={advance} role="presentation">
+    <div className={styles.layer} data-pc={pc ? "" : undefined} data-story-talk="" onClick={onLayerClick} role="presentation">
       <section className={styles.talk} aria-label={`${SPEAKER_NAME[cur.who]}의 말`} aria-live="polite">
         {face ? (
           // 얼굴은 월드가 구운 data URL (next/image 최적화 대상 아님)
@@ -470,7 +521,7 @@ export default function StoryTalk({ active }: { active: boolean }) {
               className={cx(ui.button, ui.primary, styles.next)}
               onClick={(e) => {
                 e.stopPropagation();
-                advance();
+                tapAdvance();
               }}
             >
               {tapping ? `호미질 ${taps}/${cur.tap}` : last && n >= len ? "닫기" : "다음 ▸"}

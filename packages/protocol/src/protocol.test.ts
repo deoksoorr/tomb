@@ -455,10 +455,12 @@ describe("배 위 낚시 (4번)", () => {
 });
 
 describe("11/16 범퍼카장: 차 자리 (정해진 자리만, 움직이는 자리)", () => {
-  it("차 8대, 차마다 한 자리, 링크 안 위쪽에 한 줄, 입구에서 가장 먼 차까지 radius 안", async () => {
-    const { BUMPER_SEATS, BUMPER_CARS, BUMPER_RINK, BUMPER_RIM, BUMPER_GATE, BUMPER_YARD, bumperSeatById, seatSlot, spotSeatId, spotKindOfState, SPOT_KINDS, ZONES } = await import("./index");
+  it("차 5대(12/3 링크 2/3), 차마다 한 자리, 링크 안 위쪽에 한 줄, 입구에서 가장 먼 차까지 radius 안", async () => {
+    const { BUMPER_SEATS, BUMPER_CARS, BUMPER_CAR_COLORS, BUMPER_RINK, BUMPER_RIM, BUMPER_GATE, BUMPER_YARD, bumperSeatById, seatSlot, spotSeatId, spotKindOfState, SPOT_KINDS, ZONES } = await import("./index");
     expect(BUMPER_SEATS).toHaveLength(BUMPER_CARS);
-    expect(BUMPER_CARS).toBe(8);
+    expect(BUMPER_CARS).toBe(5);
+    expect(BUMPER_CAR_COLORS).toHaveLength(BUMPER_CARS);
+    expect(BUMPER_SEATS.map((s) => s.id)).toEqual(["v_758_838", "v_784_838", "v_810_838", "v_836_838", "v_862_838"]);
     expect(new Set(BUMPER_SEATS.map((s) => s.id)).size).toBe(BUMPER_CARS);
     const door = { x: BUMPER_GATE.x, y: BUMPER_GATE.y - 8 };
     for (const s of BUMPER_SEATS) {
@@ -488,5 +490,38 @@ describe("11/16 범퍼카장: 차 자리 (정해진 자리만, 움직이는 자�
     expect(parseC2S(JSON.stringify({ t: "act", kind: "honk" }))).toEqual({ t: "act", kind: "honk" });
     const snap = decodeSnapshot(encodeSnapshot(7, [{ sid: 5, x: 700, y: 900, state: STATE.bumper, dir: DIR.left }]));
     expect(snap?.entries[0]).toEqual({ sid: 5, x: 700, y: 900, state: STATE.bumper, dir: DIR.left });
+  });
+});
+
+describe("12/3 눈싸움장 (오리 연못 자리)", () => {
+  it("오리 연못·오리배는 없고, 구역은 눈싸움장 = ARENA_YARD, 범퍼카장은 그 동쪽", async () => {
+    const { ARENA_FENCE, ARENA_YARD, BOATS, BOAT_SEATS, BUMPER_RINK, BUMPER_YARD, DUCK_POND, PONDS, ZONES, boatKind, seatSlot } = await import("./index");
+    expect(PONDS.some((p) => p.id === "pondS")).toBe(false);
+    expect(DUCK_POND.id).toBe("pondS"); // 예전 값만 남긴다
+    expect(BOATS.some((b) => boatKind(b) === "duck")).toBe(false);
+    expect(BOAT_SEATS.every((s) => !s.boatId.startsWith("duck"))).toBe(true);
+    expect(seatSlot("b_418_826")).toBeUndefined();
+    expect(ZONES.find((z) => z.id === "arena")).toMatchObject({ name: "눈싸움장", ...ARENA_YARD });
+    expect(ZONES.some((z) => z.name === "오리 연못")).toBe(false);
+    // 눈싸움장·범퍼카장·안개 숲 구역은 겹치지 않는다
+    const z = (id: string) => ZONES.find((q) => q.id === id)!;
+    expect(z("forest").x + z("forest").w).toBeLessThanOrEqual(ARENA_YARD.x);
+    expect(ARENA_YARD.x + ARENA_YARD.w).toBe(BUMPER_YARD.x);
+    // 범퍼카 링크는 눈싸움장 울타리 동쪽에 붙지 않게 (걸어서 지날 틈)
+    expect(BUMPER_RINK.x - ARENA_FENCE.x1).toBeGreaterThanOrEqual(20);
+    expect(BUMPER_RINK.x + BUMPER_RINK.w).toBe(904); // 동쪽 끝은 예전 그대로
+  });
+
+  it("구경 벤치 bX·bP·bS는 울타리 북쪽 밖에서 경기장을 본다 (자리 id)", async () => {
+    const { ARENA_FENCE, DIR, FURNITURE, seatById } = await import("./index");
+    for (const id of ["bX", "bP", "bS"]) {
+      const f = FURNITURE.find((q) => q.id === id)!;
+      expect(f.facing, id).toBe(DIR.down);
+      expect(f.y, id).toBeLessThan(ARENA_FENCE.y0 - 14);
+      expect(f.x, id).toBeGreaterThan(ARENA_FENCE.x0);
+      expect(f.x, id).toBeLessThan(ARENA_FENCE.x1);
+    }
+    expect(seatById("bX-0")).toMatchObject({ x: 408, y: 802 });
+    expect(seatById("bP-1")).toMatchObject({ x: 660, y: 802 });
   });
 });

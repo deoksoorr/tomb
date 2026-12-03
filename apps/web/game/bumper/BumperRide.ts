@@ -211,7 +211,7 @@ export class BumperRide {
     for (const o of this.scenery) (o as unknown as Phaser.GameObjects.Components.Visible).setVisible(on);
   }
 
-  /** 무거운 그림 (처음 가까이 왔을 때 한 번): 범퍼카 8색 × 16방향, 전구 줄 */
+  /** 무거운 그림 (처음 가까이 왔을 때 한 번): 범퍼카 5색 × 16방향, 전구 줄 */
   private build(): void {
     if (this.built) return;
     this.built = true;

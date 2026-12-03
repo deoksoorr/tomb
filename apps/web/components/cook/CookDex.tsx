@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- 캔버스로 만든 dataURL 픽셀아트라 next/image 최적화가 필요 없다 */
 import { useEffect, useMemo, useState } from "react";
 import { foodSilhouetteUrl } from "@/game/sprites/foodArt";
-import { COOK_GRADE_LABEL, COOK_GRADES, COOK_TITLES, COOK_XP, COOK_XP_DAILY_PER_RECIPE, cookPerkOf, cookPerkText, type CookGrade, type CookTitle } from "@/lib/cooking/catalog";
+import { COOK_GRADE_LABEL, COOK_GRADES, COOK_TITLES, COOK_XP, COOK_XP_COURSE, COOK_XP_DAILY_PER_RECIPE, COURSES, cookPerkOf, cookPerkText, type CookGrade, type CookTitle } from "@/lib/cooking/catalog";
 import { madeKinds } from "@/lib/cooking/rules";
 import { buffNamesText, descOf } from "@/lib/cooking/copy";
 import { bookEntries, foundCount, pct, recipeIngText, titleProgress } from "@/lib/cooking/view";
@@ -28,6 +28,8 @@ const TITLE_GRADE: Record<CookTitle["grade"], string> = {
 };
 const ymd = (d: string) => (d.length === 8 ? `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6)}` : d);
 const n = (x: number) => x.toLocaleString("ko-KR");
+/** 전설 코스(용궁 잔치) 경험치 — 다른 코스와 다를 때만 따로 적는다 */
+const LEGEND_COURSE_XP = COURSES.find((x) => x.legend && x.xp !== undefined && x.xp !== COOK_XP_COURSE)?.xp ?? 0;
 
 export default function CookDex() {
   const { state, error } = useCook();
@@ -72,7 +74,7 @@ export default function CookDex() {
         </div>
       </div>
       <p className={ui.hint}>
-        만들 때마다 요리 경험치가 {(["basic", "adv", "rare"] as const).map((g) => `${COOK_GRADE_LABEL[g]} ${COOK_XP[g]}`).join(" · ")}씩 올라요. 실패해도 똑같이
+        만들 때마다 요리 경험치가 {(["basic", "adv", "rare", "legend"] as const).map((g) => `${COOK_GRADE_LABEL[g]} ${COOK_XP[g]}`).join(" · ")} · 코스 {COOK_XP_COURSE}{LEGEND_COURSE_XP ? ` · 전설 코스 ${LEGEND_COURSE_XP}` : ""}씩 올라요. 실패해도 똑같이
         올라요. 같은 요리는 하루 {COOK_XP_DAILY_PER_RECIPE}번까지만 올라요. 칭호는 가방 [칭호]에서 달았을 때만 효과가 있어요.
       </p>
 

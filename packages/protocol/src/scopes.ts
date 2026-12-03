@@ -27,9 +27,12 @@ const binocular = (id: string, x: number, y: number, name: string): ScopeSpot =>
 
 /**
  * 캠핑장 별 망원경 — 11/26 폭포 계곡 개편 때 전망대와 함께 없앴다가, 12/3 이야기 3장(별자리 1개)으로 별바라기가 별 보는 자리
- * (계곡 전망 다리 — camp.ts CAMP_VIEW_BRIDGE) 곁에 하나 다시 세웠어요. 화면 game/camp/CampScene이 바닷가처럼 StarScopes로 그림·충돌·E를 맡아요
+ * (계곡 전망 다리 — camp.ts CAMP_VIEW_BRIDGE) 곁에 하나 다시 세웠어요. 화면 game/camp/CampScene이 바닷가처럼 StarScopes로 그림·충돌·E를 맡아요.
+ * 12/3 자리 확인: 처음 자리 (708,392)는 다리 동쪽 끝과 카라반 4번 터 사이 길(폭 32px — 다리에서 동쪽 둑을 따라 내려가는 길목)
+ * 한가운데라 받침이 길을 반쯤 막았고, 4번 터 울타리에 8px로 붙어 「분양 중 · 4번」 이름표와 겹쳐 보였다 →
+ * 다리 북동쪽 모서리 너머 소(달그늘 소) 둑 위 (702,352)로: 둑 산책로 가장자리에서 소 너머 폭포 하늘을 본다 (scopes.test)
  */
-export const CAMP_SCOPES: readonly ScopeSpot[] = [telescope("scope:stargirl", 708, 392, "별바라기 망원경")];
+export const CAMP_SCOPES: readonly ScopeSpot[] = [telescope("scope:stargirl", 702, 352, "별바라기 망원경")];
 
 /**
  * 바닷가 동전 망원경. 11/16 r19 사용자 "바닷가 별자리는 어디서 해? 안 보여" → 눈에 띄는 자리로:

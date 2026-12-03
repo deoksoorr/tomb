@@ -147,14 +147,15 @@ export function ingChips(r: Pick<Recipe, "ing" | "qty">, owned: Readonly<Record<
   });
 }
 
-/** 12/1 레시피 북 거르기 칩 (전체 · 바로 가능 · 기본 · 고급 · 희귀) */
-export type BookFilter = "all" | "ready" | "basic" | "adv" | "rare";
+/** 12/1 레시피 북 거르기 칩 (전체 · 바로 가능 · 기본 · 고급 · 희귀 · 12/3 전설) */
+export type BookFilter = "all" | "ready" | "basic" | "adv" | "rare" | "legend";
 export const BOOK_FILTERS: readonly { k: BookFilter; label: string }[] = [
   { k: "all", label: "전체" },
   { k: "ready", label: "바로 가능" },
   { k: "basic", label: "기본" },
   { k: "adv", label: "고급" },
   { k: "rare", label: "희귀" },
+  { k: "legend", label: "전설" },
 ];
 export function filterRows<T extends Pick<BookRow, "status" | "recipe">>(rows: readonly T[], f: BookFilter): T[] {
   if (f === "all") return [...rows];

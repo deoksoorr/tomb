@@ -1,0 +1,83 @@
+/* 12/4 모닥불 나눠먹기 칩: 아래 가운데 알림 자리(토스트 줄 바로 아래) 한 줄. 폰에서도 한 줄 — 글이 길면 말줄임 */
+
+.chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 4px 6px 8px;
+  overflow: hidden;
+  background: rgba(20, 21, 17, 0.94);
+  color: var(--bone);
+  font-size: 12px;
+  box-shadow: var(--px-border);
+  animation: chipIn 0.25s ease-out both;
+}
+
+.text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who {
+  color: #ffd98a;
+  font-weight: normal;
+}
+
+.eat {
+  flex: none;
+  min-height: 28px;
+  padding: 3px 12px;
+}
+
+.close {
+  flex: none;
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.close:hover {
+  color: var(--bone);
+}
+
+/* 남은 시간 (아래 얇은 줄이 줄어든다) */
+.timer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: #e8a33c;
+  transform-origin: left;
+  animation: timer linear both;
+}
+
+@keyframes timer {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes chipIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip,
+  .timer {
+    animation: none;
+  }
+}

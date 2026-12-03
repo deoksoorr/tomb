@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { errorMessage } from "@/lib/api";
 import { cookApi } from "@/lib/cooking/client";
 import type { CookWhere } from "@/lib/cooking/catalog";
-import type { CookResponse, CookState, EatResponse, FoodSellResponse } from "@/lib/cooking/types";
+import type { CookResponse, CookState, CourseResponse, EatResponse, FoodSellResponse, OrderResponse } from "@/lib/cooking/types";
 import { forageStore } from "../forage/forageStore";
 
 // 12/1 내 요리 상태(요리 칸·걸린 버프·도감·만든 수)의 화면 사본. 요리 창·가방 [요리] 칸·사냥 HUD가 같이 본다.
@@ -54,6 +54,20 @@ class CookStore {
     const r = await cookApi.cook(items, where, recipe, n);
     this.set(r.state);
     void forageStore.refresh();
+    return r;
+  }
+
+  /** 12/3 코스 요리 (재료는 요리 칸에서 빠지니 채집 가방은 그대로) */
+  async course(parts: string[], where: CookWhere): Promise<CourseResponse> {
+    const r = await cookApi.course(parts, where);
+    this.set(r.state);
+    return r;
+  }
+
+  /** 12/3 오늘의 주문 내기 (포인트가 바뀌니 내 정보는 부르는 쪽이 meStore에) */
+  async order(idx: number): Promise<OrderResponse> {
+    const r = await cookApi.order(idx);
+    this.set(r.state);
     return r;
   }
 

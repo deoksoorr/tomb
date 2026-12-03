@@ -6,6 +6,8 @@ import { bbqItem, DRUNK_MAX, DRUNK_STEP_MS, isBbqId, type BbqItemId } from "./bb
 import { GOBLIN_POINTS_CAP } from "./npc";
 import { isRaftNum, RAFT_RENEW_WINDOW_MS, RAFT_TICKET_MS } from "./raft";
 import { COOK_FX_MAX_MS, sanitizeCookFx, type CookFx } from "./cookFx";
+import { COOK_FOOD_ID_RE, COOK_SHARE_ID_RE, COOK_SHARE_MS, cookSpotById } from "./cookShare";
+import { NAME_MAX } from "./names";
 
 // Vercel(포인트·가방의 원천)이 서명하고 실시간 서버가 검증하는 짧은 증서. 비밀키는 JOIN_SECRET.
 //  - look: 지금 착용 중인 꾸미기. 실시간 서버는 검증 후 채널에 브로드캐스트한다.
@@ -35,7 +37,12 @@ export type Grant =
    */
   | { kind: "raft"; visitorId: string; ch: number; n: number; until: number; exp: number; nonce?: string }
   /** 12/1 요리 꾸미기 버프: 먹은 뒤 걸린 꾸미기 버프 목록 전체 (cookFx.ts — 빈 배열이면 다 풀렸다). nonce는 한 번만 */
-  | { kind: "cook"; visitorId: string; ck: CookFx[]; nonce: string; exp: number };
+  | { kind: "cook"; visitorId: string; ck: CookFx[]; nonce: string; exp: number }
+  /**
+   * 12/4 모닥불 나눠먹기 (cookShare.ts): visitorId = 나눈 사람, id = 나눔 id, spot = 모닥불 요리 자리 id, food = 먹은 요리, name = 나눈 사람 이름,
+   * ch = 나눈 채널, until = 나눔이 끝나는 시각 (epoch ms). 실시간 서버는 보낸 사람이 그 모닥불 옆인지 보고 둘레 사람에게만 알린다
+   */
+  | { kind: "share"; visitorId: string; id: string; spot: string; food: string; name: string; ch: number; until: number; nonce: string; exp: number };
 
 export const GRANT_TTL_SEC = 60;
 /** 증서 최대 길이. 확성기 증서는 닉네임·문장(한글 60자)을 품어 다른 증서보다 길다 */
@@ -142,7 +149,19 @@ export async function verifyGrant(
     if (g.ck.some((x) => !x || typeof x !== "object" || typeof (x as { u?: unknown }).u !== "number" || (x as { u: number }).u > nowMs + COOK_FX_MAX_MS + GRANT_TTL_SEC * 1000)) return null;
     return { kind: "cook", visitorId: g.visitorId, ck: sanitizeCookFx(g.ck, nowMs - GRANT_TTL_SEC * 1000), nonce: g.nonce, exp: g.exp };
   }
+  if (g.kind === "share") return shareGrantOf(g, nowSec);
   return null;
+}
+
+/** 12/4 나눔 증서: 모닥불 자리·요리 id·이름·채널 모양, 끝나는 시각은 지금 + 나눔 시간(+증서 여유) 안 */
+function shareGrantOf(g: Record<string, unknown>, nowSec: number): Grant | null {
+  const { id, spot, food, name, ch, until, nonce } = g;
+  if (typeof id !== "string" || !COOK_SHARE_ID_RE.test(id) || typeof nonce !== "string" || nonce.length < 1 || nonce.length > 32) return null;
+  if (cookSpotById(spot)?.kind !== "bonfire" || typeof food !== "string" || !COOK_FOOD_ID_RE.test(food)) return null;
+  if (typeof name !== "string" || !name || [...name].length > NAME_MAX * 2) return null;
+  if (typeof ch !== "number" || !Number.isInteger(ch) || ch < 1 || ch > 100) return null;
+  if (typeof until !== "number" || !Number.isFinite(until) || until > nowSec * 1000 + COOK_SHARE_MS + GRANT_TTL_SEC * 1000) return null;
+  return { kind: "share", visitorId: g.visitorId as string, id, spot: spot as string, food, name, ch, until, nonce, exp: g.exp as number };
 }
 
 /** 11/27 좌대 증서: 번호 1~6 · 채널 1~100 · 끝나는 시각은 지금 + 한 장 길이 + 연장 창(+여유) 안 (11/29 연장은 끝나기 10분 전부터라 남은 10분 + 2시간까지 온다) */

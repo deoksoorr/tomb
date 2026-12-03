@@ -73,6 +73,9 @@ import { Sfx } from "../world/Sfx";
 import { WorldMap } from "../world/WorldMap";
 import { BoatRide } from "../world/BoatRide";
 import { BumperRide } from "../bumper/BumperRide";
+import { ArenaMatch } from "../arena/ArenaMatch";
+import { ARENA_VIEW_BOX } from "../arena/arenaCamera";
+import { ArenaView, preloadArenaArt } from "../arena/ArenaView";
 import { BUMPER_DOOR } from "../bumper/bumperLayout";
 import { PlazaRides, type RideHost } from "../world/PlazaRides";
 import { SkyRides } from "../world/SkyRides";
@@ -90,6 +93,7 @@ import { BungeoCartView } from "../world/BungeoCartView";
 import { SelectShopView } from "../world/SelectShopView";
 import { MungnyangView } from "../world/MungnyangView";
 import { OfficeStallView } from "../world/OfficeStallView";
+import { ManagerView } from "../world/ManagerView";
 import { Expressions } from "../world/Expressions";
 import { MeScreen } from "../world/MeScreen";
 import type { GameContext } from "./context";
@@ -179,12 +183,18 @@ export class WorldScene extends Phaser.Scene {
   private mungnyang!: MungnyangView;
   /** 11/20 야근 빌딩 오른쪽 「총무팀 문대리」: 사무실 가구 카트·문대리·이름표·밤 불빛 (world/OfficeStallView) */
   private office!: OfficeStallView;
+  /** 12/3 광장 큰 모닥불 옆 「마을 관리인」: 프롤로그 그 관리인·클립보드·이름표, 말 걸면 이야기 대화 창 (world/ManagerView) */
+  private manager!: ManagerView;
   /** 11/20 판교의 등대 (전광판 위 노멀·헬 현재 1위 이름표) */
   private lighthouse!: LighthouseView;
   /** 동물원 타는 펫 올라타기·내리기 (world/zoo/Riding) */
   private riding!: Riding;
   /** 11/18 눈싸움 (겨울·크리스마스 판 바깥 — world/SnowFight) */
   private fight: SnowFight | null = null;
+  /** 12/3 눈싸움 배틀존: 선수 HP·눈덩이·경기복·내 던지기 (arena/ArenaMatch — 판정은 실시간 서버) */
+  private arena: ArenaMatch | null = null;
+  /** 12/3 눈싸움장 고정 그림 (울타리·눈벽·진지·더미·밤 빛 — arena/ArenaView). 경기 화면이 setWalls로 눈벽 금을 바꾼다 */
+  arenaView: ArenaView | null = null;
   /** 11/17 지금 마을 맵 컨셉 (눈싸움은 눈 덮인 판에서만) */
   private concept: MapConcept = "default";
   /** 11/18 눈뭉치가 박히는 칸 (맵 충돌 — 처음 쓸 때·집이 바뀌면 다시 굽는다) */
@@ -280,6 +290,11 @@ export class WorldScene extends Phaser.Scene {
 
   init(data: GameContext): void {
     this.ctx = data;
+  }
+
+  preload(): void {
+    // 12/3 눈싸움장 그림 (아틀라스 한 장 + 바닥 한 장, 마을에서만 — arena/ArenaView)
+    preloadArenaArt(this, parseConceptOverride(window.location.search) ?? bridge.last("map:concept")?.concept ?? "default");
   }
 
   create(): void {
@@ -495,6 +510,7 @@ export class WorldScene extends Phaser.Scene {
     });
     this.mungnyang = new MungnyangView({ scene: this, atlas: this.atlas, reduced: this.reduced, colliders: this.map.colliders });
     this.office = new OfficeStallView({ scene: this, atlas: this.atlas, reduced: this.reduced, colliders: this.map.colliders });
+    this.manager = new ManagerView({ scene: this, atlas: this.atlas, reduced: this.reduced, colliders: this.map.colliders });
     this.riding = new Riding({ player: () => this.player, net: () => this.net, remotes: () => this.remotes, toast: (m) => this.toast(m) });
     this.fight = new SnowFight({
       scene: this,
@@ -513,6 +529,33 @@ export class WorldScene extends Phaser.Scene {
       occluders: new SnowOccluders({ scene: this, solid: (x, y) => this.snowSolid().blocked(x, y), skip: () => this.snowNpcImgs() }),
       npcs: () => this.npcsForSnow(),
       toast: (m) => this.toast(m),
+    });
+    this.arena = new ArenaMatch({
+      scene: this,
+      atlas: this.atlas,
+      sfx: this.sfx,
+      reduced: this.reduced,
+      canvas,
+      player: () => this.player,
+      remotes: () => this.remotes,
+      net: () => this.net,
+      hub: () => this.hub,
+      here: () => !this.cleaned && !this.inShop && !this.awayScene && !this.trip?.away && !this.tripLock,
+      toast: (m) => this.toast(m),
+      recenter: () => this.rig.recenter(),
+      frame: (on) => this.rig?.frame(on ? ARENA_VIEW_BOX : null),
+      // 눈벽 그림 (arena/ArenaView)
+      walls: (w) => this.arenaView?.setWalls(w),
+      leaveRides: () => {
+        if (this.player.inCar) this.bumper.leave();
+        if (this.player.inBoat) this.boats.disembark(true);
+      },
+      labelScale: () => this.rig.labelScale,
+      toWorld: (cx, cy) => {
+        const r = canvas.getBoundingClientRect();
+        const p = this.cameras.main.getWorldPoint(((cx - r.left) * canvas.width) / Math.max(1, r.width), ((cy - r.top) * canvas.height) / Math.max(1, r.height));
+        return { x: p.x, y: p.y };
+      },
     });
     const look = bridge.last("look:set");
     if (look) this.applyLook(look.look, look.lookGrant, look);
@@ -562,7 +605,7 @@ export class WorldScene extends Phaser.Scene {
   private npcsForSnow(): readonly SnowNpc[] {
     const life = this.life.snowNpcs();
     if (this.snowNpcs?.life === life) return this.snowNpcs.all;
-    this.snowNpcs = { life, all: [...life, ...this.zoo.snowNpcs(), ...this.season.snowNpcs(), ...this.mungnyang.snowNpcs(), ...this.office.snowNpcs()] };
+    this.snowNpcs = { life, all: [...life, ...this.zoo.snowNpcs(), ...this.season.snowNpcs(), ...this.mungnyang.snowNpcs(), ...this.office.snowNpcs(), ...this.manager.snowNpcs()] };
     return this.snowNpcs.all;
   }
 
@@ -1033,6 +1076,8 @@ export class WorldScene extends Phaser.Scene {
       bridge.on("input:snowball", () => {
         if (this.cleaned || this.hub.isBlocked || this.inShop || this.awayScene || this.trip.away || this.tripLock) return;
         this.walker.cancel();
+        // 12/3 배틀존 선수면 F·[눈 던지기]도 경기 던지기 (평소 눈싸움은 쉰다)
+        if (this.arena?.throwKey()) return;
         this.fight?.throwSnow();
       }),
     );
@@ -1102,6 +1147,8 @@ export class WorldScene extends Phaser.Scene {
     on.push(bridge.on("look:set", (e) => this.applyLook(e.look, e.lookGrant, e)));
     // 12/1 먹은 뒤 걸린 요리 꾸미기 버프 증서 → 실시간 서버 (같은 맵 사람에게도 보이게)
     on.push(bridge.on("cook:grant", ({ grant }) => this.net.cook(grant)));
+    // 12/4 모닥불 나눠먹기 증서 → 실시간 서버 (그 모닥불 옆 이웃에게만)
+    on.push(bridge.on("cook:shareGrant", ({ grant }) => this.net.cookShare(grant)));
     const festival = new FestivalShow({
       scene: this,
       reduced: this.reduced,
@@ -1119,6 +1166,7 @@ export class WorldScene extends Phaser.Scene {
       this.concept = c;
       this.map.setConcept(c);
       this.atmos.setSnowy(isSnowy(c));
+      this.arenaView?.setConcept(c);
     };
     applyConcept(conceptQa ?? bridge.last("map:concept")?.concept ?? "default");
     if (!conceptQa) {
@@ -1388,6 +1436,8 @@ export class WorldScene extends Phaser.Scene {
     const now = this.time.now;
     const occupied = this.net.online ? this.seats : EMPTY_SEATS;
     const mySid = this.net.online ? this.net.mySid : null;
+    // 12/3 배틀존 선수: Space = 던지기, 앉기·타기·E(누르고 있으면 퍼 담기)는 경기 중 없음
+    if (this.arena?.onAction(a)) return;
     // 놀이기구 2: 관람차가 돌거나 열기구가 떠 있는 동안 X·E·스페이스는 두 번 눌러 내리기 (SkyRides)
     if (this.sky.onAction(a)) return;
     // 11/16 범퍼카 위: E = 입구 안쪽에서 내리기, Space = 빵빵 (표현·채팅 키는 그대로 지나간다)
@@ -1433,6 +1483,8 @@ export class WorldScene extends Phaser.Scene {
       this.enterShop();
       return;
     }
+    // 12/3 눈싸움장 줄 서기 게시판 앞 E → 게시판 창
+    if (a === "interact" && !pl.sitting && !pl.anchored && this.arena?.openBoard(pl.x, pl.y)) return;
     if (pl.anchored) {
       pl.leaveAnchor(now);
       return;
@@ -1507,6 +1559,12 @@ export class WorldScene extends Phaser.Scene {
           pl.faceTo(o.x, o.y - 10, now);
           if (pl.sitting) pl.stand(now, this.seatReq);
           bridge.emit("chairman:door");
+        } else if (o.portal === "manager") {
+          // 12/3 광장 마을 관리인: 서로 마주 보고 이야기 대화 창에 진행에 맞는 한마디 (components/overlay/StoryTalk)
+          if (pl.sitting) pl.stand(now, this.seatReq);
+          pl.faceTo(o.ax, o.ay - 4, now);
+          this.manager.faceTo(pl.x, pl.y, now);
+          bridge.emit("story:manager");
         } else if (o.portal) {
           if (pl.sitting) pl.stand(now, this.seatReq);
           // 11/23 붕어빵 수레: 말을 건 자리를 같이 (서버가 수레 가까이인지 본다)
@@ -2072,6 +2130,10 @@ export class WorldScene extends Phaser.Scene {
   private onTap(wx: number, wy: number): void {
     this.walker.cancel();
     if (this.hub.isBlocked || this.cleaned || this.inShop || this.tripLock) return;
+    // 12/3 배틀존 선수의 왼클릭·탭은 던지기 (ArenaMatch가 받는다) — 사람 메뉴·소품은 경기 뒤에
+    if (this.arena?.capturesTap()) return;
+    // 12/3 눈싸움장 게시판 그림을 눌렀다
+    if (this.arena?.tapBoard(wx, wy, this.player.x, this.player.y)) return;
     // 11/22 머리 위 새싹을 누르면 말풍선만 (폰 — 그 사람을 따라가다 잠깐 뒤 저절로 닫힌다)
     const sprout = this.sproutViewAt(wx, wy);
     if (sprout) {
@@ -2160,10 +2222,13 @@ export class WorldScene extends Phaser.Scene {
 
     this.hub.read(this.move);
     if (this.hub.isBlocked || this.tripLock) this.move.ax = this.move.ay = 0;
+    // 12/3 배틀존 선수: 고정 걸음·3·2·1과 퍼 담는 동안 멈춤 (arena/ArenaMatch)
+    this.arena?.preMove(this.move);
     this.walker.steer(this.move, Math.hypot(this.move.ax, this.move.ay) >= DEADZONE_ENTER, now);
     // 11/18 눈을 뭉치는 잠깐은 그 자리에 선다
     if (this.fight?.gathering) this.move.ax = this.move.ay = 0;
     const started = pl.update(this.benchInput(now), now, this.seatReq);
+    this.arena?.postMove();
     this.boats.steer(this.move, dt);
     this.bumper.steer(this.move, dt);
     if (this.graveLock && !this.overlappingGrave()) this.graveLock = false;
@@ -2258,6 +2323,9 @@ export class WorldScene extends Phaser.Scene {
     this.mungnyang.scaleLabels(s);
     this.office.update(now);
     this.office.scaleLabels(s);
+    this.manager.setHidden(!!this.prologue);
+    this.manager.update(now);
+    this.manager.scaleLabels(s);
     this.lighthouse.scaleLabels(s);
 
     for (const r of this.remotes.values()) {
@@ -2268,8 +2336,10 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     this.fight?.update(s);
+    this.arena?.update(s);
     this.boats.update(dt);
     this.bumper.update(dt, view);
+    this.arenaView?.update(view);
     this.rides.update();
     this.sky.update(dt);
 
@@ -2338,6 +2408,8 @@ export class WorldScene extends Phaser.Scene {
       this.selectShop.addLights(lit);
       this.mungnyang.addLights(lit);
       this.office.addLights(lit);
+      this.manager.addLights(lit);
+      this.arenaView?.addLights(lit); // 12/3 눈싸움장 등불·얼음판 번진 빛
       this.lighthouse.addLights(lit); // 11/20 등대 빛 웅덩이
     }
     lit.end();
@@ -2480,6 +2552,8 @@ export class WorldScene extends Phaser.Scene {
     const h = this.hintBuf;
     h.dim = false;
     if (pl.airborne) return null;
+    // 12/3 배틀존 선수: 발밑은 든 눈덩이·쿨타임 자리 (안내는 위쪽 점수판이)
+    if (this.arena?.fighting) return null;
     const carText = this.bumper.hint(pre, pre === "E ");
     if (pl.inCar) {
       if (!carText) return null;
@@ -2516,6 +2590,14 @@ export class WorldScene extends Phaser.Scene {
       h.x = critter.x;
       h.y = critter.y;
       h.text = critter.text;
+      return h;
+    }
+    // 12/3 눈싸움장 게시판 앞: 「E 눈싸움 신청」
+    const arenaText = pl.sitting ? null : this.arena?.boardHint(pre, pl.x, pl.y);
+    if (arenaText) {
+      h.x = pl.x;
+      h.y = pl.y + 2;
+      h.text = arenaText;
       return h;
     }
     // 11/19 잡화점 문 앞: 걸어 들어가기를 없애고 E·[상호작용]으로 들어간다 (onAction의 nearShopDoor와 같은 반경)
@@ -2594,6 +2676,8 @@ export class WorldScene extends Phaser.Scene {
     this.rides = new PlazaRides(host);
     this.boats = new BoatRide({ ...host, act: (k) => this.doAct(k) });
     this.bumper = new BumperRide({ ...host, atlas: this.atlas, colliders: this.map.colliders, act: (k) => this.doAct(k), darkness: () => this.atmos?.levels.darkness ?? 0 });
+    // 12/3 눈싸움장 그림 (충돌은 layout.staticColliders — arena/arenaLayout)
+    this.arenaView = new ArenaView({ scene: this, darkness: () => this.atmos?.levels.darkness ?? 0 }, this.concept);
     // 놀이기구 2: 날씨는 이 뒤에 만들어지므로 그때그때 읽는다
     const atmos = () => this.atmos;
     const rig = () => this.rig;
@@ -2668,6 +2752,8 @@ export class WorldScene extends Phaser.Scene {
     this.houses = null;
     this.boats?.destroy();
     this.bumper?.destroy();
+    this.arenaView?.destroy();
+    this.arenaView = null;
     this.rides?.destroy();
     this.sky?.destroy();
     this.rideSound?.destroy();
@@ -2677,10 +2763,13 @@ export class WorldScene extends Phaser.Scene {
     this.riding?.destroy();
     this.fight?.destroy();
     this.fight = null;
+    this.arena?.destroy();
+    this.arena = null;
     this.zoo?.destroy();
     this.season?.destroy();
     this.mungnyang?.destroy();
     this.office?.destroy();
+    this.manager?.destroy();
     this.trip?.destroy();
     for (const u of this.unsubs) u();
     this.unsubs.length = 0;

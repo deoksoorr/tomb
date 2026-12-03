@@ -105,22 +105,23 @@ describe("범퍼카 부딪힘 (collideCar)", () => {
   });
 
   it("다른 차: 서 있는 차에 박으면 내가 튕겨 나오고, 달려오는 차에 받히면 서 있던 나도 세게 밀린다", () => {
-    const a = { ...newMotion(700, 900, 0), vx: 70 };
-    const b = collideCar(a, [{ x: 712, y: 900, vx: 0, vy: 0 }], []);
+    // 12/3 링크가 2/3 (x 716~904)로 줄어 링크 안 자리로 옮겼다
+    const a = { ...newMotion(776, 900, 0), vx: 70 };
+    const b = collideCar(a, [{ x: 788, y: 900, vx: 0, vy: 0 }], []);
     expect(b?.with).toBe("car");
     expect(a.vx).toBeLessThan(0);
-    expect(Math.hypot(a.x - 712, a.y - 900)).toBeCloseTo(CAR_R * 2);
+    expect(Math.hypot(a.x - 788, a.y - 900)).toBeCloseTo(CAR_R * 2);
     // 나는 서 있고 상대가 70으로 달려와 받는다 → 나는 오른쪽으로 밀려난다
-    const me = newMotion(712, 900, Math.PI / 2);
-    const hit = collideCar(me, [{ x: 700, y: 900, vx: 70, vy: 0 }], []);
+    const me = newMotion(788, 900, Math.PI / 2);
+    const hit = collideCar(me, [{ x: 776, y: 900, vx: 70, vy: 0 }], []);
     expect(hit?.power).toBeCloseTo(70);
     expect(me.vx).toBeGreaterThan(50);
     expect(hit!.power).toBeGreaterThanOrEqual(BUMP_BIG_POWER);
   });
 
   it("차끼리 겹쳐 있으면 떨어지는 쪽으로 조금은 밀어낸다 (붙어 비비지 않게)", () => {
-    const a = newMotion(700, 900, 0);
-    collideCar(a, [{ x: 708, y: 900, vx: 0, vy: 0 }], []);
+    const a = newMotion(776, 900, 0);
+    collideCar(a, [{ x: 784, y: 900, vx: 0, vy: 0 }], []);
     expect(a.vx).toBeLessThan(0);
   });
 
@@ -161,9 +162,9 @@ describe("범퍼카 방향·고르기·내리기", () => {
     for (let i = 0; i < 40; i++) seen.add(pickCar(occ, 3, parked, () => (i % 8) / 8)!.car);
     expect(seen.has(0)).toBe(false);
     expect(seen.has(1)).toBe(false);
-    expect(seen.size).toBe(6);
+    expect(seen.size).toBe(BUMPER_SEATS.length - 2);
     // 내 자리로 되어 있는 차는 고를 수 있다 (재요청)
-    expect(pickCar(new Map([[BUMPER_SEATS[2].id, 3]]), 3, () => true, () => 0.3)?.car).toBe(2);
+    expect(pickCar(new Map([[BUMPER_SEATS[2].id, 3]]), 3, () => true, () => 2.5 / BUMPER_SEATS.length)?.car).toBe(2);
     const full = new Map<string, Sid>(BUMPER_SEATS.map((s, i) => [s.id, 10 + i]));
     expect(pickCar(full, 3, () => true)).toBeNull();
     expect(pickCar(new Map(), 3, () => false)).toBeNull();
@@ -172,20 +173,20 @@ describe("범퍼카 방향·고르기·내리기", () => {
   it("테두리 어디든 닿아 있거나 입구 안쪽이면 내린다 (한가운데는 아니다)", () => {
     expect(canExit(BUMPER_EXIT_AT.x, BUMPER_EXIT_AT.y)).toBe(true);
     expect(canExit(BUMPER_SEATS[0].x, BUMPER_SEATS[0].y)).toBe(false); // 왼쪽 끝 차 자리 (벽에서 조금 떨어져 있다)
-    expect(canExit(720, CAR_BOUNDS.y1)).toBe(true); // 아래 벽
+    expect(canExit(780, CAR_BOUNDS.y1)).toBe(true); // 아래 벽
     expect(canExit(CAR_BOUNDS.x0, 930)).toBe(true); // 왼쪽 벽
     expect(canExit(CAR_BOUNDS.x1 - 3, 930)).toBe(true); // 오른쪽 벽 바로 앞
-    expect(canExit(700, 930)).toBe(false);
+    expect(canExit(780, 930)).toBe(false);
     expect(canExit(CAR_BOUNDS.x0 + 10, 930)).toBe(false);
   });
 
   it("벽에 닿았는지: 닿은 변 (모서리면 더 가까운 변), 아니면 null", () => {
     expect(wallSide(CAR_BOUNDS.x0, 930)).toBe("left");
     expect(wallSide(CAR_BOUNDS.x1, 930)).toBe("right");
-    expect(wallSide(700, CAR_BOUNDS.y0 + 2)).toBe("top");
-    expect(wallSide(700, CAR_BOUNDS.y1)).toBe("bottom");
+    expect(wallSide(780, CAR_BOUNDS.y0 + 2)).toBe("top");
+    expect(wallSide(780, CAR_BOUNDS.y1)).toBe("bottom");
     expect(wallSide(CAR_BOUNDS.x0 + 1, CAR_BOUNDS.y1)).toBe("bottom");
-    expect(wallSide(700, 930)).toBeNull();
+    expect(wallSide(780, 930)).toBeNull();
     expect(wallSide(CAR_BOUNDS.x0 + 5, 930)).toBeNull();
   });
 
@@ -194,8 +195,8 @@ describe("범퍼카 방향·고르기·내리기", () => {
     const all = () => true;
     expect(exitSpot(CAR_BOUNDS.x0, 920, all)).toEqual({ x: R.x - EXIT_OUT, y: 920, dir: DIR.left });
     expect(exitSpot(CAR_BOUNDS.x1, 920, all)).toEqual({ x: R.x + R.w + EXIT_OUT, y: 920, dir: DIR.right });
-    expect(exitSpot(700, CAR_BOUNDS.y1, all)).toEqual({ x: 700, y: R.y + R.h + EXIT_OUT, dir: DIR.down });
-    expect(exitSpot(660, CAR_BOUNDS.y0, all)).toEqual({ x: 660, y: R.y - EXIT_OUT, dir: DIR.up });
+    expect(exitSpot(780, CAR_BOUNDS.y1, all)).toEqual({ x: 780, y: R.y + R.h + EXIT_OUT, dir: DIR.down });
+    expect(exitSpot(760, CAR_BOUNDS.y0, all)).toEqual({ x: 760, y: R.y - EXIT_OUT, dir: DIR.up });
     // 입구 안쪽 둘레(벽에 닿지 않음)는 예전처럼 입구 앞
     expect(exitSpot(BUMPER_EXIT_AT.x, BUMPER_EXIT_AT.y + 6, all)).toEqual({ x: BUMPER_DOOR.x, y: BUMPER_DOOR.y, dir: DIR.down });
     // 바로 바깥이 막혔다 → 같은 변에서 가장 가까운 빈 곳
@@ -216,8 +217,8 @@ describe("범퍼카 방향·고르기·내리기", () => {
   it("닿아 있는지: 테두리·기둥·다른 차 바로 옆만 (한가운데 빈 곳은 아니다)", () => {
     expect(touching(CAR_BOUNDS.x0 + 1, 930, [])).toBe(true);
     expect(touching(BUMPER_POSTS[0].x + BUMPER_POSTS[0].r + CAR_R + 2, BUMPER_POSTS[0].y, [])).toBe(true);
-    expect(touching(764, 970, [{ x: 780, y: 970 }])).toBe(true);
-    expect(touching(764, 970, [{ x: 824, y: 970 }])).toBe(false);
+    expect(touching(776, 930, [{ x: 792, y: 930 }])).toBe(true);
+    expect(touching(776, 930, [{ x: 836, y: 930 }])).toBe(false);
   });
 
   it("다른 사람 차의 부딪힘: 속도가 확 꺾이면 알아채고, 부드럽게 도는 건 아니다", () => {
@@ -315,9 +316,9 @@ describe("범퍼카장 배치", () => {
     expect(Math.abs(booth.x - BUMPER_BOOTH.x)).toBeGreaterThanOrEqual(14);
   });
 
-  it("11/16 넓어진 링크: 달리는 바닥이 예전(180×136)의 1.8배 넘고, 마당 안·물 밖이며, 귀퉁이와 강둑 사이로 호박밭까지 걸어간다", () => {
-    expect(RINK_INNER.w * RINK_INNER.h).toBeGreaterThan(180 * 136 * 1.8);
-    expect(RINK_INNER.w).toBeGreaterThanOrEqual(260);
+  it("12/3 링크 2/3 (서쪽 1/3은 눈싸움장): 달리는 바닥이 처음(180×136)보다 넓고, 마당 안·물 밖이며, 귀퉁이와 강둑 사이로 호박밭까지 걸어간다", () => {
+    expect(RINK_INNER.w * RINK_INNER.h).toBeGreaterThan(180 * 136 * 1.2);
+    expect(RINK_INNER.w).toBeGreaterThanOrEqual(176);
     expect(RINK_INNER.h).toBeGreaterThanOrEqual(160);
     expect(BUMPER_POSTS.length).toBeGreaterThanOrEqual(5);
     const R = BUMPER_RINK;

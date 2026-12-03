@@ -1,4 +1,5 @@
 import { handler, json } from "@/lib/http";
+import { foodBuyDown } from "@/lib/cooking/service";
 import { CampBuySchema, ItemSchema } from "@/lib/housing/schemas";
 import { buyCampHome, buyFurniture, getHouseStore } from "@/lib/housing/service";
 import { myBrief } from "@/lib/housing/points";
@@ -29,6 +30,7 @@ export const POST = handler(async (req) => {
   }
   const { itemId, zone } = parseWith(ItemSchema, raw);
   await rateLimit("shop", req, visitorId);
-  const [perk, champ, chair] = await Promise.all([wornPerk(visitorId), champBoardsSafe(visitorId), chairPerkSafe(visitorId)]);
-  return json<MyHouseResponse>(await buyFurniture(getHouseStore(), visitorId, itemId, pickDiscount(perk.houseDiscount, perkShopDiscount(champ, chair, "furniture")), zone));
+  // 12/3 전설 요리 「상점 구매가 −10%」도 — 큰 할인 하나만
+  const [perk, champ, chair, food] = await Promise.all([wornPerk(visitorId), champBoardsSafe(visitorId), chairPerkSafe(visitorId), foodBuyDown(visitorId)]);
+  return json<MyHouseResponse>(await buyFurniture(getHouseStore(), visitorId, itemId, pickDiscount(perk.houseDiscount, perkShopDiscount(champ, chair, "furniture"), food), zone));
 });

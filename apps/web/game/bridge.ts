@@ -1,4 +1,4 @@
-import type { AvatarDye, AwayMapId, BbqItemId, ChatPlace, BbqStand, FishWater, GraveEventKind, HomesMsg, MapId, MegaPinMsg, QueueStatus } from "@tomb/protocol";
+import type { AvatarDye, AwayMapId, BbqItemId, ChatPlace, BbqStand, CookShareOffer, FishWater, GraveEventKind, HomesMsg, MapId, MegaPinMsg, QueueStatus } from "@tomb/protocol";
 import type { NpcId } from "@/lib/forage/catalog";
 import type { RaftStatusResponse } from "@/lib/raft/types";
 import type { NodeUrgent } from "@/lib/forage/rules";
@@ -18,6 +18,8 @@ import type { RideStatus } from "@/lib/ridePolicy";
 import type { Ambience, Weather } from "@/lib/ambience";
 import type { MapConcept } from "@/lib/mapConcept";
 import type { FirstGuideTarget } from "@/lib/retain";
+import type { ArenaCancelWhy, ArenaDenyWhy, ArenaEndWhy, ArenaMode, ArenaQEntry, ArenaRoundWhy, ArenaStateView, ArenaTeam, Sid } from "@tomb/protocol";
+import type { ArenaCheckView, ArenaResultView } from "@/game/arena/ArenaClientModel";
 
 // React(UI 오버레이) ↔ Phaser(게임) 사이의 유일한 통로. 양쪽은 서로를 직접 import하지 않는다.
 // "sticky" 이벤트는 마지막 값을 기억해서, 늦게 구독한 쪽도 last()로 현재 값을 읽을 수 있다.
@@ -280,8 +282,8 @@ export type GameEvents = {
   "camp:snowBreak": { near: boolean; hold?: boolean };
   /** 11/18 마을·캠핑장 눈싸움: 지금 눈을 던질 수 있는 곳·자세인지 (sticky, 겨울판 바깥에서 서 있거나 걸을 때) → 터치 [눈 던지기] 단추를 보인다 */
   "snow:can": { on: boolean };
-  /** 11/18 눈 던지기 쿨타임: 다시 던질 수 있는 시각 (Date.now 기준 ms, sticky) → 터치 [눈 던지기] 단추가 남은 시간을 시계처럼 */
-  "snow:cool": { until: number };
+  /** 11/18 눈 던지기 쿨타임: 다시 던질 수 있는 시각 (Date.now 기준 ms, sticky) → 터치 [눈 던지기] 단추가 남은 시간을 시계처럼. ms = 12/3 이번 쿨타임 길이 (요리 버프로 짧아진다, 없으면 SNOWBALL_INTERVAL_MS) */
+  "snow:cool": { until: number; ms?: number };
   /** 11/15 캠핑장 바베큐 그릴 앞에서 E → 메뉴 창 */
   /** shop = 11/27 캠핑장 매점 알바에게 말을 걸어 연 창 (파는 것은 그릴과 같고 제목만 「캠핑장 매점」) */
   /** 12/1 cook = 캠핑장 바베큐 그릴 (간식 수레가 아님) → [사 먹기 | 요리하기] 칸 */
@@ -335,6 +337,30 @@ export type GameEvents = {
   "player:ride": RideStatus;
   /** 내 캐릭터의 화면 위치 (CSS px, 뷰포트 기준). ui:radial이 열려 있는 동안 움직일 때만 */
   "me:screen": { x: number; y: number };
+  // ── 12/3 눈싸움 배틀존 (game/arena/ArenaClient → components/arena). 판정은 실시간 서버 ──
+  /** 줄 서기 게시판 (sticky) */
+  "arena:board": { q: ArenaQEntry[]; busy: boolean; me: Sid | null };
+  /** 내 준비 확인 창 (sticky, null = 닫힘). until = 화면 시계 */
+  "arena:check": ArenaCheckView | null;
+  /** 준비 확인·시작이 취소됐다 (name = 원인이 된 사람, mine = 나 때문) */
+  "arena:cancel": { why: ArenaCancelWhy; name?: string; mine?: true };
+  /** 경기 상태 (sticky). skew = 서버 시각 − 화면 시각 (남은 시간 = s.end − (Date.now() + skew)) */
+  "arena:state": { s: ArenaStateView | null; me: Sid | null; skew: number };
+  /** 판 결과 (마을 모두) */
+  "arena:round": { rd: number; win: ArenaTeam | -1; why: ArenaRoundWhy };
+  /** 경기 끝 (마을 모두). tm = 내가 선수였으면 내 팀 */
+  "arena:end": { id: string; win: ArenaTeam | -1; sc: [number, number]; why: ArenaEndWhy; tm?: ArenaTeam };
+  /** 내 결과 창 (sticky, null = 닫힘). pay는 웹 정산이 오면 채워진다 */
+  "arena:result": ArenaResultView | null;
+  /** 줄 서기를 받지 않았다 */
+  "arena:deny": { why: ArenaDenyWhy };
+  /** 게시판 앞 E·누르기 → 게시판 창 */
+  "arena:open": undefined;
+  /**
+   * 마을 장면이 보는 내 자리 (sticky, 바뀔 때만): near = 경기장 둘레(구경꾼 점수판), fighter = 지금 경기 선수,
+   * pile = 눈 더미 앞(퍼 담기 가능), scoop = 퍼 담는 중, cd = 다시 던질 수 있는 화면 시각
+   */
+  "arena:hud": { near: boolean; fighter: boolean; pile: boolean; scoop: boolean; cd: number };
 };
 
 
@@ -346,6 +372,8 @@ export type UiEvents = {
   "story:replay": { ch?: 1 | 2 | 3 | 4 } | undefined;
   /** 12/2 이야기 대화 창이 관리인 얼굴을 달라고 한다 (WorldScene이 story:face로 답한다) */
   "story:faceReq": undefined;
+  /** 12/3 광장 마을 관리인에게 말 걸었다 (WorldScene → StoryTalk가 이야기 진행에 맞는 한마디 — lib/storyManager) */
+  "story:manager": undefined;
   /** 12/2 프롤로그 시작 (화면 components/overlay/Prologue → 월드 game/world/PrologueWorld). phone = 폰 구도·입자 줄이기 */
   "prologue:start": { replay: boolean; phone: boolean };
   /** 12/2 프롤로그 시각(초) — 화면이 시계를 갖고 매 프레임 보낸다 */
@@ -446,6 +474,12 @@ export type UiEvents = {
   "me:cookBuffs": { buffs: ActiveBuff[] };
   /** 12/1 먹은 뒤 걸린 꾸미기 버프 증서 (실시간 서버로 보낸다 — 같은 맵 사람에게도 보이게) */
   "cook:grant": { grant: string };
+  /** 12/4 모닥불 옆에서 먹은 뒤 나눔 증서 (실시간 서버로 보낸다 — 그 모닥불 옆 이웃에게만 간다) */
+  "cook:shareGrant": { grant: string };
+  /** 12/4 같은 모닥불 옆 이웃이 요리를 나눠 줬다 (실시간 서버 cookShare → components/cook/CookShareChip) */
+  "cook:shareOffer": CookShareOffer;
+  /** 12/4 내 나눔을 모닥불 옆 n명에게 알렸다 (실시간 서버 cookShared) */
+  "cook:shared": { n: number };
   /** 내 도감 100% 배지 (종류별 비트, sticky). 내 캐릭터 이름표 옆에 그린다 (다른 사람에겐 입장 토큰으로 간다) */
   "me:dex": { bits: number };
   /** 11/22 내 새싹 표시가 끝나는 시각 (epoch ms, 0 = 아님, sticky). 실시간 서버 welcome이 알려 준다 → 내 이름표 왼쪽 새싹·내 채팅 줄 */
@@ -646,6 +680,19 @@ export type UiEvents = {
   "lighthouse:want": undefined;
   /** UI → 게임: 전광판 글 (3×5 LED — 영문·숫자만) + 판 위 이름표 줄 (11/22 노멀·헬 차례로 번갈아, 둘 다 비면 []) */
   "lighthouse:board": { led: string; tags: { mode: "normal" | "hell"; text: string }[] };
+  // ── 12/3 눈싸움 배틀존 (components/arena → game/arena/ArenaMatch) ──
+  /** 줄 서기 (stake = 1대1 포인트 걸기, tm = 2대2 고른 팀 — 없으면 아무 팀) */
+  "arena:join": { mode: ArenaMode; stake?: number; tm?: ArenaTeam };
+  /** 줄에서 빠지기 */
+  "arena:leave": undefined;
+  /** 준비 확인 답 */
+  "arena:ready": { id: string; ok: boolean };
+  /** 폰 [던지기]: a 없음 = 짧게 눌러 자동 겨누기, a = 끌었다 뗀 방향 (도) */
+  "input:arThrow": { a?: number };
+  /** 폰 [던지기]를 끄는 중 겨누기 점선 (null = 끝) */
+  "input:arAim": { a: number | null };
+  /** 폰 [퍼 담기] 누르고 있음 */
+  "input:arScoop": { on: boolean };
 };
 
 export type ForageUse =
@@ -723,6 +770,11 @@ const STICKY = new Set<keyof AllEvents>([
   "portal:walk",
   "route:guide",
   "lighthouse:board",
+  "arena:board",
+  "arena:check",
+  "arena:state",
+  "arena:result",
+  "arena:hud",
 ]);
 
 class Bridge {

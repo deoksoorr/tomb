@@ -8,6 +8,7 @@ import { eatWarn, foodRows, foodTotal } from "@/lib/cooking/hudView";
 import { buffNamesText, descOf, eatCopy, sellCopy } from "@/lib/cooking/copy";
 import { buffDurationMs, foodSellPrice, liveBuffs } from "@/lib/cooking/rules";
 import { buffIconFood, buffShort, clock, foodGradeText, minutesText } from "@/lib/cooking/view";
+import { orderedFoods, type CookOrder } from "@/lib/cooking/orders";
 import { meStore } from "@/lib/hooks/useMe";
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
@@ -37,6 +38,8 @@ export default function FoodBag() {
   const full = total >= FOOD_TOTAL_MAX;
   const sel = rows.find((r) => r.id === pick) ?? null;
   const buffs = state ? liveBuffs(state.buffs, now) : [];
+  // 12/3 오늘의 주문에 있는 요리 (아직 안 낸 것) — 칸에 작은 「주문」 표, 고르면 한 줄 안내
+  const ordered = orderedFoods(state?.orders);
 
   async function eat(id: string) {
     setBusy(true);
@@ -109,6 +112,11 @@ export default function FoodBag() {
               title={`${foodName(id)} · ${descOf(id)}`}
             >
               <b>{n}</b>
+              {ordered.has(id) && (
+                <span className={f.gradeBadge} title="오늘의 주문">
+                  주문
+                </span>
+              )}
               <FoodIcon foodId={id} size={32} />
               <span>{foodName(id)}</span>
             </button>
@@ -116,7 +124,7 @@ export default function FoodBag() {
         </div>
       )}
       {sel && state && (
-        <FoodCard id={sel.id} n={sel.n} warn={eatWarn(state.buffs, sel.id, now)} busy={busy} onEat={() => void eat(sel.id)} onSell={(k) => void sell(sel.id, k)} />
+        <FoodCard id={sel.id} n={sel.n} warn={eatWarn(state.buffs, sel.id, now)} order={ordered.get(sel.id) ?? null} busy={busy} onEat={() => void eat(sel.id)} onSell={(k) => void sell(sel.id, k)} />
       )}
       {notice && (
         <p className={s.notice} role="status">
@@ -132,6 +140,7 @@ function FoodCard({
   id,
   n,
   warn,
+  order,
   busy,
   onEat,
   onSell,
@@ -139,6 +148,8 @@ function FoodCard({
   id: string;
   n: number;
   warn: string | null;
+  /** 12/3 오늘의 주문에 있는 요리면 그 주문 */
+  order: CookOrder | null;
   busy: boolean;
   onEat: () => void;
   onSell: (n: number) => void;
@@ -164,6 +175,7 @@ function FoodCard({
             {n} / {FOOD_STACK_MAX}
           </dd>
         </dl>
+        {order && <p className={s.order}>오늘의 주문 요리예요. 의뢰 게시판에 내면 {order.reward}P를 받아요.</p>}
         {warn && <p className={s.warn}>{warn}</p>}
         <div className={s.btns}>
           <button type="button" className={cx(ui.button, ui.primary)} disabled={busy} onClick={onEat}>

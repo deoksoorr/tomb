@@ -1,0 +1,6 @@
+/* 12/3 오늘의 주문 (의뢰 게시판 창 — 줄 모양은 forage/quest.module.css 그대로). 요리 그림은 첫 칸 너비에 맞춘다 (폰 28px) */
+.icon {
+  width: 100%;
+  max-width: 32px;
+  height: auto;
+}

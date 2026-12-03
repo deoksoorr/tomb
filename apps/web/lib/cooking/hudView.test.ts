@@ -71,3 +71,13 @@ describe("먹기 앞 안내", () => {
     expect(eatWarn(act, "r_chubfry", now)).toBeNull();
   });
 });
+
+describe("12/3 높은 단계 사냥 버프 (사냥 공격력 +15%)", () => {
+  it("걸린 +15%는 효과 있음으로, 끝났지만 판에 남은 +15%는 그 id로", () => {
+    const now = 1_000;
+    const live = huntBuffRows([{ id: "fn.huntAtk2", at: 0, until: now + 60_000 }], { atk: 0.15 }, now);
+    expect(live).toEqual([expect.objectContaining({ id: "fn.huntAtk2", on: true })]);
+    const left = huntBuffRows([], { atk: 0.15 }, now);
+    expect(left).toEqual([expect.objectContaining({ id: "fn.huntAtk2", on: true, leftMs: null })]);
+  });
+});

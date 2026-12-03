@@ -16,7 +16,6 @@ import {
   WORLD_LOTS,
   ZONES,
   FERRY_DOCK,
-  DUCK_DOCK_DECK,
   GRAVE_AREAS,
   PONDS,
   RIVER_PATH,
@@ -208,13 +207,12 @@ export class WorldMap {
 
     // 구역 이름 (은은하게). 묘역 이름은 문 아치 팻말에 (addFences)
     for (const z of ZONES) {
-      if (z.id === "river" || z.id === "gate" || z.id === "graveyard" || z.id === "busyard" || z.id === "zoo" || z.id === "bumper") continue; // 동물원 이름은 아치 현판에, 버스 정류장 마당은 게시판·정류장 이름표가 대신한다 (범퍼카장은 입구 간판)
+      if (z.id === "river" || z.id === "gate" || z.id === "graveyard" || z.id === "busyard" || z.id === "zoo" || z.id === "bumper" || z.id === "arena") continue; // 동물원 이름은 아치 현판에, 버스 정류장 마당은 게시판·정류장 이름표가 대신한다 (범퍼카장·눈싸움장은 입구 간판)
       const at = ZONE_LABEL_AT[z.name] ?? { x: z.x + z.w / 2, y: z.y + 10 };
       this.addLabel(at.x, at.y, z.name, z.id === "pond" ? 0xc8d8e0 : 0xd8ccb0, 1, 0.62);
     }
     this.addLabel(FERRY_DOCK.x, FERRY_DOCK.y - 44, "나루터", 0xd8ccb0, 1, 0.75);
-    // 11/15 오리배 선착장 팻말 글씨 (팻말 그림은 BoatRide)
-    this.addLabel(DUCK_DOCK_DECK.x - 12, DUCK_DOCK_DECK.y - 22, "오리배 · 2인승", 0xfff0b8, 1, 0.92);
+    // (11/15 오리배 선착장 팻말 글씨 「오리배 · 2인승」은 12/3 오리 연못이 눈싸움장이 되며 뺐다)
     // 버스 정류장 마당 등불 (게시판·정류장 지붕·시간표). 장식 그림은 forage/FishZoneView
     this.staticLights.push(...FISH_ZONE_LIGHTS);
     // 11/16 바닷가행 정류장 지붕 등·시간표 (그림은 forage/FishZoneView)
@@ -846,8 +844,7 @@ const ZONE_LABEL_AT: Partial<Record<string, { x: number; y: number }>> = {
   "호수": { x: 1236, y: 962 },
   "달빛 연못": { x: PONDS[0].x, y: PONDS[0].y + PONDS[0].ry + 26 },
   "까마귀 연못": { x: PONDS[1].x - 40, y: PONDS[1].y - 8 },
-  // 11/16 오리 연못이 아래 담 앞까지 넓어져 이름표는 물 위 아래쪽, 안개 숲은 남서쪽 귀퉁이(동물원 울타리 옆)로
-  "오리 연못": { x: PONDS[2].x, y: PONDS[2].y + PONDS[2].ry - 12 },
+  // 안개 숲은 남서쪽 귀퉁이(동물원 울타리 옆). 12/3 오리 연못 자리는 눈싸움장 (이름은 입구 아치 간판)
   "안개 숲": { x: 334, y: 1000 },
   "호박밭": { x: 990, y: 1000 },
 };

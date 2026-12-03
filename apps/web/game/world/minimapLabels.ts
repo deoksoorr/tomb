@@ -37,7 +37,7 @@ export const MAP_LABELS: Record<MapId, Readonly<Record<string, MapLabel>>> = {
     fire: { text: "큰 모닥불", group: "place", pri: 3 },
     fish: { text: "낚시 잔교", group: "place", pri: 4 },
     dock: { text: "나루터", group: "place", pri: 4 },
-    duck: { text: "오리배", group: "place", pri: 4 },
+    arena: { text: "눈싸움장", group: "place", pri: 2 },
     ferris: { text: "관람차", group: "place", pri: 4 },
     haunt: { text: "귀신의집", group: "place", pri: 4 },
     wish: { text: "소원 분수", group: "place", pri: 4 },

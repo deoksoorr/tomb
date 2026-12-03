@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOATS, boatKind, BUMPER_RINK, DUCK_DOCK, DUCK_POND, DUCK_SIDE_SEAT, ZOO } from "@tomb/protocol";
+import { ARENA_WALLS, BOATS, boatKind, BUMPER_RINK, DUCK_DOCK, DUCK_POND, DUCK_SIDE_SEAT, ZOO } from "@tomb/protocol";
 import {
   DUCK_HULL_HALF,
   DUCK_RING_N,
@@ -20,6 +20,7 @@ import { RESIDENTS } from "./life/residentData";
 import { residentSpots } from "./life/residentSim";
 
 // 11/16 오리배는 아무 둑에서나 내린다 (logic/boat duckShoreRing · world/BoatRide) — 내려설 뭍은 world/walkReach가 다시 본다
+// 12/3 오리 연못을 메워 오리배는 없다 (DUCK_POND는 예전 타원 값만 남는다) — 아래 오리배 묶음은 운전·내리기 계산 규칙만 본다
 
 const ring = duckShoreRing(safeGround);
 const inRect = (r: { x: number; y: number; w: number; h: number }, x: number, y: number, pad = 0) =>
@@ -103,11 +104,11 @@ describe("11/16 오리배 아무 둑에서나 내리기", () => {
 });
 
 describe("11/16 걸어서 이어지는 땅 (world/walkReach)", () => {
-  it("범퍼카 링크 안·연못 물속은 갇힌 곳, 입구 앞·연못 둑은 이어진 땅", () => {
+  it("범퍼카 링크 안은 갇힌 곳, 입구 앞 둑은 이어진 땅 (12/3 오리 연못 자리는 눈싸움장 — 입구로 이어진 땅)", () => {
     const R = BUMPER_RINK;
     expect(walkReachable(R.x + R.w / 2, R.y + R.h / 2)).toBe(false);
     expect(safeGround(R.x + 40, R.y + 60)).toBe(false);
-    expect(safeGround(DUCK_POND.x, DUCK_POND.y)).toBe(false);
+    expect(safeGround(DUCK_POND.x, DUCK_POND.y)).toBe(true);
     expect(safeGround(DUCK_DOCK.x, DUCK_DOCK.y - 30)).toBe(true);
   });
 
@@ -127,15 +128,22 @@ describe("11/16 걸어서 이어지는 땅 (world/walkReach)", () => {
     expect(nearestSafeGround(R.x + R.w / 2, R.y + R.h / 2, 160)).not.toBeNull();
   });
 
-  it("새로고침 복원: 넓어진 링크 안에 서 있던 기록은 링크 바로 바깥으로, 넓어진 연못 물속은 그대로(헤엄쳐 나온다), 둑은 그대로", () => {
+  it("새로고침 복원: 링크 안에 서 있던 기록은 링크 바로 바깥으로, 눈싸움장 안 빈 땅은 그대로, 눈벽 위 기록은 바로 옆 빈 땅, 둑은 그대로", () => {
     const R = BUMPER_RINK;
     const ground = { standable, inWater, reachable: walkReachable, nearest: nearestSafeGround };
     const inRink = resumeSpot({ x: R.x + 24, y: R.y + R.h - 24 }, "idle", ground)!;
     expect(inRink).not.toBeNull();
     expect(inRect(R, inRink.x, inRink.y)).toBe(false);
     expect(safeGround(inRink.x, inRink.y)).toBe(true);
+    // 12/3 예전 연못 물속 기록 → 지금은 눈싸움장 얼음판 (걸어서 이어진 땅이라 그대로)
     const pond = { x: DUCK_POND.x + 40, y: DUCK_POND.y + 60 };
     expect(resumeSpot(pond, "idle", ground)).toBe(pond);
+    // 눈벽 발 상자 위에 서 있던 기록은 가까운 빈 땅으로
+    const w = ARENA_WALLS[0];
+    const onWall = resumeSpot({ x: w.x + w.w / 2, y: w.y + w.h - 1 }, "idle", ground)!;
+    expect(onWall).not.toBeNull();
+    expect(standable(onWall.x, onWall.y)).toBe(true);
+    expect(Math.hypot(onWall.x - (w.x + w.w / 2), onWall.y - (w.y + w.h))).toBeLessThan(30);
     const bank = { x: DUCK_DOCK.x, y: DUCK_DOCK.y - 30 };
     expect(resumeSpot(bank, "idle", ground)).toBe(bank);
   });

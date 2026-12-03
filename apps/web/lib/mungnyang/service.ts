@@ -1,4 +1,5 @@
 import { isRideablePet, itemById } from "@tomb/protocol";
+import { foodBuyDown } from "../cooking/service";
 import { pickDiscount } from "../champPerks";
 import { perkShopDiscount } from "../chairPerks";
 import { chairPerkSafe } from "../chairman/settle";
@@ -41,8 +42,9 @@ export type MungnyangBuyResult = MungnyangStatus & { me: Me; lookGrant?: string;
 
 /** 가구 할인율: 가구점과 같다 (집 칭호·포인트왕·11/24 회장님 독대 노멀 1위 가구 중 큰 것 하나) */
 async function furnRate(accountId: string, now: number): Promise<number> {
-  const [perk, champ, chair] = await Promise.all([wornPerk(accountId, now), champBoardsSafe(accountId, now), chairPerkSafe(accountId, now)]);
-  return pickDiscount(perk.houseDiscount, perkShopDiscount(champ, chair, "furniture"));
+  // 12/3 전설 요리 「상점 구매가 −10%」도 — 큰 할인 하나만
+  const [perk, champ, chair, food] = await Promise.all([wornPerk(accountId, now), champBoardsSafe(accountId, now), chairPerkSafe(accountId, now), foodBuyDown(accountId, now)]);
+  return pickDiscount(perk.houseDiscount, perkShopDiscount(champ, chair, "furniture"), food);
 }
 
 /** 가구를 넣을 집 (마을 집 먼저, 없으면 포구 오두막). 둘 다 없으면 null (가구 보따리상과 같은 규칙) */

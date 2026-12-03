@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { RAFT_DAILY_MIN } from "@tomb/protocol";
 import type { CountRow, OnlineRow } from "@/lib/onlineNow";
 import { stayText } from "@/lib/stayTime";
 import { cx } from "../ui/cx";
@@ -143,6 +144,9 @@ export default function OnlinePanel({ toast, onAuthLost, version, onFindMember }
                     <th scope="col" className={styles.num}>
                       총 접속 시간
                     </th>
+                    <th scope="col" className={styles.num} title={`오늘(한국 시간) 산 좌대 시간 / 하루 한도 ${RAFT_DAILY_MIN}분`}>
+                      오늘 좌대
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -176,6 +180,9 @@ export default function OnlinePanel({ toast, onAuthLost, version, onFindMember }
                       </td>
                       <td data-label="총 접속 시간" className={cx(styles.num, styles.nowrap)}>
                         {p.stayMinutes ? stayText(p.stayMinutes) : "—"}
+                      </td>
+                      <td data-label="오늘 좌대" className={cx(styles.num, styles.nowrap)}>
+                        {p.raftMin ? `좌대 ${p.raftMin}/${RAFT_DAILY_MIN}분` : "—"}
                       </td>
                     </tr>
                   ))}

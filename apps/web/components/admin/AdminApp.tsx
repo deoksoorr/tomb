@@ -12,6 +12,7 @@ import { adminApi } from "./adminApi";
 import ui from "./AdminUi.module.css";
 import styles from "./Admin.module.css";
 import AnalyticsPanel from "./AnalyticsPanel";
+import ArenaPanel from "./ArenaPanel";
 import UserActivityPanel from "./UserActivityPanel";
 import type { BanTarget } from "./BanPanel";
 import BansPanel from "./BansPanel";
@@ -399,6 +400,7 @@ export default function AdminApp() {
           {panel === "residents" && <ResidentsPanel key={version} {...p} />}
           {panel === "pointEvent" && <PointEventPanel key={version} {...p} />}
           {panel === "lottery" && <LotteryPanel key={version} {...p} />}
+          {panel === "arena" && <ArenaPanel key={version} {...p} />}
           {panel === "urgent" && <UrgentResultsPanel key={version} {...p} />}
 
           {panel === "errors" && <ErrorsPanel key={version} {...p} onSeen={errorsSeen} />}

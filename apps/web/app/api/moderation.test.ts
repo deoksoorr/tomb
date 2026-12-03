@@ -72,7 +72,7 @@ function fakeRealtime(peers: Record<number, { visitorId: string; name: string }>
     if (r.op === "say" || r.op === "pin" || r.op === "homes") return Response.json({ sent: 1 });
     if (r.op === "online") return Response.json({ visitorIds: [] });
     if (r.op === "people") return Response.json({ people: [] });
-    if (r.op === "lotteryDraw" || r.op === "maint" || r.op === "connLog") return new Response("not found", { status: 404 });
+    if (r.op === "lotteryDraw" || r.op === "maint" || r.op === "connLog" || r.op === "arenaStart" || r.op === "arenaResult") return new Response("not found", { status: 404 });
     return Response.json({ peer: r.ch === 1 ? (peers[r.sid] ?? null) : null });
   });
   return calls;

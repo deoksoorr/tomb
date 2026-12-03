@@ -83,14 +83,22 @@
   animation: fadeIn 0.9s ease both;
 }
 
-/* 불멍 중: HUD는 은은하게, 손댈 때만 또렷하게. 묘비 세우기·아래 줄 버튼은 잠시 숨긴다 */
-.campfire {
+/* 불멍 중: HUD는 은은하게, 손댈 때만 또렷하게. 묘비 세우기·아래 줄 버튼은 잠시 숨긴다
+   12/3 흐림은 오버레이 통째가 아니라 자식마다 준다 — 아래 가운데 칸 안 [data-undim](모닥불 나눠먹기 칩)은 또렷하게 남긴다.
+   viewKeep은 display: contents라 제 몸이 없으니 그 안 자식에 준다 */
+.campfire > :not(.bottomCenter, .viewKeep),
+.campfire > .viewKeep > *,
+.campfire > .bottomCenter > :not([data-undim]) {
   opacity: 0.35;
   transition: opacity 0.6s ease;
 }
 
-.campfire:hover,
-.campfire:focus-within {
+.campfire:hover > :not(.bottomCenter, .viewKeep),
+.campfire:hover > .viewKeep > *,
+.campfire:hover > .bottomCenter > :not([data-undim]),
+.campfire:focus-within > :not(.bottomCenter, .viewKeep),
+.campfire:focus-within > .viewKeep > *,
+.campfire:focus-within > .bottomCenter > :not([data-undim]) {
   opacity: 1;
 }
 

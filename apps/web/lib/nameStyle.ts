@@ -97,10 +97,24 @@ export const NAME_PLATES: Readonly<Record<string, NamePlateSpec>> = {
   rs_planner: { kind: "planner", fill: 0xfbf6e8, light: 0xffffff, edge: 0x5a6680, dots: [0xa8c4e8, 0x3aa86a, 0xe88a8a, 0x8a92a4], alpha: 0.97 },
 };
 
-/** 12/1 요리 「이름 글자」 버프 (아이템이 아니다 — 화면이 "ck:이름"으로 부른다). 2차 버프는 그때 더한다 */
+/**
+ * 12/1 요리 「이름 글자」 버프 (아이템이 아니다 — 화면이 "ck:이름"으로 부른다).
+ * 12/3 2차: 닉네임 꾸미기의 움직이는 이름(무지개·불꽃·서리·별가루)을 그대로 다시 쓴다 — 게임 이름표(NameStyleView)·HTML(StyledName) 모두 같은 그림.
+ * 물결은 따로 그림이 없어 흐르는 무지개 띠에 바다 빛깔을 얹었다 (물빛 → 하늘 → 옥빛이 이름 위로 흘러간다)
+ */
 export const COOK_NAME_COLORS: Readonly<Record<string, NameColorSpec>> = {
   // 금빛 이름: 연금빛 → 짙은 금 + 금빛 빛 무리 (밤 외곽선과 7:1 이상)
   "ck:gold": { kind: "fx", fx: "glow", stops: [0xfff2a8, 0xffd04a, 0xffb83a], halo: 0xffc850 },
+  // 무지개 이름: 상점 「무지개 이름」과 같은 파스텔 띠가 흐른다
+  "ck:rainbow": { kind: "fx", fx: "rainbow", stops: [0xff9a9a, 0xffd27a, 0xb8f58a, 0x8ad8ff, 0xc2a2ff] },
+  // 불타는 이름: 노란 불끝·주황 불씨가 일렁이고 둘레에 불빛 (글자 색은 flameColor)
+  "ck:fire": { kind: "fx", fx: "flame", stops: [0xffe066, 0xff8a3a], halo: 0xff7a3a },
+  // 얼어붙은 이름: 얼음 하늘빛 → 푸른 얼음 → 옅은 청록 + 글자 윗머리 하얀 서리 + 푸른 빛 무리
+  "ck:ice": { kind: "fx", fx: "frost", stops: [0xc4f0ff, 0x8ccff8, 0xa8ecf0], halo: 0x8cd8ff },
+  // 물결 이름: 물거품 하양·하늘·옥빛·물빛 띠가 이름 위로 흘러간다 (가장 짙은 물빛도 밤 외곽선과 7:1 이상)
+  "ck:wave": { kind: "fx", fx: "rainbow", stops: [0xeafcff, 0x7fd4ff, 0x5fe0c8, 0x5aa8ff, 0xa8ecff] },
+  // 별가루 이름: 연금빛 → 별빛 하양 → 옅은 보라 + 반짝이
+  "ck:stardust": { kind: "fx", fx: "stars", stops: [0xffeaa0, 0xfffaf0, 0xd8c8ff] },
 };
 
 export function nameColorSpec(id: string | null | undefined): NameColorSpec | null {

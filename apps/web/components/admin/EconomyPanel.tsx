@@ -14,6 +14,10 @@ type Props = { toast: (message: string) => void; onAuthLost: () => void };
 const EARN_LABELS: Record<string, string> = {
   ...Object.fromEntries(EARN_RULES.map((r) => [r.source, r.label])),
   champ: "주간 1위 보상",
+  // 12/3 눈싸움 배틀존 (lib/arena — 참가 보상 arena는 EARN_RULES 이름)
+  arenaStake: "눈싸움 포인트 걸기 상금",
+  arenaBack: "눈싸움 포인트 걸기 돌려받음",
+  arenaWeek: "눈싸움 주간 순위 보상",
   refund: "환불·되팔기",
   resell: "꾸미기 되팔기",
   // 49번에서 없어진 항목 (지난 기록에만 남아 있다)
@@ -27,6 +31,7 @@ const SPEND_LABELS: Record<string, string> = {
   name: "닉네임 변경",
   lottery: "행운권",
   raft: "좌대 입장권",
+  arenaStake: "눈싸움 포인트 걸기 (맡김)",
   other: "기타",
 };
 /** 관리자 지급과 회수 카드 (out = 관리자 회수, 합계에서는 뺀다) */

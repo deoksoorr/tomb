@@ -1,4 +1,5 @@
 import { itemById } from "@tomb/protocol";
+import { foodBuyDown } from "@/lib/cooking/service";
 import { handler, HttpError, json } from "@/lib/http";
 import { rateLimit } from "@/lib/ratelimit";
 import { requireVisitor } from "@/lib/session";
@@ -26,8 +27,9 @@ export const POST = handler(async (req) => {
   // 단 칭호의 상점 할인 (11/16 패션 갈래 칭호만 — lib/titles PERK_VALUES.look. 원가 × (1 − 할인율), 1P 단위 내림)
   // 11/17 포인트왕(지난주 1위) 20% (염색권은 빼고). 겹치면 큰 할인 하나만 (lib/champPerks)
   // 11/24 회장님 독대 노멀 1위·2관왕 30%도 같은 범위 — 셋 중 큰 할인 하나만 (lib/chairPerks)
-  const [title, champ, chair] = await Promise.all([titleDiscount(visitorId), champBoardsSafe(visitorId), chairPerkSafe(visitorId)]);
-  const price = discountedPrice(item.price, pickDiscount(title, perkShopDiscount(champ, chair, "shop", item.kind)));
+  // 12/3 전설 요리 「상점 구매가 −10%」도 같은 범위 — 큰 할인 하나만
+  const [title, champ, chair, food] = await Promise.all([titleDiscount(visitorId), champBoardsSafe(visitorId), chairPerkSafe(visitorId), foodBuyDown(visitorId)]);
+  const price = discountedPrice(item.price, pickDiscount(title, perkShopDiscount(champ, chair, "shop", item.kind), food));
   const result = await accounts.buy(visitorId, itemId, price, { unique: item.kind === "cosmetic" });
   if (result === "owned") throw new HttpError(409, "ALREADY_OWNED", "이미 가지고 있거나 착용 중이에요.");
   if (result === "insufficient") throw new HttpError(409, "NOT_ENOUGH_POINTS", "포인트가 모자라요.");

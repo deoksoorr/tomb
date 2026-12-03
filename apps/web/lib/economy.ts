@@ -4,7 +4,7 @@
 // 하루 전체 한도, 지갑 상한(99,999)을 없앴다. 남은 건 행동 한 번에 붙은 횟수 규칙(출석·헌화·묘비·받은 헌화·좋아요 — 다른 계정으로
 // 몰아주기·묘비 도배를 막는다)뿐이다. 봇 막이는 한도가 아니라 요청 속도 제한·판 결과 상한·티켓 검사가 한다 (각 API).
 
-import { GOBLIN_JACKPOT_POINTS, GOBLIN_POINTS_MAX, GOBLIN_POINTS_MIN } from "@tomb/protocol";
+import { ARENA_LOSE_P, ARENA_REWARD_DAILY, ARENA_SAME_OPP_DAILY, ARENA_WIN_P, GOBLIN_JACKPOT_POINTS, GOBLIN_POINTS_MAX, GOBLIN_POINTS_MIN } from "@tomb/protocol";
 import { ATTEND_STAY_TEXT } from "./attendStay";
 import { FIRST_REWARD, FIRST_STEPS, TODO_BONUS_GIFT, TODO_COUNT, TODO_GIFT } from "./retain";
 import { STAY_BONUS_EVERY_MINUTES } from "./stayBonus";
@@ -42,7 +42,9 @@ export type EarnSource =
   | "stayBonus"
   // ── 11/19 첫 걸음 미션·오늘의 할 일 포인트 (lib/retain.ts, /api/me/retain) ──
   | "firstSteps"
-  | "todo";
+  | "todo"
+  // ── 12/3 눈싸움 배틀존 참가 보상 (lib/arena — 실시간 서버가 서명한 경기 결과로만, 지갑에만) ──
+  | "arena";
 
 /** dailyMax = 하루에 받을 수 있는 최대 (null = 한도 없음). 11/19부터 한도는 횟수 규칙이 있는 항목에만 남았다 */
 export type EarnRule = { source: EarnSource; label: string; points: number; dailyMax: number | null; note: string };
@@ -67,7 +69,7 @@ export const EARN_RULES: readonly EarnRule[] = [
   { source: "houseLike", label: "내 집이 좋아요 받음", points: 2, dailyMax: 20, note: "다른 사람이 내 집에 좋아요를 누를 때, 하루 10번까지" },
   // 낚시·채집은 잡을 때가 아니라 NPC에게 팔 때 들어온다 (값은 lib/forage/catalog.ts). 11/22 대물·월척 배수 글은 catalog GRADE_PRICE_NOTE와 같게
   { source: "fish", label: "물고기 팔기", points: 0, dailyMax: null, note: "호수 낚시 잔교의 어부 영감에게 팔아요. 희귀할수록 비싸요. 직접 낚은 대물은 1.5배, 월척은 2.5배로 팔려요. 자동 낚시로 낚은 건 보통 값이에요." },
-  { source: "gather", label: "채집물 팔기", points: 0, dailyMax: null, note: "동물원과 오리배 사이 둑의 수집가에게 팔아요" },
+  { source: "gather", label: "채집물 팔기", points: 0, dailyMax: null, note: "동물원과 눈싸움장 사이의 수집가에게 팔아요" },
   // 12/1 요리 팔기 (lib/cooking/service sellFood — 값은 catalog foodBasePrice: 재료 판매가 합 × 1.1 ÷ 성공 확률, 탄 요리 1P)
   { source: "cook", label: "요리 팔기", points: 0, dailyMax: null, note: "만든 요리를 상인에게 팔아요. 재료를 그냥 팔 때보다 조금 더 받아요. 탄 요리는 1P예요." },
   // 종마다 처음 등록 보상 (lib/forage/dexReward, 값은 catalog DEX_NEW_REWARD)
@@ -79,6 +81,8 @@ export const EARN_RULES: readonly EarnRule[] = [
   // 11/19 첫 걸음 미션·오늘의 할 일 (값은 lib/retain.ts — 미션은 계정마다 한 번, 할 일은 하루 셋 + 보너스)
   { source: "firstSteps", label: "첫 걸음 미션", points: 0, dailyMax: null, note: `마을에서 할 수 있는 것을 처음 해 볼 때마다 ${n(Math.min(...FIRST_PTS))}~${n(Math.max(...FIRST_PTS))}P, 다 하면 ${n(FIRST_REWARD.points)}P를 더 받아요` },
   { source: "todo", label: "오늘 미션", points: 0, dailyMax: null, note: `날마다 미션 ${TODO_COUNT}개가 무작위로 나와요. 하나에 ${n(TODO_GIFT.points ?? 0)}P, ${TODO_COUNT}개를 다 하면 ${n(TODO_BONUS_GIFT.points ?? 0)}P를 더 받아요` },
+  // 12/3 눈싸움 배틀존 (lib/arena/rules — 값은 protocol arena.ts). 포인트 2배 이벤트 대상 아님 (lib/pointEvent UNBOOSTED)
+  { source: "arena", label: "눈싸움 배틀존", points: 0, dailyMax: null, note: `마을 눈싸움장에서 이기면 ${ARENA_WIN_P}P, 지거나 비기면 ${ARENA_LOSE_P}P를 받아요. 하루 ${ARENA_REWARD_DAILY}판까지, 같은 상대와는 하루 ${ARENA_SAME_OPP_DAILY}판까지 받아요.` },
 ];
 
 /** 오늘 모은 포인트(`_total`)에 들어가지 않는 항목 (출석 달력 보상·접속 시간 보너스 — 각자 따로 센다) */

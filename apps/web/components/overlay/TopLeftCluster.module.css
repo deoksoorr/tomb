@@ -87,6 +87,11 @@
   max-height: var(--strip-h);
 }
 
+/* 12/3 눈싸움 배틀존 점수 칩 (경기 중에만) — 맨 앞 */
+.item[data-tl="arena"] {
+  order: 0;
+}
+
 .item[data-tl="news"] {
   order: 1;
 }

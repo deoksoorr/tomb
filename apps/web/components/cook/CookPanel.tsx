@@ -16,8 +16,10 @@ import {
   NO_COOK_PERK,
   recipeById,
   type CookWhere,
+  type Course,
   type Recipe,
 } from "@/lib/cooking/catalog";
+import { courseChance } from "@/lib/cooking/rules";
 import type { CookResponse } from "@/lib/cooking/types";
 import { bookEntries, foundCount, josa, pct } from "@/lib/cooking/view";
 import { cookSoundOf, playCookSound, startCookingLoop, unlockCookAudio } from "@/lib/cookChime";
@@ -33,6 +35,7 @@ import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import FoodIcon from "./FoodIcon";
 import { cookStore, useCook } from "./cookStore";
+import CoursePanel from "./CoursePanel";
 import {
   BOOK_FILTERS,
   bookRows,
@@ -87,6 +90,9 @@ export default function CookPanel({ where, place, onClose, onCompact }: { where:
   const [times, setTimes] = useState<number | "max">(1);
   // 12/1 레시피 북 거르기 (전체 · 바로 가능 · 기본 · 고급 · 희귀)
   const [filter, setFilter] = useState<BookFilter>("all");
+  // 12/3 [요리] · [코스] (코스 = 요리 칸의 만든 요리 2~3개 → 한 상) — 고른 코스는 결과 뒤 [다시 만들기]에도 남는다
+  const [mode, setMode] = useState<"cook" | "course">("cook");
+  const [course, setCourse] = useState<string | null>(null);
   // 지금 요리 한 번 (연출 중·보내는 중) + 「뚝딱뚝딱」 끄기
   const run = useRef<ReturnType<typeof startCookRun> | null>(null);
   const stopLoop = useRef<(() => void) | null>(null);
@@ -181,6 +187,32 @@ export default function CookPanel({ where, place, onClose, onCompact }: { where:
     });
   }
 
+  /** 12/3 코스 만들기: 요리하기와 같은 냄비 연출·결과 카드 (요리 칸에서 요리가 빠진다) */
+  function makeCourse(c: Course) {
+    if (run.current || phase.k !== "pick") return;
+    setError(null);
+    unlockCookAudio();
+    stopLoop.current = startCookingLoop();
+    setPhase({ k: "cooking", at: nowMs(), name: c.name, chance: courseChance(perk, c), sending: false });
+    run.current = startCookRun({
+      ms: COOK_SHOW_MS,
+      send: () => cookStore.course([...c.parts], where),
+      onSend: () => setPhase((p) => (p.k === "cooking" ? { ...p, sending: true } : p)),
+      onDone: (res) => {
+        run.current = null;
+        quietLoop();
+        setPhase({ k: "result", view: resultCopy(res), res });
+        playCookSound(cookSoundOf(res));
+      },
+      onFail: (e) => {
+        run.current = null;
+        quietLoop();
+        setPhase({ k: "pick" });
+        setError(errorMessage(e));
+      },
+    });
+  }
+
   /** 연출 중 [취소]: 보낸 것이 없으니 재료 그대로, 고른 칸·횟수 그대로 고르기 화면으로 */
   function cancelCook() {
     if (!run.current?.cancel()) return;
@@ -190,6 +222,12 @@ export default function CookPanel({ where, place, onClose, onCompact }: { where:
   }
 
   function again() {
+    // 12/3 코스 결과면 [코스] 칸으로 (고른 코스 그대로)
+    if (phase.k === "result" && "course" in phase.res) {
+      setPhase({ k: "pick" });
+      setMode("course");
+      return;
+    }
     // 한 번 더: 같은 레시피를 다시 담는다 (재료가 없으면 비운 채)
     const r = phase.k === "result" && phase.res.recipe ? recipeById(phase.res.recipe) : null;
     setPhase({ k: "pick" });
@@ -286,10 +324,37 @@ export default function CookPanel({ where, place, onClose, onCompact }: { where:
     );
   }
 
+  // 12/3 [요리] · [코스] 바꾸기 (요리대 맨 위 작은 두 칸)
+  const modeToggle = (
+    <div className={fc.filters} role="group" aria-label="요리 · 코스">
+      {(
+        [
+          ["cook", "요리"],
+          ["course", "코스"],
+        ] as const
+      ).map(([k, label]) => (
+        <button
+          key={k}
+          type="button"
+          className={cx(ui.button, fc.filter)}
+          aria-pressed={mode === k}
+          onClick={() => {
+            setMode(k);
+            setError(null);
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  if (mode === "course") return <CoursePanel cook={cook} perk={perk} picked={course} onPick={setCourse} onMake={makeCourse} head={modeToggle} error={error} />;
+
   const found = foundCount(cook.first);
   return (
     <div className={styles.panel}>
       <section className={styles.bench} aria-label="요리대">
+        {modeToggle}
         <p className={styles.lead}>{whereLead(where, place)}</p>
         <div className={styles.slots} data-n={shownSlots}>
           {slots.slice(0, shownSlots).map((id, i) => (

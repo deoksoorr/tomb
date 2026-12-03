@@ -133,3 +133,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* 12/3 오늘의 주문 요리 안내 (한 줄) */
+.order {
+  margin: 4px 0 0;
+  color: var(--candle);
+  font-size: 12px;
+  line-height: 1.4;
+}

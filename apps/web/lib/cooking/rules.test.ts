@@ -13,6 +13,7 @@ import {
   isFnBuff,
   MYSTERY_FOOD,
   NO_COOK_PERK,
+  PHASE1_RECIPES,
   RECIPES,
   recipeById,
   recipeOfFood,
@@ -45,13 +46,17 @@ const seq = (...xs: number[]) => {
   return () => xs[i++] ?? 0;
 };
 
-describe("요리 카탈로그 (1차 55개)", () => {
-  it("기본 40 · 고급 10 · 희귀 5, id·이름이 겹치지 않고 처음 공개는 기본 40개 전부 (12/1)", () => {
-    expect(RECIPES).toHaveLength(55);
-    const by = (g: string) => RECIPES.filter((r) => r.grade === g).length;
-    expect([by("basic"), by("adv"), by("rare"), by("legend")]).toEqual([40, 10, 5, 0]);
-    expect(new Set(RECIPES.map((r) => r.id)).size).toBe(55);
-    expect(new Set(RECIPES.map((r) => r.name)).size).toBe(55);
+const P1 = RECIPES.slice(0, PHASE1_RECIPES);
+const P2 = RECIPES.slice(PHASE1_RECIPES);
+
+describe("요리 카탈로그 (1차 55개 + 12/3 2차 45개)", () => {
+  it("1차: 기본 40 · 고급 10 · 희귀 5, 2차: 고급 20 · 희귀 15 · 전설 6 · 비밀 4 — id·이름이 겹치지 않고 처음 공개는 기본 40개 전부", () => {
+    expect(RECIPES).toHaveLength(100);
+    const by = (list: readonly (typeof RECIPES)[number][], g: string) => list.filter((r) => r.grade === g && !r.secret).length;
+    expect([by(P1, "basic"), by(P1, "adv"), by(P1, "rare"), by(P1, "legend")]).toEqual([40, 10, 5, 0]);
+    expect([by(P2, "basic"), by(P2, "adv"), by(P2, "rare"), by(P2, "legend"), P2.filter((r) => r.secret).length]).toEqual([0, 20, 15, 6, 4]);
+    expect(new Set(RECIPES.map((r) => r.id)).size).toBe(100);
+    expect(new Set(RECIPES.map((r) => r.name)).size).toBe(100);
     expect(RECIPES.filter((r) => r.open).every((r) => r.grade === "basic")).toBe(true);
     expect(RECIPES.filter((r) => r.open)).toHaveLength(40);
     expect(RECIPES.filter((r) => r.grade !== "basic").some((r) => r.open)).toBe(false);
@@ -72,8 +77,28 @@ describe("요리 카탈로그 (1차 55개)", () => {
     expect(recipeById("r_cicadabingsu")!.ing).toEqual(["b_cicada", "h_agar"]);
   });
 
+  it("12/3 2차 운영자 수정: 곰취 우럭쌈 = 희귀 출현, 잉어왕 코스 + 판매가, 불로초 백숙 + 구매가, 상점 판매·구매는 전설만", () => {
+    expect(recipeById("r_gomchwissam")!.buffs).toEqual(["fn.rareSpawn"]);
+    expect(recipeById("r_kingcourse")!.buffs).toContain("fn.sellUp");
+    expect(recipeById("r_elixirstew")!.buffs).toContain("fn.buyDown");
+    for (const r of RECIPES) if (r.buffs.some((b) => b === "fn.sellUp" || b === "fn.buyDown")) expect(r.grade, r.name).toBe("legend");
+    // 희귀 사냥 요리 사다리 (공격 +15% · 경험치 +15% · 야근 빌딩 +10초)
+    const rareFn = new Set(RECIPES.filter((r) => r.grade === "rare").flatMap((r) => r.buffs));
+    for (const id of ["fn.huntAtk2", "fn.huntExp2", "fn.towerSec"]) expect(rareFn.has(id), id).toBe(true);
+    // 한 요리의 꾸미기는 칸마다 하나, 기능은 2개까지
+    for (const r of RECIPES) {
+      const cos = r.buffs.filter((b) => !isFnBuff(buffById(b)!)).map((b) => b.split(".")[0]);
+      expect(new Set(cos).size, r.name).toBe(cos.length);
+      expect(r.buffs.length - cos.length, r.name).toBeLessThanOrEqual(2);
+    }
+    // 비밀 레시피는 처음 공개가 아니다 · 숯 장인 정식은 탄 요리 3번
+    expect(RECIPES.filter((r) => r.secret).map((r) => r.name)).toEqual(["숯 장인 정식", "야근 특식", "고래 국밥", "여우 꼬리 떡"]);
+    expect(RECIPES.filter((r) => r.secret).some((r) => r.open)).toBe(false);
+    expect(recipeById("r_charcoalset")!.needBurnt).toBe(3);
+  });
+
   it("1차 버프: 기능 12종, 꾸미기 41종 (탄 요리 그을음 빼고) (상점 판매·구매는 전설 전용이라 없다)", () => {
-    const used = new Set(RECIPES.flatMap((r) => r.buffs));
+    const used = new Set(P1.flatMap((r) => r.buffs));
     const fn = [...used].filter((id) => isFnBuff(buffById(id)!));
     expect(fn.sort()).toEqual(
       ["fn.auto", "fn.bigFish", "fn.biteWait", "fn.crit", "fn.gatherExtra", "fn.huntAtk", "fn.huntExp", "fn.huntHp", "fn.move", "fn.potion", "fn.presence", "fn.skillCd"].sort(),
@@ -106,7 +131,7 @@ describe("요리 카탈로그 (1차 55개)", () => {
     expect(recipeOfFood("x_chubfry")?.id).toBe("r_chubfry");
     expect(foodName("x_chubfry")).toBe("탄 피라미 튀김");
     // 레시피마다 요리·탄 요리 + 정체불명 죽
-    expect(FOOD_IDS).toHaveLength(111);
+    expect(FOOD_IDS.filter((id) => !id.startsWith("c_") && id !== "x_course")).toHaveLength(201);
     expect(foodName(MYSTERY_FOOD)).toBe("정체불명 죽");
     expect(foodBasePrice(MYSTERY_FOOD)).toBe(1);
     expect(buffsOfFood(MYSTERY_FOOD)).toEqual(["color.sick"]);
@@ -242,9 +267,12 @@ describe("요리 칭호", () => {
     expect(cookTitlesReached({ xp: 119, first: {} })).toEqual([]);
     expect(cookTitlesReached({ xp: 120, first: {} })).toEqual(["t_cook30"]);
     expect(cookTitlesReached({ xp: 2000, first: {} })).toEqual(["t_cook30", "t_cook150", "t_cook500"]);
-    // 1차에는 희귀 요리가 5종뿐이라 4,800 칭호는 아직 못 얻는다
+    // 희귀 요리 9종이면 4,800 칭호는 아직, 10종이면 받는다 · 전설 3종이면 12,000 칭호
     const rares = RECIPES.filter((r) => r.grade === "rare").map((r) => r.id);
-    expect(cookTitlesReached({ xp: 20000, first: first(rares) })).toEqual(["t_cook30", "t_cook150", "t_cook500"]);
+    expect(cookTitlesReached({ xp: 20000, first: first(rares.slice(0, 9)) })).toEqual(["t_cook30", "t_cook150", "t_cook500"]);
+    expect(cookTitlesReached({ xp: 20000, first: first(rares.slice(0, 10)) })).toEqual(["t_cook30", "t_cook150", "t_cook500", "t_cook1200"]);
+    const legends = RECIPES.filter((r) => r.grade === "legend").map((r) => r.id);
+    expect(cookTitlesReached({ xp: 20000, first: first([...rares.slice(0, 10), ...legends.slice(0, 3)]) })).toHaveLength(5);
   });
   it("칭호 능력 표", () => {
     expect(COOK_TITLES.map((t) => [t.id, t.grade])).toEqual([
@@ -295,5 +323,20 @@ describe("12/1 재료 수 · 여러 번 만들기", () => {
     expect(cookRoom({ r_a: 19 }, "r_a", "x_a", 1, 20, 100)).toBe(1);
     expect(cookRoom({ r_a: 20 }, "r_a", "x_a", 5, 20, 100)).toBe(0);
     expect(COOK_BATCH_MAX).toBe(10);
+  });
+});
+
+describe("12/3 희귀 사냥 요리 사다리 (같은 종류 다른 단계)", () => {
+  it("사냥 공격력 +10%와 +15%는 함께 걸리지 않고 새 것으로 바뀐다 · 값은 그 단계", () => {
+    const now = 1_000_000;
+    const a = applyEat([], ["fn.huntAtk"], now, 30 * MIN);
+    expect(fnOf(a.next, now).huntAtk).toBe(0.1);
+    const b = applyEat(a.next, ["fn.huntAtk2"], now + 1, 45 * MIN);
+    expect(b.removed).toEqual(["fn.huntAtk"]);
+    expect(b.next.map((x) => x.id)).toEqual(["fn.huntAtk2"]);
+    expect(fnOf(b.next, now + 1).huntAtk).toBe(0.15);
+    // 기능 2개 규칙은 종류로 센다
+    const c = applyEat(b.next, ["fn.huntExp2", "fn.crit"], now + 2, 45 * MIN);
+    expect(c.next.filter((x) => x.id.startsWith("fn.")).length).toBe(2);
   });
 });

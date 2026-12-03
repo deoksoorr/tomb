@@ -1,10 +1,10 @@
 import * as Phaser from "phaser";
-import { champAuraOn, CHAT_SHOW_MS, dexBadgeCats, DIR, isChampBits, isChampValue, isNameSlot, itemById, ridePetOfLook, sanitizeDye, SNOW_FACE_MS, SNOW_WOBBLE_MS, titleOfLook, type ActKind, type CookFx, type DirId, type StateName } from "@tomb/protocol";
+import { champAuraOn, CHAT_SHOW_MS, type ArenaTeam, dexBadgeCats, DIR, isChampBits, isChampValue, isNameSlot, itemById, ridePetOfLook, sanitizeDye, SNOW_FACE_MS, SNOW_WOBBLE_MS, titleOfLook, type ActKind, type CookFx, type DirId, type StateName } from "@tomb/protocol";
 import { hasNameStyle, nameColorSpec, nameStyleRef } from "@/lib/nameStyle";
 import { headTitle, titlePerk, VIP_NAMEPLATE_TITLE } from "@/lib/titles";
 import { addCanvasTexture, avatarActAnimKey, avatarAnimKey, avatarFrame, avatarTexLedger, ensureAvatarTexture, TEX } from "../assets/manifest";
 import { DEPTH, LABEL_ME, LABEL_OTHER, prefersReducedMotion, SIT_IDLE_MS } from "../config";
-import { AV_ORIGIN_Y, avatarArtTop, avatarColorSpec, BODY_METRICS, bodyOf, faceAnchor, handAnchor, specDye, waterSink, type AppearanceChange } from "../sprites/avatar";
+import { AV_H, AV_ORIGIN_Y, AV_W, avatarArtTop, avatarColorSpec, BODY_METRICS, bodyOf, faceAnchor, handAnchor, specDye, waterSink, type AppearanceChange } from "../sprites/avatar";
 import { CosmeticFxView } from "./CosmeticFxView";
 import { DyeFxView } from "./DyeFxView";
 import { bodyFx, riderBobs, riderLift } from "../sprites/cosmeticFx";
@@ -18,6 +18,8 @@ import { SpeedTrail } from "./SpeedTrail";
 import { TitleSparkle } from "./TitleSparkle";
 import { MoodView } from "./MoodView";
 import { CookFxView, ensureCookSheet, type CookSlots } from "./CookFxView";
+import { ensureNoShadowSheet, SitSteamView } from "./CookFunView";
+import { bubbleDecoOf } from "../sprites/cookFun";
 import { photoNamesHidden } from "../photo/photoFlags";
 import { StaffFxView } from "./StaffFxView";
 import { ChampBadgeView } from "./ChampBadgeView";
@@ -29,6 +31,7 @@ import { markCharTint } from "../world/charTint";
 import { ensureSnowFightTextures, SNOWFIGHT_TEX } from "../world/snowFightArt";
 import { ensureSproutTexture, SPROUT_H, SPROUT_W } from "../sprites/sproutIcon";
 import { SNOW_BODY_HALF, snowBodyTop, type SnowBody } from "../world/snowHit";
+import { ARENA_VEST, arenaUniformSpec } from "../arena/ArenaMatchLook";
 
 /** 도감 100% 배지: 종류마다 별 하나 (금빛) */
 const DEX_BADGE_STAR = "★";
@@ -85,6 +88,7 @@ const SEE_THRU_ALPHA = 0.5;
 /** 12/1 요리 버프가 없을 때의 크기·걸음걸이 (프레임마다 새로 만들지 않게) */
 const NO_SIZE = { sx: 1, sy: 1 } as const;
 const NO_WALK = { dx: 0, dy: 0, angle: 0, sx: 1, sy: 1 } as const;
+const NO_PAD = { x: 0, top: 0 } as const;
 /** 살아 있는 아바타 그림 (커진 몸이 같은 장면의 누구를 가리는지 본다) */
 const LIVE = new Set<AvatarView>();
 /** 겹침 풀기로 이름표 묶음이 비켜 오르내릴 때 따라가는 시간 (ms, 움직임 줄이기면 바로) */
@@ -113,6 +117,8 @@ export class AvatarView {
   private baseKey: string;
   /** 12/1 요리 꾸미기 버프 (처음 걸릴 때 만든다) */
   private cook: CookFxView | null = null;
+  /** 12/3 요리 재미 버프 「앉으면 김」 (처음 앉을 때 만든다) */
+  private sitSteam: SitSteamView | null = null;
   /** 11/22 원장에 잡아 둔 시트 키 (destroy에서 한 번 놓는다) */
   private heldKey: string | null = null;
   private look: readonly string[] = [];
@@ -193,6 +199,25 @@ export class AvatarView {
   /** 동물원 타는 펫: 착용한 펫이 타는 펫이면 그 id, 올라타 있는지 (실시간 서버 ride 또는 내 캐릭터) */
   private mountPet: string | null = null;
   private riding = false;
+  /**
+   * 12/3 눈싸움 배틀존 경기복 (setUniform): 입고 있는 동안 꾸미기·염색·1위 오라·요리·먹거리·탈것 값은 그림에 쓰지 않고 여기에 받아 둔다
+   * (경기 중 바뀐 것도 — 벗으면 이 값으로 되돌린다). null = 평소
+   */
+  private uniform: {
+    tm: ArenaTeam;
+    color: string;
+    look: string[];
+    champ: number;
+    cook: readonly CookFx[] | null | undefined;
+    big: number;
+    bigTint: number | null;
+    drunk: number;
+    trail: number | null;
+    riding: boolean;
+  } | null = null;
+  /** 마지막으로 받은 요리 꾸미기 목록 · 잔상 색 (경기복을 입을 때 받아 둔다) */
+  private lastCook: readonly CookFx[] | null | undefined = null;
+  private lastTrail: number | null = null;
 
   private readonly reduced = prefersReducedMotion();
   private lastNow = 0;
@@ -324,8 +349,10 @@ export class AvatarView {
     }
     // 12/1 요리 몸 색 버프: 천만 다시 칠한 변형 시트 (원장에는 CookFxView가 따로 잡는다)
     const ck = this.cook?.colorKey ?? null;
-    const key = ck ? ensureCookSheet(this.scene, base, this.color, this.look, this.body, ck) : base;
-    this.cook?.holdSheet(ck ? key : null);
+    // 12/3 요리 재미 버프 「그림자가 사라져요」: 발밑 그림자 줄을 지운 변형 시트 (몸 색 버프가 같이 걸렸으면 그 위에)
+    const ns = this.cook?.current.fun === "noShadow";
+    const key = ns ? ensureNoShadowSheet(this.scene, base, this.color, this.look, this.body, ck) : ck ? ensureCookSheet(this.scene, base, this.color, this.look, this.body, ck) : base;
+    this.cook?.holdSheet(ck || ns ? key : null);
     if (key !== this.texKey) {
       this.texKey = key;
       this.anim = "";
@@ -337,6 +364,11 @@ export class AvatarView {
         this.pose = null;
         this.sprite.setTexture(key, avatarFrame("idle", this.dir));
       } else this.sprite.setTexture(key, this.sprite.frame.name);
+      // 12/3 대두·금빛 테두리 변형 시트는 칸이 넓다 (원래 그림 = 칸 아래 가운데) → 발바닥 원점을 그만큼 옮긴다
+      const pad = this.cook?.sheetPad ?? NO_PAD;
+      this.baseOriginX = AV_W / 2 + pad.x;
+      this.baseOriginY = AV_H * AV_ORIGIN_Y + pad.top;
+      this.applyOrigin();
       this.apply(this.state, this.dir, 0);
     }
     this.refreshDyeFx();
@@ -363,6 +395,10 @@ export class AvatarView {
 
   /** 46번: 색 표기 변경 (avatarColorSpec — 염색) */
   setColor(spec: string): void {
+    if (this.uniform) {
+      this.uniform.color = spec;
+      return;
+    }
     if (spec === this.color) return;
     this.color = spec;
     // 11/22 날개는 시트 밖 그림이라 연출 쪽에 색을 따로 알린다
@@ -371,7 +407,7 @@ export class AvatarView {
   }
 
   get colorSpec(): string {
-    return this.color;
+    return this.uniform?.color ?? this.color;
   }
 
   /** 31번 운영자 표시 켜기·끄기 (실시간 서버가 알린 staff, 내 캐릭터는 /api/me의 staff) */
@@ -430,6 +466,10 @@ export class AvatarView {
   setChamp(bits: number | undefined): void {
     // 1위 비트(+ 오라 끔) 또는 오라 끔만(운영자 오라를 끈 운영자)
     const next = isChampValue(bits) ? bits : 0;
+    if (this.uniform) {
+      this.uniform.champ = next;
+      return;
+    }
     if (next === this.champ) return;
     this.champ = next;
     if (!isChampBits(next)) {
@@ -457,7 +497,7 @@ export class AvatarView {
   }
 
   get champBits(): number {
-    return this.champ;
+    return this.uniform?.champ ?? this.champ;
   }
 
   /** 지금 입은 꾸미기 (관람차·열기구 탑승 장면이 탄 사람 오라를 그릴 때) */
@@ -468,6 +508,11 @@ export class AvatarView {
   /** 친구면 이름표 왼쪽에 작은 하트 (UI가 알려 준 같은 채널 친구) */
   /** 11/15 바베큐를 먹고 커진다 (scale 1이면 원래대로). tint = 발밑에 은은하게 빛나는 색 */
   setBig(scale: number, tint: number | null): void {
+    if (this.uniform) {
+      this.uniform.big = scale > 1 ? scale : 1;
+      this.uniform.bigTint = scale > 1 ? tint : null;
+      return;
+    }
     this.bigGoal = scale > 1 ? scale : 1;
     this.bigTint = scale > 1 ? tint : null;
     if (this.bigTint !== null) {
@@ -479,6 +524,10 @@ export class AvatarView {
   /** 11/15 취기 단계 (0이면 원래대로). 홍조는 1부터, 걸을 때 휘청은 2부터 */
   setDrunk(level: number): void {
     const lv = Math.max(0, Math.min(5, Math.floor(level)));
+    if (this.uniform) {
+      this.uniform.drunk = lv;
+      return;
+    }
     if (lv === this.drunk) return;
     this.drunk = lv;
     if (lv > 0 && !this.blush) {
@@ -601,7 +650,7 @@ export class AvatarView {
 
   /** 11/15 바베큐로 커질(커진) 배율 */
   get bigScale(): number {
-    return this.bigGoal;
+    return Math.max(this.bigGoal, this.cook?.grow ?? 1);
   }
 
   /** 11/16 지금 그리는 배율 (커지고 줄어드는 중간값 — 몸에 붙여 따로 그리는 낚싯대 등) */
@@ -611,6 +660,11 @@ export class AvatarView {
 
   /** 11/15 잔상 메뉴 색 (null이면 끈다) */
   setTrail(tint: number | null): void {
+    if (this.uniform) {
+      this.uniform.trail = tint;
+      return;
+    }
+    this.lastTrail = tint;
     if (tint === null) {
       this.trail?.destroy();
       this.trail = null;
@@ -710,6 +764,8 @@ export class AvatarView {
   /** 머리 위 쌓기 높이: 그림 맨 위(머리 꾸미기 포함)와 날개 끝 중 높은 곳 + 2px 위에 이름표 (날개는 cfx.labelTop — 11/22 작은 날개도) */
   private relayout(): void {
     this.artTop = avatarArtTop(this.body, this.look);
+    // 12/3 요리 대두·요리사 모자: 변형 시트의 머리가 높아진 만큼
+    if (this.cook?.colorKey) this.artTop = this.cook.sheetArtTop(this.color, this.look, this.body, this.artTop);
     this.labelGap = Math.max(this.artTop, this.cfx?.labelTop(this.artTop, this.shoulder) ?? 0) + 2;
   }
 
@@ -719,6 +775,10 @@ export class AvatarView {
 
   /** 동물원 타는 펫에 올라타기·내리기 (착용한 펫이 타는 펫일 때만 그림이 바뀐다) */
   setRiding(on: boolean): void {
+    if (this.uniform) {
+      this.uniform.riding = on;
+      return;
+    }
     if (on === this.riding) return;
     this.riding = on;
     this.anim = "";
@@ -728,6 +788,78 @@ export class AvatarView {
   /** 올라타 있다고 표시된 상태 (펫이 타는 펫이 아니면 그림은 그대로) */
   get ridingOn(): boolean {
     return this.riding;
+  }
+
+  /**
+   * 12/3 눈싸움 배틀존 경기복 입기(tm)·벗기(null). 입으면 꾸미기·칭호·오라·펫·탈것·먹거리 크기·취기·잔상·요리 연출을 모두 빼고
+   * 몸·포인트를 팀 색으로 칠하고(arena/ArenaMatchLook — 기존 염색 길이라 모든 몸·방향·프레임에서 윤곽 그대로) 이름표를 팀 색으로.
+   * 입은 동안 들어온 꾸미기·염색·효과는 받아 두었다가 벗을 때 그대로 되돌린다. 몸 모양·운영자·도감 배지·새싹은 그대로 둔다
+   */
+  setUniform(tm: ArenaTeam | null): void {
+    const u = this.uniform;
+    if (tm === null) {
+      if (!u) return;
+      this.uniform = null;
+      this.label.setTint(this.isMe ? LABEL_ME : LABEL_OTHER);
+      this.texHeld = true;
+      try {
+        this.setColor(u.color);
+        this.setLook(u.look);
+        this.setChamp(u.champ);
+        this.setCook(u.cook);
+      } finally {
+        this.texHeld = false;
+      }
+      this.retexture();
+      this.setBig(u.big, u.bigTint);
+      this.setDrunk(u.drunk);
+      this.setTrail(u.trail);
+      this.setRiding(u.riding);
+      return;
+    }
+    if (u) {
+      if (u.tm === tm) return;
+      u.tm = tm;
+      this.color = arenaUniformSpec(u.color, tm);
+      this.retexture();
+      this.label.setTint(ARENA_VEST[tm].label);
+      return;
+    }
+    const saved = {
+      tm,
+      color: this.color,
+      look: this.look.slice(),
+      champ: this.champ,
+      cook: this.lastCook,
+      big: this.bigGoal,
+      bigTint: this.bigTint,
+      drunk: this.drunk,
+      trail: this.lastTrail,
+      riding: this.riding,
+    };
+    this.texHeld = true;
+    try {
+      this.setColor(arenaUniformSpec(this.color, tm));
+      this.setLook([]);
+      this.setChamp(0);
+      this.setCook(null);
+    } finally {
+      this.texHeld = false;
+    }
+    this.retexture();
+    this.setBig(1, null);
+    // 바베큐로 커져 있던 몸도 바로 원래 크기로 (천천히 줄지 않게)
+    this.big = 1;
+    this.setDrunk(0);
+    this.setTrail(null);
+    this.setRiding(false);
+    this.uniform = saved;
+    this.label.setTint(ARENA_VEST[tm].label);
+  }
+
+  /** 경기복을 입고 있으면 그 팀 (아니면 null) */
+  get uniformTeam(): ArenaTeam | null {
+    return this.uniform?.tm ?? null;
   }
 
   /** 이 자세에서 타는 펫 위에 앉아 보이는지 (서 있기·걷기·달리기·점프만 — 앉기·물·놀이기구는 내린 모습) */
@@ -740,6 +872,11 @@ export class AvatarView {
    * 몸 색 = 변형 시트, 크기·걸음걸이·점프 = 그림, 둘레·발자국·머리 위 = CookFxView. 끝나는 시각이 지나면 sync가 저절로 뺀다
    */
   setCook(list: readonly CookFx[] | null | undefined): void {
+    if (this.uniform) {
+      this.uniform.cook = list;
+      return;
+    }
+    this.lastCook = list;
     if (!list?.length && !this.cook) return;
     this.cook ??= new CookFxView(this.scene, this.reduced, this.isMe);
     if (this.cook.set(list)) this.cookChanged();
@@ -752,6 +889,7 @@ export class AvatarView {
 
   /** 요리 버프 칸이 바뀌었다 → 시트·이름 글자·같은 갈래 꾸미기 연출을 다시 맞춘다 */
   private cookChanged(): void {
+    this.relayout();
     this.retexture();
     this.setNameStyle(this.look);
     this.setTitle(this.wornTitle);
@@ -796,6 +934,10 @@ export class AvatarView {
 
   /** 꾸미기 착용 변경 (바로 반영) */
   setLook(look: readonly string[]): void {
+    if (this.uniform) {
+      this.uniform.look = look.slice();
+      return;
+    }
     this.look = look.slice();
     // 11/15 광부 헬멧 이마 등불 · 수집가 유령 채집 등불도 밤에 둘레를 밝힌다
     this.lantern = look.includes("hand_lantern") || look.includes("hand_lantern_blue") || look.includes("q_hat_miner") || look.includes("q_hand_wishlamp") || this.body === "collector";
@@ -1083,7 +1225,8 @@ export class AvatarView {
     this.hop = h;
     const s = this.sprite;
     if (h !== prev) this.applyOrigin();
-    if (h > 0.01) {
+    // 12/3 요리 재미 버프 「그림자가 사라져요」면 점프 그림자도 없다
+    if (h > 0.01 && this.cook?.current.fun !== "noShadow") {
       if (!this.shadow) this.shadow = this.scene.add.image(0, 0, TEX.shadow).setOrigin(0.5, 0.5);
       // 11/16 바베큐로 커졌으면 그림자도 커진 몸만큼
       this.shadow.setPosition(s.x, s.y - 1).setScale(shadowScale * this.big).setDepth(s.depth - 0.5).setVisible(s.visible);
@@ -1267,9 +1410,11 @@ export class AvatarView {
     const angle = sway + wob + wp.angle;
     if (s.angle !== angle) s.setAngle(angle);
     // 11/15 바베큐로 커진 배율 (부드럽게 커지고 줄어든다)
-    if (this.big !== this.bigGoal) {
-      this.big += (this.bigGoal - this.big) * Math.min(1, dt / (this.reduced ? 60 : 260));
-      if (Math.abs(this.big - this.bigGoal) < 0.005) this.big = this.bigGoal;
+    // 12/3 요리 「커짐」도 같은 배율 (둘 다면 큰 쪽)
+    const bigTo = ck ? Math.max(this.bigGoal, ck.grow) : this.bigGoal;
+    if (this.big !== bigTo) {
+      this.big += (bigTo - this.big) * Math.min(1, dt / (this.reduced ? 60 : 260));
+      if (Math.abs(this.big - bigTo) < 0.005) this.big = bigTo;
     }
     // 12/1 요리 몸 크기·걸음걸이 (발바닥 원점 기준이라 발은 그대로 땅에)
     const gx = this.big * ckSize.sx * wp.sx;
@@ -1355,7 +1500,8 @@ export class AvatarView {
       this.seeThru += (goal - this.seeThru) * Math.min(1, dt / 120);
       if (Math.abs(this.seeThru - goal) < 0.02) this.seeThru = goal;
     }
-    const bodyAlpha = fa * this.seeThru;
+    // 12/3 요리 「유령」: 몸 그림만 반투명
+    const bodyAlpha = fa * this.seeThru * (ck ? ck.bodyAlpha(now) : 1);
     if (s.alpha !== bodyAlpha) s.setAlpha(bodyAlpha);
     if (this.label.alpha !== fa) this.label.setAlpha(fa);
     // 닉네임 꾸미기 (바탕판이 있으면 옆 표시·위 배지를 그만큼 비켜 놓는다)
@@ -1466,6 +1612,10 @@ export class AvatarView {
         vis,
         fa,
       );
+      // 12/3 요리 재미 버프 「앉으면 김」: 땅·의자에 앉아 있는 동안 머리 양옆에서 김이 모락모락
+      const steamOn = ck.current.fun === "sitSteam" && (st === "sitGround" || st === "sitChair") && !this.lying && vis;
+      if (steamOn) this.sitSteam ??= new SitSteamView(this.scene, this.reduced);
+      this.sitSteam?.sync(now, bx, headY - Math.round(this.artTop * ky) + sitLiftB, this.depthOverride ?? s.y, ky, this.dir === DIR.right ? 1 : this.dir === DIR.left ? -1 : 0, steamOn, fa);
     }
 
     const speaking = !!this.speech?.active(now);
@@ -1499,7 +1649,11 @@ export class AvatarView {
       labelTop -= d.height + labelScale;
     }
     this.measureUnit(baseLabelY, labelTop, labelScale, side);
-    if (this.speech) this.speech.place(this.label.x - this.rowShift, labelTop - labelScale, labelScale, now, vis);
+    if (this.speech) {
+      // 12/3 요리 재미 버프 「말풍선 테」 (하트·얼음·불꽃 — 같은 것이면 그대로)
+      this.speech.setDeco(bubbleDecoOf(ck?.current.fun), this.reduced);
+      this.speech.place(this.label.x - this.rowShift, labelTop - labelScale, labelScale, now, vis);
+    }
     // 벤치 상태를 고르면 기본 "…"은 띄우지 않는다
     const longSit = !speaking && !this.mood && this.sitSince > 0 && now - this.sitSince > SIT_IDLE_MS;
     if (longSit) {
@@ -1766,6 +1920,7 @@ export class AvatarView {
     this.dyeFx?.setVisible(v);
     this.moodFx?.setVisible(v);
     this.cook?.setVisible(v);
+    if (!v) this.sitSteam?.hide();
     this.staffFx?.setVisible(v);
     this.dexBadge?.setVisible(v);
     this.doingTag?.setVisible(v);
@@ -1854,6 +2009,8 @@ export class AvatarView {
     this.moodFx = null;
     this.cook?.destroy();
     this.cook = null;
+    this.sitSteam?.destroy();
+    this.sitSteam = null;
     this.staffFx?.destroy();
     this.staffFx = null;
     for (const f of this.fog) f.destroy();

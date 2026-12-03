@@ -639,12 +639,12 @@ export const SEA_GATHER_NODES: readonly GatherNode[] = SEA_DIG_HOLES.map((h) => 
 // 11/19 언덕 서쪽이 옛 묘역(무덤 16기)이 되어 그 안·철책 둘레의 언덕 지점 여섯을 별 보기 마당으로 옮겼다 (지점 id도 바뀐다)
 export const GATHER_NODES: readonly GatherNode[] = [
   // 약초 (14 + 11/16 6)
-  node("herb", "forest", 396, 794), // 11/15 오리 연못이 넓어져 둑 위로 옮김 (아래 숲 지점들도). 11/16 연못·범퍼카장이 또 넓어져 물·마당에 든 지점을 둑으로
-  node("herb", "forest", 596, 966),
-  node("herb", "forest", 498, 796),
-  node("herb", "forest", 536, 1002),
+  node("herb", "forest", 396, 766), // 11/15 오리 연못이 넓어져 둑 위로 옮김 (아래 숲 지점들도). 11/16 연못·범퍼카장이 또 넓어져 물·마당에 든 지점을 둑으로. 12/3 눈싸움장(울타리·구경 벤치) 자리의 지점은 강 남쪽 둑·안개 숲 오솔길로
+  node("herb", "forest", 590, 766),
+  node("herb", "forest", 498, 766),
+  node("herb", "forest", 330, 1002),
   node("herb", "forest", 206, 606), // 11/16 바닷가행 정류장 정차 칸(예전 60,640)을 비워 정류장 옆 풀밭으로
-  node("herb", "forest", 412, 1000),
+  node("herb", "forest", 340, 972),
   node("herb", "forest", 324, 826),
   node("herb", "meadow", 956, 860),
   node("herb", "meadow", 1050, 906),
@@ -653,10 +653,10 @@ export const GATHER_NODES: readonly GatherNode[] = [
   node("herb", "hill", 352, 100),
   node("herb", "hill", 300, 200),
   node("herb", "lakeside", 1150, 1000),
-  // 11/16 더 (6): 언덕 · 강가 서쪽 · 오리 연못 둘레 둘 · 호박밭 · 호수 북쪽 물가
+  // 11/16 더 (6): 언덕 · 강가 서쪽 · 오리 연못 둘레 둘(12/3 강 남쪽 둑으로) · 호박밭 · 호수 북쪽 물가
   node("herb", "hill", 214, 174),
   node("herb", "forest", 160, 656),
-  node("herb", "forest", 600, 824),
+  node("herb", "forest", 624, 766),
   node("herb", "forest", 348, 782),
   node("herb", "meadow", 1037, 874),
   node("herb", "lakeside", 1200, 806),
@@ -679,18 +679,18 @@ export const GATHER_NODES: readonly GatherNode[] = [
   node("dig", "meadow", 1080, 942),
   node("dig", "meadow", 1060, 1004), // 11/16 호박밭 나무 자리가 바뀌어 조금 동쪽으로
   node("dig", "meadow", 928, 940),
-  node("dig", "forest", 392, 992),
+  node("dig", "forest", 310, 984),
   node("dig", "forest", 316, 946),
   node("dig", "hill", 250, 120),
   node("dig", "lakeside", 1390, 1000),
   // 11/16 더 (4): 언덕 아래 · 오리 연못 서쪽 · 호박밭 · 호수 북쪽 물가
   node("dig", "hill", 240, 230),
-  node("dig", "forest", 348, 872),
+  node("dig", "forest", 340, 872),
   node("dig", "meadow", 911, 970),
   node("dig", "lakeside", 1284, 800),
   // 곤충 수풀 (9 + 11/16 6)
   node("bug", "forest", 450, 780),
-  node("bug", "forest", 546, 794),
+  node("bug", "forest", 546, 766),
   node("bug", "forest", 322, 920),
   node("bug", "meadow", 930, 868),
   node("bug", "meadow", 1120, 1000),
@@ -703,7 +703,7 @@ export const GATHER_NODES: readonly GatherNode[] = [
   node("bug", "cave", 740, 110),
   node("bug", "forest", 298, 656),
   node("bug", "lakeside", 584, 654),
-  node("bug", "forest", 474, 998),
+  node("bug", "forest", 312, 896),
   node("bug", "meadow", 1103, 898),
   // 11/15 캠핑장 (map: "camp")
   ...CAMP_GATHER_NODES,
@@ -742,7 +742,7 @@ export const NPCS: readonly Npc[] = [
     id: "collector",
     name: "수집가 유령",
     title: "뭐든 삽니다",
-    // 11/15 오리 연못 북서쪽 둑 (동물원 동문에서 북동쪽으로 몇 걸음)
+    // 11/15 오리 연못 북서쪽 둑 (동물원 동문에서 북동쪽으로 몇 걸음). 12/3 눈싸움장 북서쪽 귀퉁이 밖 (자리 그대로)
     x: 360,
     y: 806,
     buys: ["bug", "herb", "ore", "dig"],

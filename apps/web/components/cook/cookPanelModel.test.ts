@@ -60,7 +60,7 @@ describe("요리 창 계산 (12/1)", () => {
     expect(rows[0].status).toBe("ready");
     const firstUnknown = rows.findIndex((r) => r.status === "unknown");
     expect(rows.slice(firstUnknown).every((r) => r.status === "unknown")).toBe(true);
-    expect(rows).toHaveLength(RECIPES.length);
+    expect(rows).toHaveLength(RECIPES.filter((r) => !r.secret).length);
     // 모르는 레시피는 재료 묶음 힌트만
     expect(rows[firstUnknown].hint).toBeTruthy();
   });
@@ -196,12 +196,14 @@ describe("레시피 북 카드 (12/1 개편)", () => {
 
   it("거르기: 바로 가능·등급별, 기본 40개는 처음부터 다 보인다", () => {
     const rows = bookRows(bookEntries({ crafts: {}, made: {}, first: {} }, { success: 0 }), { f_mackerel: 3, o_coal: 1 });
-    expect(filterRows(rows, "all")).toHaveLength(RECIPES.length);
+    expect(filterRows(rows, "all")).toHaveLength(RECIPES.filter((r) => !r.secret).length);
     expect(filterRows(rows, "ready").map((r) => r.recipe.id)).toEqual(["r_mackgrill"]);
     const basic = filterRows(rows, "basic");
     expect(basic).toHaveLength(40);
     expect(basic.every((r) => r.status !== "unknown")).toBe(true);
     expect(filterRows(rows, "adv").every((r) => r.status === "unknown")).toBe(true);
-    expect(filterRows(rows, "rare")).toHaveLength(5);
+    // 12/3 2차: 희귀 20 (비밀은 찾기 전엔 없다) · 전설 6
+    expect(filterRows(rows, "rare")).toHaveLength(20);
+    expect(filterRows(rows, "legend")).toHaveLength(6);
   });
 });

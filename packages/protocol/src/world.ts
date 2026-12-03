@@ -1,4 +1,5 @@
 import { DIR, STATE, type DirId, type StateId } from "./types";
+import { ARENA_YARD } from "./arena";
 
 // 맵 레이아웃. 모든 채널이 같은 맵을 쓰고, 서버(좌석 판정·범위 검증)와 클라이언트(렌더링·충돌)가 공유한다.
 // 단위: 월드 픽셀(스케일 전). 16px 타일, 화면에는 3배 줌. 가로 1440 × 세로 1024 고정 (구역 배치는 아래 ZONES 그림).
@@ -36,8 +37,9 @@ export const WALL_THICKNESS = 2 * TILE;
  * 15 = 11/16 마을 곳곳 망원경 넷 (광장 북쪽·징검다리 남쪽 둑·호숫가·쉼터 광장 받침 충돌, VILLAGE_SCOPES) — 새 충돌 자리에 옛 기록이 끼지 않게
  * 16 = 11/19 옛 묘역 개편: 묘비를 별 보기 언덕 서쪽(옛 묘역, 16기)으로 올리고 계단·아치를 없앴다(입구는 동쪽 달빛 연못 쪽),
  *      아래 묘역 자리는 등불 골목(10~15번지 집터 6곳)·성황당 없앰·열기구 출발장 옮김 — 새 충돌 자리에 옛 기록이 끼지 않게
+ * 17 = 12/3 오리 연못을 없애고 눈싸움장(울타리·눈벽·진지), 범퍼카장 링크를 2/3로 — 울타리·눈벽 자리에 옛 기록이 끼지 않게
  */
-export const MAP_VERSION = 16; // 16 = 옛 묘역을 언덕으로, 아래는 등불 골목 집터 (11/19)
+export const MAP_VERSION = 17; // 17 = 오리 연못 → 눈싸움장, 범퍼카장 2/3 (12/3)
 
 const CX = MAP_WIDTH / 2; // 720
 
@@ -52,10 +54,10 @@ const CX = MAP_WIDTH / 2; // 720
 //  y≈432  │           13 14 15      │ 회전목마  해먹   시소      │ ║ 집 집 집      │
 //  y≈600  │ 묘지기 모닥불       └───────────────────────────┘ ╚═══════════════│
 //  y≈700  │ ~~~ 강 ~~[서쪽 다리]~~~~[징검다리]~~[가운데 다리]~~~╲  나루터·정류장  │
-//  y≈784  │ ┌─ 동물원 (우리 5곳·사육사) ─┐ (오리 연못) ┌─ 범퍼카장 ─┐ 호박밭 ╲( 호수 ·배 )│
+//  y≈784  │ ┌─ 동물원 (우리 5곳·사육사) ─┐ [눈싸움장] ┌범퍼카장┐ 호박밭 ╲( 호수 ·배 )│
 //  y≈1008 └──────────────────────────────────────────────────────────────────────┘
 
-export type ZoneId = "hill" | "graveyard" | "plaza" | "housing" | "lanes" | "river" | "lake" | "pond" | "forest" | "meadow" | "gate" | "busyard" | "zoo" | "bumper";
+export type ZoneId = "hill" | "graveyard" | "plaza" | "housing" | "lanes" | "river" | "lake" | "pond" | "forest" | "meadow" | "gate" | "busyard" | "zoo" | "bumper" | "arena";
 export type Zone = { id: ZoneId; name: string; x: number; y: number; w: number; h: number };
 /** 구역 사각형 (이름표·안내·앞으로의 콘텐츠 배치 기준. 충돌과는 상관없다) */
 export const ZONES: readonly Zone[] = [
@@ -70,11 +72,12 @@ export const ZONES: readonly Zone[] = [
   { id: "lake", name: "호수", x: 1120, y: 820, w: 272, h: 168 },
   { id: "pond", name: "달빛 연못", x: 398, y: 74, w: 116, h: 76 },
   { id: "pond", name: "까마귀 연못", x: 1108, y: 62, w: 232, h: 92 },
-  { id: "forest", name: "안개 숲", x: 304, y: 784, w: 304, h: 224 },
-  // 11/15 오리 연못 (안개 숲 가운데, 오리배 선착장). DUCK_POND와 같은 타원을 두르는 사각형 (11/16 위아래로 넓혔다)
-  { id: "pond", name: "오리 연못", x: 342, y: 800, w: 264, h: 196 },
-  // 11/16 범퍼카장 (예전 다리 건너 묘역 자리 — 묘비 자리는 옛 묘역 하나로 합쳤다). BUMPER_YARD와 같은 사각형 (11/16 링크를 넓히며 호박밭 쪽으로)
-  { id: "bumper", name: "범퍼카장", x: 608, y: 784, w: 304, h: 224 },
+  // 12/3 안개 숲은 동물원 동쪽 울타리 옆 오솔길만 남았다 (가운데는 눈싸움장)
+  { id: "forest", name: "안개 숲", x: 304, y: 784, w: 32, h: 224 },
+  // 12/3 눈싸움 배틀존 (예전 오리 연못 + 범퍼카장 서쪽 1/3). ARENA_YARD와 같은 사각형 (울타리는 arena.ts ARENA_FENCE)
+  { id: "arena", name: "눈싸움장", ...ARENA_YARD },
+  // 11/16 범퍼카장 (예전 다리 건너 묘역 자리 — 묘비 자리는 옛 묘역 하나로 합쳤다). BUMPER_YARD와 같은 사각형 (12/3 서쪽 1/3을 눈싸움장에 내줬다)
+  { id: "bumper", name: "범퍼카장", x: 712, y: 784, w: 200, h: 224 },
   // 동물원 (예전 버드나무 묘역 자리, 사용자 요청: 펫은 사육사에게서). ZOO와 같은 사각형
   { id: "zoo", name: "동물원", x: 48, y: 784, w: 256, h: 224 },
   { id: "meadow", name: "호박밭", x: 912, y: 864, w: 192, h: 144 },
@@ -319,13 +322,10 @@ export const LAKE = { x: 1256, y: 904, rx: 136, ry: 84 } as const;
 export const PONDS: readonly Pond[] = [
   { id: "pondN", name: "달빛 연못", x: 456, y: 112, rx: 58, ry: 38 },
   { id: "pondNE", name: "까마귀 연못", x: 1224, y: 108, rx: 116, ry: 46 },
-  // 11/15: 안개 연못을 넓혀 오리 연못으로 (오리배 선착장, 낚시는 하지 않는다 — 둑 낚시 자리를 뺐다).
-  // 동물원을 줄인 자리(x 304~400)까지 서쪽으로 넓혔다 — 오리배 세 척이 돌아다닐 만큼 (예전 안개 연못의 약 4배, 처음 오리 연못의 약 2배)
-  // 11/16 "오리배 자리가 좁다" → 강 건너 오솔길 바로 아래부터 아래 담 앞까지 위아래로 늘리고 동쪽으로 조금 (248×144 → 264×196, 넓이 약 1.45배)
-  { id: "pondS", name: "오리 연못", x: 474, y: 898, rx: 132, ry: 98 },
+  // (11/15~16 오리 연못 "pondS"는 12/3 눈싸움장이 되며 메웠다 — DUCK_POND)
 ];
-/** 오리 연못 (PONDS "pondS"). 오리배는 이 연못 안에서만 다닌다 */
-export const DUCK_POND: Pond = PONDS.find((p) => p.id === "pondS")!;
+/** @deprecated 12/3 오리 연못은 메워 눈싸움장이 됐다 (물도 배도 없다). 예전 타원 값만 남긴다 — 그리기·물·충돌에는 쓰지 않는다 */
+export const DUCK_POND: Pond = { id: "pondS", name: "오리 연못", x: 474, y: 898, rx: 132, ry: 98 };
 /** 강을 건너는 다리 (세로로 놓인 판자 길, 가운데 x와 위·아래 끝 y). 양 끝은 둑 위까지 넉넉히 걸친다 */
 export const BRIDGES: readonly { id: string; x: number; y0: number; y1: number; w: number }[] = [
   { id: "bridgeW", x: 176, y0: 660, y1: 744, w: 24 },
@@ -440,22 +440,20 @@ export function fishingWaterOf(id: string): FishingSpot["water"] | null {
 // 앵커(x,y) = 나루터에 매어 둔 자리. 타면 위치는 클라이언트가 물 위로 옮기고(서버는 mobile 자리라 따라간다),
 // 내리면 배는 잠시 뒤 이 자리로 돌아온다 (클라이언트 연출). 자리 id = spotSeatId("boat", x, y) — 예 "b_1206_850"
 // 11/15 오리배: kind "duck" — 오리 연못(DUCK_POND) 선착장(DUCK_DOCK)에 3척, 2인승 나란히 앉기 (왼쪽 = 먼저 탄 사람이 페달·조종, 오른쪽 = 같이 타는 사람).
-// 옆자리는 뱃머리 방향과 상관없이 화면 오른쪽으로 DUCK_SIDE_SEAT. 서버 규칙(1인 1자리·같은 배 옆자리·mobile)은 조각배와 같다
+// 옆자리는 뱃머리 방향과 상관없이 화면 오른쪽으로 DUCK_SIDE_SEAT. 서버 규칙(1인 1자리·같은 배 옆자리·mobile)은 조각배와 같다.
+// 12/3 오리 연못을 메워 눈싸움장이 되며 오리배 세 척(duckA~C, 자리 b_418_826 …)을 없앴다 — 종류("duck")와 그림·운전 코드는 남겨 둔다 (지금 띄운 배가 없을 뿐)
 export type BoatKind = "row" | "duck";
 export type Boat = { id: string; x: number; y: number; seats: 1 | 2; facing: DirId; kind?: BoatKind };
 export const BOATS: readonly Boat[] = [
   { id: "boatA", x: 1206, y: 850, seats: 1, facing: DIR.left },
   { id: "boatB", x: 1282, y: 850, seats: 1, facing: DIR.right },
   { id: "boatC", x: 1250, y: 884, seats: 2, facing: DIR.right },
-  { id: "duckA", x: 418, y: 826, seats: 2, facing: DIR.left, kind: "duck" },
-  { id: "duckB", x: 494, y: 826, seats: 2, facing: DIR.right, kind: "duck" },
-  { id: "duckC", x: 456, y: 860, seats: 2, facing: DIR.right, kind: "duck" },
 ];
 /** 배 종류 (없으면 조각배) */
 export function boatKind(b: Boat): BoatKind {
   return b.kind ?? "row";
 }
-/** 오리배 선착장 판자 (오리 연못 북쪽 둑에서 물로) · 타는 자리(판자 끝). 11/16 연못이 위로 넓어져 오솔길 바로 아래에서 시작한다 */
+/** @deprecated 12/3 오리배 선착장은 눈싸움장이 되며 없앴다 (예전 판자·타는 자리 값 — 그리기·충돌·상호작용에 쓰지 않는다) */
 export const DUCK_DOCK_DECK = { x: 452, y: 788, w: 20, h: 40 } as const;
 export const DUCK_DOCK = { x: 462, y: 822 } as const;
 /** 2인승 뒷자리: 앞자리(노 젓는 자리)에서 뱃머리 반대쪽으로 이만큼 */
@@ -557,18 +555,24 @@ export function balloonSeatById(id: string): BalloonSeat | undefined {
 // 내리면 빈 차는 잠시 뒤 제자리로 돌아온다 (클라이언트 연출). 부딪힘은 저마다 자기 차에만 적용한다 (서버 물리 없음, 네트워크 추가 없음).
 // 11/16 "범퍼카장이 좁다" → 링크를 192×148 → 284×180으로 (달리는 바닥 약 1.9배). 오리 연못이 동쪽을 조금 쓰고, 링크는 호박밭 쪽(동쪽)과 아래로 넓혔다.
 // 링크 오른쪽 위 귀퉁이는 강 남쪽 둑과 걸어서 지날 틈(호박밭 가는 길)을 남긴다 — 그래서 더 동쪽·위로는 못 넓힌다
+// 12/3 서쪽 1/3을 눈싸움장에 내줬다: 링크 284 → 188 (동쪽 끝은 그대로), 입구·간판·매표소는 새 가운데(x 810)로, 차는 8 → 5대 (빨강·노랑·초록·파랑·분홍)
 /** 범퍼카장 마당 (ZONES "범퍼카장"과 같은 사각형) */
-export const BUMPER_YARD = { x: 608, y: 784, w: 304, h: 224 } as const;
+export const BUMPER_YARD = { x: 712, y: 784, w: 200, h: 224 } as const;
 /** 링크 바깥 사각형 (고무 테두리 바깥선). 안쪽 달리는 바닥은 BUMPER_RIM만큼 안으로. 아래 테두리 밖에 내려설 한 줄(발 상자)을 남긴다 */
-export const BUMPER_RINK = { x: 620, y: 816, w: 284, h: 180 } as const;
+export const BUMPER_RINK = { x: 716, y: 816, w: 188, h: 180 } as const;
 export const BUMPER_RIM = 6;
 /** 입구 (위 테두리 가운데 틈 x0..x1). 걷는 사람은 틈의 막대에 막히고, 문 앞(BUMPER_GATE.x, y − 8)에서 E로 탄다 */
-export const BUMPER_GATE = { x: 762, y: 816, x0: 746, x1: 778 } as const;
-export const BUMPER_CARS = 8;
+export const BUMPER_GATE = { x: 810, y: 816, x0: 794, x1: 826 } as const;
+export const BUMPER_CARS = 5;
+/**
+ * 차 c의 색 번호 (그림 팔레트 game/bumper/bumperArt CAR_COLORS의 칸). 12/3 8대 → 5대로 줄이며 남긴 색
+ * (예전 8색 중 0 빨강·2 노랑·3 초록·5 파랑·7 분홍. 그림 키 bumper-car-*-{차 번호}는 차 번호로 센다)
+ */
+export const BUMPER_CAR_COLORS: readonly number[] = [0, 2, 3, 5, 7];
 export type BumperSeat = { id: string; car: number; x: number; y: number };
-/** 범퍼카 자리 전부 (차 c 하나에 한 자리). 링크 위쪽 테두리 안에 한 줄로 세워 둔다 (입구를 가운데로 26px 간격). id = spotSeatId("bumper", x, y) — 예 "v_671_838" */
+/** 범퍼카 자리 전부 (차 c 하나에 한 자리). 링크 위쪽 테두리 안에 한 줄로 세워 둔다 (입구를 가운데로 26px 간격). id = spotSeatId("bumper", x, y) — 예 "v_758_838" */
 export const BUMPER_SEATS: readonly BumperSeat[] = Array.from({ length: BUMPER_CARS }, (_, car) => {
-  const x = BUMPER_GATE.x - 91 + car * 26;
+  const x = BUMPER_GATE.x + Math.round((car - (BUMPER_CARS - 1) / 2) * 26);
   const y = BUMPER_RINK.y + BUMPER_RIM + 16;
   return { id: `v_${x}_${y}`, car, x, y };
 });
@@ -720,10 +724,11 @@ export const FURNITURE: readonly Furniture[] = [
   // 11/16 링크가 넓어져 입구 앞 마당이 좁아졌다 → 강 건너 오솔길 북쪽 강둑에서 길 너머 링크를 내려다본다
   { id: "bV", kind: "bench", x: 668, y: 764, facing: DIR.down, seatOffsets: two },
   { id: "bW", kind: "bench", x: 836, y: 764, facing: DIR.down, seatOffsets: two },
-  // ── 동물원 ── 큰 개 놀이터 옆 쉼터 벤치 (예전 버드나무 묘역 벤치를 옮겼다, id 그대로)
-  { id: "bX", kind: "bench", x: 354, y: 990, facing: DIR.up, seatOffsets: two },
-  // ── 오리 연못(옛 안개 연못) · 호박밭 ──
-  { id: "bS", kind: "bench", x: 584, y: 800, facing: DIR.down, seatOffsets: two }, // 11/15 오리 연못 북쪽 둑 (연못을 바라본다). 11/16 연못이 넓어져 북동쪽 둑으로
+  // ── 눈싸움장 구경 벤치 ── 울타리 북쪽, 경기장을 내려다본다 (12/3 — 예전 동물원 동문 밖 연못 둑 벤치 bX를 옮겼다, id 그대로. bP는 새 벤치)
+  { id: "bX", kind: "bench", x: 420, y: 802, facing: DIR.down, seatOffsets: two },
+  { id: "bP", kind: "bench", x: 648, y: 802, facing: DIR.down, seatOffsets: two },
+  { id: "bS", kind: "bench", x: 584, y: 800, facing: DIR.down, seatOffsets: two }, // 11/15 오리 연못 북쪽 둑. 12/3 연못이 눈싸움장이 되어 구경 벤치 (자리 그대로)
+  // ── 호박밭 ──
   { id: "cE", kind: "chair", x: 1010, y: 960, facing: DIR.right, seatOffsets: [0] },
   { id: "cF", kind: "chair", x: 1050, y: 960, facing: DIR.left, seatOffsets: [0] },
   // 모닥불 둘레 (통나무 2인 + 그루터기)
@@ -824,7 +829,7 @@ export type SpotKindDef = {
   indoor?: boolean;
 };
 /**
- * 11/15 "타는" 자리: 그네·조각배·오리배·시소·트램펄린·회전목마·관람차·열기구·범퍼카.
+ * 11/15 "타는" 자리: 그네·조각배·오리배(12/3 없앰)·시소·트램펄린·회전목마·관람차·열기구·범퍼카.
  * 바베큐로 커진 동안(bbqBig > 1)에는 여기 앉지 못한다 (서버 onSit·claimSpot이 거절, 클라이언트는 안내)
  */
 export const RIDE_SPOT_KINDS: readonly SpotKind[] = ["swing", "boat", "seesaw", "trampoline", "carousel", "ferris", "balloon", "bumper"];

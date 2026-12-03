@@ -1415,6 +1415,14 @@ export const TITLE_IDS = [
   // 12/3 이야기 3장 「언젠가는 오늘」·4장 「회장님의 퇴근」 끝 (web lib/story): 연차 소진 완료 · 사직서 수리 완료 (2장 보상은 꾸미기라 칭호 없음)
   "t_story3",
   "t_story4",
+  // 12/3 눈싸움 배틀존 (web lib/arena/rules): 센 승 10·50·200·1,000 · 지난주 승 수 1·2·3위 (다음 한 주 동안 — web lib/titles TitleFacts.timed)
+  "t_arena10",
+  "t_arena50",
+  "t_arena200",
+  "t_arena1000",
+  "t_arenaW1",
+  "t_arenaW2",
+  "t_arenaW3",
 ] as const;
 export type TitleId = (typeof TITLE_IDS)[number];
 const titleSet = new Set<string>(TITLE_IDS);

@@ -4,13 +4,14 @@ import { srcText } from "./signupSource";
 import { sproutLeftMinutes } from "./sprout";
 import { staffAccountId } from "./staff";
 import { getAccounts } from "./store";
+import { getRaftStore } from "./raft/store";
 import { kstDay } from "./store/accounts";
 import { getSignupSrc, type LiveSrc } from "./store/signupSrc";
 import type { AccountSummary } from "./store/types";
 import type { SignupSrc } from "./signupSource";
 
 // 11/26 관리자 「지금 접속자」: 실시간 서버의 지금 명단(/internal/people) + 계정 요약·가입 유입·이번 접속 유입을 한 번에 읽는다
-// (계정 요약은 파이프라인 1번, 유입은 HMGET 1번 + 파이프라인 1번). 열 때·새로고침 때만 부른다 — 자동으로 다시 묻지 않는다.
+// (계정 요약은 파이프라인 1번, 유입은 HMGET 1번 + 파이프라인 1번, 12/3 오늘 좌대 사용 분은 MGET 1번). 열 때·새로고침 때만 부른다 — 자동으로 다시 묻지 않는다.
 
 export type OnlineRow = {
   accountId: string;
@@ -31,6 +32,8 @@ export type OnlineRow = {
   stayMinutes: number;
   sprout: boolean;
   staff: boolean;
+  /** 12/3 오늘(KST) 산 좌대 시간 합 (분, 하루 한도 RAFT_DAILY_MIN) */
+  raftMin: number;
 };
 export type CountRow = { label: string; n: number };
 export type OnlineStats = {
@@ -92,6 +95,7 @@ export function onlineRows(
   signups: readonly (SignupSrc | null)[],
   lives: readonly (LiveSrc | null)[],
   staffId: string | null,
+  raftMins: readonly number[] = [],
 ): OnlineRow[] {
   return people.map((p, i): OnlineRow => {
     const a = summaries[i];
@@ -111,6 +115,7 @@ export function onlineRows(
       stayMinutes: a?.stayMinutes ?? 0,
       sprout: !!a && sproutLeftMinutes({ stayMin: a.stayMinutes, createdAt: a.createdAt }, { staff, mgr: false }) > 0,
       staff,
+      raftMin: raftMins[i] ?? 0,
     };
   });
 }
@@ -124,12 +129,13 @@ export async function loadOnlineNow(now = Date.now()): Promise<AdminOnlineRespon
   const today = kstDay(now);
   const yesterday = kstDay(now - 86_400_000);
   const store = getSignupSrc();
-  const [summaries, signups, lives, staffId] = await Promise.all([
+  const [summaries, signups, lives, staffId, raftMins] = await Promise.all([
     getAccounts().summaries(ids),
     store.get(ids),
     store.live(ids, [today, yesterday]),
     staffAccountId(now),
+    getRaftStore().usedToday(ids, today),
   ]);
-  const rows = onlineRows(uniq, summaries, signups, lives, staffId).sort((a, b) => a.ch - b.ch || a.name.localeCompare(b.name, "ko"));
+  const rows = onlineRows(uniq, summaries, signups, lives, staffId, raftMins).sort((a, b) => a.ch - b.ch || a.name.localeCompare(b.name, "ko"));
   return { at: now, rows, stats: onlineStats(rows), reachable: true };
 }

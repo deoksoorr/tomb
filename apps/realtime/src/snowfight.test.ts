@@ -199,22 +199,23 @@ describe("snowfight", () => {
     expect(of(a, "snowHit")).toEqual([{ t: "snowHit", sid: 2, by: 1, n: 1, h: 14 }]);
   });
 
-  it("3초 간격(서버 2.8초), 1분에 SNOWBALL_PER_MINUTE개 넘게 보내면 버린다", () => {
+  it("3초 간격(서버 2초 — 12/3 요리 쿨타임 버프 2.1초까지 받는다), 1분에 SNOWBALL_PER_MINUTE개 넘게 보내면 버린다", () => {
     const { core, join } = setup();
     const a = join("a", { spawn: A });
     const b = join("b", { spawn: B });
     core.message(a, throwAtB(), 1000);
-    core.message(a, throwAtB(), 1000 + 2000);
+    core.message(a, throwAtB(), 1000 + 1500);
     core.message(a, throwAtB(), 1000 + SNOWBALL_SERVER_INTERVAL_MS);
     expect(of(b, "snowball").map((e) => e.n)).toEqual([1, 2]);
     // 1분 안에 메시지를 마구 보내면 (간격 때문에 버린 것도 센다) 상한을 넘은 뒤로는 간격이 지나도 버린다
     const { core: k, join: j } = setup();
     const ka = j("ka", { spawn: A });
     const kb = j("kb", { spawn: B });
-    for (let i = 0; i < SNOWBALL_PER_MINUTE; i++) k.message(ka, throwAtB(), 1000 + i * 100);
+    // 상한만큼을 서버 간격(2초) 안에 몰아 보낸다 (첫 것만 받는다)
+    for (let i = 0; i < SNOWBALL_PER_MINUTE; i++) k.message(ka, throwAtB(), 1000 + i * 50);
     k.message(ka, throwAtB(), 1000 + SNOWBALL_INTERVAL_MS * 4);
     expect(of(kb, "snowball")).toHaveLength(1);
-    k.message(ka, throwAtB(), 61_000 + SNOWBALL_PER_MINUTE * 100);
+    k.message(ka, throwAtB(), 61_000 + SNOWBALL_PER_MINUTE * 50);
     expect(of(kb, "snowball")).toHaveLength(2);
   });
 

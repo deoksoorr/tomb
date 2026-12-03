@@ -1,7 +1,7 @@
 import type { RunFood } from "../rpg/foodRun";
-import { FN_TEXT, FOOD_IDS, isBurntId, MYSTERY_FOOD, type FnKind } from "./catalog";
+import { BUFFS, FN_TEXT, FOOD_IDS, fnValueOf, isBurntId, isFnBuff, MYSTERY_FOOD, type FnKind } from "./catalog";
 import { liveBuffs, type ActiveBuff } from "./rules";
-import { buffIconFood, buffLine, buffShort, eatNotice } from "./view";
+import { buffIconFood, buffLine, buffShort, eatNotice, fnKindOf } from "./view";
 
 // 12/1 요리 버프 — 가방 [요리] 칸 차례·사냥 HUD 줄 (순수 함수, 화면 둘이 같이 쓴다)
 
@@ -35,6 +35,13 @@ export function runFnKinds(food: RunFood | null | undefined): FnKind[] {
   return (Object.keys(RUN_KIND) as (keyof RunFood)[]).filter((k) => !!food[k]).map((k) => RUN_KIND[k]);
 }
 
+/** 판 버프 값에 맞는 버프 id (12/3 사냥 공격력 +15%처럼 높은 단계면 그 id) */
+function runBuffId(k: FnKind, food: RunFood | null | undefined): string {
+  const key = (Object.keys(RUN_KIND) as (keyof RunFood)[]).find((x) => RUN_KIND[x] === k);
+  const v = key ? food?.[key] : undefined;
+  return BUFFS.find((b) => isFnBuff(b) && b.fn === k && fnValueOf(b) === v)?.id ?? `fn.${k}`;
+}
+
 /** 효과 글에서 수치를 뗀 이름 (「사냥 공격력 +10%」 → 「사냥 공격력」) */
 export const fnName = (k: FnKind): string => FN_TEXT[k].replace(/\s*[+−-][\d.]+(%p|%|초)?$/, "");
 
@@ -60,10 +67,14 @@ export function huntBuffRows(live: readonly ActiveBuff[] | null | undefined, foo
   const rows: HuntBuffRow[] = liveBuffs(live ?? [], now)
     .slice()
     .sort((a, b) => a.at - b.at)
-    .map((b) => ({ id: b.id, icon: buffIconFood(b.id), name: buffShort(b.id), line: buffLine(b.id), leftMs: b.until - now, on: b.id.startsWith("fn.") && runKinds.has(b.id.slice(3) as FnKind) }));
+    .map((b) => {
+      const k = fnKindOf(b.id);
+      return { id: b.id, icon: buffIconFood(b.id), name: buffShort(b.id), line: buffLine(b.id), leftMs: b.until - now, on: !!k && runKinds.has(k) };
+    });
   for (const k of runKinds) {
-    const id = `fn.${k}`;
-    if (!rows.some((r) => r.id === id)) rows.push({ id, icon: buffIconFood(id), name: buffShort(id), line: buffLine(id), leftMs: null, on: true });
+    if (rows.some((r) => fnKindOf(r.id) === k)) continue;
+    const id = runBuffId(k, food);
+    rows.push({ id, icon: buffIconFood(id), name: buffShort(id), line: buffLine(id), leftMs: null, on: true });
   }
   return rows.sort((a, b) => Number(b.on) - Number(a.on));
 }

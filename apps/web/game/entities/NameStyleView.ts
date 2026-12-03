@@ -29,9 +29,6 @@ const RAINBOW_MS = 3200;
 const SPARKS = 3;
 const SPARK_MS = 1300;
 
-/** 무지개 띠 (파스텔 — 밤·낮 모두 외곽선과 대비가 높다) */
-const RAINBOW = [0xff9a9a, 0xffd27a, 0xb8f58a, 0x8ad8ff, 0xc2a2ff];
-
 /** 바탕판 여백 (화면 px): 옆·위·아래 */
 const PAD_X = 3;
 const PAD_Y = 1;
@@ -229,7 +226,8 @@ export class NameStyleView {
     }
     const e =
       c.kind === "fx" && c.fx === "rainbow"
-        ? fillEdgeColors(this.edges, RAINBOW, n, this.reduced ? 0 : now / RAINBOW_MS, 0.6)
+        ? // 흐르는 띠는 꾸미기 색 그대로 (상점 무지개 = 파스텔 무지개, 12/3 요리 물결 이름 = 바다 빛깔)
+          fillEdgeColors(this.edges, c.stops, n, this.reduced ? 0 : now / RAINBOW_MS, 0.6)
         : fillEdgeColors(this.edges, c.stops, n);
     // 11/20 서리 앉은 이름: 글자 윗머리(위 두 귀퉁이)는 하얀 서리 쪽으로, 아래는 얼음빛 그라데이션 그대로
     if (c.kind === "fx" && c.fx === "frost") {

@@ -2,6 +2,7 @@ import * as Phaser from "phaser";
 import { MAP_WIDTH, mapHeight } from "@tomb/protocol";
 import { bridge } from "../bridge";
 import { CAMERA_FOLLOW_OFFSET_Y, CAMERA_LERP, LS_ZOOM } from "../config";
+import { arenaFrameZoom, frameBounds, type ArenaViewBox } from "../arena/arenaCamera";
 import { approach, cameraBounds, clampZoom, defaultZoom, fitMinZoom, parseStoredZoom, pinchZoom, snapZoom, stepZoom } from "./cameraMath";
 
 // 카메라: 캐릭터를 lerp로 따라가고 맵 경계에서 멈춘다.
@@ -12,6 +13,8 @@ import { approach, cameraBounds, clampZoom, defaultZoom, fitMinZoom, parseStored
 //  - cinematic({x,y,zoom}): 모닥불 불멍 같은 연출 구도. 추적·드래그·휠·핀치를 잠시 멈추고 천천히 그 자리로 미끄러진다.
 //    cinematic(null)이면 원래 줌으로 돌아가며 캐릭터를 다시 따라간다 (연출 줌은 저장하지 않는다)
 //  - setAccent(k): 14번 물속·그네 연출 — 고른 줌에 k배를 살짝 곱한다 (천천히, 저장하지 않음, 연출 구도 중엔 1)
+//  - 12/3 frame(box): 폰 눈싸움 선수 — 경기장이 한 화면에 들어오게 멀리 보고 카메라를 그 상자에 묶는다 (휠·핀치 줌은 쉰다, 줌은 저장하지 않음).
+//    frame(null)이면 들어갈 때의 줌·맵 경계로 돌아간다
 //  - 11/19 촬영 모드(bridge photo:mode): 왼클릭·한 손가락으로 끌어도 둘러보기, 탭은 받지 않는다. 줌은 저장하지 않고 끝나면 원래 줌·추적으로
 // 입력은 Phaser 입력 시스템이 아닌 캔버스 DOM 포인터 이벤트로 직접 받는다 (오버레이 클릭과 섞이지 않게).
 
@@ -64,6 +67,8 @@ export class CameraRig {
   private accentGoal = 1;
   /** 11/19 촬영 모드 중이면 들어갈 때의 줌 (끝나면 돌아간다), 아니면 null */
   private photo: { zoom: number } | null = null;
+  /** 12/3 폰 눈싸움 경기 구도 (상자 · 들어갈 때의 줌), 아니면 null */
+  private framed: { box: ArenaViewBox; zoom: number } | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -103,7 +108,8 @@ export class CameraRig {
   resized(): void {
     if (this.camGone()) return;
     const cam = this.cam;
-    const eff = Math.max(this.fitMin(), this.zoom * this.accent);
+    if (this.framed) this.zoom = this.target = arenaFrameZoom(cam.width, cam.height, this.framed.zoom, this.framed.box);
+    const eff = this.effZoom();
     if (cam.zoom !== eff) cam.setZoom(eff);
     this.applyBounds();
     if (!this.following || this.cine) return;
@@ -143,13 +149,23 @@ export class CameraRig {
     this.applyBounds();
   }
 
+  /** 그릴 줌: 맵 맞춤 최소 줌 · 14번 연출 배율 (경기 구도 중엔 구도 줌 그대로) */
+  private effZoom(): number {
+    return this.framed ? this.zoom : Math.max(this.fitMin(), this.zoom * this.accent);
+  }
+
   applyBounds(): void {
+    if (this.framed) {
+      const f = frameBounds(this.cam.width / this.cam.zoom, this.cam.height / this.cam.zoom, this.framed.box, this.mapW, this.mapH);
+      this.cam.setBounds(f.x, f.y, f.w, f.h);
+      return;
+    }
     const b = cameraBounds(this.cam.width / this.cam.zoom, this.cam.height / this.cam.zoom, this.mapW, this.mapH + this.padBottom);
     this.cam.setBounds(b.x, b.y, b.w, b.h);
   }
 
   zoomBy(delta: number): void {
-    if (this.cine) return;
+    if (this.cine || this.framed) return;
     // 11/16 맵에 맞춘 최소 줌보다 더 멀리 있던 목표면 거기서부터 한 칸
     this.target = stepZoom(Math.max(this.target, delta > 0 ? this.fitMin() : 0), delta);
     this.persist();
@@ -224,6 +240,31 @@ export class CameraRig {
     this.emitState();
   }
 
+  /** 12/3 폰 눈싸움 경기 구도 켜기(box)·끄기(null). 끄면 들어갈 때의 줌으로 천천히 돌아간다 */
+  frame(box: ArenaViewBox | null): void {
+    if (this.camGone()) {
+      this.framed = null;
+      return;
+    }
+    if (box) {
+      if (this.framed) return;
+      this.pinch = null;
+      this.framed = { box, zoom: this.target };
+      this.target = arenaFrameZoom(this.cam.width, this.cam.height, this.target, box);
+      this.applyBounds();
+      this.emitState();
+      return;
+    }
+    if (!this.framed) return;
+    const zoom = this.framed.zoom;
+    this.framed = null;
+    this.pinch = null;
+    this.target = zoom;
+    this.applyBounds();
+    this.recenter();
+    this.emitState();
+  }
+
   /** 14번: 물속·그네에서 살짝 확대 (1 = 원래대로). 매 프레임 불러도 된다 */
   setAccent(k: number): void {
     this.accentGoal = Number.isFinite(k) ? Math.max(1, Math.min(1.3, k)) : 1;
@@ -263,7 +304,7 @@ export class CameraRig {
       if (Math.abs(this.accent - ag) < 0.002) this.accent = ag;
     }
     // 11/16 화면이 맵보다 크면(큰 모니터) 맵 밖 빈 곳이 안 보이게 그만큼 가까이 (마을·캠핑장·바닷가 모두)
-    const eff = Math.max(this.fitMin(), this.zoom * this.accent);
+    const eff = this.effZoom();
     if (cam.zoom !== eff) {
       cam.setZoom(eff);
       this.applyBounds();
@@ -422,8 +463,8 @@ export class CameraRig {
     this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     this.capture(e.pointerId);
     if (this.touches.size === 1 && !this.photo) this.tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
-    if (this.touches.size === 2) {
-      this.tap = null;
+    if (this.touches.size === 2) this.tap = null;
+    if (this.touches.size === 2 && !this.framed) {
       const [a, b] = [...this.touches.values()];
       this.pinch = {
         dist: Math.hypot(a.x - b.x, a.y - b.y),

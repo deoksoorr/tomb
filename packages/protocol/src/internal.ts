@@ -2,6 +2,7 @@ import { ROOM_ID_RE } from "./constants";
 import { HOMES_ZONES, MEGA_PIN_MAX, type HomesZone } from "./events";
 import { FRIEND_KEY_RE, FRIEND_MAX, WHERE_MAX_IDS } from "./friends";
 import { hmacSign, hmacVerify } from "./token";
+import { parseArenaResultBody, parseArenaStartBody, type ArenaResultBody, type ArenaStartBody } from "./arena";
 import { CONN_LOG_BATCH, MAINT_MSG_MAX, isUnknownConnKind, parseConnWire, type ConnLogWire } from "./maint";
 
 // 47번: Vercel(웹 서버) → 실시간 서버 내부 요청 서명. 브라우저를 거치지 않는 서버끼리의 호출이라
@@ -21,6 +22,9 @@ import { CONN_LOG_BATCH, MAINT_MSG_MAX, isUnknownConnKind, parseConnWire, type C
 //  - POST {웹}/api/internal/conn-log { op: "connLog", rows, exp } → 11/26 로비가 모은 접속 기록(들어옴·나감)을 한 번에 넘긴다 (maint.ts). 11/28 탈것·좌대 줄 "r"
 // 11/26 집 바뀜 알림:
 //  - POST /internal/homes { ch, zone, v, exp }            → 그 채널에 「이 구역 집 목록이 바뀌었다」(분양·외관·디자인·앞마당·넓히기) 한 줄 — 화면이 다시 받는다
+// 12/3 눈싸움 배틀존 (실시간 서버 → 웹 /api/internal/arena, arena.ts):
+//  - POST {웹}/api/internal/arena { op: "arenaStart", …ArenaStartBody, exp }   → 경기 시작 직전 (포인트 걸기면 두 사람 포인트를 Lua 하나로 맡긴다). 답 ArenaStartResult
+//  - POST {웹}/api/internal/arena { op: "arenaResult", …ArenaResultBody, exp } → 경기 끝 (같은 id는 한 번만 정산). 답 ArenaResultReply
 // 11/26 점검 모드:
 //  - POST /internal/maint { on, msg, until, skip, exp }   → 점검 시작·끝 (로비 DO에 저장, 시작이면 운영자 빼고 모두 4013으로 끊는다)
 
@@ -53,7 +57,10 @@ export type InternalMaint = { op: "maint"; on: boolean; msg: string; until: numb
 export type InternalConnLog = { op: "connLog"; rows: ConnLogWire[]; exp: number };
 /** 11/26 집 목록 바뀜 (웹이 저장한 뒤). v = 바뀐 시각(ms) — 같은 채널 화면들이 같은 주소(&v=)로 다시 받아 CDN이 한 번만 서버에 묻게 */
 export type InternalHomes = { op: "homes"; ch: number; zone: HomesZone; v: number; exp: number };
-export type InternalRequest = InternalKick | InternalPeer | InternalMe | InternalWhere | InternalHello | InternalSay | InternalPin | InternalOnline | InternalPeople | InternalLotteryDraw | InternalMaint | InternalConnLog | InternalHomes;
+/** 12/3 실시간 서버 → 웹: 눈싸움 경기 시작 직전·끝 (arena.ts). 웹만 받는다 */
+export type InternalArenaStart = { op: "arenaStart"; exp: number } & ArenaStartBody;
+export type InternalArenaResult = { op: "arenaResult"; exp: number } & ArenaResultBody;
+export type InternalRequest = InternalKick | InternalPeer | InternalMe | InternalWhere | InternalHello | InternalSay | InternalPin | InternalOnline | InternalPeople | InternalLotteryDraw | InternalMaint | InternalConnLog | InternalHomes | InternalArenaStart | InternalArenaResult;
 /** 마을 공지 한 줄 최대 길이 (확성기 60자보다 넉넉히 — 시스템이 만든 문장이라 서명만 확인한다) */
 export const INTERNAL_SAY_MAX = 200;
 const SAY_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -157,6 +164,14 @@ export async function verifyInternal(
     if (typeof r.zone !== "string" || !(HOMES_ZONES as readonly string[]).includes(r.zone)) return null;
     if (typeof r.v !== "number" || !Number.isInteger(r.v) || r.v <= 0) return null;
     return { op: "homes", ch, zone: r.zone as HomesZone, v: r.v, exp: r.exp };
+  }
+  if (r.op === "arenaStart") {
+    const b = parseArenaStartBody(r);
+    return b ? { op: "arenaStart", ...b, exp: r.exp } : null;
+  }
+  if (r.op === "arenaResult") {
+    const b = parseArenaResultBody(r);
+    return b ? { op: "arenaResult", ...b, exp: r.exp } : null;
   }
   if (r.op === "peer") {
     if (typeof r.sid !== "number" || !Number.isInteger(r.sid) || r.sid < 0) return null;

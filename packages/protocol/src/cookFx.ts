@@ -8,8 +8,8 @@ export type CookFx = { i: string; u: number };
 
 /** 동시에 최대 (웹 lib/cooking COSMETIC_MAX와 같다) */
 export const COOK_FX_MAX = 4;
-/** 증서·토큰의 끝나는 시각 상한 (가장 긴 전설 60분 × 칭호 +30% 여유) */
-export const COOK_FX_MAX_MS = 80 * 60_000;
+/** 증서·토큰의 끝나는 시각 상한 (12/3 가장 긴 전설 코스 「용궁 잔치」 90분 × 칭호 +30% 여유 ≈ 117분 → 120분. 웹보다 실시간 서버를 먼저 배포) */
+export const COOK_FX_MAX_MS = 120 * 60_000;
 
 const ID_RE = /^(color|size|aura|foot|head|name|walk|fun)\.[A-Za-z]{1,16}$/;
 export const isCookFxId = (v: unknown): v is string => typeof v === "string" && ID_RE.test(v);

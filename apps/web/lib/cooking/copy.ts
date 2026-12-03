@@ -34,6 +34,9 @@ export const buffNamesText = (foodId: string): string =>
 /** 그 요리를 먹으면 걸리는 버프의 한 문장 설명 (여럿이면 첫 버프 — 1차 요리는 모두 버프 하나) */
 export const descOf = (foodId: string): string => buffDesc(buffsOfFood(foodId)[0] ?? "");
 
+/** 12/3 버프마다 한 문장 (코스 요리처럼 버프가 여럿일 때 — 설명이 없는 버프는 뺀다) */
+export const descsOf = (foodId: string): string[] => buffsOfFood(foodId).map((id) => buffDesc(id)).filter((d) => !!d);
+
 /** 「고등어 숯불구이 ×2 획득」 */
 export const gotLine = (foodId: string, n: number): string => `${foodName(foodId)} ×${n} 획득`;
 
@@ -54,7 +57,8 @@ export type ResultCopy = {
   count: number;
 };
 
-type R = Pick<CookResponse, "outcome" | "recipe" | "food" | "got" | "lost" | "kept" | "isNew" | "gainedXp" | "batch"> & Partial<Pick<CookResponse, "xpLeft">>;
+/** course = 12/3 코스 요리 결과 (코스 id) */
+type R = Pick<CookResponse, "outcome" | "recipe" | "food" | "got" | "lost" | "kept" | "isNew" | "gainedXp" | "batch"> & Partial<Pick<CookResponse, "xpLeft">> & { course?: string };
 
 /** 12/2 이 요리로 오늘 경험치를 다 받아 이번엔 0 */
 const xpCapped = (r: R) => r.gainedXp <= 0 && r.xpLeft === 0;
@@ -65,7 +69,7 @@ export function resultCopy(r: R): ResultCopy {
   const o: CookOutcome = r.outcome;
   // 12/2 숙련도 없앰: 경험치만 한 줄 (하루 다 받았으면 「경험치 오늘 다 받음」)
   meta.push(xpCapped(r) ? "경험치 오늘 다 받음" : `경험치 +${r.gainedXp}`);
-  if (r.isNew) meta.push("새 레시피 발견!");
+  if (r.isNew) meta.push(r.course ? "새 코스 완성!" : "새 레시피 발견!");
   if (r.lost) meta.push(`요리 칸이 모자라 ×${r.lost} 못 담음`);
   const kept = r.batch?.kept ? Object.entries(r.batch.kept) : r.kept ? [[r.kept, 1] as const] : [];
   if (kept.length) meta.push(`${kept.map(([id, n]) => `${speciesById(id)?.name ?? id} ×${n}`).join(" · ")} 남음`);

@@ -1,7 +1,7 @@
 import { nanoid } from "nanoid";
 import { afterAll, expect, it } from "vitest";
 import type { ForageStore } from "../forage/store";
-import type { CookOp, CookStore } from "./store";
+import type { CookOp, CookStore, CourseOp } from "./store";
 
 // 요리 저장소 계약: MemoryCookStore·RedisCookStore가 똑같이 지켜야 하는 동작 (store.test.ts가 두 구현에 돌린다).
 // 재료는 같은 연결의 채집 저장소(가방)에 넣어 두고 요리하기가 함께 뺀다.
@@ -16,6 +16,22 @@ const op = (x: One = {}): CookOp => {
   const toFood = out === base.food && base.food !== base.burnt;
   return { ...base, xpKey: base.recipe || "mystery", addFood: toFood ? gain : 0, addBurnt: toFood ? 0 : gain, crafts: base.recipe ? 1 : 0, oks: success ? 1 : 0, room: { food: 1, burnt: 1, total: 1 } };
 };
+
+/** 12/3 코스 한 번 (r_a·r_b·r_c 하나씩 → c_t, 실패면 x_course) */
+const course = (x: Partial<CourseOp> = {}): CourseOp => ({
+  day: DAY,
+  course: "c_t",
+  take: { r_a: 1, r_b: 1, r_c: 1 },
+  food: "c_t",
+  burnt: "x_course",
+  success: true,
+  xp: 3,
+  xpKey: "c_t",
+  xpCap: 5,
+  perKind: 20,
+  total: 100,
+  ...x,
+});
 
 export function cookContract(make: () => { cook: CookStore; forage: ForageStore }, cleanup?: (ids: string[]) => Promise<void>) {
   const { cook, forage } = make();
@@ -33,7 +49,7 @@ export function cookContract(make: () => { cook: CookStore; forage: ForageStore 
 
   it("빈 계정은 빈 요리 칸·0 경험치·버프 없음", async () => {
     const a = acct();
-    expect(await cook.snapshot(a)).toEqual({ food: {}, stat: { xp: 0, crafts: {}, made: {}, first: {}, burntEaten: 0 }, buffs: null, today: {} });
+    expect(await cook.snapshot(a)).toEqual({ food: {}, stat: { xp: 0, crafts: {}, made: {}, first: {}, burntEaten: 0 }, buffs: null, today: {}, orders: [] });
     expect((await cook.snapshot(a, DAY)).today).toEqual({});
     expect(await cook.buffs(a)).toBeNull();
   });
@@ -180,5 +196,83 @@ export function cookContract(make: () => { cook: CookStore; forage: ForageStore 
     expect((await cook.snapshot(a)).food).toEqual({});
     await cook.restoreFood(a, { r_chubfry: 5 }, 3);
     expect((await cook.snapshot(a)).food).toEqual({ r_chubfry: 3 });
+  });
+
+  it("12/3 코스: 요리 칸에서 요리를 하나씩 빼고 코스를 넣고, 만든 수·경험치·처음 성공한 날을 코스 id로 남긴다", async () => {
+    const a = acct();
+    await cook.restoreFood(a, { r_a: 1, r_b: 2, r_c: 1 }, 20);
+    expect(await cook.course(a, course())).toEqual({ status: "ok", got: 1, gotBurnt: 0, isNew: true, xp: 3, gained: 3, today: 1 });
+    const s = await cook.snapshot(a, DAY);
+    expect(s.food).toEqual({ r_b: 1, c_t: 1 });
+    expect(s.stat).toEqual({ xp: 3, crafts: { c_t: 1 }, made: { c_t: 1 }, first: { c_t: DAY }, burntEaten: 0 });
+    expect(s.today).toEqual({ c_t: 1 });
+  });
+
+  it("12/3 코스 실패: 요리는 빠지고 탄 코스 하나, 경험치는 오르지만 성공 수·도감은 그대로", async () => {
+    const a = acct();
+    await cook.restoreFood(a, { r_a: 1, r_b: 1, r_c: 1 }, 20);
+    expect(await cook.course(a, course({ success: false }))).toEqual({ status: "ok", got: 0, gotBurnt: 1, isNew: false, xp: 3, gained: 3, today: 1 });
+    expect(await cook.snapshot(a)).toMatchObject({ food: { x_course: 1 }, stat: { crafts: { c_t: 1 }, made: {}, first: {} } });
+  });
+
+  it("12/3 코스: 요리가 하나라도 모자라면 bag — 요리 칸·기록 그대로", async () => {
+    const a = acct();
+    await cook.restoreFood(a, { r_a: 1, r_b: 1 }, 20);
+    expect(await cook.course(a, course())).toEqual({ status: "bag" });
+    expect(await cook.snapshot(a, DAY)).toMatchObject({ food: { r_a: 1, r_b: 1 }, stat: { xp: 0, crafts: {} }, today: {} });
+  });
+
+  it("12/3 코스 자리: 코스·탄 코스 칸이 perKind면 full (결과와 상관없이), 전체는 들어간 요리를 빼고 하나 넣을 자리", async () => {
+    const a = acct();
+    await cook.restoreFood(a, { r_a: 2, r_b: 2, r_c: 2, x_course: 2 }, 20);
+    expect(await cook.course(a, course({ perKind: 2 }))).toEqual({ status: "full" });
+    expect(await cook.course(a, course({ success: true, perKind: 2, burnt: "x_other" }))).toMatchObject({ status: "ok", got: 1 });
+    // 지금 r_a·r_b·r_c 하나씩 + x_course 2 + c_t 1 = 6 → 셋을 빼고 하나 넣으면 4
+    expect(await cook.course(a, course({ total: 3 }))).toEqual({ status: "full" });
+    expect(await cook.course(a, course({ total: 4 }))).toMatchObject({ status: "ok", got: 1 });
+    expect((await cook.snapshot(a)).food).toEqual({ x_course: 2, c_t: 2 });
+  });
+
+  it("12/3 코스 하루 경험치: 같은 날 같은 코스는 xpCap번째까지만", async () => {
+    const a = acct();
+    await cook.restoreFood(a, { r_a: 3, r_b: 3, r_c: 3 }, 20);
+    const gains = [];
+    for (let i = 0; i < 3; i++) {
+      const r = await cook.course(a, course({ xpCap: 2 }));
+      gains.push(r.status === "ok" ? r.gained : -1);
+    }
+    expect(gains).toEqual([3, 3, 0]);
+    expect((await cook.stat(a)).xp).toBe(6);
+  });
+
+  it("12/3 코스를 동시에 여러 번 눌러도 가진 요리만큼만 만든다", async () => {
+    const a = acct();
+    await cook.restoreFood(a, { r_a: 2, r_b: 2, r_c: 2 }, 20);
+    const rs = await Promise.all(Array.from({ length: 5 }, () => cook.course(a, course())));
+    expect(rs.filter((r) => r.status === "ok")).toHaveLength(2);
+    expect(rs.filter((r) => r.status === "bag")).toHaveLength(3);
+    expect((await cook.snapshot(a)).food).toEqual({ c_t: 2 });
+  });
+
+  it("12/3 오늘의 주문: 그 요리 하나를 빼고 낸 것으로 적는다 — 같은 날 같은 주문은 한 번, 요리가 없으면 none, 날마다 따로", async () => {
+    const a = acct();
+    await cook.restoreFood(a, { r_a: 3 }, 20);
+    expect(await cook.deliverOrder(a, DAY, 0, "r_a")).toBe("ok");
+    expect(await cook.deliverOrder(a, DAY, 0, "r_a")).toBe("done");
+    expect(await cook.deliverOrder(a, DAY, 2, "r_b")).toBe("none");
+    expect(await cook.deliverOrder(a, DAY, 2, "r_a")).toBe("ok");
+    expect(await cook.snapshot(a, DAY)).toMatchObject({ food: { r_a: 1 }, orders: [0, 2] });
+    expect((await cook.snapshot(a)).orders).toEqual([]);
+    expect(await cook.deliverOrder(a, "20261202", 0, "r_a")).toBe("ok");
+    expect((await cook.snapshot(a, "20261202")).orders).toEqual([0]);
+    expect((await cook.snapshot(a)).food).toEqual({});
+  });
+
+  it("12/3 오늘의 주문을 동시에 눌러도 한 번만", async () => {
+    const a = acct();
+    await cook.restoreFood(a, { r_a: 5 }, 20);
+    const rs = await Promise.all(Array.from({ length: 5 }, () => cook.deliverOrder(a, DAY, 1, "r_a")));
+    expect(rs.filter((r) => r === "ok")).toHaveLength(1);
+    expect((await cook.snapshot(a)).food).toEqual({ r_a: 4 });
   });
 }

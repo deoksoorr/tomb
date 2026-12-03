@@ -3,7 +3,7 @@
 import CookDex from "../cook/CookDex";
 import { cookStore, useCook } from "../cook/cookStore";
 import { RECIPES } from "@/lib/cooking/catalog";
-import { foundCount } from "@/lib/cooking/view";
+import { bookRecipes, foundCount } from "@/lib/cooking/view";
 import { useEffect, useId, useState } from "react";
 import { errorMessage } from "@/lib/api";
 import {
@@ -235,7 +235,7 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
               >
                 <span className={s.dexTabName}>요리</span>
                 <span className={s.dexTabCount}>
-                  {cookFound}/{RECIPES.length}
+                  {cookFound}/{cookState ? bookRecipes(cookState.first).length : RECIPES.filter((r) => !r.secret).length}
                 </span>
               </button>
             )}

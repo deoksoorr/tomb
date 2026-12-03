@@ -212,6 +212,14 @@ export const TITLE_PERK_GROUP: Readonly<Record<TitleId, PerkGroup>> = {
   t_cook500: "cook",
   t_cook1200: "cook",
   t_cook3000: "cook",
+  // 12/3 눈싸움 배틀존: 승수 칭호는 이동 속도만 (부계정 몰아 이기기로 능력을 따지 못하게), 지난주 1~3위는 주간 1위처럼 1위·명예
+  t_arena10: "none",
+  t_arena50: "none",
+  t_arena200: "none",
+  t_arena1000: "none",
+  t_arenaW1: "champ",
+  t_arenaW2: "champ",
+  t_arenaW3: "champ",
 };
 
 /** 칭호 능력 한 벌 (갈래가 아닌 칸은 0). 서버(보상·확률)와 화면(속도·표시)이 같이 쓴다 */
@@ -287,7 +295,7 @@ export function perkOf(group: PerkGroup, grade: TitleGrade): TitlePerk {
   };
 }
 
-export type TitleGroup = "dex" | "hunt" | "life" | "fish" | "cook" | "look" | "champ" | "house" | "town";
+export type TitleGroup = "dex" | "hunt" | "life" | "fish" | "cook" | "look" | "champ" | "arena" | "house" | "town";
 export const TITLE_GROUP_NAMES: Record<TitleGroup, string> = {
   dex: "도감",
   hunt: "사냥",
@@ -296,10 +304,11 @@ export const TITLE_GROUP_NAMES: Record<TitleGroup, string> = {
   life: "출석·접속",
   look: "꾸미기",
   champ: "주간 1위",
+  arena: "눈싸움",
   house: "내 집",
   town: "이웃",
 };
-export const TITLE_GROUPS: readonly TitleGroup[] = ["dex", "hunt", "fish", "cook", "life", "look", "champ", "house", "town"];
+export const TITLE_GROUPS: readonly TitleGroup[] = ["dex", "hunt", "fish", "cook", "life", "look", "champ", "arena", "house", "town"];
 
 /**
  * 진행 수치 (서버 lib/titlesServer가 센다). 단위: 레벨·마리·종·일·점, stay = 머문 기록 수(10분씩), big = 가장 큰 물고기 mm,
@@ -375,6 +384,8 @@ export type TitleMetric =
   | "cookXp"
   | "cookChef"
   | "cookStar"
+  // 12/3 눈싸움 센 승 (같은 상대와 하루 5판 안의 승 — titles:stats arenaW, lib/arena)
+  | "arenaW"
   | `dex_${DexCat}`;
 
 export type TitleDef = {
@@ -528,6 +539,11 @@ const STEP_ROWS: readonly StepRow[] = [
     ["t_ssLounge", "VIP 라운지", "mythic", "「호텔 라운지」 다섯 점을 함께 입으면", "ssLounge", 1, "look"],
     ["t_ssYacht", "요트 클럽 회원", "mythic", "「요트 클럽」 다섯 점을 함께 입으면", "ssYacht", 1, "look"],
     ["t_ssVip", "셀렉트숍 VIP", "mythic", "셀렉트숍 네 벌 칭호(런웨이 모델 · 파우더 데이 · VIP 라운지 · 요트 클럽 회원)를 모두 얻으면", "ssVip", 1, "look"],
+    // 12/3 눈싸움 배틀존 승수 (lib/arena/rules ARENA_WIN_TITLES — 같은 상대와 하루 5판 안의 승만 센다)
+    ["t_arena10", "눈밭 망나니", "bronze", "눈싸움에서 모두 합쳐 10번 이기면 (같은 상대에게 이긴 건 하루 5번까지 세요)", "arenaW", 10, "arena"],
+    ["t_arena50", "눈싸움 야차", "silver", "눈싸움 50승", "arenaW", 50, "arena"],
+    ["t_arena200", "설원의 저승사자", "gold", "눈싸움 200승", "arenaW", 200, "arena"],
+    ["t_arena1000", "눈보라 염라대왕", "legend", "눈싸움 1,000승", "arenaW", 1000, "arena"],
 ];
 /** 12/1 요리 칭호 (lib/cooking/catalog COOK_TITLES — 이름·등급·조건은 거기 한 곳). 경험치만 보는 셋은 cookXp, 함께 조건이 있는 둘은 1/0 */
 const COOK_ROWS: readonly StepRow[] = COOK_TITLES.map((t) => [
@@ -577,6 +593,14 @@ const CHAIR_ROWS: readonly (readonly [TitleId, string, string, TitleGrade])[] = 
 ];
 const CHAIR_OF = new Map(CHAIR_ROWS.map((r) => [r[0], r]));
 
+/** 12/3 눈싸움 주간 1~3위 칭호 (지난주 센 승 순위 — 다음 정리 때까지 한 주 동안 빌려 준다, 서버가 TitleFacts.timed로 알린다. lib/arena/rules ARENA_WEEK_PRIZES) */
+const ARENA_WEEK_ROWS: readonly (readonly [TitleId, string, string, TitleGrade])[] = [
+  ["t_arenaW1", "지난주 눈싸움 대마왕", "지난주 눈싸움 승 수 1위 (이번 주 한 주 동안)", "gold"],
+  ["t_arenaW2", "지난주 눈싸움 야차왕", "지난주 눈싸움 승 수 2위 (이번 주 한 주 동안)", "silver"],
+  ["t_arenaW3", "지난주 눈싸움 도깨비", "지난주 눈싸움 승 수 3위 (이번 주 한 주 동안)", "bronze"],
+];
+const ARENA_WEEK_OF = new Map(ARENA_WEEK_ROWS.map((r) => [r[0], r]));
+
 function def(id: TitleId): TitleDef {
   const dex = DEX_OF[id];
   if (dex) {
@@ -600,6 +624,8 @@ function def(id: TitleId): TitleDef {
   if (tm) return { id, name: tm[1], group: "fish", grade: tm[2], how: tm[3], transient: true, timed: true };
   const ch = CHAIR_OF.get(id);
   if (ch) return { id, name: ch[1], group: "champ", grade: ch[3], how: ch[2], transient: true, timed: true };
+  const aw = ARENA_WEEK_OF.get(id);
+  if (aw) return { id, name: aw[1], group: "arena", grade: aw[3], how: aw[2], transient: true, timed: true };
   return { id, name: id, group: "dex", grade: "bronze", how: "" };
 }
 

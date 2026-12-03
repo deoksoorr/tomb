@@ -3,8 +3,7 @@ import {
   BUMPER_GATE,
   CAMPFIRES,
   DOCK_DECK,
-  DUCK_DOCK,
-  DUCK_DOCK_DECK,
+  DUCK_POND,
   FERRY_DOCK,
   FURNITURE,
   GRAVE_AREAS,
@@ -74,9 +73,11 @@ import { lotteryColliders, lotteryInteractables } from "./lotteryKiosk";
 import { FURN_STALL, SEASON_STALL, seasonStallColliders, seasonStallInteractables } from "./seasonStallLayout";
 import { MUNGNYANG_SELLER, mungnyangColliders, mungnyangInteractables } from "./mungnyangLayout";
 import { OFFICE_STALL, officeColliders, officeInteractables } from "./officeStallLayout";
+import { managerColliders, managerInteractables } from "./managerLayout";
 import { OFFICE_STALL_H, OFFICE_STALL_W } from "../sprites/officeSeller";
 import { TOWER_H, TOWER_W } from "../tower/towerArt";
 import { LIGHTHOUSE, lighthouseArtRects, lighthouseColliders, lighthouseInteractables } from "../lighthouse/lighthouseLayout";
+import { ARENA_LANDMARK, arenaColliders, inArenaPen, inArenaYard } from "../arena/arenaLayout";
 
 // 정적 맵 배치 (순수 데이터). 좌석·스폰·특별한 장소·강·연못·필지·묘역 좌표는 packages/protocol/src/world.ts가 원본이고,
 // 여기서는 그 사이를 채우는 나무·석등·오래된 묘비·철책·촛불·안개·종루·납골당 등 소품과 바닥 종류, 물(강·호수·연못), 물살, 충돌, 상호작용 대상을 정한다.
@@ -140,8 +141,8 @@ export const RIVER_CURRENT = 14;
 
 /** 다리 판자 (물이 아닌 곳) */
 export const BRIDGE_DECKS: readonly Rect[] = BRIDGES.map((b) => ({ x: b.x - b.w / 2, y: b.y0, w: b.w, h: b.y1 - b.y0 }));
-/** 물 위에 놓인 걸을 수 있는 판자 (다리·나루터·낚시 잔교) */
-export const DECKS: readonly Rect[] = [...BRIDGE_DECKS, DOCK_DECK, ...PIERS, DUCK_DOCK_DECK];
+/** 물 위에 놓인 걸을 수 있는 판자 (다리·나루터·낚시 잔교). 12/3 오리배 선착장은 연못과 함께 없앴다 */
+export const DECKS: readonly Rect[] = [...BRIDGE_DECKS, DOCK_DECK, ...PIERS];
 
 type Seg = { ax: number; ay: number; dx: number; dy: number; len2: number; len: number };
 const SEGS: readonly Seg[] = RIVER_PATH.slice(1).map((b, i) => {
@@ -374,7 +375,7 @@ export const HAMMOCKS: readonly { x: number; y: number }[] = [
   { x: 548, y: 456 },
   { x: 892, y: 456 },
   { x: 244, y: 84 }, // 11/19 언덕 서쪽이 옛 묘역이 되어 별 보기 마당 북쪽으로
-  { x: 560, y: 992 },
+  // (12/3 오리 연못 남쪽 둑 해먹 560,992는 눈싸움장 울타리 안이라 뺐다)
 ];
 /** 그네 (받침 가운데) */
 export const SWINGS: readonly { x: number; y: number }[] = [
@@ -393,6 +394,25 @@ export const PLAZA_WELL = { x: 616, y: 140 } as const;
 export const BELL = { x: 464, y: 300 } as const;
 /** @deprecated 납골당은 버드나무 묘역과 함께 없어졌다 (그 자리는 동물원). 소품 종류 "crypt"는 그대로 그릴 수 있다 */
 export const CRYPT = { x: 336, y: 872 } as const;
+
+/** 예전 오리배 선착장 타는 자리 (12/3 없앴다 — 흩뿌리는 나무 자리가 바뀌지 않게 비우기만 한다) */
+const OLD_DUCK_DOCK = { x: 462, y: 822 } as const;
+/** 12/3 벤치 bX의 예전 좌석 (동물원 동문 밖 연못 둑 — 지금은 눈싸움장 구경 벤치). 흩뿌리는 나무 간격 판정만 */
+const OLD_BX_SEATS: readonly { x: number; y: number }[] = [
+  { x: 342, y: 990 },
+  { x: 366, y: 990 },
+];
+/** 12/3 오리 연못 둘레에서 뺀 손 소품 자리 (그리지도 막지도 않는다 — 흩뿌리는 나무 간격 판정만 예전처럼) */
+const OLD_POND_PROPS: readonly { kind: PropKind; x: number; y: number }[] = [
+  { kind: "hammock", x: 560, y: 992 },
+  { kind: "mist", x: 516, y: 998 },
+  { kind: "reeds", x: 338, y: 934 },
+  { kind: "reeds", x: 600, y: 940 },
+  { kind: "reeds", x: 354, y: 846 },
+  { kind: "lantern", x: 482, y: 792 },
+  { kind: "mushroom", x: 584, y: 830 },
+  { kind: "willow", x: 592, y: 990 },
+];
 
 /** 손으로 놓은 소품 (구역마다). 숲·풀밭 나무는 scatterProps()가 결정적으로 흩뿌린다 */
 const HAND_PROPS: readonly PropDef[] = [
@@ -499,17 +519,9 @@ const HAND_PROPS: readonly PropDef[] = [
   // ── 동물원 (예전 버드나무 묘역 자리) ── 울타리·우리·장식·사육사는 zoo/ZooView (배치는 zoo/zooLayout.ts)
   // ── 범퍼카장 (예전 다리 건너 묘역 자리) ── 링크·매표소·간판·조명은 bumper/BumperRide (배치는 bumper/bumperLayout.ts)
   // 11/16 링크가 마당 아래 귀퉁이까지 넓어져 귀퉁이 나무 둘은 뺐다 (버드나무는 연못 남동쪽 둑으로)
-  P("willow", 592, 990, 0),
-  // ── 안개 숲 · 오리 연못 (11/15: 안개 연못을 넓혔다 — 물 위 안개는 걷고 선착장 석등. 팻말·배는 BoatRide) ──
-  // 11/16 연못을 위아래로 더 넓혀 둑 갈대를 새 물가로 옮겼다
-  P("hammock", HAMMOCKS[3].x, HAMMOCKS[3].y),
-  P("mist", 516, 998, 0),
-  P("reeds", 338, 934, 0),
-  P("reeds", 600, 940, 1),
-  P("reeds", 354, 846, 1),
-  P("lantern", DUCK_DOCK_DECK.x + DUCK_DOCK_DECK.w + 10, DUCK_DOCK_DECK.y + 4),
+  // ── 안개 숲 (동물원 동쪽 울타리 옆) ── 12/3 오리 연못이 눈싸움장이 되며 연못 둘레 해먹·안개·갈대·선착장 석등·버섯·버드나무를 뺐다
+  // (경기장 그림·울타리·눈벽은 arena/ArenaView, 충돌은 arena/arenaLayout)
   P("mushroom", 326, 980, 0),
-  P("mushroom", 584, 830, 1),
   // ── 호박밭 (남동쪽 풀밭) ── 11/16 범퍼카장이 동쪽으로 넓어져 허수아비·호박을 모닥불 아래로 옮겼다
   P("scarecrow", 936, 960),
   P("pumpkin", 926, 986, 0),
@@ -568,6 +580,8 @@ const TALL_ART: readonly Rect[] = [
 function freeForProp(placed: readonly PropDef[], x: number, y: number, gap: number): boolean {
   if (x < WALL_THICKNESS + 10 || x > MAP_WIDTH - WALL_THICKNESS - 10 || y < WALL_THICKNESS + 30 || y > MAP_HEIGHT - TILE - 12) return false;
   if (inWaterBody(x, y, 10) || inWaterBody(x, y - 10, 4)) return false;
+  // 12/3 예전 오리 연못 자리(물이었던 곳)·눈싸움장 울타리 안은 비운다 — 연못을 메운 뒤에도 둘레 숲 나무 자리가 한 그루도 바뀌지 않게
+  if (ellipseD(DUCK_POND, x, y, 10) <= 1 || ellipseD(DUCK_POND, x, y - 10, 4) <= 1 || inArenaPen(x, y, 12)) return false;
   for (const d of DECKS) if (inRect(d, x, y, 14)) return false;
   if (inFishZone(x, y, 10)) return false; // 예전 납품 부두 자리 (버스 정류장 마당·호수 북동쪽 둑 — fishZone.ts)
   if (inSeaStop(x, y, 8)) return false; // 11/16 바닷가행 정류장·버스 길 (seaStop.ts — 예전 서쪽 모닥불 자리)
@@ -581,15 +595,17 @@ function freeForProp(placed: readonly PropDef[], x: number, y: number, gap: numb
   }
   if (!clearOfFences(x, y)) return false;
   for (const s of SEATS) if (Math.hypot(s.x - x, s.y - y) < (gap > 12 ? 30 : 22)) return false;
+  for (const s of OLD_BX_SEATS) if (Math.hypot(s.x - x, s.y - y) < (gap > 12 ? 30 : 22)) return false; // 12/3 벤치 bX가 구경 벤치로 옮겨 간 예전 자리
   for (const c of CAMPFIRES) if (Math.hypot(c.x - x, c.y - y) < (c.big ? 96 : 44)) return false;
   for (const l of HOUSE_LOTS) if (inRect({ x: l.x, y: l.y, w: HOUSE_LOT_W, h: HOUSE_LOT_H }, x, y, 6)) return false;
   if (inRect(REST_PLAZA, x, y, 10) || inRect(WHARF_YARD, x, y, 10)) return false; // 11/15 쉼터 광장·버스 정류장 마당
   for (const p of placed) if (Math.hypot(p.x - x, p.y - y) < (isTree(p.kind) ? gap : 12)) return false;
   for (const p of HAND_PROPS) if (Math.hypot(p.x - x, p.y - y) < (isTree(p.kind) || p.kind === "hammock" || p.kind === "swing" || p.kind === "crypt" || p.kind === "mat" || p.kind === "oldGrave" ? gap : 14)) return false;
+  for (const p of OLD_POND_PROPS) if (Math.hypot(p.x - x, p.y - y) < (isTree(p.kind) || p.kind === "hammock" ? gap : 14)) return false; // 12/3 예전 오리 연못 둘레 소품 자리
   for (const p of OLD_B_PROPS) if (Math.hypot(p.x - x, p.y - y) < (isTree(p.kind) || p.kind === "oldGrave" ? gap : 14)) return false; // 11/16 예전 다리 건너 묘역 소품 자리
   for (const k of RIDE_KEEPOUT) if (Math.hypot(k.x - x, k.y - y) < k.r) return false; // 50번 광장 놀거리 (rides.ts)
   for (const k of SKY_KEEPOUT) if (Math.hypot(k.x - x, k.y - y) < k.r) return false; // 관람차·열기구 출발장 (skyRides.ts)
-  for (const p of [SHOP, HOUSING_OFFICE, HUNT_SIGN, SHRINE, TELESCOPE, TELESCOPE_2, FERRY_DOCK, DUCK_DOCK, WISH_FOUNTAIN]) if (Math.hypot(p.x - x, p.y - y) < 44) return false;
+  for (const p of [SHOP, HOUSING_OFFICE, HUNT_SIGN, SHRINE, TELESCOPE, TELESCOPE_2, FERRY_DOCK, OLD_DUCK_DOCK, WISH_FOUNTAIN]) if (Math.hypot(p.x - x, p.y - y) < 44) return false;
   for (const r of TALL_ART) if (inRect(r, x, y, 8)) return false; // 11/20 야근 빌딩·문대리 카트·판교의 등대 그림 뒤에 나무가 숨거나 걸치지 않게
   if (Math.hypot(HUNT_GATE.x - x, HUNT_GATE.y - y) < 50) return false;
   for (const r of BUMPER_KEEPOUT) if (inRect(r, x, y)) return false; // 11/16 범퍼카장 간판 앞 · 호박밭 가는 틈
@@ -608,7 +624,7 @@ function treeKind(u: number): PropKind {
 
 function buildProps(): PropDef[] {
   const out: PropDef[] = [];
-  // 안개 숲 (오리 연못 둘레): 빽빽하고 으스스하게 (11/16 연못이 넓어져 둑 둘레만 남는다)
+  // 안개 숲 (예전 오리 연못 둘레): 빽빽하고 으스스하게 (11/16 연못이 넓어져 둑 둘레만 남는다. 12/3 연못 자리는 눈싸움장)
   scatter(out, { x: 308, y: 790, w: 296, h: 214 }, 18, 21, forestKind, 22);
   // 별 보기 마당 (11/19 언덕 동쪽 반만 — 서쪽은 옛 묘역)
   scatter(out, { x: 224, y: 48, w: 128, h: 176 }, 3, 41, (u) => (u < 0.45 ? "pine" : u < 0.75 ? "deadTree" : "bush"), 30);
@@ -623,7 +639,8 @@ function buildProps(): PropDef[] {
   // 광장 ↔ 주거 구역 사이, 정문 둘레
   scatter(out, { x: 930, y: 220, w: 42, h: 520 }, 6, 47, treeKind, 34);
   scatter(out, { x: 380, y: 196, w: 140, h: 80 }, 4, 51, treeKind, 30);
-  return out;
+  // 12/3 눈싸움장 바닥 그림 위 작은 버섯은 뺀다 (뽑은 뒤에 거른다 — 다른 나무 자리는 그대로)
+  return out.filter((p) => !(p.kind === "mushroom" && inArenaYard(p.x, p.y)));
 }
 
 /** 맵의 모든 정적 소품 (손으로 놓은 것 + 결정적으로 흩뿌린 것) */
@@ -803,7 +820,9 @@ export function staticColliders(): Rect[] {
   out.push(...seasonStallColliders()); // 11/21 계절 보따리상(북쪽 길 위)·가구 보따리상(버스 정류장 마당) 노점과 주인 (seasonStallLayout.ts)
   out.push(...mungnyangColliders()); // 11/19 분양사 보리(동물원 정문 왼쪽 풀밭) 몸통·간식 상자·방석 (mungnyangLayout.ts)
   out.push(...officeColliders()); // 11/20 총무팀 문대리(야근 빌딩 오른쪽 풀밭) 사무실 가구 카트·문대리 몸통 (officeStallLayout.ts)
+  out.push(...managerColliders()); // 12/3 마을 관리인(광장 큰 모닥불 동쪽) 발밑 몸통 (managerLayout.ts)
   out.push(...lighthouseColliders()); // 11/20 판교의 등대 돌 받침·전광판 다리 (lighthouse/lighthouseLayout.ts)
+  out.push(...arenaColliders()); // 12/3 눈싸움장 울타리·아치·게시판·눈벽·진지·더미 (arena/arenaLayout.ts)
   return out;
 }
 
@@ -1024,14 +1043,12 @@ export function groundKind(tx: number, ty: number): GroundKind {
   // 호수: 나루터 선착장 길 (마지막 골목에서), 낚시 잔교 길 (호박밭에서)
   if (between(tx, T(DOCK_DECK.x), T(DOCK_DECK.x + DOCK_DECK.w) - 1) && between(ty, LAST_STREET_TY + 1, T(DOCK_DECK.y))) return "dirt";
   if (ty === T(LAKE_PIER.y + LAKE_PIER.h / 2) && between(tx, T(LAKE_PIER.x) - 4, T(LAKE_PIER.x) - 1)) return "dirt";
-  // 11/15 오리배 선착장 길 (강 건너 오솔길에서 판자까지)
-  if (between(tx, T(DUCK_DOCK_DECK.x), T(DUCK_DOCK_DECK.x + DUCK_DOCK_DECK.w) - 1) && between(ty, SOUTH_PATH_TY + 1, T(DUCK_DOCK_DECK.y))) return "dirt";
   return "grass";
 }
 
 // ── 상호작용 오브젝트 (E/탭) ── WorldScene이 가장 가까운 것을 골라 안내 문구를 띄우고 상호작용한다.
 export type InteractKind = "tree" | "swing" | "hammock" | "bell" | "well" | "water" | "portal" | "door" | "lot" | "dock" | "wish" | "seesaw" | "trampoline" | "carousel" | "telescope" | "mat" | "forage" | "zoo" | "ferris" | "balloon" | "bus" | "bumper" | "cook";
-export type PortalKind = "hunt" | "housing" | "shrine" | "haunt" | "tower" | "lottery" | "seasonCos" | "seasonFurn" | "mungnyang" | "office" | "lighthouse" | "bungeo" | "selectshop";
+export type PortalKind = "hunt" | "housing" | "shrine" | "haunt" | "tower" | "lottery" | "seasonCos" | "seasonFurn" | "mungnyang" | "office" | "lighthouse" | "bungeo" | "selectshop" | "manager";
 export type Interactable = {
   id: string;
   kind: InteractKind;
@@ -1061,7 +1078,6 @@ const PORTALS: readonly Interactable[] = [
   // 11/19 「옛 묘역 입구」 팻말 (성황당을 없애고 성불 안내·성불한 이야기들을 맡는다)
   { id: "portal:shrine", kind: "portal", portal: "shrine", x: SHRINE.x, y: SHRINE.y, r: PORTAL_RADIUS, ax: SHRINE.x, ay: SHRINE.y, label: "옛 묘역 입구 팻말 · 성불한 이야기들" },
   { id: "dock:ferry", kind: "dock", x: FERRY_DOCK.x, y: FERRY_DOCK.y, r: 14, ax: FERRY_DOCK.x, ay: FERRY_DOCK.y, label: "나루터 · 조각배 타기" },
-  { id: "dock:duck", kind: "dock", x: DUCK_DOCK.x, y: DUCK_DOCK.y, r: 14, ax: DUCK_DOCK.x, ay: DUCK_DOCK.y, label: "오리배 타기" },
   // 11/15 주말 버스 정류장 (버스 정류장 마당). E → 캠핑장 버스 (운영에서 닫혀 있으면 안내만).
   // 11/16 정류장이 둘이 되며 안내 글에 가는 곳을 붙였다
   // 11/18 타는 곳은 바닥 정차 칸(노란 칠·BUS) 전체 (zone — game/bus/busBays). r은 바닥 장식 비우기 같은 데만 쓴다
@@ -1115,6 +1131,7 @@ export function interactables(): Interactable[] {
     out.push(...seasonStallInteractables()); // 11/19 계절 보따리상·가구 보따리상 (seasonStallLayout.ts)
     out.push(...mungnyangInteractables()); // 11/19 분양사 보리 (mungnyangLayout.ts)
     out.push(...officeInteractables()); // 11/20 총무팀 문대리 사무실 가구 카트 (officeStallLayout.ts)
+    out.push(...managerInteractables()); // 12/3 마을 관리인 말 걸기 (managerLayout.ts → 이야기 대화 창)
     out.push(...lighthouseInteractables()); // 11/20 판교의 등대 문 (lighthouse/lighthouseLayout.ts — 지금은 안내 한마디)
     fixedItems = out;
   }
@@ -1142,7 +1159,7 @@ export function bridgeAt(x: number, y: number): boolean {
 }
 
 /** 미니맵·안내용 주요 장소 (F17) */
-export type Landmark = { id: string; label: string; x: number; y: number; kind: "fire" | "grave" | "shop" | "hunt" | "housing" | "shrine" | "dock" | "telescope" | "wish" | "bell" | "fish" | "zoo" | "haunt" | "ferris" | "balloon" | "tower" | "bumper" | "busCamp" | "busSea" | "duck" | "season" | "furnStall" | "mungnyang" | "office" | "lighthouse" | "board" | "fishmonger" | "collector" };
+export type Landmark = { id: string; label: string; x: number; y: number; kind: "fire" | "grave" | "shop" | "hunt" | "housing" | "shrine" | "dock" | "telescope" | "wish" | "bell" | "fish" | "zoo" | "haunt" | "ferris" | "balloon" | "tower" | "bumper" | "busCamp" | "busSea" | "arena" | "season" | "furnStall" | "mungnyang" | "office" | "lighthouse" | "board" | "fishmonger" | "collector" };
 export const LANDMARKS: readonly Landmark[] = [
   { id: "fire", label: "큰 모닥불", x: PLAZA_FIRE.x, y: PLAZA_FIRE.y, kind: "fire" },
   ...GRAVE_AREAS.map((a) => ({ id: `grave${a.id}`, label: a.name, x: a.aisleX, y: a.y0 + a.dy / 2, kind: "grave" as const })),
@@ -1166,8 +1183,8 @@ export const LANDMARKS: readonly Landmark[] = [
   // 11/16 정류장 둘 (가는 곳이 달라 이름도 따로)
   { id: "busCamp", label: "캠핑장행 정류장", x: BUS_STOP.x, y: BUS_STOP.y + 8, kind: "busCamp" },
   { id: "busSea", label: "바닷가행 정류장", x: SEA_STOP.x, y: SEA_STOP.y + 8, kind: "busSea" },
-  // 11/16 오리배 선착장 (미니맵 오리 그림)
-  { id: "duck", label: "오리배", x: DUCK_DOCK.x, y: DUCK_DOCK.y, kind: "duck" },
+  // 12/3 눈싸움장 (예전 오리배 선착장 자리 — 미니맵 눈덩이 그림)
+  { id: "arena", label: "눈싸움장", x: ARENA_LANDMARK.x, y: ARENA_LANDMARK.y, kind: "arena" },
   // 11/19 광장 계절 보따리상 (미니맵 보따리 그림)
   { id: "season", label: "계절 보따리상", x: SEASON_STALL.x - 16, y: SEASON_STALL.y - 10, kind: "season" },
   // 11/19 가구 보따리상 (미니맵 의자 그림)

@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
-import { CLOSE, LOBBY_DEBOUNCE_MS, PING, PONG, ROOM_CAPACITY, TICK_MS, connDeviceOf, isHuntRoom, signGrant, verifyGrant, type ConnActExtra, type HomesZone, type MapCause, type MapId } from "@tomb/protocol";
+import { CLOSE, LOBBY_DEBOUNCE_MS, PING, PONG, ROOM_CAPACITY, TICK_MS, connDeviceOf, isHuntRoom, signGrant, verifyGrant, type ArenaResultBody, type ConnActExtra, type HomesZone, type MapCause, type MapId } from "@tomb/protocol";
+import { arenaResultWeb, arenaStartWeb } from "./arenaWeb";
 import { TICKET_HEADER, decodeTicket, rejectSocket } from "./auth";
 import { ChannelCore, type PeerRecord, type Reservation } from "./channel";
 import { type Env, channelStub, lobbyStub, readConfig } from "./config";
@@ -42,6 +43,13 @@ const SNOW_STACK_KEY = "snowStack";
 const HOMES_KEY = "homesV";
 /** 11/27 좌대 입장권 주인 표 (rafts.ts RaftBoard 스냅샷) */
 const RAFT_KEY = "rafts";
+/**
+ * 12/3 눈싸움 배틀존: 웹에 아직 다 보내지 못한 경기 결과 ("arena:<판 번호>" → { b, fin }).
+ * 시작하면 무효 결과(fin=false)를 적어 두고, 끝나면 진짜 결과(fin=true)로 바꾸고, 웹이 받으면 지운다.
+ * 경기 중에 DO가 재시작(재배포)되면 경기는 메모리와 함께 사라지므로, 깨어날 때 남은 것을 보낸다 (무효 → 건 포인트 돌려받기)
+ */
+const ARENA_PREFIX = "arena:";
+type ArenaOpen = { b: ArenaResultBody; fin: boolean };
 /** 맵별 최근 채팅 저장 키 접두어 (+ "village" | "camp". 11/16 지금은 "village" 하나에 모든 맵 줄) */
 const CHAT_PREFIX = "chat:";
 /** 채팅이 바뀐 뒤 저장하기까지 모으는 시간 (그 사이 줄은 한 번에 쓴다 — 맵마다 이 간격에 최대 한 번) */
@@ -118,6 +126,7 @@ export class ChannelDO extends DurableObject<Env> {
     if (this.room === null) this.core.restoreSnowStacks(ctx.storage.kv.get(SNOW_STACK_KEY));
     if (this.room === null) this.core.restoreHomes(ctx.storage.kv.get(HOMES_KEY));
     if (this.room === null) this.core.restoreRafts(ctx.storage.kv.get(RAFT_KEY));
+    if (this.room === null) this.flushArenaLeftovers();
     if (revived > 0) {
       console.log(`channel ${this.channel}: restored ${revived} peer(s) from live snapshot`);
       this.scheduleReport();
@@ -283,6 +292,24 @@ export class ChannelDO extends DurableObject<Env> {
           }
           this.scheduleAlarm();
         },
+        // 12/3 눈싸움 배틀존 (월드 채널만 — 방은 ChannelCore가 배틀존을 만들지 않는다)
+        arenaStart: async (b) => {
+          const r = await arenaStartWeb(env, b);
+          if (r.ok) {
+            const now = Date.now();
+            this.putArena({ b: { ...b, win: -1, sc: [0, 0], why: "void", rounds: [], at: now, end: now }, fin: false });
+          }
+          return r;
+        },
+        arenaResult: (b) => {
+          this.putArena({ b, fin: true });
+          const work = arenaResultWeb(env, b).then(({ reply, done }) => {
+            if (done) this.dropArena(b.id);
+            return reply;
+          });
+          ctx.waitUntil(work.catch(() => null));
+          return work;
+        },
         goblinChanged: (s) => {
           if (room) return;
           try {
@@ -294,6 +321,46 @@ export class ChannelDO extends DurableObject<Env> {
         },
       },
     );
+  }
+
+  // ── 12/3 눈싸움 배틀존 결과 저장 ──
+
+  private putArena(o: ArenaOpen): void {
+    try {
+      this.ctx.storage.kv.put(ARENA_PREFIX + o.b.id, o);
+    } catch (e) {
+      console.error("arena save failed", e);
+    }
+  }
+
+  private dropArena(id: string): void {
+    try {
+      this.ctx.storage.kv.delete(ARENA_PREFIX + id);
+    } catch (e) {
+      console.error("arena drop failed", e);
+    }
+  }
+
+  /** 깨어남·재시작: 남아 있는 경기 결과를 웹에 (끝나지 않은 경기는 지금 끝난 무효로) */
+  private flushArenaLeftovers(): void {
+    let left: [string, ArenaOpen][];
+    try {
+      left = Array.from(this.ctx.storage.kv.list<ArenaOpen>({ prefix: ARENA_PREFIX }));
+    } catch {
+      return;
+    }
+    for (const [, o] of left) {
+      if (!o || !o.b || typeof o.b.id !== "string") continue;
+      const b: ArenaResultBody = o.fin ? o.b : { ...o.b, end: Math.max(o.b.at, Date.now()) };
+      console.log(`channel ${this.channel}: arena leftover ${b.id} (${o.fin ? "result" : "void"})`);
+      this.ctx.waitUntil(
+        arenaResultWeb(this.env, b)
+          .then(({ done }) => {
+            if (done) this.dropArena(b.id);
+          })
+          .catch((e) => console.error("arena leftover failed", e)),
+      );
+    }
   }
 
   /** Worker가 Origin·토큰을 검증한 뒤 넘긴 업그레이드 요청 */

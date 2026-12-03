@@ -155,6 +155,11 @@ export default function Prologue({ replay, onDone }: { replay: boolean; onDone: 
       else finish();
       return;
     }
+    // 12/3 끝 화면이 밝아지는 동안(건너뛰기 직후 포함) 누르면 바로 대화 창 — 그 0.7초 동안의 탭이 그냥 사라졌다
+    if (t >= PRO_T.end) {
+      tRef.current = PRO_T.talk;
+      return;
+    }
     tRef.current = tapAdvance(t, !pc);
   }
   function skip() {

@@ -113,7 +113,8 @@ async function internal(req: Request, env: Env, path: string, ctx: ExecutionCont
   if (!req.headers.get(INTERNAL_SIG_HEADER) || !(len <= INTERNAL_MAX_BYTES)) return notFound;
   const r = await verifyInternal(env.JOIN_SECRET, await req.text(), req.headers.get(INTERNAL_SIG_HEADER));
   if (!r || `/internal/${r.op}` !== path) return notFound;
-  if (r.op === "lotteryDraw" || r.op === "connLog") return notFound; // 웹이 받는 요청 (실시간 서버 → 웹)
+  // 12/3 배틀존 arenaStart·arenaResult도 웹이 받는다
+  if (r.op === "lotteryDraw" || r.op === "connLog" || r.op === "arenaStart" || r.op === "arenaResult") return notFound; // 웹이 받는 요청 (실시간 서버 → 웹)
   if (r.op === "maint") {
     // 11/26 점검 모드: 로비에 저장 → 이 아이솔레이트의 기억도 바로 바꾸고, 시작이면 지금 한 번 + 12초 뒤 한 번 더 끊는다
     // (다른 아이솔레이트가 기억한 「꺼짐」(MAINT_MEMO_MS) 동안 들어온 사람까지)

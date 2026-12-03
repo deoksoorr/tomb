@@ -39,6 +39,7 @@ import {
   nodeWindow,
   pickGather,
   pickWeighted,
+  rareSpawnMul,
   REEL_MAX_MS,
   REEL_SLACK_MS,
   reelMinMs,
@@ -245,7 +246,9 @@ export async function castLine(acct: string, spotId: string, now = Date.now(), i
   const [fest, perk, food] = await Promise.all([festivalOn(now), wornPerk(acct, now), activeFoodBuffs(acct, now)]);
   const bigUp = perk.bigFish + (food.fn.bigFish ?? 0);
   // 11/26 물 → 뽑는 곳 (캠핑장 물은 전용 종 + 이어진 물 — catalog WATER_WHERES)
-  const s = pickWeighted(candidates("fish", WATER_WHERES[water], cond), rand(), (x) => festWeight(x.rarity, fest));
+  // 12/3 요리 버프 「희귀 획득 확률 +10%」: 희귀 이상 무게 ×1.1
+  const rareUp = food.fn.rareSpawn ?? 0;
+  const s = pickWeighted(candidates("fish", WATER_WHERES[water], cond), rand(), (x) => festWeight(x.rarity, fest) * rareSpawnMul(x, rareUp));
   if (!s) throw new HttpError(409, "NO_FISH", "지금은 아무것도 물지 않아요.");
   // 11/16 바다 낚시: 만조 앞뒤엔 큰 놈 확률을 더 얹는다 (rules withHighTide — 시각만으로 계산, 저장소 명령 없음)
   const size = rollFishSize10(s, rand, water === "sea" ? withHighTide(bigUp, tideLevel(now)) : bigUp);
@@ -550,7 +553,9 @@ export async function startGather(acct: string, nodeId: string, now = Date.now()
   // 12/1 요리 버프 「손 채집 1개 더」 (lib/cooking activeFoodBuffs — 명령 1개)
   const [fest, perk, food] = await Promise.all([festivalOn(now), wornPerk(acct, now), activeFoodBuffs(acct, now)]);
   // 11/26 캠핑장 지점은 캠핑장 숲·바위 전용 종도 (catalog nodeWheres)
-  const s = pickGather(candidates(NODE_CAT[n.kind], nodeWheres(n), conditionsAt(now)), rand, (x) => festWeight(x.rarity, fest), perk.rareGather);
+  // 12/3 요리 버프 「희귀 획득 확률 +10%」: 희귀 이상 무게 ×1.1 (칭호의 「희귀에서만 뽑기」와 따로)
+  const rareUp = food.fn.rareSpawn ?? 0;
+  const s = pickGather(candidates(NODE_CAT[n.kind], nodeWheres(n), conditionsAt(now)), rand, (x) => festWeight(x.rarity, fest) * rareSpawnMul(x, rareUp), perk.rareGather);
   if (!s) throw new HttpError(409, "NODE_EMPTY", "지금은 비어 있어요. 조금 뒤에 다시 피어나요.");
   const items = Array.from({ length: gatherCount(n.kind, rand(), food.fn.gatherExtra ?? 0) }, () => ({ id: s.id, size: 0 }));
   const ms = GATHER_MS[n.kind];

@@ -2,6 +2,8 @@ import { z } from "zod";
 import { COOK_WHERES, FOOD_IDS, RECIPES, type CookWhere } from "./catalog";
 import { isSpeciesId } from "../forage/catalog";
 import { COOK_BATCH_MAX } from "./rules";
+import { COURSE_PARTS_MAX, COURSE_PARTS_MIN } from "./courseData";
+import { ORDER_COUNT } from "./orders";
 
 // 요리 API 입력 검증 (zod)
 
@@ -20,3 +22,11 @@ export const EatSchema = z.object({ food: foodId });
 export const FoodSellSchema = z.object({
   items: z.partialRecord(foodId, z.number().int().min(1).max(999)).refine((o) => Object.keys(o).length > 0 && Object.keys(o).length <= 120, "팔 것을 골라 주세요."),
 });
+
+/** 12/3 코스 요리: 요리 칸의 요리 2~3개 + 요리하는 곳 */
+export const CourseSchema = z.object({
+  parts: z.array(foodId).min(COURSE_PARTS_MIN, `요리를 ${COURSE_PARTS_MIN}개 이상 골라 주세요.`).max(COURSE_PARTS_MAX, `요리는 ${COURSE_PARTS_MAX}개까지 넣을 수 있어요.`),
+  where: z.enum(COOK_WHERES as [CookWhere, ...CookWhere[]], "여기서는 요리할 수 없어요."),
+});
+/** 12/3 오늘의 주문 내기: 주문 번호 */
+export const OrderSchema = z.object({ idx: z.number().int().min(0).max(ORDER_COUNT - 1, "그런 주문은 없어요.") });

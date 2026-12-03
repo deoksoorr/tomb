@@ -79,7 +79,7 @@ const COS_DESC: Readonly<Record<string, string>> = {
   "name.gold": "이름이 금빛으로 빛나요",
   "name.fire": "이름이 활활 불타올라요",
   "name.ice": "이름이 꽁꽁 얼어붙어요",
-  "name.wave": "이름이 물결처럼 출렁여요",
+  "name.wave": "이름에 물결빛이 흘러가요",
   "name.stardust": "이름에 별가루가 반짝여요",
   // 걸음걸이
   "walk.bouncy": "통통 튀면서 걸어요",
@@ -91,7 +91,7 @@ const COS_DESC: Readonly<Record<string, string>> = {
   // 재미
   "fun.jump": "점프 높이가 1.5배가 돼요",
   "fun.noShadow": "그림자가 사라져요",
-  "fun.ppyong": "걸을 때마다 「뿅」이 떠요",
+  "fun.ppyong": "걸을 때마다 「뿅」 소리가 나요",
   "fun.bigSnowball": "눈덩이가 2배로 커져요",
   "fun.sitSteam": "앉으면 몸에서 김이 나요",
   "fun.bubbleHeart": "말풍선에 하트 테가 둘러져요",
@@ -126,5 +126,8 @@ const FN_DESC: Readonly<Record<FnKind, string>> = {
 export function buffDesc(id: string): string {
   const d = buffById(id);
   if (!d) return "";
-  return isFnBuff(d) ? FN_DESC[d.fn] : (COS_DESC[id] ?? "");
+  if (!isFnBuff(d)) return COS_DESC[id] ?? "";
+  // 12/3 높은 단계 (사냥 공격력 +15%): 같은 문장에 그 값
+  if (d.v !== undefined && d.v !== FN_VALUE[d.fn]) return FN_DESC[d.fn].replace(String(p(d.fn)), String(Math.round(d.v * 100)));
+  return FN_DESC[d.fn];
 }

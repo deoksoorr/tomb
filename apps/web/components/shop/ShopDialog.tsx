@@ -7,6 +7,7 @@ import { champBoards, DIR, isNameSlot, isPermanentUntil, isShopListed, ITEMS, pe
 import { CHAMP_SHOP_NOTE, champShopDiscount, pickDiscount } from "@/lib/champPerks";
 import { chairShopDiscount, chairShopNote, perkShopDiscount } from "@/lib/chairPerks";
 import { discountedPrice, titlePerk } from "@/lib/titles";
+import { useFoodBuyDown } from "../cook/useFoodBuyDown";
 import { api, errorMessage } from "@/lib/api";
 import { dyeApi } from "@/lib/dye/client";
 import { meStore, useMe } from "@/lib/hooks/useMe";
@@ -86,7 +87,9 @@ export default function ShopDialog({ onClose, avatar }: Props) {
   const champ = champBoards(me?.champ);
   // 11/24 회장님 독대 노멀 1위·2관왕 30%도 같은 범위 — 셋 중 큰 할인 하나 (서버 app/api/shop/buy와 같은 계산)
   const chair = me?.chair;
-  const discountOf = (item: Pick<ItemDef, "kind">) => pickDiscount(titleOff, perkShopDiscount(champ, chair, "shop", item.kind));
+  // 12/3 전설 요리 「상점 구매가 −10%」도 — 큰 할인 하나만 (서버와 같은 계산)
+  const foodOff = useFoodBuyDown();
+  const discountOf = (item: Pick<ItemDef, "kind">) => pickDiscount(titleOff, perkShopDiscount(champ, chair, "shop", item.kind), foodOff);
   const perkNote = chairShopDiscount(chair, "shop") > 0 && chairShopDiscount(chair, "shop") >= champShopDiscount(champ, "shop") ? `${chairShopNote(chair)} ` : champShopDiscount(champ, "shop") > 0 ? `${CHAMP_SHOP_NOTE} ` : "";
   const all = listed(tab, staffView);
   const items = all.filter((item) => tab !== "cosmetic" || matchesSlot(item.slot, slotFilter));

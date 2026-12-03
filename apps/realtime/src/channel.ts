@@ -73,6 +73,7 @@ import {
   type DrunkState,
   BBQ_INTERVAL_MS,
   COOK_FX_INTERVAL_MS,
+  COOK_SHARE_SEND_INTERVAL_MS,
   sanitizeCookFx,
   sameCookFx,
   type CookFx,
@@ -117,7 +118,13 @@ import {
   type RaftOutWhy,
   type ConnActExtra,
   type RideOffWhy,
+  clampToArenaField,
+  type ArenaResultBody,
+  type ArenaResultReply,
+  type ArenaStartBody,
+  type ArenaStartResult,
 } from "@tomb/protocol";
+import { shareOfferOf, shareSpotOf, shareTargets } from "./share";
 import { ChatRecent, type RecentChat } from "./chatRecent";
 import { MoveBudget, RateLimiter, allocSid, dist, homesEvent, stepToward, type Point } from "./logic";
 import { GoblinCore, type GoblinState } from "./goblin";
@@ -126,6 +133,7 @@ import { CAMP_FIRE_INTERVAL_MS, CampFires, campFireLotFor } from "./campFire";
 import { HomesCoalescer } from "./homesRelay";
 import { RaftBoard } from "./rafts";
 import { ActLog, rideChange, rideOf } from "./rideLog";
+import { ARENA_JOIN_GAP_MS, ARENA_SCOOP_GAP_MS, ArenaHall, type ArenaPeer } from "./arena";
 
 // 채널 하나의 상태 머신. ChannelDO는 소켓·스토리지·타이머만 이어 주고 판정은 전부 여기서 동기적으로 한다.
 // Workers API를 쓰지 않으므로 Node에서 그대로 단위 테스트하고(channel.test.ts) 부하 테스트의 틱 벤치마크에도 쓴다.
@@ -323,6 +331,11 @@ export interface ChannelHost<C> {
   raftsChanged?(snap: unknown): void;
   /** 11/28 탈것 타고 내림·좌대에서 내려보냄 (접속 기록 "r" 줄 — 로비가 모아 웹으로). 월드 채널만, 한 사람 1분 상한 안에서만 온다 (rideLog.ts) */
   actLogged?(visitorId: string, x: ConnActExtra): void;
+  // ── 12/3 눈싸움 배틀존 (arena.ts — 월드 채널만. 없으면 웹 없이: 바로 시작·정산 없음) ──
+  /** 경기 시작 직전 웹에 (포인트 걸기 맡기기). 답이 ok가 아니면 준비 확인을 취소한다 */
+  arenaStart?(b: ArenaStartBody): Promise<ArenaStartResult>;
+  /** 경기 끝 웹에 (경기마다 한 번 — 다시 보내기는 host 안에서). 답이 오면 선수들에게 arPaid */
+  arenaResult?(b: ArenaResultBody): Promise<ArenaResultReply | null>;
 }
 
 /**
@@ -473,12 +486,17 @@ type Peer<C> = PeerRecord & {
   lastBbqAt?: number;
   /** 12/1 요리 꾸미기 버프 증서 (없으면 아직 안 씀) */
   lastCookAt?: number;
+  /** 12/4 모닥불 나눠먹기 증서 (없으면 아직 안 씀) */
+  lastShareAt?: number;
   /** 11/27 마지막 좌대 증서 */
   lastRaftAt?: number;
   /** 11/13 사냥터 공격·스킬 동작 (없으면 아직 안 씀) */
   lastHuntAt?: number;
   /** 11/15 맵 옮기기 (없으면 아직 안 씀) */
   lastMapAt?: number;
+  /** 12/3 눈싸움 배틀존 줄 서기·빠지기·준비 / 퍼 담기 (없으면 아직 안 씀) */
+  lastArAt?: number;
+  lastArScoopAt?: number;
   /** 11/20 운영자 순간이동 (없으면 아직 안 씀) */
   lastTpAt?: number;
   /** 11/16 귓속말 상대 접속 확인 (없으면 아직 안 씀) */
@@ -527,6 +545,7 @@ const DEPART_KEEP = [
   "lastAwayAt",
   "lastBbqAt",
   "lastCookAt",
+  "lastShareAt",
   "lastRaftAt",
   "lastWhoOnAt",
   "lastSnowmanAt",
@@ -585,6 +604,10 @@ export class ChannelCore<C extends object> {
   private readonly rafts = new RaftBoard();
   /** 11/28 탈것·좌대 기록 줄 (탄 시각·상한 — 메모리만) */
   private readonly acts = new ActLog();
+  /** 12/3 눈싸움 배틀존 (월드 채널 마을만, 메모리에만) */
+  private readonly arena: ArenaHall | null;
+  /** 12/3 마지막으로 받은 시각 (메시지·틱 — 배틀존이 비동기 답을 받을 때 같은 시계를 쓰게) */
+  private clock: number | null = null;
   /** 그 방문자가 지금 이 채널 캠핑장에 있나 (유예 중 포함 — 덩이 주인 확인) */
   private readonly inCamp = (visitorId: string): boolean => {
     const sid = this.byVisitor.get(visitorId);
@@ -632,7 +655,56 @@ export class ChannelCore<C extends object> {
   constructor(
     private readonly cfg: ChannelConfig,
     private readonly host: ChannelHost<C>,
-  ) {}
+  ) {
+    this.arena = cfg.room ? null : new ArenaHall(this.arenaHost());
+  }
+
+  /** 12/3 배틀존이 채널에 맡기는 것 (피어 보기·보내기·옮기기) */
+  private arenaHost() {
+    const view = (p: Peer<C>): ArenaPeer => ({ sid: p.sid, visitorId: p.visitorId, name: p.name, x: p.x, y: p.y, on: p.conn !== null, here: mapOfPeer(p) === "village" && !p.away });
+    return {
+      now: () => this.clock ?? Date.now(),
+      ch: () => this.host.channelNo?.() || 1,
+      peerOf: (v: string) => {
+        const sid = this.byVisitor.get(v);
+        const p = sid === undefined ? undefined : this.peers.get(sid);
+        return p ? view(p) : null;
+      },
+      villagers: () => [...this.peers.values()].filter((p) => mapOfPeer(p) === "village").map(view),
+      send: (sid: number, msg: S2C) => {
+        const p = this.peers.get(sid);
+        if (p) this.sendTo(p, msg);
+      },
+      broadcast: (msg: S2C) => this.broadcastMap("village", encodeEvent(msg)),
+      place: (sid: number, x: number, y: number) => this.arenaPlace(sid, x, y),
+      requestTick: () => this.host.requestTick(),
+      random: () => (this.host.random ? this.host.random() : Math.random()),
+      start: (b: ArenaStartBody) => (this.host.arenaStart ? this.host.arenaStart(b) : Promise.resolve({ ok: true } as ArenaStartResult)),
+      result: (b: ArenaResultBody) => (this.host.arenaResult ? this.host.arenaResult(b) : Promise.resolve(null)),
+    };
+  }
+
+  /** 12/3 배틀존이 사람을 옮긴다 (경기 시작 자리·끝나고 밖으로·울타리 안 구경꾼): 자리·탈것을 놓고 서버 위치를 바로, 본인에게 arPos */
+  private arenaPlace(sid: number, x: number, y: number): void {
+    const p = this.peers.get(sid);
+    if (!p) return;
+    const now = this.clock ?? Date.now();
+    if (p.seatId) this.releaseSeat(p);
+    this.clearRide(p);
+    if (p.state !== STATE.idle && p.state !== STATE.walk && p.state !== STATE.run) p.state = STATE.idle;
+    p.x = p.tx = x;
+    p.y = p.ty = y;
+    p.lastTeleportAt = now;
+    p.budget = new MoveBudget(now);
+    this.chasing.delete(p.sid);
+    this.markDirty(p);
+    this.sendTo(p, { t: "arPos", x, y });
+  }
+
+  /** 12/3 배틀존 테스트·디버그용 */
+  get arenaHall(): ArenaHall | null {
+    return this.arena;
+  }
 
   /**
    * 접속 중 + 유예 예약. 상한 판정·로비 보고·화면 인원에 쓴다.
@@ -1014,6 +1086,8 @@ export class ChannelCore<C extends object> {
     });
     // 11/17 캠핑장이면 지금 서 있는 눈사람
     if (!this.cfg.room && map === "camp") this.sendSnowmen(p, now);
+    // 12/3 마을이면 배틀존 게시판·경기
+    if (map === "village") this.arena?.greet(p.sid);
     // 11/26 이 채널 구역별 마지막 집 바뀜 (늦게 들어온 사람도 CDN 옛 목록을 거르게 — 웹 homesRefresh staleHomesV. 옛 웹은 다시 한 번 받을 뿐)
     if (!this.cfg.room) for (const [zone, v] of this.homes.known()) this.sendTo(p, { t: "homes", zone, v });
     // 고블린을 잡았는데 증서를 받기 전에 끊겼다 → 다시 보낸다 (웹은 같은 고블린을 한 번만 지급한다)
@@ -1043,6 +1117,7 @@ export class ChannelCore<C extends object> {
     const p = sid === undefined ? undefined : this.peers.get(sid);
     if (!p) return;
     p.lastSeenAt = now;
+    this.clock = now;
     this.goblinCheck(now);
     this.raftCheck(now);
     const verdict = p.rate.hit(now);
@@ -1080,6 +1155,8 @@ export class ChannelCore<C extends object> {
     p.tx = p.x;
     p.ty = p.y;
     this.chasing.delete(sid);
+    // 12/3 끊기면 배틀존 줄에서 뺀다 (경기 중 선수는 그대로 — 20초 안에 돌아오면 이어 한다)
+    this.arena?.drop(p.visitorId, now);
     // 걷던 모습 그대로 제자리걸음을 하지 않도록 서 있는 상태로 멈춘다
     if (p.state === STATE.walk || p.state === STATE.run) {
       p.state = STATE.idle;
@@ -1204,6 +1281,8 @@ export class ChannelCore<C extends object> {
   private onMove(p: Peer<C>, m: MoveMsg, now: number): void {
     const map = mapOfPeer(p);
     if (!this.inBounds(m.x, m.y, map)) return;
+    // 12/3 배틀존 선수: 경기장 안으로 당기고 자리·놀이 자세는 받지 않는다 (속도는 chase가 선수 예산으로)
+    if (this.arena?.locked(p.visitorId)) return this.onArenaMove(p, m, now);
     // 좌석 판정은 서버가 한다. 자리를 차지한 상태(의자 sitChair, 나무 hang, 그네 swing)가 아닌 MOVE가 오면 자리를 놓는다.
     let held = p.seatId ? seatSlotIn(map, p.seatId) : undefined;
     if (p.seatId && (!held || m.state !== held.state)) {
@@ -1247,6 +1326,22 @@ export class ChannelCore<C extends object> {
     if (this.chase(p, now) || changed) this.markDirty(p);
   }
 
+  /** 12/3 배틀존 선수의 MOVE: 목표를 경기장 안으로, 앉기·놀이기구·물속 자세는 서 있는 것으로 */
+  private onArenaMove(p: Peer<C>, m: MoveMsg, now: number): void {
+    if (p.seatId) this.releaseSeat(p);
+    let state: StateId = m.state;
+    if (state !== STATE.idle && state !== STATE.walk && state !== STATE.run && state !== STATE.sitGround) state = STATE.idle;
+    if (p.ride) this.clearRide(p);
+    const changed = state !== p.state || m.dir !== p.dir;
+    p.state = state;
+    p.dir = m.dir;
+    if (p.mood) this.clearMood(p);
+    const to = clampToArenaField(m.x, m.y);
+    p.tx = to.x;
+    p.ty = to.y;
+    if (this.chase(p, now) || changed) this.markDirty(p);
+  }
+
   /** 속도 예산 안에서 서버 위치를 보고된 위치로 전진시킨다(초과분은 무시 → 다음 틱에 이어서). 움직였으면 true */
   private chase(p: Peer<C>, now: number): boolean {
     const target = { x: p.tx, y: p.ty };
@@ -1255,7 +1350,9 @@ export class ChannelCore<C extends object> {
       this.chasing.delete(p.sid);
       return false;
     }
-    const next = stepToward(p, target, p.budget.take(want, now));
+    // 12/3 배틀존 선수는 모두 같은 걸음 (선수 예산)
+    const budget = this.arena?.budget(p.visitorId) ?? p.budget;
+    const next = stepToward(p, target, budget.take(want, now));
     const moved = next.x !== p.x || next.y !== p.y;
     p.x = next.x;
     p.y = next.y;
@@ -1299,6 +1396,11 @@ export class ChannelCore<C extends object> {
         if (now - (p.lastCookAt ?? -Infinity) < COOK_FX_INTERVAL_MS) return;
         p.lastCookAt = now;
         return this.verifyThenApply(p, "cook", m.grant);
+      case "cookShare":
+        // 12/4 모닥불 나눠먹기: 월드 채널 밖(실내 아님)에서만, 연결당 간격 뒤 검증 → 그 모닥불 둘레 사람에게만 (applyGrant · share.ts)
+        if (this.cfg.room || p.away || now - (p.lastShareAt ?? -Infinity) < COOK_SHARE_SEND_INTERVAL_MS) return;
+        p.lastShareAt = now;
+        return this.verifyThenApply(p, "share", m.grant);
       case "raft":
         // 11/27 좌대 입장권 증서 (사기·연장·다시 받기) → 검증 뒤 주인 표에 (applyGrant)
         if (this.cfg.room || now - (p.lastRaftAt ?? -Infinity) < 1_000) return;
@@ -1419,6 +1521,41 @@ export class ChannelCore<C extends object> {
         return this.onSnowball(p, m, now);
       case "snowHit":
         return this.onSnowHit(p, m.by, m.n, m.h, now);
+      case "arJoin":
+      case "arLeave":
+      case "arReady":
+      case "arThrow":
+      case "arScoop":
+        return this.onArena(p, m, now);
+    }
+  }
+
+  /** 12/3 눈싸움 배틀존 (arena.ts): 월드 채널 마을에서만, 연결당 간격 */
+  private onArena(p: Peer<C>, m: Extract<C2S, { t: "arJoin" | "arLeave" | "arReady" | "arThrow" | "arScoop" }>, now: number): void {
+    const hall = this.arena;
+    if (!hall || mapOfPeer(p) !== "village") return;
+    switch (m.t) {
+      case "arThrow":
+        // 던지기 간격은 서버 판정 (선수마다 ARENA_THROW_SERVER_CD_MS). 출발점은 서버 위치 — 쌓인 걸음 예산만큼 먼저 따라잡는다
+        if (!hall.locked(p.visitorId)) return;
+        this.chase(p, now);
+        return hall.throwBall(p.visitorId, m.a, now);
+      case "arScoop":
+        if (now - (p.lastArScoopAt ?? -Infinity) < ARENA_SCOOP_GAP_MS) return;
+        p.lastArScoopAt = now;
+        if (m.on) this.chase(p, now);
+        return hall.scoop(p.visitorId, m.on, now);
+    }
+    if (now - (p.lastArAt ?? -Infinity) < ARENA_JOIN_GAP_MS) return;
+    p.lastArAt = now;
+    switch (m.t) {
+      case "arJoin":
+        this.chase(p, now);
+        return hall.join(p.visitorId, m.mode, m.stake ?? 0, now, m.tm);
+      case "arLeave":
+        return hall.leave(p.visitorId, now);
+      case "arReady":
+        return hall.ready(p.visitorId, m.id, m.ok, now);
     }
   }
 
@@ -1435,6 +1572,8 @@ export class ChannelCore<C extends object> {
     const map = mapOfPeer(p);
     if (this.cfg.room || p.away || !snowFightMap(map)) return;
     if (p.seatId || p.ride || !snowFightState(p.state)) return;
+    // 12/3 배틀존 선수는 경기 중 마을 눈싸움을 못 한다 (arThrow만)
+    if (this.arena?.locked(p.visitorId)) return;
     if (now - (p.lastSnowballAt ?? -Infinity) < SNOWBALL_SERVER_INTERVAL_MS) return;
     if (Math.hypot(m.x - p.x, m.y - p.y) > SNOWBALL_START_SLACK) return;
     const d = Math.hypot(m.tx - m.x, m.ty - m.y);
@@ -1674,7 +1813,8 @@ export class ChannelCore<C extends object> {
    */
   private onMap(p: Peer<C>, target: MapId, at: Point, now: number): void {
     const cur = mapOfPeer(p);
-    const ok = mapAllowed(target, p) && inMapBounds(target, at.x, at.y);
+    // 12/3 배틀존 선수는 경기 중 같은 맵 안 옮기기(순간이동)를 받지 않는다 (다른 맵으로 가면 끊김과 같다)
+    const ok = mapAllowed(target, p) && inMapBounds(target, at.x, at.y) && !(target === cur && this.arena?.locked(p.visitorId));
     if (ok && target === cur) {
       if (p.seatId) this.releaseSeat(p);
       if (p.state === STATE.sitChair || p.state === STATE.sitGround || spotKindOfState(p.state)) p.state = STATE.idle;
@@ -1691,6 +1831,7 @@ export class ChannelCore<C extends object> {
     if (ok && target !== cur && map === "camp") this.sendSnowmen(p, now);
     if (ok && map === "camp") this.raftArrive(p, target !== cur, now);
     if (ok && target !== cur) this.sendChatLog(p, now);
+    if (ok && target !== cur && map === "village") this.arena?.greet(p.sid);
   }
 
   /**
@@ -1737,6 +1878,7 @@ export class ChannelCore<C extends object> {
       this.sendTo(p, { t: "mapped", m: target, peers: this.othersOf(p), seats: this.seatsOf(target) });
       if (target === "camp") this.sendSnowmen(p, now);
       if (target === "camp") this.raftArrive(p, true, now);
+      if (target === "village") this.arena?.greet(p.sid);
       this.sendChatLog(p, now);
     }
   }
@@ -1753,6 +1895,8 @@ export class ChannelCore<C extends object> {
     if (p.seatId) this.releaseSeat(p, "map");
     if (p.state === STATE.sitChair || p.state === STATE.sitGround || spotKindOfState(p.state)) p.state = STATE.idle;
     if (from === "camp" && !this.cfg.room) this.leaveSnow(p);
+    // 12/3 마을을 떠나면 배틀존 줄에서 뺀다
+    if (from === "village" && target !== "village") this.arena?.drop(p.visitorId, now);
     p.away = undefined;
     p.place = undefined;
     p.house = undefined;
@@ -1840,6 +1984,17 @@ export class ChannelCore<C extends object> {
       this.save(p);
       this.host.liveChanged?.(true);
       this.broadcastMap(mapOfPeer(p), encodeEvent({ t: "cook", sid: p.sid, ck }));
+      return;
+    }
+    if (g.kind === "share") {
+      // 12/4 모닥불 나눠먹기: 보낸 사람이 지금 그 모닥불 옆일 때만, 한 나눔은 한 번만 (다시 붙어 또 보내도)
+      const now = Date.now();
+      const spot = shareSpotOf(g, p, this.cfg.room ? undefined : this.host.channelNo?.(), now);
+      if (!spot || !this.host.claimNonce(`s:${g.id}`, g.until)) return;
+      const msg = encodeEvent({ t: "cookShare", ...shareOfferOf(g, p.sid) });
+      const to = shareTargets(this.peers.values(), p, spot).filter((q) => q.conn);
+      for (const q of to) this.host.send(q.conn!, msg);
+      if (to.length) this.sendTo(p, { t: "cookShared", n: to.length });
       return;
     }
     if (g.kind === "raft") {
@@ -1978,6 +2133,8 @@ export class ChannelCore<C extends object> {
    * 한 자리에는 한 명: 이미 누가 있거나 멀면 seatDenied.
    */
   private onSit(p: Peer<C>, seatId: string, now = Date.now()): void {
+    // 12/3 배틀존 선수는 경기 중 앉지 못한다
+    if (this.arena?.locked(p.visitorId)) return this.sendTo(p, { t: "seatDenied", seatId });
     const map = mapOfPeer(p);
     const found = seatSlotIn(map, seatId);
     // 열기구: 출발장에 있을 때(태우는 동안)만 탄다 — 날아가 있는 기구의 자리는 거절 (운항 시간표 = 서버 시계)
@@ -2116,6 +2273,8 @@ export class ChannelCore<C extends object> {
   private onRide(p: Peer<C>, on: boolean): void {
     if (!on) return this.clearRide(p);
     if (this.cfg.room || p.seatId || !ridePetOfLook(p.look)) return;
+    // 12/3 배틀존 선수는 경기 중 타지 못한다 → 화면을 되돌린다
+    if (this.arena?.locked(p.visitorId)) return this.sendTo(p, { t: "ride", sid: p.sid, on: false });
     // 11/15 바베큐로 커진 동안에는 펫에도 못 탄다 → 보낸 사람에게 "안 탔다"를 알려 화면을 되돌린다
     if (bbqBig(p.bbq, Date.now()) > 1) return this.sendTo(p, { t: "ride", sid: p.sid, on: false });
     if (p.state === STATE.swim || p.state === STATE.dive) return;
@@ -2178,6 +2337,8 @@ export class ChannelCore<C extends object> {
     p.away = on ? true : undefined;
     p.place = where;
     p.house = inHouse;
+    // 12/3 실내에 들어가면 배틀존 줄에서 뺀다 (경기 중 선수는 없는 것으로 — 20초 넘으면 그 판을 진다)
+    if (on) this.arena?.drop(p.visitorId, now);
     this.save(p);
     this.host.liveChanged?.(true);
     this.broadcastMap(mapOfPeer(p), encodeEvent({ t: "away", sid: p.sid, on }), p.sid);
@@ -2231,6 +2392,8 @@ export class ChannelCore<C extends object> {
   /** 랭킹 클릭 등 의도된 순간이동: 속도 검증 없이 범위만 본다. 쿨다운 안의 요청은 무시. */
   private onWarp(p: Peer<C>, to: Point, now: number): void {
     if (!this.inBounds(to.x, to.y, mapOfPeer(p)) || now - p.lastWarpAt < SERVER_WARP_COOLDOWN_MS) return;
+    // 12/3 배틀존 선수는 경기 중 순간이동하지 못한다
+    if (this.arena?.locked(p.visitorId)) return;
     p.lastWarpAt = now;
     if (p.seatId) this.releaseSeat(p);
     if (p.state === STATE.sitChair || p.state === STATE.sitGround || spotKindOfState(p.state)) p.state = STATE.idle;
@@ -2424,6 +2587,7 @@ export class ChannelCore<C extends object> {
    * 보낼 것이 없으면 false → 호출한 쪽이 루프를 멈춘다(그래야 DO가 hibernate된다).
    */
   tick(now: number): boolean {
+    this.clock = now;
     // 11/22 토큰을 기다리던 look 증서 (차면 반영 — 반영 결과는 바로 브로드캐스트)
     for (const sid of this.lookWaiting) {
       const p = this.peers.get(sid);
@@ -2434,6 +2598,8 @@ export class ChannelCore<C extends object> {
       const p = this.peers.get(sid);
       if (p && this.chase(p, now)) this.markDirty(p);
     }
+    // 12/3 눈싸움 배틀존: 준비 확인·경기가 있는 동안 틱을 계속 돌린다 (눈덩이·시간·끊김 판정)
+    const arenaBusy = this.arena?.tick(now) ?? false;
     if (this.dirty.size > 0) {
       // 11/15 맵마다 따로 묶어 그 맵 사람에게만 (마을 사람만 있으면 예전과 똑같이 한 번)
       // 11/16 바닷가도 같은 방식으로 따로 묶는다
@@ -2457,7 +2623,7 @@ export class ChannelCore<C extends object> {
       this.tickNo = (this.tickNo + 1) & 0xffff;
       return true;
     }
-    if (this.chasing.size > 0 || this.lookWaiting.size > 0) return true;
+    if (this.chasing.size > 0 || this.lookWaiting.size > 0 || arenaBusy) return true;
     // 루프가 멈춘다 = 곧 hibernate될 수 있다. MOVE마다 하지 않고 이때 한 번 attachment를 갱신한다.
     for (const p of this.peers.values()) if (!p.saved) this.save(p);
     return false;
@@ -2488,6 +2654,7 @@ export class ChannelCore<C extends object> {
     }
     if (p.seatId) this.releaseSeat(p, "quit");
     if (mapOfPeer(p) === "camp" && !this.cfg.room) this.leaveSnow(p);
+    this.arena?.drop(p.visitorId, now);
     this.peers.delete(p.sid);
     this.byVisitor.delete(p.visitorId);
     this.dirty.delete(p.sid);

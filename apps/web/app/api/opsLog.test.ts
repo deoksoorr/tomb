@@ -225,7 +225,9 @@ describe("지금 접속자 (순수 계산 · 실시간 서버에 못 닿을 때)
       [{ r: "google.com", at: 1 }, null, { app: "카카오톡", at: 1 }, null],
       [{ s: "구글", at: 1000 }, null, { s: "카카오톡 앱", at: 2000 }, null],
       "boss",
+      [120, 0, 480],
     );
+    expect(rows.map((r) => r.raftMin)).toEqual([120, 0, 480, 0]);
     expect(rows.map((r) => [r.signup, r.session, r.sprout, r.staff])).toEqual([
       ["구글", "구글", true, false],
       ["기록 없음", null, false, false],

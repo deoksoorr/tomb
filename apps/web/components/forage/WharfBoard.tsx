@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Dialog from "../ui/Dialog";
+import CookOrders from "../cook/CookOrders";
 import QuestBoard from "./QuestBoard";
 import StampExchange from "./StampExchange";
 import UrgentPanel from "./UrgentPanel";
@@ -14,8 +15,9 @@ import us from "./urgent.module.css";
 // 11/15 버스 정류장 마당 의뢰 게시판 창: 맨 위에 지금 가진 의뢰 도장을 크게, 아래에 [의뢰] · [도장 교환소] 칸.
 // 의뢰판·교환소는 수집가 유령 창과 같은 컴포넌트(QuestBoard·StampExchange)를 그대로 쓴다
 // 11/15 [긴급] 칸: 긴급 의뢰가 진행 중이거나 받을 보상이 있으면 맨 앞에 생기고, 그때 열면 그 칸부터 (UrgentPanel)
+// 12/3 [오늘의 주문] 칸: 요리 주문 3개 (요리를 내면 판매가 1.5배 포인트 — components/cook/CookOrders)
 
-type Tab = "urgent" | "quest" | "shop";
+type Tab = "urgent" | "quest" | "order" | "shop";
 
 export default function WharfBoard({ onClose }: { onClose: () => void }) {
   const { board } = useQuests();
@@ -55,11 +57,14 @@ export default function WharfBoard({ onClose }: { onClose: () => void }) {
           <button type="button" role="tab" aria-selected={cur === "quest"} className={qs.tab} onClick={() => setTab("quest")}>
             의뢰
           </button>
+          <button type="button" role="tab" aria-selected={cur === "order"} className={qs.tab} onClick={() => setTab("order")}>
+            오늘의 주문
+          </button>
           <button type="button" role="tab" aria-selected={cur === "shop"} className={qs.tab} onClick={() => setTab("shop")}>
             도장 교환소
           </button>
         </div>
-        {cur === "urgent" ? <UrgentPanel /> : cur === "quest" ? <QuestBoard /> : <StampExchange />}
+        {cur === "urgent" ? <UrgentPanel /> : cur === "quest" ? <QuestBoard /> : cur === "order" ? <CookOrders /> : <StampExchange />}
       </div>
     </Dialog>
   );

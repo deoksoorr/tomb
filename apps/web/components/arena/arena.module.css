@@ -1,0 +1,476 @@
+/* 12/3 눈싸움 배틀존 (게시판·준비 확인·결과 창 · 점수판 · 가운데 띠 · 폰 단추). 창 틀·버튼은 공용(Dialog·ui·InfoBlocks)을 쓰고 안쪽만 */
+
+.board {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tabBody {
+  display: grid;
+  gap: 10px;
+  padding: 10px 2px 4px;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.note {
+  margin: 0 0 8px;
+  color: var(--bone);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.hint {
+  color: #bfe0ff;
+}
+
+.warn {
+  color: #ffb27a;
+}
+
+.sub {
+  margin: 12px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: normal;
+}
+
+.queued {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.queued .note {
+  margin: 0;
+  flex: 1 1 200px;
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.modeBtn {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.stakes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 6px;
+}
+
+.stakeBtn {
+  flex-direction: column;
+  gap: 2px;
+  min-height: 48px;
+  padding: 4px 6px;
+}
+
+.stakeBtn small {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.25;
+  word-break: keep-all;
+  text-align: center;
+}
+
+.queue,
+.rank {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.queue li,
+.rank li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 6px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.queue li[data-me] {
+  box-shadow: inset 3px 0 0 var(--candle);
+}
+
+.qName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--bone);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rankNo {
+  flex: none;
+  width: 22px;
+  color: var(--candle);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.confirm {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px 14px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.confirm p {
+  margin: 0;
+}
+
+.confirmRow {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ── 준비 확인 ── */
+.check {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  font-size: 13px;
+}
+
+.check p {
+  margin: 0;
+}
+
+.checkHead {
+  color: var(--bone);
+  line-height: 1.5;
+}
+
+.checkTeams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.checkTeam {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.checkTeam[data-team="0"] {
+  box-shadow: inset 0 3px 0 #d8473a;
+}
+
+.checkTeam[data-team="1"] {
+  box-shadow: inset 0 3px 0 #3a77d8;
+}
+
+.checkTeam li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.checkTeam li[data-me] .qName {
+  color: var(--candle);
+}
+
+.teamTag {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tick {
+  flex: none;
+  color: var(--muted);
+}
+
+.tick[data-ok] {
+  color: #9fe07a;
+}
+
+.checkBar {
+  height: 4px;
+  background: #15110f;
+  box-shadow: inset 0 0 0 1px #4a3a2a;
+}
+
+.checkBar span {
+  display: block;
+  height: 100%;
+  background: #bfe0ff;
+  transition: width 0.25s linear;
+}
+
+/* ── 결과 ── */
+.result {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  text-align: center;
+}
+
+.result p {
+  margin: 0;
+}
+
+.resultBig {
+  color: var(--bone);
+  font-size: 26px;
+  font-family: var(--font-body);
+}
+
+.result[data-res="win"] .resultBig {
+  color: #ffd36a;
+}
+
+.result[data-res="lose"] .resultBig {
+  color: var(--muted);
+}
+
+.resultScore {
+  font-size: 15px;
+}
+
+.payList {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0;
+  padding: 8px 10px;
+  list-style: none;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 13px;
+  text-align: left;
+}
+
+.payList li::before {
+  content: "· ";
+  color: var(--muted);
+}
+
+.resultScore [data-team="0"],
+.score [data-team="0"],
+.chipScore [data-team="0"],
+.popName[data-team="0"] {
+  color: #ff9d8f;
+}
+
+.resultScore [data-team="1"],
+.score [data-team="1"],
+.chipScore [data-team="1"],
+.popName[data-team="1"] {
+  color: #9cc6ff;
+}
+
+/* ── PC 위 가운데 점수판 ── */
+.pcBoard {
+  position: fixed;
+  z-index: 11;
+  top: calc(var(--safe-top, 0px) + 50px);
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 5px 14px 6px;
+  transform: translateX(-50%);
+  background: rgba(14, 16, 22, 0.78);
+  box-shadow: var(--px-border);
+  color: var(--bone);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pcRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.score {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.colon {
+  color: var(--muted);
+}
+
+.hpTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hpBar {
+  position: relative;
+  width: 64px;
+  height: 6px;
+  background: #2a1e1e;
+  box-shadow: inset 0 0 0 1px #4a3a2a;
+}
+
+.hpBar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--team, #d8473a);
+  transition: width 0.2s ease-out;
+}
+
+/* ── 폰 칩 ── */
+.chipScore {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.popName[data-me] {
+  text-decoration: underline;
+}
+
+/* ── 가운데 띠 (잠깐, 누를 수 없음) ── */
+.banner {
+  position: fixed;
+  z-index: 11;
+  top: 34%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  max-width: calc(100vw / var(--uz, 1) - 32px);
+  padding: 8px 22px 10px;
+  transform: translate(-50%, -50%);
+  background: rgba(10, 12, 20, 0.62);
+  box-shadow: var(--px-border);
+  color: #f4f8ff;
+  text-align: center;
+  pointer-events: none;
+  animation: bannerIn 2.4s ease both;
+}
+
+.banner b {
+  font-size: 22px;
+  font-family: var(--font-body);
+  font-weight: normal;
+}
+
+.banner small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.banner[data-tone="red"] b {
+  color: #ff9d8f;
+}
+
+.banner[data-tone="blue"] b {
+  color: #9cc6ff;
+}
+
+.banner .count {
+  font-size: 44px;
+  line-height: 1;
+  color: #ffffff;
+}
+
+@keyframes bannerIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  10%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner {
+    animation: none;
+  }
+}
+
+/* ── 폰 [던지기] ── */
+.throwBtn {
+  gap: 1px;
+  align-content: center;
+  font-size: 12px;
+  line-height: 1.1;
+}
+
+.throwBtn[aria-disabled="true"] {
+  opacity: 0.55;
+}
+
+.throwBtn[data-held] {
+  background: rgba(72, 98, 124, 0.9);
+}
+
+.ammo {
+  position: relative;
+  color: #dce8f4;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ammo[data-empty] {
+  color: #ffb27a;
+}
+
+/* ── 게시판 2대2 팀 고르기 (준비 확인 창의 팀 칸을 그대로 쓰고 자리·단추만) ── */
+.slotTeam {
+  gap: 6px;
+  padding: 8px 6px 6px;
+}
+
+.slots {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.slots li {
+  display: flex;
+  min-height: 22px;
+  align-items: center;
+  padding: 2px 6px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.slots li[data-me] .qName {
+  color: var(--candle);
+}
+
+.slotBtn {
+  min-height: 34px;
+}

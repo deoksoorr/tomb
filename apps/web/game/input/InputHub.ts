@@ -13,6 +13,8 @@ export class InputHub {
   private rollTouch = false;
   /** 11/26 터치 [허물기]를 누르고 있음 (내 눈사람 길게 눌러 허물기) */
   private sitTouch = false;
+  /** 12/3 눈싸움 배틀존 터치 [퍼 담기]를 누르고 있음 */
+  private scoopTouch = false;
   private blocked = false;
   private handler: ((a: KeyAction) => void) | null = null;
 
@@ -63,6 +65,15 @@ export class InputHub {
     this.sitTouch = on;
   }
 
+  setScoopHold(on: boolean): void {
+    this.scoopTouch = on;
+  }
+
+  /** 12/3 눈싸움 배틀존: 퍼 담기를 누르고 있는지 (E 또는 터치 [퍼 담기]) */
+  get scoopHeld(): boolean {
+    return !this.blocked && (this.scoopTouch || this.keys.interactHeld);
+  }
+
   /** 11/26 앉기 키를 누르고 있는지 (X·C 또는 터치 [허물기] — 캠핑장 내 눈사람 길게 눌러 허물기) */
   get sitHeld(): boolean {
     return !this.blocked && (this.sitTouch || this.keys.sitHeld);
@@ -80,6 +91,7 @@ export class InputHub {
       this.joyX = this.joyY = 0;
       this.rollTouch = false;
       this.sitTouch = false;
+      this.scoopTouch = false;
     }
   }
 

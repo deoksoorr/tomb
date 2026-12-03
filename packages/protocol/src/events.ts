@@ -12,8 +12,10 @@ import type { PeerInfo, Sid } from "./types";
 import { isMapId, type AwayMapId, type ChatPlace, type MapId } from "./camp";
 import type { BbqItemId } from "./bbq";
 import type { CookFx } from "./cookFx";
+import type { CookShareOffer } from "./cookShare";
 import type { RaftBoardEntry, RaftOutWhy } from "./raft";
 import { SNOWBALL_HIT_H_MAX } from "./snowfight";
+import { ARENA_MATCH_ID_RE, isArenaMode, isArenaStake, type ArenaCancelWhy, type ArenaDenyWhy, type ArenaEndWhy, type ArenaMode, type ArenaPay, type ArenaQEntry, type ArenaRoundWhy, type ArenaStateView, type ArenaTeam } from "./arena";
 import type { StaffTpDenyWhy } from "./staffTp";
 import { SNOWMAN_ID_RE, isSnowBall, type SnowAct, type SnowBall, type SnowHold, type SnowmanDenyWhy, type SnowmanInfo, type SnowStackInfo } from "./snowman";
 
@@ -96,6 +98,8 @@ export type C2S =
   | { t: "bbq"; grant: string }
   /** 12/1 요리 꾸미기 버프 증서 (웹이 먹은 뒤 걸린 꾸미기 버프 목록을 서명 — grants "cook"). 서버가 검증해 같은 맵에 cook으로 알린다. 옛 서버는 버린다 */
   | { t: "cook"; grant: string }
+  /** 12/4 모닥불 나눠먹기 증서 (웹이 먹을 때 서명 — grants "share"). 서버가 검증해 그 모닥불 옆 다른 사람에게만 cookShare로 알린다. 옛 서버는 버린다 */
+  | { t: "cookShare"; grant: string }
   /** 11/27 좌대 입장권 증서 (웹이 사기·연장 때 서명 — grants "raft"). 서버가 검증해 그 채널 좌대 주인 표에 넣는다. 옛 서버는 버린다 */
   | { t: "raft"; grant: string }
   // ── 11/18 캠핑장 눈사람 만드는 과정 (v73 — 11/17 snowman { x, y } 한 번 보내던 것을 바꿨다). 옛 서버는 모르는 t라 버린다 ──
@@ -120,7 +124,18 @@ export type C2S =
    * 11/13 함께 사냥: 내 공격·스킬 동작 (사냥터 방 전용, 보여 주기만 — 판정·몬스터는 각자). 서버는 HUNT_ACT_INTERVAL_MS 간격으로
    * 같은 사냥터 방의 다른 사람에게만 중계하고 저장하지 않는다. 옛 서버는 모르는 t라 버린다
    */
-  | ({ t: "hunt" } & HuntAct);
+  | ({ t: "hunt" } & HuntAct)
+  // ── 12/3 눈싸움 배틀존 (arena.ts — 마을 채널만, 판정은 서버). 옛 서버는 모르는 t라 버린다 ──
+  /** 줄 서기 (게시판 둘레에서). stake = 1대1 포인트 걸기 (없으면 안 건다). tm = 2대2 고른 팀 (0 빨강·1 파랑, 없으면 아무 팀 — 옛 클라이언트도 아무 팀) */
+  | { t: "arJoin"; mode: ArenaMode; stake?: number; tm?: ArenaTeam }
+  /** 줄에서 빠지기 */
+  | { t: "arLeave" }
+  /** 준비 확인 답 (id = arCheck의 판 번호) */
+  | { t: "arReady"; id: string; ok: boolean }
+  /** 눈덩이 던지기: a = 방향 각도(도, 0 = 오른쪽, 90 = 아래). 출발점은 서버가 아는 내 위치 */
+  | { t: "arThrow"; a: number }
+  /** 더미 앞에서 퍼 담기 시작(on)·멈춤 */
+  | { t: "arScoop"; on: boolean };
 
 // ── 서버 → 클라이언트 ──
 export type WelcomeMsg = {
@@ -248,6 +263,10 @@ export type S2C =
   | { t: "bbq"; sid: Sid; i: BbqItemId; u: number; /** 마실 거리: 마신 뒤 취기 단계·마신 시각 */ lv?: number; at?: number }
   /** 12/1 누가 요리를 먹어 걸린 꾸미기 버프가 바뀌었다 (목록 전체, 같은 맵·보낸 사람 포함). 옛 클라이언트는 모르는 t라 버린다 */
   | { t: "cook"; sid: Sid; ck: CookFx[] }
+  /** 12/4 받는 사람에게만: 같은 모닥불 옆 sid가 요리를 나눠 줬다 (cookShare.ts — [먹기]는 웹 /api/cook/share). 옛 클라이언트는 모르는 t라 버린다 */
+  | ({ t: "cookShare" } & CookShareOffer)
+  /** 12/4 나눈 사람에게만: 모닥불 옆 n명에게 나눔을 알렸다 (0명이면 보내지 않는다). 옛 클라이언트는 모르는 t라 버린다 */
+  | { t: "cookShared"; n: number }
   /** 11/27 받는 사람에게만: 서버가 좌대 마루에서 내려보냈다 → (x,y)로 옮긴다 (4~6번은 사다리 밑 물속 — 헤엄). 옛 클라이언트는 모르는 t라 버린다 */
   | { t: "raftOut"; n: number; x: number; y: number; why: RaftOutWhy }
   /** 11/27 그 채널 좌대 주인 표 (캠핑장 사람에게 — 들어올 때·바뀔 때). 이름표·낚싯대 그림용. 옛 클라이언트는 모르는 t라 버린다 */
@@ -290,7 +309,32 @@ export type S2C =
   /** 운영자에게만: tp를 받지 않았다 */
   | { t: "tpNo"; why: StaffTpDenyWhy }
   // ── 11/26 집 목록 바뀜 (/internal/homes — 옛 클라이언트는 모르는 t라 버린다) ──
-  | HomesMsg;
+  | HomesMsg
+  // ── 12/3 눈싸움 배틀존 (마을 사람에게. 옛 클라이언트는 모르는 t라 버린다) ──
+  /** 줄 서기 게시판 (바뀔 때 마을 모두에게, 마을에 들어올 때 받는 사람에게). busy = 경기·준비 확인 중 */
+  | { t: "arBoard"; q: ArenaQEntry[]; busy: boolean }
+  /** 받는 사람에게만 (뽑힌 선수): 준비 확인. until = 서버 시각(ms), who = 뽑힌 사람과 팀 */
+  | { t: "arCheck"; id: string; mode: ArenaMode; stake: number; until: number; who: { sid: Sid; name: string; tm: ArenaTeam }[] }
+  /** 뽑힌 선수에게: sid가 준비했다 */
+  | { t: "arCheckOk"; id: string; sid: Sid }
+  /** 뽑힌 선수에게: 준비 확인·시작이 취소됐다 (sid = 원인이 된 사람) */
+  | { t: "arCancel"; id: string; why: ArenaCancelWhy; sid?: Sid }
+  /** 경기 상태 (바뀔 때마다 마을 모두에게, 마을에 들어올 때 받는 사람에게). null = 경기 없음 */
+  | { t: "arState"; s: ArenaStateView | null }
+  /** 눈덩이가 날아간다 (마을 모두에게, 던진 사람 포함). at = 서버 시각(ms) — 각자 arenaBallPos로 그린다 */
+  | { t: "arBall"; n: number; sid: Sid; x: number; y: number; a: number; at: number }
+  /** n번 눈덩이가 끝났다: k = p(선수 sid에 맞음)·w(눈벽 w번에 맞음)·r(둔덕)·x(아무것도 못 맞히고 떨어짐). (x,y) = 끝난 자리 */
+  | { t: "arHit"; n: number; k: "p" | "w" | "r" | "x"; sid?: Sid; w?: number; x: number; y: number }
+  /** 판 결과 (마을 모두에게) */
+  | { t: "arRound"; rd: number; win: ArenaTeam | -1; why: ArenaRoundWhy }
+  /** 경기 끝 (마을 모두에게) */
+  | { t: "arEnd"; id: string; win: ArenaTeam | -1; sc: [number, number]; why: ArenaEndWhy }
+  /** 받는 사람에게만 (선수): 웹이 정산한 내 몫 */
+  | { t: "arPaid"; id: string; pay: ArenaPay }
+  /** 받는 사람에게만: 서버가 나를 (x,y)로 옮겼다 (경기 시작·끝, 경기 중 울타리 안에 있던 구경꾼) */
+  | { t: "arPos"; x: number; y: number }
+  /** 보낸 사람에게만: 줄 서기를 받지 않았다 */
+  | { t: "arDeny"; why: ArenaDenyWhy };
 
 /** 23번 확성기 방송 (보낸 사람에게도 간다) */
 /** staff = 운영자 계정이 외친 것 (Vercel이 증서에 넣은 것만 → 이름 금색) */
@@ -486,6 +530,8 @@ export function parseC2S(text: string): C2S | null {
       return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "raft", grant: m.grant } : null;
     case "cook":
       return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "cook", grant: m.grant } : null;
+    case "cookShare":
+      return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "cookShare", grant: m.grant } : null;
     case "snowHold": {
       if (m.h === null) return { t: "snowHold", h: null };
       const h = m.h as Record<string, unknown> | undefined;
@@ -507,6 +553,20 @@ export function parseC2S(text: string): C2S | null {
     case "snowHit":
       if (!(Number.isInteger(m.by) && (m.by as number) >= 0 && Number.isInteger(m.n) && (m.n as number) > 0 && (m.n as number) < 2 ** 31)) return null;
       return { t: "snowHit", by: m.by as Sid, n: m.n as number, ...(isNum(m.h) ? { h: Math.max(0, Math.min(SNOWBALL_HIT_H_MAX, Math.round(m.h))) } : {}) };
+    case "arJoin":
+      if (!isArenaMode(m.mode)) return null;
+      // 팀 고르기는 2대2만 (1대1에 온 tm은 버린다). 0·1이 아닌 값은 틀린 메시지
+      if (m.tm !== undefined && m.tm !== null && m.tm !== 0 && m.tm !== 1) return null;
+      if (m.stake === undefined || m.stake === 0) return m.mode === "2v2" && (m.tm === 0 || m.tm === 1) ? { t: "arJoin", mode: m.mode, tm: m.tm } : { t: "arJoin", mode: m.mode };
+      return isArenaStake(m.stake) && m.mode === "1v1" ? { t: "arJoin", mode: m.mode, stake: m.stake } : null;
+    case "arLeave":
+      return { t: "arLeave" };
+    case "arReady":
+      return typeof m.id === "string" && ARENA_MATCH_ID_RE.test(m.id) && typeof m.ok === "boolean" ? { t: "arReady", id: m.id, ok: m.ok } : null;
+    case "arThrow":
+      return isNum(m.a) ? { t: "arThrow", a: ((Math.round(m.a) % 360) + 360) % 360 } : null;
+    case "arScoop":
+      return typeof m.on === "boolean" ? { t: "arScoop", on: m.on } : null;
     case "map":
       return isMapId(m.m) && isNum(m.x) && isNum(m.y) ? { t: "map", m: m.m, x: Math.round(m.x), y: Math.round(m.y) } : null;
     case "tp":

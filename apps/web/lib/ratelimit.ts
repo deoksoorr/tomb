@@ -52,6 +52,8 @@ const LIMITS = {
   // 정상 오류는 이만큼 나지 않으니 IP는 넉넉히, 쿠키가 있으면 계정마다 따로 더 센다
   errorsDay: { visitor: 100, ip: 3000, windowSec: DAY, message: "오늘은 오류 보고를 더 받을 수 없어요." },
   rank: { visitor: null, ip: 1200, windowSec: MIN, message: "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.", memory: true },
+  // 12/3 눈싸움 배틀존 내 기록·주간 랭킹 (경기 끝·게시판 열 때 — 메모리 한도)
+  arena: { visitor: 40, ip: 4800, windowSec: MIN, message: "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.", memory: true },
   // 50번 소원 분수: 계정당 하루 1번은 게임 날짜(새벽 5시 경계)로 lib/store/wishDay가 막는다 (운영자도 예외 없이).
   // 11/18 여기는 서버 보호선만 (한 회사·한 집 여럿이 다 빌 수 있게)
   wish: { visitor: null, ip: 1000, windowSec: DAY, message: "오늘은 소원을 더 빌 수 없어요. 내일 다시 와 주세요." },

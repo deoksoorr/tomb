@@ -132,7 +132,8 @@ export class BoatRide {
   /** 오리배 저절로 둑으로 가는 중 (한가운데서 E): 갈 물 위 자리 · 내려설 뭍 · 그만둘 시각 */
   private auto: (DuckLanding & { until: number }) | null = null;
   private readonly drops: Phaser.GameObjects.Particles.ParticleEmitter;
-  private readonly sign: Phaser.GameObjects.Image;
+  /** 오리배 선착장 팻말 (12/3 오리 연못을 메워 오리배가 없으면 세우지 않는다) */
+  private readonly sign: Phaser.GameObjects.Image | null;
   /** 11/16 배 몸통 충돌 (헤엄·잠수 중인 나만 막는다 — 배에 탔으면 어느 배에도 안 막힌다) */
   private readonly hulls: Phaser.Physics.Arcade.StaticGroup;
   private readonly hullCollider: Phaser.Physics.Arcade.Collider;
@@ -165,10 +166,10 @@ export class BoatRide {
       const v = this.views.find((w) => w.hull === z);
       return !!v && hullBlocks(this.host.player(), !v.fade);
     });
-    // 오리배 선착장 팻말 (판자 왼쪽 둑) — 글씨 "오리배 · 2인승"은 WorldMap 이름표
+    // 오리배 선착장 팻말 (판자 왼쪽 둑) — 글씨 "오리배 · 2인승"은 WorldMap 이름표. 12/3 오리배가 없으면(연못을 메웠다) 세우지 않는다
     const sx = DUCK_DOCK_DECK.x - 12;
     const sy = DUCK_DOCK_DECK.y + 8;
-    this.sign = scene.add.image(sx, sy + 1, RIDE_TEX.duckSign).setOrigin(0.5, 1).setDepth(sy);
+    this.sign = BOATS.some((b) => boatKind(b) === "duck") ? scene.add.image(sx, sy + 1, RIDE_TEX.duckSign).setOrigin(0.5, 1).setDepth(sy) : null;
     // 물레바퀴 물방울
     this.drops = scene.add.particles(0, 0, TEX.spark, {
       lifespan: { min: 280, max: 460 },
@@ -838,7 +839,7 @@ export class BoatRide {
     }
     this.hulls.destroy(true);
     this.drops.destroy();
-    this.sign.destroy();
+    this.sign?.destroy();
     if (this.duckShown) bridge.emit("boat:duck", { riding: false });
     if (this.passengerShown) bridge.emit("boat:passenger", { on: false });
   }

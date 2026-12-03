@@ -6,8 +6,11 @@ import {
   COOK_MINUTES,
   COOK_TITLES,
   COOK_XP,
+  COOK_XP_COURSE,
   COSMETIC_MAX,
-  FN_VALUE,
+  courseById,
+  COURSES,
+  fnValueOf,
   foodBasePrice,
   FUNCTIONAL_MAX,
   GREAT_CHANCE,
@@ -19,12 +22,14 @@ import {
   RECIPES,
   recipeOfFood,
   SOOT_BUFF,
+  type Course,
   type CookPerk,
   type CookTitleId,
   type FnKind,
   type Ingredient,
   type Recipe,
 } from "./catalog";
+import { COURSE_CHANCE, COURSE_PARTS_MAX, COURSE_PARTS_MIN, COURSE_TIME_MUL } from "./courseData";
 
 // 요리 규칙 (순수 함수 — 서버가 굴리고, 화면은 같은 식으로 확률·남은 시간을 보여 준다)
 
@@ -124,19 +129,91 @@ export function countItems(items: readonly string[]): Record<string, number> {
   return out;
 }
 
-/** 버프 지속 (ms): 등급 시간 × (1 + 칭호 버프 시간). 탄 요리는 BURNT_MINUTES, 정체불명 죽은 MYSTERY_MINUTES */
+/** 버프 지속 (ms): 등급 시간 × (1 + 칭호 버프 시간). 탄 요리(탄 코스 포함)는 BURNT_MINUTES, 정체불명 죽은 MYSTERY_MINUTES, 코스는 courseMinutes */
 export function buffDurationMs(foodId: string, perk: Pick<CookPerk, "buffTime">): number {
+  const c = courseById(foodId);
   const r = recipeOfFood(foodId);
-  const min = foodId === MYSTERY_FOOD ? MYSTERY_MINUTES : isBurntId(foodId) || !r ? BURNT_MINUTES : COOK_MINUTES[r.grade];
+  const min = c ? courseMinutes(c) : foodId === MYSTERY_FOOD ? MYSTERY_MINUTES : isBurntId(foodId) || !r ? BURNT_MINUTES : COOK_MINUTES[r.grade];
   return Math.round(min * 60_000 * (1 + perk.buffTime));
 }
 
-/** 그 요리를 먹으면 붙는 버프 id (탄 요리는 얼굴 그을음) */
+/** 그 요리를 먹으면 붙는 버프 id (탄 요리·탄 코스는 얼굴 그을음, 코스는 들어간 요리 버프를 합친 것) */
 export function buffsOfFood(foodId: string): readonly string[] {
   if (foodId === MYSTERY_FOOD) return [MYSTERY_BUFF];
   if (isBurntId(foodId)) return [SOOT_BUFF];
+  const c = courseById(foodId);
+  if (c) return courseBuffs(c);
   return recipeOfFood(foodId)?.buffs ?? [];
 }
+
+// ── 12/3 코스 요리 (만든 요리 2~3개 → 한 상) ──
+
+const courseBuffCache = new Map<string, readonly string[]>();
+/**
+ * 코스 버프 = 들어간 요리 버프를 요리 차례대로 합친 것 (먹기 칸 규칙 그대로):
+ *  - 꾸미기: 칸마다 하나 (먼저 나온 것), 모두 COSMETIC_MAX개까지
+ *  - 기능: 서로 다른 종류 FUNCTIONAL_MAX개까지 (먼저 나온 두 종류 — 같은 종류의 다른 단계도 먼저 나온 것)
+ */
+export function courseBuffs(c: Pick<Course, "id" | "parts">): readonly string[] {
+  const hit = courseBuffCache.get(c.id);
+  if (hit) return hit;
+  const out: string[] = [];
+  const slots = new Set<string>();
+  const fns = new Set<string>();
+  let cos = 0;
+  for (const part of c.parts)
+    for (const id of recipeOfFood(part)?.buffs ?? []) {
+      const d = buffById(id);
+      if (!d || out.includes(id)) continue;
+      if (isFnBuff(d)) {
+        if (fns.has(d.fn) || fns.size >= FUNCTIONAL_MAX) continue;
+        fns.add(d.fn);
+      } else {
+        if (slots.has(d.slot) || cos >= COSMETIC_MAX) continue;
+        slots.add(d.slot);
+        cos++;
+      }
+      out.push(id);
+    }
+  courseBuffCache.set(c.id, out);
+  return out;
+}
+
+/** 코스 버프 시간 (분, 칭호 전) = 들어간 요리 중 가장 긴 등급 시간 × 1.5 (용궁 잔치 = 전설 60분 × 1.5 = 90분) */
+export const courseMinutes = (c: Pick<Course, "parts">): number =>
+  Math.max(0, ...c.parts.map((id) => {
+    const r = recipeOfFood(id);
+    return r ? COOK_MINUTES[r.grade] : 0;
+  })) * COURSE_TIME_MUL;
+
+/** 코스 기본 성공 확률 (칭호 전): 코스에 chance가 있으면 그것 (용궁 잔치 50%), 없으면 70% */
+export const courseBaseChance = (c?: Pick<Course, "chance"> | null): number => c?.chance ?? COURSE_CHANCE;
+
+/** 코스 성공 확률 = 기본 확률 + 칭호 성공 확률 (대성공 없음) */
+export const courseChance = (perk: Pick<CookPerk, "success">, c?: Pick<Course, "chance"> | null): number =>
+  Math.min(1, Math.round((courseBaseChance(c) + perk.success) * 1e6) / 1e6);
+
+/** 코스 경험치: 코스에 xp가 있으면 그것 (용궁 잔치 8), 없으면 COOK_XP_COURSE */
+export const courseXp = (c: Pick<Course, "xp">): number => c.xp ?? COOK_XP_COURSE;
+
+/** 넣은 요리(요리 칸 id 2~3개, 차례 상관없음)에 맞는 코스. 없으면 null */
+export function matchCourse(parts: readonly string[], list: readonly Course[] = COURSES): Course | null {
+  if (parts.length < COURSE_PARTS_MIN || parts.length > COURSE_PARTS_MAX) return null;
+  const key = [...parts].sort().join("+");
+  return list.find((c) => [...c.parts].sort().join("+") === key) ?? null;
+}
+
+/** 코스에 들어갈 요리 칸 id → 개수 (요리마다 하나) */
+export const courseTake = (c: Pick<Course, "parts">): Record<string, number> => countItems(c.parts);
+
+/** 요리 칸에 코스를 만들 자리가 있는지: 그 코스·탄 코스 모두 perKind 미만, 들어간 요리를 뺀 전체 + 1이 total 이하 (결과와 상관없이 본다) */
+export function courseRoom(food: Readonly<Record<string, number>>, c: Pick<Course, "id" | "parts">, burntId: string, perKind: number, total: number): boolean {
+  const sum = Object.values(food).reduce((n, v) => n + v, 0);
+  return (food[c.id] ?? 0) < perKind && (food[burntId] ?? 0) < perKind && sum - c.parts.length + 1 <= total;
+}
+
+/** 가진 요리로 그 코스를 만들 수 있는지 (요리마다 하나씩) */
+export const courseOwned = (food: Readonly<Record<string, number>>, c: Pick<Course, "parts">): boolean => Object.entries(courseTake(c)).every(([id, n]) => (food[id] ?? 0) >= n);
 
 /**
  * 먹기: 버프 붙이기 규칙 (기획안 1장).
@@ -160,6 +237,13 @@ export function applyEat(active: readonly ActiveBuff[], ids: readonly string[], 
         fresh.add(same);
         continue;
       }
+      // 12/3 같은 종류의 다른 단계 (사냥 공격력 +10% ↔ +15%): 새 것으로 바꾼다 (한 종류는 하나만)
+      const kin = list.filter((b) => {
+        const d = buffById(b.id);
+        return !!d && isFnBuff(d) && d.fn === def.fn;
+      });
+      for (const b of kin) removed.push(b.id);
+      list = list.filter((b) => !kin.includes(b));
     } else {
       const sameSlot = list.filter((b) => {
         const d = buffById(b.id);
@@ -195,7 +279,7 @@ export function fnOf(active: readonly ActiveBuff[], now: number): FoodFn {
   const out: FoodFn = {};
   for (const b of liveBuffs(active, now)) {
     const d = buffById(b.id);
-    if (d && isFnBuff(d)) out[d.fn] = FN_VALUE[d.fn];
+    if (d && isFnBuff(d)) out[d.fn] = Math.max(out[d.fn] ?? 0, fnValueOf(d));
   }
   return out;
 }

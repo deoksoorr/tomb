@@ -99,6 +99,9 @@ export function rollFishSize10(s: Species, rand: () => number, chance = 0): numb
 /** 희귀 이상 (RARITY_LABEL 3 = 희귀) */
 export const RARE_MIN = 3;
 
+/** 12/3 요리 버프 「희귀 획득 확률 +10%」(곰취 우럭쌈): 희귀 이상 종의 뽑힐 무게 × (1 + rate) — 직접 낚시·손 채집 (축제 배율과 곱한다) */
+export const rareSpawnMul = (s: Pick<Species, "rarity">, rate: number): number => (rate > 0 && s.rarity >= RARE_MIN ? 1 + rate : 1);
+
 /**
  * 11/16 채집 갈래 칭호(희귀 채집물 확률): chance 확률로 희귀 이상에서만 뽑는다 (그런 게 없으면 보통 뽑기).
  * chance가 0이면 예전과 똑같이 pickWeighted 한 번 (난수도 하나만 쓴다)

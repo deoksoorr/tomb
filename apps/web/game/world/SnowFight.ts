@@ -2,7 +2,6 @@ import type * as Phaser from "phaser";
 import {
   DIR,
   SNOWBALL_GATHER_MS,
-  SNOWBALL_INTERVAL_MS,
   SNOWBALL_RANGE,
   SNOWBALL_RANGE_MAX,
   STATE,
@@ -19,6 +18,7 @@ import type { Player } from "../entities/Player";
 import { SpeechBubble } from "../entities/SpeechBubble";
 import type { RemoteAvatar } from "../entities/RemoteAvatar";
 import { faceToward } from "../logic/movement";
+import { bigSnowballScale, snowCooldownMs } from "../sprites/cookFun";
 import type { RealtimeClient } from "../net/RealtimeClient";
 import { FONT_KEY, FONT_PX, type GlyphAtlas } from "../text/GlyphAtlas";
 import { markCharTint } from "./charTint";
@@ -207,12 +207,14 @@ export class SnowFight {
     if (!this.poseOk(pl)) return this.tip(poseTip(pl));
     const now = this.d.scene.time.now;
     if (now < this.gatherUntil) return;
-    const left = SNOWBALL_INTERVAL_MS - (now - this.lastThrowAt);
+    // 12/3 요리 기능 버프 「눈싸움 던지기 쿨타임 −30%」 (3초 → 2.1초 — 실시간 서버는 2초보다 잦은 것만 버린다)
+    const cool = snowCooldownMs(bridge.last("me:cookBuffs")?.buffs, Date.now());
+    const left = cool - (now - this.lastThrowAt);
     if (left > 0) return this.tip(`${Math.ceil(left / 1000)}초 뒤에 다시 던질 수 있어요.`);
     const aim = this.aim(pl);
     this.lastThrowAt = now;
     this.gatherUntil = now + SNOWBALL_GATHER_MS;
-    bridge.emit("snow:cool", { until: Date.now() + SNOWBALL_INTERVAL_MS });
+    bridge.emit("snow:cool", { until: Date.now() + cool, ms: cool });
     // 접속 중이 아니면 내 화면에서만 던진다 (혼자 걷기)
     this.d.net().snowball(pl.x, pl.y, aim.x, aim.y);
     pl.dir = faceToward(pl.x, pl.y, aim.x, aim.y, pl.dir);
@@ -581,6 +583,12 @@ export class SnowFight {
     const s = this.d.scene;
     b.shadow = markCharTint(s.add.image(b.x0, b.y0, SNOWFIGHT_TEX.shadow).setDepth(DEPTH.decal + b.y0));
     b.img = markCharTint(s.add.sprite(b.x0, b.y0, SNOWFIGHT_TEX.ball, 0).setOrigin(0.5, 0.5));
+    // 12/3 요리 재미 버프 「눈덩이가 2배로」: 던진 사람의 버프를 보고 모두의 화면에서 그림만 크게 (맞음 판정은 그대로)
+    const k = bigSnowballScale((b.mine ? this.d.player().view : this.d.remotes().get(b.sid)?.view)?.cookSlots?.fun);
+    if (k !== 1) {
+      b.img.setScale(k);
+      b.shadow.setScale(k);
+    }
     if (this.onScreen(b.x0, b.y0)) this.d.sfx.snow("toss", b.mine ? 0.8 : 0.45);
   }
 

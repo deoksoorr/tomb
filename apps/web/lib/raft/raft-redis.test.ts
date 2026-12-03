@@ -77,4 +77,15 @@ describe.skipIf(!conn)("좌대 입장권 저장소 (실제 Redis)", () => {
     expect(await store.buy(b, "둘", c, 3, now + 3000)).toMatchObject({ ok: true });
     expect((await store.board(c)).map((h) => h.n)).toEqual([3]);
   });
+
+  it("12/3 관리자 오늘 사용 분: 계정 차례대로 MGET (없는 계정은 0)", async () => {
+    const a = await account(1000);
+    const b = await account(1000);
+    const day = kstDay(now);
+    await store.buy(a, "검수", ch + 5, 1, now);
+    const r = new (await import("@upstash/redis")).Redis({ url: conn!.url, token: conn!.token });
+    await r.set(`raft:day:${day}:${b}`, 300);
+    expect(await store.usedToday([b, "없는계정", a], day)).toEqual([300, 0, 120]);
+    expect(await store.usedToday([], day)).toEqual([]);
+  });
 });

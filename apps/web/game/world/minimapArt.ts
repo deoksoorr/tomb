@@ -1,4 +1,4 @@
-import { HOUSE_LOT_H, HOUSE_LOT_W, HOUSE_LOTS, MAP_HEIGHT, MAP_WIDTH, TILE } from "@tomb/protocol";
+import { ARENA_FENCE, ARENA_GATE, ARENA_YARD, BUMPER_RIM, BUMPER_RINK, HOUSE_LOT_H, HOUSE_LOT_W, HOUSE_LOTS, MAP_HEIGHT, MAP_WIDTH, TILE } from "@tomb/protocol";
 import { isSnowy, type MapConcept } from "@/lib/mapConcept";
 import { npcById } from "@/lib/forage/catalog";
 import { WHARF_BOARD } from "./fishZone";
@@ -44,6 +44,33 @@ const WINTER_GROUND: Record<GroundKind, number> = {
 };
 const WINTER_WATER = 0x5c8ea4;
 const WINTER_LOT = 0xc4ced8;
+/** 12/3 눈싸움장 (바닥 그림이 늘 눈이라 판과 상관없이): 둘레 눈밭 · 울타리 안 얼음 · 나무 울타리 */
+const ARENA_SNOW = 0xd8e0e6;
+const ARENA_ICE = 0xb4d4e4;
+const ARENA_FENCE_C = 0x7a5a3e;
+/** 범퍼카 링크: 철판 바닥 · 빨강/노랑 고무 테두리 */
+const RINK_FLOOR = 0x3c3f4c;
+const RINK_RIM: readonly number[] = [0xd8434a, 0xf0c83a];
+
+/** 12/3 눈싸움장·범퍼카 링크 칸 색 (아니면 null). 칸 가운데 (wx, wy) */
+export function arenaMinimapColor(wx: number, wy: number): number | null {
+  const R = BUMPER_RINK;
+  if (wx >= R.x && wx <= R.x + R.w && wy >= R.y && wy <= R.y + R.h) {
+    const inner = wx > R.x + BUMPER_RIM && wx < R.x + R.w - BUMPER_RIM && wy > R.y + BUMPER_RIM && wy < R.y + R.h - BUMPER_RIM;
+    return inner ? RINK_FLOOR : RINK_RIM[Math.floor((wx + wy) / MINIMAP_CELL) % 2];
+  }
+  const Y = ARENA_YARD;
+  if (!(wx >= Y.x && wx < Y.x + Y.w - 8 && wy >= Y.y && wy < Y.y + Y.h)) return null;
+  const F = ARENA_FENCE;
+  const h = MINIMAP_CELL / 2;
+  const onX = (x: number) => Math.abs(wx - x) <= h;
+  const onY = (y: number) => Math.abs(wy - y) <= h;
+  const inX = wx >= F.x0 - h && wx <= F.x1 + h;
+  const inY = wy >= F.y0 - h && wy <= F.y1 + h;
+  if ((onY(F.y0) && inX && !(wx > ARENA_GATE.x0 && wx < ARENA_GATE.x1)) || (onY(F.y1) && inX) || ((onX(F.x0) || onX(F.x1)) && inY)) return ARENA_FENCE_C;
+  if (wx > F.x0 && wx < F.x1 && wy > F.y0 && wy < F.y1) return ARENA_ICE;
+  return ARENA_SNOW;
+}
 
 /** 미니맵 바탕 픽셀 (RGBA, MINIMAP_W × MINIMAP_H). concept가 겨울·크리스마스면 눈 덮인 색 */
 export function minimapPixels(concept: MapConcept = "default"): Uint8ClampedArray {
@@ -58,6 +85,7 @@ export function minimapPixels(concept: MapConcept = "default"): Uint8ClampedArra
       if (HOUSE_LOTS.some((l) => wx >= l.x + 8 && wx <= l.x + HOUSE_LOT_W - 8 && wy >= l.y + 30 && wy <= l.y + HOUSE_LOT_H - 10)) c = snowy ? WINTER_LOT : LOT;
       if (inWaterBody(wx, wy, -1)) c = snowy ? WINTER_WATER : WATER;
       if (DECKS.some((d) => wx >= d.x && wx <= d.x + d.w && wy >= d.y && wy <= d.y + d.h)) c = DECK;
+      c = arenaMinimapColor(wx, wy) ?? c;
       const i = (y * MINIMAP_W + x) * 4;
       out[i] = (c >> 16) & 255;
       out[i + 1] = (c >> 8) & 255;
@@ -89,7 +117,8 @@ export const LANDMARK_COLOR: Record<Landmark["kind"], string> = {
   // 11/16 정류장 둘: 캠핑장행은 초록 지붕, 바닷가행은 바다 빛
   busCamp: "#9ae0a8",
   busSea: "#5ac8f0",
-  duck: "#ffe060",
+  // 12/3 눈싸움장: 눈덩이 흰색
+  arena: "#e8f2ff",
   // 11/19 계절 보따리상: 보자기 남색
   season: "#7f9be0",
   // 11/19 가구 보따리상: 나무색

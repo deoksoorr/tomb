@@ -3,8 +3,8 @@ import { liveCookFx, sameCookFx, type CookFx } from "@tomb/protocol";
 import { addCanvasTexture, avatarTexLedger, registerAvatarAnims, TEX } from "../assets/manifest";
 import { AV_H, AV_W } from "../sprites/avatar";
 import { CK_ART, ckArtGrid, headIconOf, type CkArtId } from "../sprites/cookFxArt";
-import { ckColorPainted, ckSizeOf, cookColorSheet, walkPose, type WalkPose } from "../sprites/cookFxBody";
-import { CookFxSim, EMPTY_SLOTS, slotsOf, type CkCmd, type CkInput, type CookSlots } from "../sprites/cookFxSim";
+import { ckGrowOf, ckSheetArtTop, ckSheetKey, ckSheetPad, ckSizeOf, cookColorSheet, walkPose, type WalkPose } from "../sprites/cookFxBody";
+import { CK_RAIN_LIFT, CookFxSim, EMPTY_SLOTS, slotsOf, type CkCmd, type CkInput, type CookSlots } from "../sprites/cookFxSim";
 import { glowTime } from "../sprites/dyeFxCore";
 import { DEPTH } from "../config";
 import { markCharTint } from "../world/charTint";
@@ -18,7 +18,8 @@ import type { CfxDepth } from "./CosmeticFxView";
 
 const texKey = (art: CkArtId) => `ckfx-${art}`;
 
-function ensureArt(scene: Phaser.Scene, art: CkArtId): string {
+/** 요리 꾸미기 그림 텍스처 (처음 쓸 때만 굽는다 — 12/3 CookFunView 앉으면 김도 같이 쓴다) */
+export function ensureArt(scene: Phaser.Scene, art: CkArtId): string {
   const key = texKey(art);
   if (!scene.textures.exists(key)) {
     const a = CK_ART[art];
@@ -30,10 +31,11 @@ function ensureArt(scene: Phaser.Scene, art: CkArtId): string {
 /** 몸 색 변형 시트 키 (원래 시트 키 뒤에) */
 export const cookSheetKey = (base: string, color: string) => `${base}^ck-${color}`;
 
-/** 몸 색 변형 시트를 준비한다 (없을 때만 굽는다 — 원래 시트와 같은 칸·애니메이션) */
+/** 몸 색 변형 시트를 준비한다 (없을 때만 굽는다 — 원래 시트와 같은 배치·애니메이션. 12/3 대두·금빛 테두리는 칸이 넓다 — ckSheetPad, AvatarView가 원점을 그만큼 옮긴다) */
 export function ensureCookSheet(scene: Phaser.Scene, base: string, spec: string, look: readonly string[], body: string, color: string): string {
   const key = cookSheetKey(base, color);
-  if (!scene.textures.exists(key)) addCanvasTexture(scene, key, { canvas: cookColorSheet(spec, look, body, color).toCanvas(), frameW: AV_W, frameH: AV_H });
+  const pad = ckSheetPad(color);
+  if (!scene.textures.exists(key)) addCanvasTexture(scene, key, { canvas: cookColorSheet(spec, look, body, color).toCanvas(), frameW: AV_W + pad.x * 2, frameH: AV_H + pad.top });
   registerAvatarAnims(scene, key);
   return key;
 }
@@ -65,6 +67,8 @@ export class CookFxView {
   private readonly depthCfg: CfxDepth | undefined;
   private readonly pose: WalkPose = { dx: 0, dy: 0, angle: 0, sx: 1, sy: 1 };
   private walked = 0;
+  /** 머리 위 자리를 받았다 (syncHead on — 비구름이 쓴다) */
+  private capOn = false;
   private lastX = NaN;
   private lastY = NaN;
   /** 잡고 있는 변형 시트 키 (원장) */
@@ -107,15 +111,37 @@ export class CookFxView {
     return this.list.length > 0;
   }
 
-  /** 다시 칠할 몸 색 (1차에 칠하는 것만) */
+  /** 변형 시트 묶음 (다시 칠할 몸 색·금빛 테두리 · 대두 · 요리사 모자 — 없으면 null) */
   get colorKey(): string | null {
-    const c = this.slots.color;
-    return c && ckColorPainted(c) ? c : null;
+    const s = this.slots;
+    return ckSheetKey(s.color, s.size, s.head);
+  }
+
+  /** 변형 시트 칸 여백 (대두·금빛 테두리 — AvatarView가 표시 원점을 그만큼 옮긴다) */
+  get sheetPad(): { x: number; top: number } {
+    return ckSheetPad(this.colorKey);
+  }
+
+  /** 변형 시트의 그림 맨 위 (대두·요리사 모자로 높아진 머리). 변형 시트가 없으면 base 그대로 */
+  sheetArtTop(spec: string, look: readonly string[], body: string, base: number): number {
+    const key = this.colorKey;
+    return key ? ckSheetArtTop(spec, look, body, key, base) : base;
   }
 
   /** 그림 배율 (몸 크기) */
   get size(): { sx: number; sy: number } {
     return ckSizeOf(this.slots.size);
+  }
+
+  /** 12/3 「커짐」 배율 (바베큐 커짐과 같은 갈래 — AvatarView가 둘 중 큰 쪽을 쓴다) */
+  get grow(): number {
+    return ckGrowOf(this.slots.size);
+  }
+
+  /** 12/3 몸 그림 투명도 (유령: 반투명 — 천천히 흐려졌다 짙어졌다, 움직임 줄이기면 그대로) */
+  bodyAlpha(now: number): number {
+    if (this.slots.color !== "ghost") return 1;
+    return this.reduced ? 0.5 : 0.5 + 0.08 * Math.sin(now / 900);
   }
 
   /** 점프 높이 배율 */
@@ -128,10 +154,15 @@ export class CookFxView {
     return walkPose(this.slots.walk, now, moving, run, side, this.reduced, this.pose);
   }
 
-  /** 머리 위 아이콘 높이 (이름표를 올릴 양 — 아이콘 + 1px 틈). 없으면 0 */
+  /** 머리 위 아이콘 높이 (이름표를 올릴 양 — 아이콘 + 1px 틈, 12/3 비구름이 있으면 그 높이도). 없으면 0 */
   get headLift(): number {
     const a = headIconOf(this.slots.head ? `head.${this.slots.head}` : null);
-    return a ? CK_ART[a].h + 1 : 0;
+    return (a ? CK_ART[a].h + 1 : 0) + this.rainLift;
+  }
+
+  /** 비구름이 차지하는 머리 위 높이 (아이콘은 그 위에) */
+  private get rainLift(): number {
+    return this.slots.aura === "rain" ? CK_RAIN_LIFT : 0;
   }
 
   /** 변형 시트를 원장에 잡는다 (안 쓰게 된 키는 놓는다) */
@@ -167,6 +198,7 @@ export class CookFxView {
     const inp = Object.assign(this.input, f);
     inp.night = glowTime(now);
     inp.reduced = this.reduced;
+    inp.cap = this.capOn;
     const view = this.scene.cameras.main?.worldView;
     inp.offscreen = !!view && view.width > 0 && !this.depthCfg?.noCull && (f.x < view.x - 48 || f.x > view.right + 48 || f.feet < view.y - 48 || f.top > view.bottom + 48);
     this.cmds.length = 0;
@@ -219,6 +251,9 @@ export class CookFxView {
    * 이름표·말풍선 층 바로 아래 (밤 어둠 위 — 밤에도 읽힌다). 네온·전구는 밤이면 둘레에 빛
    */
   syncHead(now: number, x: number, bottom: number, on: boolean, fade: number): void {
+    this.capOn = on;
+    // 비구름이 있으면 아이콘은 구름 위에
+    bottom -= this.rainLift;
     const art = headIconOf(this.slots.head ? `head.${this.slots.head}` : null);
     if (!art || !on) {
       this.head?.setVisible(false);
@@ -238,7 +273,7 @@ export class CookFxView {
       .setDepth(DEPTH.labels - 0.5)
       .setAlpha(fade * (art === "ckZzz" && Math.floor(t / 450) % 4 === 3 ? 0.6 : 1))
       .setVisible(true);
-    const glow = art === "ckOffwork" ? 0xff4fb0 : art === "ckBulb" ? 0xffe060 : null;
+    const glow = art === "ckOffwork" ? 0xff4fb0 : art === "ckBulb" ? 0xffe060 : art === "ckCrown" ? 0xffd860 : null;
     if (glow !== null) {
       this.headGlow ??= this.scene.add.image(0, 0, TEX.glow).setBlendMode(Phaser.BlendModes.ADD);
       const night = glowTime(now);

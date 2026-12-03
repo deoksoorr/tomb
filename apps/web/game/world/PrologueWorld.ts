@@ -69,8 +69,8 @@ type AnyObj = Phaser.GameObjects.GameObject & {
 };
 type Light = { img: Phaser.GameObjects.Image; x: number; y: number; gl: { o: Phaser.GameObjects.Image; a: number }[]; seen: number; ci: number; j: number };
 
-/** 관리인: 키다리 몸에 남색 모자+금띠·목걸이 명찰·노란 완장 (실루엣 안에서만 칠한다 → 잘림 없음) */
-function bakeManager(scene: Phaser.Scene, baseKey: string): string {
+/** 관리인: 키다리 몸에 남색 모자+금띠·목걸이 명찰·노란 완장 (실루엣 안에서만 칠한다 → 잘림 없음). 12/3 광장 상주 관리인(world/ManagerView)도 같은 그림 */
+export function bakeManager(scene: Phaser.Scene, baseKey: string): string {
   const key = "pro-mgr";
   if (scene.textures.exists(key)) return key;
   const src = scene.textures.get(baseKey).getSourceImage() as HTMLCanvasElement | HTMLImageElement;
@@ -188,8 +188,8 @@ function bakeManager(scene: Phaser.Scene, baseKey: string): string {
   return key;
 }
 
-/** 클립보드 (7×9) */
-function bakeBoard(scene: Phaser.Scene): string {
+/** 클립보드 (7×9) — 12/3 광장 상주 관리인(world/ManagerView)도 들고 있다 */
+export function bakeBoard(scene: Phaser.Scene): string {
   const key = "pro-board";
   if (scene.textures.exists(key)) return key;
   const c = document.createElement("canvas");

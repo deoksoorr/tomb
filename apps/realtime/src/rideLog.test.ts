@@ -35,7 +35,7 @@ describe("탈것 알아보기", () => {
     expect(rideOf("camp", "qZ")).toBeNull(); // 미끄럼틀은 탈것이 아니다
     expect(rideOf("village", "b_1206_850")).toEqual({ g: "boat", n: 1 }); // 1인 조각배
     expect(rideOf("village", "b_1250_884")).toMatchObject({ g: "boat", n: 3, k: 0 });
-    expect(rideOf("village", "b_418_826")).toMatchObject({ g: "duck", n: 1, k: 0 });
+    expect(rideOf("village", "b_418_826")).toBeNull(); // 12/3 오리배는 오리 연못과 함께 없앴다 (예전 자리 id)
     expect(rideOf("sea", "pK1")).toBeNull();
     expect(rideOf("camp", "pK1-0")).toBeNull(); // 다른 맵 id
     expect(rideOf("sea", null)).toBeNull();

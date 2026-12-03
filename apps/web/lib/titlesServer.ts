@@ -13,6 +13,8 @@ import { MAX_LEVEL } from "./rpg/formulas";
 import { getRpgStore } from "./rpg/store";
 import { chairHolders } from "./chairman/settle";
 import { CHAIR_TITLE_IDS } from "./chairman/rewards";
+import { arenaHolders } from "./arena/service";
+import { ARENA_WEEK_TITLE_IDS } from "./arena/rules";
 import { getTowerStore } from "./rpg/towerStore";
 import { prevWeek } from "./gameDay";
 import { isSuperHunter, testServerEnv } from "./rpg/superHunter";
@@ -81,14 +83,16 @@ async function towerHolders(now: number): Promise<Map<string, string>> {
   const c = g.__tombTowerTitles;
   if (c && now - c.at < TOWER_TITLES_TTL_MS) return c.holders;
   const store = getTowerStore();
-  const [firsts, top, week, chair] = await Promise.all([
+  const [firsts, top, week, chair, arena] = await Promise.all([
     store.firsts(),
     store.topHolder(),
     store.top(1, prevWeek(kstWeek(now))),
     // 11/20 회장님 독대 지난주 1위 칭호 (lib/chairman/settle — 정리 기록 하나, 프로세스 캐시)
     chairHolders(now).catch(() => new Map<string, string>()),
+    // 12/3 눈싸움 지난주 1~3위 칭호 (lib/arena/service — 정리 기록 하나, 프로세스 캐시)
+    arenaHolders(now).catch(() => new Map<string, string>()),
   ]);
-  const holders = new Map([...Object.entries(firsts), ...chair]);
+  const holders = new Map([...Object.entries(firsts), ...chair, ...arena]);
   if (top) holders.set("t_topFloor", top.accountId);
   if (week[0]) holders.set("t_weekFloor", week[0].accountId);
   g.__tombTowerTitles = { at: now, holders };
@@ -283,6 +287,8 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
     cookXp: cook?.xp ?? 0,
     cookChef: cookReached.includes("t_cook1200") ? 1 : 0,
     cookStar: cookReached.includes("t_cook3000") ? 1 : 0,
+    // 12/3 눈싸움 센 승 (칭호 누적 해시에서 같이 읽는다 — 명령 추가 없음)
+    arenaW: stats.arenaW ?? 0,
   };
   for (const cat of DEX_CATS) metrics[`dex_${cat}`] = dexIdsOf(cat).filter(has).length;
   return {
@@ -298,6 +304,8 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
         ...(stats.urgLast > now ? ["t_urgLast"] : []),
         // 11/20 회장님 독대 1위 칭호는 한 주 동안만 — 정의가 「기간」이어도 「주인」이어도 붙게 둘 다에 싣는다
         ...[...holders].filter(([id, a]) => a === accountId && CHAIR_TITLE_IDS.includes(id)).map(([id]) => id),
+        // 12/3 눈싸움 지난주 1~3위 칭호도 한 주 동안만
+        ...[...holders].filter(([id, a]) => a === accountId && ARENA_WEEK_TITLE_IDS.includes(id)).map(([id]) => id),
       ],
     },
     equipped: titleOfLook((l?.equipped ?? []).map((e) => e.itemId)),

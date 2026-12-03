@@ -48,6 +48,8 @@ export type CkInput = {
   k: number;
   /** 화면 밖 (몸 둘레 그림은 건너뛰고 발자국 계산만) */
   offscreen?: boolean;
+  /** 12/3 머리 위 자리를 쓸 수 있다 (이름표를 올려 둔 동안 — 비구름이 여기에). false면 비구름·비를 쉰다 */
+  cap?: boolean;
 };
 
 /** 몸 반너비 (빛 발자국이 몸과 겹치는지) */
@@ -63,7 +65,17 @@ const FOOT_ART: Readonly<Record<string, { art: CkArtId; life: number; glow?: boo
   fire: { art: "ckFireStep", life: 1700, glow: true },
   shell: { art: "ckShell", life: 2600 },
   puddle: { art: "ckPuddle", life: 2200 },
+  // 12/3 2차 (별·금가루는 밤에 빛 층에서 반짝 — 불꽃처럼 몸과 겹치면 몸 뒤로)
+  star: { art: "ckStarStep", life: 2000, glow: true },
+  flower: { art: "ckFlowerStep", life: 2800 },
+  snow: { art: "ckSnowStep", life: 3000, alt: true },
+  gold: { art: "ckGoldDust", life: 1800, glow: true },
+  note: { art: "ckNoteStep", life: 1900 },
 };
+/** 발자국 빛 색 (밤) */
+const PRINT_GLOW: Partial<Record<CkArtId, number>> = { ckFireStep: 0xff8a3a, ckStarStep: 0xffe070, ckGoldDust: 0xffd060 };
+/** 머리 위 비구름 자리 (이름표를 올리는 양 = 구름 높이 + 1px 틈 — CookFxView.headLift) */
+export const CK_RAIN_LIFT = CK_ART.ckCloud.h + 1;
 
 /** 결정적 [0,1) */
 const h01 = (a: number, b: number) => {
@@ -137,13 +149,13 @@ export class CookFxSim {
       if (age < 0 || age >= p.life) continue;
       const alpha = age > p.life - 800 ? (p.life - age) / 800 : 1;
       const a = CK_ART[p.art];
-      // 불꽃은 일렁 (두 장 번갈아)
-      const frame = p.art === "ckFireStep" ? Math.floor((age + p.x * 7) / 160) % 2 : p.frame;
+      // 불꽃은 일렁, 금가루는 반짝 (두 장 번갈아)
+      const frame = p.art === "ckFireStep" ? Math.floor((age + p.x * 7) / 160) % 2 : p.art === "ckGoldDust" ? Math.floor((age + p.x * 13) / 240) % 2 : p.frame;
       const c = cmd(p.art, frame, p.x, p.y, { oy: 1, alpha, layer: p.glow && f.night ? "light" : "ground", add: p.glow && f.night });
       // 빛나는 발자국이 몸 그림과 겹치면 몸 뒤로 (몸을 덮지 않게)
       if (c.layer === "light" && overBody(c, a, f)) Object.assign(c, { layer: "body", depth: f.depth - 0.3, add: true });
       out.push(c);
-      if (p.glow && f.night && !f.offscreen) out.push(cmd("glow", 0, p.x, p.y - 2, { alpha: 0.35 * alpha, sx: 0.16, sy: 0.12, layer: "light", add: true, tint: 0xff8a3a }));
+      if (p.glow && f.night && !f.offscreen) out.push(cmd("glow", 0, p.x, p.y - 2, { alpha: 0.35 * alpha, sx: 0.16, sy: 0.12, layer: "light", add: true, tint: PRINT_GLOW[p.art] ?? 0xff8a3a }));
     }
   }
 }
@@ -317,6 +329,66 @@ function aura(key: string, f: CkInput, t: number, out: CkCmd[]): void {
       if (f.night) out.push(cmd("glow", 0, x0, y, { alpha: 0.18, sx: 0.8 * s, sy: 0.3 * s, layer: "light", add: true, tint: [0xff8ad8, 0x8ad8ff, 0xfff08a][phase] }));
       break;
     }
+    // ── 12/3 2차 ──
+    case "foam":
+      // 바다 거품: 발치에서 뭉게뭉게 올라와 가슴께에서 톡
+      for (let i = 0; i < 5; i++) {
+        const P = 1700 + i * 150;
+        const ph = ((tt + i * 410) % P) / P;
+        const side = i % 2 ? 1 : -1;
+        const x = x0 + side * [7, 7, 10, 10, 12][i] * k + Math.sin(ph * 7 + i) * 1.5 * calm;
+        const y = feet - 2 - ph * (feet - mid + 6 * k);
+        const pop = ph > 0.88;
+        out.push(cmd("ckFoam", pop ? 2 : i % 2, x, y, { alpha: pop ? (1 - ph) / 0.12 : Math.min(1, ph * 6), depth: i % 2 ? d + 0.2 : d - 0.2 }));
+      }
+      break;
+    case "rain": {
+      // 머리 위 먹구름 (이름표를 그만큼 올려 둔 자리) + 몸 앞으로 떨어지는 빗줄기, 발치에 톡 튄다
+      if (f.cap === false) break;
+      const cy = top - 2;
+      const cx = x0 + (f.reduced ? 0 : Math.round(Math.sin(t / 1300)));
+      out.push(cmd("ckCloud", Math.floor(tt / 700) % 2, cx, cy, { oy: 1, depth: d + 0.35 }));
+      for (let i = 0; i < 4; i++) {
+        const P = f.reduced ? 1100 : 520;
+        const ph = ((t + i * P * 0.25 + i * 37) % P) / P;
+        const n = Math.floor((t + i * P * 0.25 + i * 37) / P);
+        const dx = Math.round((h01(i, n) - 0.5) * 12);
+        const y1 = feet - 1;
+        const y = cy + 1 + ph * (y1 - cy);
+        if (ph < 0.86) out.push(cmd("ckDrop", 0, cx + dx, y, { oy: 1, alpha: 0.85, depth: d + 0.3 }));
+        else out.push(cmd("ckDrop", 1, cx + dx, y1 + 1, { oy: 1, alpha: (1 - ph) / 0.14, depth: d + 0.3 }));
+      }
+      break;
+    }
+    case "zap":
+      // 작은 번개: 몸 둘레 아무 데서나 짧게 번쩍 (두 개까지)
+      for (let i = 0; i < 2; i++) {
+        const P = f.reduced ? 1400 : 700;
+        const tt2 = t + i * 350;
+        const n = Math.floor(tt2 / P);
+        const ph = (tt2 % P) / P;
+        if (ph > 0.3) continue;
+        const side = (n + i) % 2 ? 1 : -1;
+        const x = x0 + side * (8 + h01(n, i + 3) * 4) * k;
+        const y = top + 3 + h01(n, i + 5) * (feet - top - 8);
+        const flash = ph < 0.2;
+        out.push(cmd("ckZap", (n + i) % 2, x, y, { alpha: flash ? 1 : (0.3 - ph) * 10, flip: side < 0, depth: d + 0.25, layer: f.night ? "light" : "body", add: f.night }));
+        if (flash) out.push(cmd("glow", 0, x, y, { alpha: f.night ? 0.5 : 0.25, sx: 0.22, sy: 0.22, layer: "light", add: true, tint: 0xfff080 }));
+      }
+      break;
+    case "star":
+      // 별 반짝: 몸 양옆 네 자리(위·아래)에서 번갈아 커졌다 작아졌다 (얼굴은 가리지 않는다)
+      for (let i = 0; i < 4; i++) {
+        const side = i % 2 ? 1 : -1;
+        const hi = i < 2;
+        const x = x0 + side * (hi ? 9 : 11) * k + Math.sin(tt / 900 + i * 2) * 1.2 * calm;
+        const y = (hi ? top + 5 * k : mid + 4 * k) + Math.cos(tt / 1100 + i) * 1.5 * calm;
+        const tw = Math.sin(tt / 300 + i * 1.6);
+        if (tw < -0.6) continue;
+        out.push(cmd("ckStar", tw > 0.25 ? 0 : 1, x, y, { alpha: tw > -0.3 ? 1 : (tw + 0.6) / 0.3, depth: d + 0.2, layer: f.night ? "light" : "body", add: f.night }));
+        if (f.night && tw > 0.25) out.push(cmd("glow", 0, x, y, { alpha: 0.35, sx: 0.18, sy: 0.18, layer: "light", add: true, tint: 0xffe070 }));
+      }
+      break;
   }
 }
 
@@ -365,6 +437,48 @@ function colorExtra(key: string, f: CkInput, t: number, out: CkCmd[]): void {
     case "sea":
       if (f.night) out.push(cmd("glow", 0, f.x, mid, { alpha: 0.12, sx: 0.6 * k, sy: 0.8 * k, layer: "light", add: true, tint: 0x5ad8ff }));
       break;
+    // ── 12/3 2차 ──
+    case "cold": {
+      // 추위: 입김이 호— (얼굴 앞, 2.2초에 한 번). 뒷모습이면 머리 위로 옅게
+      const P = 2200;
+      const ph = (t % P) / P;
+      if (ph < 0.45) {
+        const q = ph / 0.45;
+        const hx = f.dir === DIR.left ? -1 : f.dir === DIR.right ? 1 : 0;
+        const back = f.dir === DIR.up;
+        const x = f.x + hx * (6 + q * 4) * k + (hx ? 0 : 3 * k);
+        const y = top + (back ? 2 : 9) * k - q * 3;
+        out.push(cmd("ckPuff", q < 0.5 ? 1 : 0, x, y, { alpha: Math.sin(q * Math.PI) * (back ? 0.5 : 0.85), sx: 0.7, sy: 0.7, depth: back ? d - 0.2 : d + 0.3 }));
+      }
+      break;
+    }
+    case "glow": {
+      // 야광: 해질녘·밤에만 몸이 연두빛으로 은은하게 (천천히 숨 쉬듯) + 빛 알갱이 둘
+      if (!f.night) break;
+      const br = f.reduced ? 1 : 0.85 + 0.15 * Math.sin(t / 700);
+      out.push(cmd("glow", 0, f.x, mid, { alpha: 0.42 * br, sx: 0.58 * k, sy: 0.78 * k, layer: "light", add: true, tint: 0xa8ff7a }));
+      for (let i = 0; i < 2; i++) {
+        const ph = ((t + i * 1100) % 2200) / 2200;
+        const x = f.x + (i ? 6 : -6) * k + Math.sin(ph * 6 + i) * 1.5;
+        const y = f.feet - 4 - ph * (f.feet - top);
+        out.push(cmd("ckFirefly", 1, x, y, { alpha: Math.sin(ph * Math.PI), layer: "light", add: true, tint: 0xc8ffb0, depth: d + 0.2 }));
+      }
+      break;
+    }
+    case "goldEdge": {
+      // 금빛 테두리: 테 위로 반짝이 하나가 가끔 (1.6초에 한 번) · 밤엔 금빛이 은은하게
+      const P = 1600;
+      const n = Math.floor(t / P);
+      const ph = (t % P) / P;
+      if (ph < 0.28) {
+        const side = h01(n, 9) < 0.5 ? -1 : 1;
+        const x = f.x + side * (5 + h01(n, 4) * 3) * k;
+        const y = top + 2 + h01(n, 6) * (f.feet - top - 4);
+        out.push(cmd("ckSpark", ph < 0.14 ? 0 : 1, x, y, { depth: d + 0.3, layer: f.night ? "light" : "body", add: f.night }));
+      }
+      if (f.night) out.push(cmd("glow", 0, f.x, mid, { alpha: 0.14, sx: 0.6 * k, sy: 0.8 * k, layer: "light", add: true, tint: 0xffd060 }));
+      break;
+    }
   }
 }
 

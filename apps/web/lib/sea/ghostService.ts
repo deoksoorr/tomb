@@ -1,4 +1,5 @@
 import { itemById, PERMANENT_UNTIL, type CosmeticSlot } from "@tomb/protocol";
+import { foodBuyDown } from "../cooking/service";
 import { perkShopDiscount } from "../chairPerks";
 import { chairPerkSafe } from "../chairman/settle";
 import { env } from "../env";
@@ -70,10 +71,11 @@ async function houseZone(accountId: string): Promise<HouseZone | null> {
 /** 꾸미기·가구 칭호 할인 · 포인트왕 할인 */
 async function discounts(accountId: string, now: number) {
   // 11/24 champ 칸 = 포인트왕과 회장님 독대 노멀 1위(·2관왕) 중 큰 것 (lib/chairPerks)
-  const [perk, champ, chair] = await Promise.all([wornPerk(accountId, now), champBoardsSafe(accountId, now), chairPerkSafe(accountId, now)]);
+  // 12/3 전설 요리 「상점 구매가 −10%」도 champ 칸에 (pickDiscount로 큰 것 하나만 — 결국 같다)
+  const [perk, champ, chair, food] = await Promise.all([wornPerk(accountId, now), champBoardsSafe(accountId, now), chairPerkSafe(accountId, now), foodBuyDown(accountId, now)]);
   return {
-    cosmetic: { title: perk.discount, champ: perkShopDiscount(champ, chair, "shop", GHOST_COSMETIC_KIND) },
-    furniture: { title: perk.houseDiscount, champ: perkShopDiscount(champ, chair, "furniture") },
+    cosmetic: { title: perk.discount, champ: Math.max(food, perkShopDiscount(champ, chair, "shop", GHOST_COSMETIC_KIND)) },
+    furniture: { title: perk.houseDiscount, champ: Math.max(food, perkShopDiscount(champ, chair, "furniture")) },
   };
 }
 

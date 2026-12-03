@@ -1,4 +1,4 @@
-import { FN_VALUE } from "../cooking/catalog";
+import { fnValuesOf, FN_VALUE } from "../cooking/catalog";
 import type { FoodFn } from "../cooking/rules";
 import type { Derived } from "./formulas";
 
@@ -22,12 +22,12 @@ export function runFoodOf(fn: FoodFn, tower: boolean): RunFood | null {
   return Object.keys(out).length ? out : null;
 }
 
-/** 티켓 형식 검사: 아는 칸만, 값은 그 버프 값과 같을 때만 */
+/** 티켓 형식 검사: 아는 칸만, 값은 그 버프 값 중 하나일 때만 (12/3 희귀 사냥 요리 사다리 — 공격력·경험치 +10% · +15%) */
 export const okRunFood = (v: unknown): v is RunFood =>
   !!v &&
   typeof v === "object" &&
   !Array.isArray(v) &&
-  Object.entries(v).every(([k, n]) => Object.hasOwn(KEYS, k) && n === FN_VALUE[KEYS[k as keyof RunFood]]);
+  Object.entries(v).every(([k, n]) => Object.hasOwn(KEYS, k) && typeof n === "number" && fnValuesOf(KEYS[k as keyof RunFood]).includes(n));
 
 /** 판 능력치에 얹기: 공격력(물공·마공 모두 공격력 기반) × (1 + atk), 최대 HP × (1 + hp), 치명 + crit */
 export function withFood(d: Derived, f: RunFood | null | undefined): Derived {

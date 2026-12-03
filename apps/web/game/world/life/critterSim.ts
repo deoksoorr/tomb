@@ -1,6 +1,7 @@
 import { DIR, FURNITURE, MAP_HEIGHT, MAP_WIDTH, SEATS, hashUnit, mulberry32, type Seat } from "@tomb/protocol";
 import { findPath, type Pt, type WalkGrid } from "../../logic/pathfind";
 import { nearWater, WALK, walkableGrid } from "../layout";
+import { inArenaPen } from "../../arena/arenaLayout";
 
 // 22번 돌아다니는 고양이·유령 — 결정적 시뮬레이션 (순수, Phaser 없음 → life.test.ts).
 //
@@ -40,7 +41,7 @@ export const CRITTERS: readonly CritterDef[] = [
   { id: "tux", kind: "cat", name: "턱시도", variant: 4, home: { x: 1000, y: 960, r: 110 }, perches: ["bO", "lE", "cE", "cF", "kSe"], grass: 4, legMs: 44_000, speed: 20 },
   { id: "boo", kind: "ghost", name: "꼬마 유령", variant: 0, home: { x: 128, y: 150, r: 90 }, perches: ["lB"], grass: 5, legMs: 30_000, speed: 14 }, // 11/19 언덕 위 옛 묘역
   { id: "starlet", kind: "ghost", name: "별 유령", variant: 1, home: { x: 200, y: 140, r: 120 }, perches: ["lB", "bL"], grass: 4, legMs: 34_000, speed: 12 },
-  { id: "moss", kind: "ghost", name: "이끼 유령", variant: 2, home: { x: 520, y: 990, r: 130 }, perches: ["bS", "bV", "bW", "bX"], grass: 6, legMs: 32_000, speed: 13 },
+  { id: "moss", kind: "ghost", name: "이끼 유령", variant: 2, home: { x: 600, y: 770, r: 110 }, perches: ["bS", "bV", "bW", "bP"], grass: 6, legMs: 32_000, speed: 13 }, // 12/3 연못 둑이 눈싸움장이 되어 구경 벤치·강 남쪽 둑으로
 ];
 
 /** 쉬는 자세 (고양이: 앉기·식빵·그루밍·낮잠 / 유령: 둥실) */
@@ -69,10 +70,15 @@ export const PERCH_HOP_MS = 380;
 const CELL = 8;
 let gridCache: WalkGrid | null = null;
 
-/** 고양이·유령이 다니는 격자: 막힌 칸(1)과 물(2)을 모두 피한다. 모든 클라이언트가 같은 격자를 얻는다 (집은 모든 필지를 막는다) */
+/**
+ * 고양이·유령이 다니는 격자: 막힌 칸(1)과 물(2)을 모두 피한다. 모든 클라이언트가 같은 격자를 얻는다 (집은 모든 필지를 막는다).
+ * 12/3 눈싸움장 울타리 안도 막는다 — 주민·고양이·강아지가 경기장에 들어가 쉬거나 가로질러 다니지 않게
+ */
 export function critterGrid(): WalkGrid {
   if (gridCache) return gridCache;
   const w = walkableGrid(CELL);
+  for (let cy = 0; cy < w.rows; cy++)
+    for (let cx = 0; cx < w.cols; cx++) if (inArenaPen(cx * CELL + CELL / 2, cy * CELL + CELL / 2, 4)) w.cells[cy * w.cols + cx] = WALK.blocked;
   gridCache = {
     cols: w.cols,
     rows: w.rows,
@@ -175,6 +181,8 @@ export function seatFront(g: WalkGrid, s: Seat): Pt | null {
   const fy = s.facing === DIR.up ? -1 : s.facing === DIR.down ? 1 : 0;
   for (let d = 10; d <= 24; d += 2) if (restable(g, s.x + fx * d, s.y + fy * d)) return { x: s.x + fx * d, y: s.y + fy * d };
   if (fy !== 1) for (let d = 10; d <= 24; d += 2) if (restable(g, s.x, s.y + d)) return { x: s.x, y: s.y + d };
+  // 12/3 앞이 울타리라 좁은 벤치 (눈싸움장 구경 벤치): 뒤쪽에서 올라간다
+  if (fy === 1) for (let d = 12; d <= 24; d += 2) if (restable(g, s.x, s.y - d)) return { x: s.x, y: s.y - d };
   return null;
 }
 

@@ -12,6 +12,7 @@ import type { MyHouseResponse } from "@/lib/housing/types";
 import { furnitureDiscount } from "@/lib/champPerks";
 import { chairShopDiscount } from "@/lib/chairPerks";
 import { discountedPrice, equippedPerk } from "@/lib/titles";
+import { useFoodBuyDown } from "../cook/useFoodBuyDown";
 import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
 import { useMoreBelowRef } from "../ui/moreBelow";
@@ -92,7 +93,9 @@ export default function FurnitureShop({ my, placed, onMy, onClose, onTry }: Prop
   // 11/16 집 갈래 칭호의 가구 할인 (서버가 같은 규칙으로 깎는다 — lib/titles discountedPrice).
   // 11/17 포인트왕(지난주 1위) 20%와 겹치면 큰 것 하나만 (lib/champPerks)
   const { me } = useMe();
-  const houseDiscount = furnitureDiscount(equippedPerk(me?.equipped).houseDiscount, me?.champ, chairShopDiscount(me?.chair, "furniture"));
+  // 12/3 전설 요리 「상점 구매가 −10%」도 — 큰 할인 하나만 (서버와 같은 계산)
+  const foodOff = useFoodBuyDown();
+  const houseDiscount = Math.max(foodOff, furnitureDiscount(equippedPerk(me?.equipped).houseDiscount, me?.champ, chairShopDiscount(me?.chair, "furniture")));
   const cost = (f: FurnitureDef) => discountedPrice(f.price, houseDiscount);
 
   const items = FURNITURE.filter((f) => f.category === cat && !f.ghost && !f.petShop && !f.boriOnly && !f.officeShop && !f.campOnly); // 11/17 유령선 한정은 가구점에 없어요 · 11/19 멍냥 분양소 품종 펫 가구도 · 11/20 분양사 보리만 파는 강아지·고양이 가구도 · 총무팀 문대리 사무실 가구도 · 11/27 캠핑장 전용(그 종류 NPC)도

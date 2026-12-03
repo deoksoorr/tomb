@@ -55,8 +55,9 @@ describe("범퍼카 자리 (11/16)", () => {
     expect(events(b)).toContainEqual({ t: "seat", seatId: car.id, sid: 1 });
     expect(core.peer(1)).toMatchObject({ seatId: car.id, state: STATE.bumper, x: car.x, y: car.y });
     // b는 다른 차에
-    core.message(b, send({ t: "sit", seatId: BUMPER_SEATS[7].id }), 0);
-    expect(core.peer(2)).toMatchObject({ seatId: BUMPER_SEATS[7].id, state: STATE.bumper });
+    const last = BUMPER_SEATS[BUMPER_SEATS.length - 1];
+    core.message(b, send({ t: "sit", seatId: last.id }), 0);
+    expect(core.peer(2)).toMatchObject({ seatId: last.id, state: STATE.bumper });
     // 한 사람이 두 대를 차지하지 않는다: a가 다른 차로 옮기면 처음 차가 풀린다
     clear(a, b);
     core.message(a, send({ t: "sit", seatId: BUMPER_SEATS[3].id }), 100);
@@ -64,14 +65,16 @@ describe("범퍼카 자리 (11/16)", () => {
     expect(events(b)).toContainEqual({ t: "seat", seatId: car.id, sid: null });
   });
 
-  it("8대가 다 차면 9번째 사람은 거절된다 (채널마다 8대)", () => {
+  it("차가 다 차면 다음 사람은 거절된다 (채널마다 BUMPER_CARS대 — 12/3 링크 2/3로 8 → 5대)", () => {
     const { core, join } = setup();
-    const cs = Array.from({ length: 9 }, (_, i) => join(`p${i}`, { x: DOOR.x - 8 + (i % 4) * 4, y: DOOR.y }));
+    const N = BUMPER_SEATS.length;
+    expect(N).toBe(5);
+    const cs = Array.from({ length: N + 1 }, (_, i) => join(`p${i}`, { x: DOOR.x - 8 + (i % 4) * 4, y: DOOR.y }));
     BUMPER_SEATS.forEach((s, i) => core.message(cs[i], send({ t: "sit", seatId: s.id }), 0));
-    for (let i = 0; i < 8; i++) expect(core.peer(i + 1)?.seatId).toBe(BUMPER_SEATS[i].id);
-    for (const s of BUMPER_SEATS) core.message(cs[8], send({ t: "sit", seatId: s.id }), 10);
-    expect(events(cs[8]).filter((e) => e.t === "seatDenied")).toHaveLength(8);
-    expect(core.peer(9)?.seatId).toBe(null);
+    for (let i = 0; i < N; i++) expect(core.peer(i + 1)?.seatId).toBe(BUMPER_SEATS[i].id);
+    for (const s of BUMPER_SEATS) core.message(cs[N], send({ t: "sit", seatId: s.id }), 10);
+    expect(events(cs[N]).filter((e) => e.t === "seatDenied")).toHaveLength(N);
+    expect(core.peer(N + 1)?.seatId).toBe(null);
   });
 
   it("움직이는 자리: 서버는 차를 앵커에 묶지 않고 보고 위치를 따라가며, 같은 맵 사람들에게 스냅샷으로 보낸다", () => {
@@ -119,9 +122,9 @@ describe("범퍼카 자리 (11/16)", () => {
   it("새로 온 사람은 입장 때 차 점유표를 받는다 (차 색 = 자리)", () => {
     const { core, join } = setup();
     const a = join("a", DOOR);
-    core.message(a, send({ t: "sit", seatId: BUMPER_SEATS[5].id }), 0);
+    core.message(a, send({ t: "sit", seatId: BUMPER_SEATS[4].id }), 0);
     const c = join("c", { x: 720, y: 790 }, 100);
-    expect(welcome(c).seats).toEqual({ [BUMPER_SEATS[5].id]: 1 });
+    expect(welcome(c).seats).toEqual({ [BUMPER_SEATS[4].id]: 1 });
   });
 
   it("벽 어디서든 내린다: 차를 아래·왼쪽 벽에 붙이고 stand → 벽 바로 바깥으로 걸으면 서버도 그 자리를 받는다 (입구 앞이 아니어도)", () => {

@@ -3,7 +3,9 @@ import {
   BOATS,
   FISHING_SPOTS,
   SEATS,
+  CAMP_LOTS,
   CAMP_SCOPES,
+  CAMP_SEATS,
   DIR,
   SEA_ARRIVE,
   SEA_FISHING_SPOTS,
@@ -19,7 +21,7 @@ import {
   spotSeatId,
 } from "@tomb/protocol";
 import { allProps, inWater, interactables, LANDMARKS, propCollider, staticColliders, standable, walkableGrid } from "../world/layout";
-import { CAMP_INTERACTABLES } from "../camp/campLayout";
+import { CAMP_INTERACTABLES, campFurnitureColliders, campStandable, campStaticColliders, inStream, poolD, VIEW_BRIDGE_RAIL } from "../camp/campLayout";
 import { CAMP_LANDMARKS } from "../camp/campMinimap";
 import { SEA_INTERACTABLES, SEA_TREES, seaFurnitureColliders, seaGroundKind, seaStandable, seaStaticColliders, seaWalkGrid } from "../sea/seaLayout";
 import { MAP_ICONS } from "../world/minimapIcons";
@@ -107,6 +109,28 @@ describe("캠핑장 별 망원경 (CAMP_SCOPES)", () => {
     expect(CAMP_SCOPES[0]).toMatchObject({ kind: "telescope", name: "별바라기 망원경" });
     expect(CAMP_INTERACTABLES.some((o) => o.id.startsWith("scope:"))).toBe(false);
     expect(CAMP_LANDMARKS.some((l) => l.id.startsWith("scope:"))).toBe(false);
+  });
+
+  it("12/3 자리: 폭포 다리 북동쪽 소 둑 — 받침은 빈 땅, 카라반 터·다리 길목과 떨어지고 앞자리에 설 수 있다", () => {
+    const solid = [...campStaticColliders(), ...campFurnitureColliders()];
+    for (const s of CAMP_SCOPES) {
+      const base = scopeBaseRect(s);
+      // 받침 둘레 6px까지 다른 충돌이 없다 (다리 난간·등 기둥·바위)
+      expect(solid.filter((c) => overlap(c, { x: base.x - 6, y: base.y - 6, w: base.w + 12, h: base.h + 12 })), s.id).toEqual([]);
+      expect(campStandable(s.x, s.y), s.id).toBe(true);
+      expect(campStandable(s.ax, s.ay), s.id).toBe(true);
+      expect(inStream(s.x, s.y, 4), s.id).toBe(false);
+      expect(poolD(s.x, s.y), s.id).toBeGreaterThan(1);
+      // 카라반 터 울타리·이름표와 24px 넘게 (처음 자리 (708,392)는 4번 터에 8px로 붙어 이름표와 겹쳤다)
+      const lotGap = (x: number, y: number) => Math.min(...CAMP_LOTS.map((l) => Math.hypot(Math.max(l.x - x, 0, x - (l.x + l.w)), Math.max(l.y - y, 0, y - (l.y + l.h)))));
+      expect(lotGap(s.x, s.y), s.id).toBeGreaterThan(24);
+      expect(lotGap(s.ax, s.ay), s.id).toBeGreaterThan(16);
+      // 다리 동쪽 끝 ↔ 4번 터 사이 길목(다리 앞 y 368~396)을 막지 않는다
+      expect(s.y + 2 < VIEW_BRIDGE_RAIL.backY || s.x > VIEW_BRIDGE_RAIL.x1 + 48, s.id).toBe(true);
+      // 다른 E 자리·좌석과 떨어져 있다
+      for (const o of CAMP_INTERACTABLES) expect(Math.hypot(o.x - s.ax, o.y - s.ay), o.id).toBeGreaterThan(SCOPE_E_RADIUS + 10);
+      for (const q of CAMP_SEATS) expect(Math.hypot(q.x - s.ax, q.y - s.ay), q.id).toBeGreaterThan(SCOPE_E_RADIUS + 10);
+    }
   });
 });
 

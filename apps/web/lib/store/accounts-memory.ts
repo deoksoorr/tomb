@@ -1278,6 +1278,41 @@ export class MemoryAccounts implements AccountStore {
     this.acct(id).body = body;
   }
 
+  // ── 12/3 눈싸움 배틀존 (lib/arena/store MemoryArena가 await 없이 부른다 — RedisArena Lua와 같은 규칙) ──
+  /** 계정 있음(가입 시각이나 이름이 있다)·가입 시각(0 = 기록 전 옛 계정)·잔액. 없는 계정은 만들지 않는다 */
+  arenaPeek(id: string): { exists: boolean; createdAt: number; points: number } {
+    const a = this.accts.get(id);
+    return { exists: !!a && (a.createdAt != null || a.name != null), createdAt: a?.createdAt ?? 0, points: a?.points ?? 0 };
+  }
+  /**
+   * 포인트 움직임: amount > 0 넣기(지갑에만 — 상한에서 잘림, 모은 포인트·포인트 랭킹엔 넣지 않는다), < 0 빼기(모자라면 안 뺀다 → 0).
+   * 사용 기록(넣은·뺀 양)·경제 통계(field)도. 실제로 움직인 양 (부호 없이)
+   */
+  arenaMove(id: string, amount: number, field: string, reason: string, now: number): number {
+    const a = this.acct(id);
+    const before = a.points;
+    if (amount < 0) {
+      if (before < -amount) return 0;
+      a.points = before + amount;
+    } else {
+      a.points = Math.min(WALLET_MAX, before + amount);
+      if (a.points > before) a.lifetime ??= before;
+    }
+    const got = Math.abs(a.points - before);
+    if (got <= 0) return 0;
+    a.ledger = [{ at: now, amount: a.points - before, reason }, ...(a.ledger ?? [])].slice(0, 100);
+    this.stat(a, kstDay(now), field, got);
+    return got;
+  }
+  /** 경제 통계 칸만 (포인트 걸기 소각 burn:arenaStake — 운영자 제외 규칙 그대로) */
+  arenaStat(id: string, field: string, amount: number, now: number): void {
+    if (amount > 0) this.stat(this.acct(id), kstDay(now), field, amount);
+  }
+  /** 개발 전용: 가입 시각을 바꾼다 (포인트 걸기 3일 조건 시험) */
+  arenaDevAge(id: string, createdAt: number): void {
+    this.acct(id).createdAt = createdAt;
+  }
+
   /**
    * 30번 영구 꾸미기 받기 상태: 이미 영구면 "owned", 가방에 같은 이용권이 있으면 "ticket", 아니면 "ok".
    * apply면 영구로 바꾼다 — 입고 있으면 그대로 영구로, 아니면 벗어 둔 꾸미기에 영구로 넣는다 (lib/store/style.ts의 Lua와 같은 규칙)

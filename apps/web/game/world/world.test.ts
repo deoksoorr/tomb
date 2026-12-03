@@ -204,7 +204,7 @@ describe("컴팩트한 묘지 마을 맵 (F1)", () => {
     const count = (k: string) => props.filter((p) => p.kind === k).length;
     expect(count("oldGrave")).toBeGreaterThanOrEqual(2); // 까마귀 연못 둘레 (언덕 아래 예전 묘역의 오래된 묘비는 집터가 되며 치웠다)
     expect(count("candle")).toBeGreaterThanOrEqual(4);
-    expect(count("mist")).toBeGreaterThanOrEqual(6);
+    expect(count("mist")).toBeGreaterThanOrEqual(5); // 12/3 오리 연못 남쪽 둑 안개는 눈싸움장 울타리 안이라 뺐다 (6 → 5)
     expect(count("crypt")).toBe(0); // 납골당은 버드나무 묘역과 함께 없어졌다
     expect(count("bell")).toBe(1);
     for (const a of GRAVE_AREAS) {
@@ -275,8 +275,8 @@ describe("광장 놀거리 (50번: 가운데에도 상호작용)", () => {
     expect(quads.size).toBe(4);
   });
 
-  it("해먹: 1인 자리(소품 자리 id), 4곳 이상, 누울 자리는 물이 아니다", () => {
-    expect(HAMMOCKS.length).toBeGreaterThanOrEqual(4);
+  it("해먹: 1인 자리(소품 자리 id), 3곳 이상, 누울 자리는 물이 아니다", () => {
+    expect(HAMMOCKS.length).toBeGreaterThanOrEqual(3); // 12/3 오리 연못 남쪽 둑 해먹은 눈싸움장 울타리 안이라 뺐다 (4 → 3)
     const hs = items.filter((i) => i.kind === "hammock");
     expect(hs.length).toBe(HAMMOCKS.length);
     for (const h of hs) {

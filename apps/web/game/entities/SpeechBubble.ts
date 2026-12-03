@@ -1,6 +1,7 @@
 import type * as Phaser from "phaser";
 import { addCanvasTexture, TEX } from "../assets/manifest";
 import { DEPTH } from "../config";
+import { BUBBLE_DECO_INNER, BUBBLE_DECO_PAD, BUBBLE_DECO_PX, BUBBLE_DECOS, BUBBLE_PIECES, bubbleFrame, bubblePieceGrid, bubblePieces, newBubblePieces, type BubbleDeco } from "../sprites/cookFun";
 import { EMOTE_ICONS, emoteGrid, emoteTexKey, type EmoteIcon } from "../sprites/emotes";
 import { FONT_KEY, FONT_PX, type GlyphAtlas } from "../text/GlyphAtlas";
 
@@ -27,6 +28,18 @@ export const CHAT_FONT = '"Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", 
 const CHAT_PX = 16;
 const CHAT_WEIGHT = "500";
 const CHAT_LINE_GAP = 3;
+/** 기본 테·꼬리 색 */
+const BORDER = 0xcfc4a4;
+/** 12/3 요리 말풍선 테 장식 텍스처 (종류 × 큰 귀퉁이·작은 장식) */
+const decoTex = (kind: BubbleDeco, piece: "corner" | "small") => `ckbub-${kind}-${piece}`;
+function ensureDecoTex(scene: Phaser.Scene, kind: BubbleDeco): void {
+  for (const piece of ["corner", "small"] as const) {
+    const key = decoTex(kind, piece);
+    if (scene.textures.exists(key)) continue;
+    const a = BUBBLE_DECOS[kind][piece];
+    addCanvasTexture(scene, key, { canvas: bubblePieceGrid(kind, piece).toCanvas(), frameW: a.w, frameH: a.h });
+  }
+}
 
 /** 이모티콘 텍스처 (게임 전체에 한 번) */
 export function ensureEmoteTextures(scene: Phaser.Scene): void {
@@ -54,15 +67,25 @@ export class SpeechBubble {
   readonly box = { x: 0, y: 0, w: 0, h: 0 };
   /** 11/19 말하는 사람 머리 위 x (상자는 화면 안으로 밀려도 꼬리는 여기를 가리킨다) */
   private tailX = 0;
+  /**
+   * 12/3 요리 「말풍선 테」 버프 (하트·얼음·불꽃): 테·꼬리 색 + 귀퉁이 장식 5장 (cookFun bubblePieces).
+   * 장식 자리만큼 상자를 양옆·위로 넓혀 둔다 → 겹침 풀기(이름표·다른 말풍선)와 화면 안으로 밀기가 장식까지 본다. 꼬리 쪽(아래)은 그대로
+   */
+  private deco: BubbleDeco | null = null;
+  private decoReduced = false;
+  private decoImgs: Phaser.GameObjects.Image[] = [];
+  private readonly decoAt = newBubblePieces();
+  private decoNow = 0;
+  private decoAlpha = 1;
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly atlas: GlyphAtlas,
   ) {
-    this.border = scene.add.image(0, 0, TEX.pixel).setOrigin(0.5, 1).setTint(0xcfc4a4).setDepth(DEPTH.bubble + 2).setVisible(false);
+    this.border = scene.add.image(0, 0, TEX.pixel).setOrigin(0.5, 1).setTint(BORDER).setDepth(DEPTH.bubble + 2).setVisible(false);
     this.bg = scene.add.image(0, 0, TEX.pixel).setOrigin(0.5, 1).setTint(0x24211d).setDepth(DEPTH.bubble + 3).setVisible(false);
-    this.tail = scene.add.image(0, 0, TEX.pixel).setOrigin(0.5, 0).setTint(0xcfc4a4).setDepth(DEPTH.bubble + 2).setVisible(false);
-    this.tailIn = scene.add.image(0, 0, TEX.pixel).setOrigin(0.5, 0).setTint(0xcfc4a4).setDepth(DEPTH.bubble + 3).setVisible(false);
+    this.tail = scene.add.image(0, 0, TEX.pixel).setOrigin(0.5, 0).setTint(BORDER).setDepth(DEPTH.bubble + 2).setVisible(false);
+    this.tailIn = scene.add.image(0, 0, TEX.pixel).setOrigin(0.5, 0).setTint(BORDER).setDepth(DEPTH.bubble + 3).setVisible(false);
     this.text = scene.add.bitmapText(0, 0, FONT_KEY, "", FONT_PX).setOrigin(0.5, 1).setCenterAlign().setTint(0xf8f0d8).setDepth(DEPTH.bubble + 4).setVisible(false);
     ensureEmoteTextures(scene);
     this.icon = scene.add.image(0, 0, emoteTexKey("wave")).setOrigin(0.5, 1).setDepth(DEPTH.bubble + 4).setVisible(false);
@@ -125,6 +148,22 @@ export class SpeechBubble {
     this.scale = 0;
   }
 
+  /** 12/3 요리 말풍선 테 (없으면 null — 원래 말풍선). 같은 것이면 아무것도 안 한다 */
+  setDeco(kind: BubbleDeco | null, reduced: boolean): void {
+    if (kind === this.deco) return;
+    this.deco = kind;
+    this.decoReduced = reduced;
+    const c = kind ? BUBBLE_DECOS[kind].border : BORDER;
+    this.border.setTint(c);
+    this.tail.setTint(c);
+    this.tailIn.setTint(c);
+    if (kind) {
+      ensureDecoTex(this.scene, kind);
+      while (this.decoImgs.length < BUBBLE_PIECES) this.decoImgs.push(this.scene.add.image(0, 0, decoTex(kind, "small"), 0).setOrigin(0, 0).setDepth(DEPTH.bubble + 3.5).setVisible(false));
+    } else for (const d of this.decoImgs) d.setVisible(false);
+    this.scale = 0; // 상자 크기가 바뀌었으니 다음 place에서 다시 잰다
+  }
+
   active(now: number): boolean {
     return now < this.until;
   }
@@ -153,12 +192,43 @@ export class SpeechBubble {
     const cw = chat ? chat.displayWidth : this.mode === "text" ? this.text.width : this.icon.width * s * ICON_PX;
     const ch = chat ? chat.displayHeight : this.mode === "text" ? this.text.height : this.icon.height * s * ICON_PX;
     this.tailX = Math.round(x);
-    this.box.w = cw + (PAD_X * 2 + 2) * s;
-    this.box.h = ch + (PAD_Y * 2 + 2 + TAIL) * s;
+    // 12/3 테 장식: 상자 = 양옆·위 장식 여백 + 글자 둘레 여백 조금 더
+    const pad = this.deco ? BUBBLE_DECO_PAD : 0;
+    const inner = this.deco ? BUBBLE_DECO_INNER * 2 : 0;
+    this.box.w = cw + (PAD_X * 2 + 2 + inner + pad * 2) * s;
+    this.box.h = ch + (PAD_Y * 2 + 2 + inner + TAIL + pad) * s;
     this.box.x = this.inView(this.tailX, this.box.w, s);
-    this.setBottom(bottom);
     const a = Math.min(1, (now - this.born) / FADE_MS, (this.until - now) / FADE_MS);
+    this.decoNow = now;
+    this.decoAlpha = a;
+    this.setBottom(bottom);
     for (const o of [this.border, this.bg, this.tail, this.tailIn, content]) (o as Phaser.GameObjects.Image).setAlpha(a).setVisible(true);
+  }
+
+  /** 테 장식 5장 (left·top = 테 왼쪽 위, w·h = 테 크기, 월드 단위): 말풍선 1px = s · 지금 프레임 · 투명도 (겹침 풀기가 옮겨도 setBottom이 다시 부른다) */
+  private placeDeco(left: number, top: number, w: number, h: number): void {
+    const kind = this.deco!;
+    const s = this.scale || 1;
+    const now = this.decoNow;
+    const alpha = this.decoAlpha;
+    bubblePieces(kind, Math.round(w / s), Math.round(h / s), this.decoAt);
+    for (let i = 0; i < BUBBLE_PIECES; i++) {
+      const p = this.decoAt[i];
+      const img = this.decoImgs[i];
+      if (!p.on) {
+        if (img.visible) img.setVisible(false);
+        continue;
+      }
+      const key = decoTex(kind, p.piece);
+      const f = bubbleFrame(kind, p.piece, now, this.decoReduced);
+      if (img.texture.key !== key || img.frame.name !== String(f)) img.setTexture(key, f);
+      img
+        .setPosition(left + p.x * s, top + p.y * s)
+        .setScale(s * BUBBLE_DECO_PX)
+        .setFlipX(p.flip)
+        .setAlpha(alpha)
+        .setVisible(true);
+    }
   }
 
   /** 11/19 화면 가장자리에서 말풍선이 잘리지 않게 상자 가운데를 카메라 안쪽으로 민다 (꼬리는 말하는 사람 쪽에 남는다) */
@@ -175,8 +245,10 @@ export class SpeechBubble {
     const s = this.scale || 1;
     const x = this.box.x;
     this.box.y = bottom;
-    const w = this.box.w;
-    const h = this.box.h - TAIL * s;
+    // 12/3 테 장식이 있으면 상자 양옆·위 여백을 뺀 안쪽이 말풍선 몸
+    const pad = this.deco ? BUBBLE_DECO_PAD * s : 0;
+    const w = this.box.w - pad * 2;
+    const h = this.box.h - TAIL * s - pad;
     const b = bottom - TAIL * s;
     this.border.setPosition(x, b).setDisplaySize(w, h);
     this.bg.setPosition(x, b - s).setDisplaySize(w - 2 * s, h - 2 * s);
@@ -185,7 +257,8 @@ export class SpeechBubble {
     const tx = Math.max(x - w / 2 + 3 * s, Math.min(x + w / 2 - 3 * s, this.tailX || x));
     this.tail.setPosition(tx, b).setDisplaySize(3 * s, s);
     this.tailIn.setPosition(tx, b + s).setDisplaySize(s, (TAIL - 1) * s);
-    const cy = b - s - PAD_Y * s;
+    if (this.deco) this.placeDeco(x - w / 2, b - h, w, h);
+    const cy = b - s - (PAD_Y + (this.deco ? BUBBLE_DECO_INNER : 0)) * s;
     if (this.mode === "chat") this.chatText?.setPosition(x, cy);
     else if (this.mode === "text") this.text.setPosition(x, cy);
     else this.icon.setPosition(x, cy + (this.icon.displayHeight - this.icon.height * s * ICON_PX) / 2);
@@ -195,11 +268,14 @@ export class SpeechBubble {
     if (!this.border.visible) return;
     for (const o of [this.border, this.bg, this.tail, this.tailIn, this.text, this.icon]) o.setVisible(false);
     this.chatText?.setVisible(false);
+    for (const d of this.decoImgs) d.setVisible(false);
   }
 
   destroy(): void {
     for (const o of [this.border, this.bg, this.tail, this.tailIn, this.text, this.icon]) o.destroy();
     this.chatText?.destroy();
     this.chatText = null;
+    for (const d of this.decoImgs) d.destroy();
+    this.decoImgs = [];
   }
 }

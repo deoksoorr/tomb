@@ -1,4 +1,5 @@
 import { gradedPrice, speciesById, SPECIES, type Species } from "../forage/catalog";
+import { buildCourses, COURSE_BURNT, COURSE_BURNT_NAME, COURSE_MARKUP, type Course } from "./courseData";
 
 // 12/1 요리 (기획안 ~/Desktop/목요일작업/요리 — 「12/1 운영자 수정」이 위보다 우선). 서버(lib/cooking/service)와 화면이 같은 표를 쓴다 (순수 데이터).
 // 확률·판매가·버프 값은 서버만 믿는다. 재료는 채집 가방(lib/forage)의 종 id, 요리·탄 요리는 따로 「요리 칸」(lib/cooking/store)에 들어간다.
@@ -212,7 +213,8 @@ export const FN_TEXT: Record<FnKind, string> = {
 export const LEGEND_ONLY_FN: readonly FnKind[] = ["sellUp", "buyDown"];
 
 export type CosBuff = { id: string; name: string; slot: CosSlot };
-export type FnBuff = { id: string; name: string; fn: FnKind };
+/** v = 그 버프의 값 (없으면 FN_VALUE — 12/3 2차 희귀 사냥 요리 사다리 「사냥 공격력 +15%」처럼 같은 종류의 높은 단계) */
+export type FnBuff = { id: string; name: string; fn: FnKind; v?: number };
 export type BuffDef = CosBuff | FnBuff;
 export const isFnBuff = (b: BuffDef): b is FnBuff => "fn" in b;
 
@@ -312,13 +314,27 @@ const COS_ROWS: readonly (readonly [CosSlot, string, string])[] = [
   ["fun", "bubbleFire", "말풍선 불꽃 테"],
 ];
 
+/**
+ * 12/3 2차 희귀 사냥 요리 사다리 (운영자 승인 방향 — 기본 공격·HP 버프는 그대로, 희귀 요리에 한 단계 높은 값).
+ * 같은 종류(fn)라 기본 단계와 함께 걸리지 않는다 (rules applyEat — 같은 종류는 새 것으로 바꾼다)
+ */
+export const FN_TIER2: readonly FnBuff[] = [
+  { id: "fn.huntAtk2", name: "사냥 공격력 +15%", fn: "huntAtk", v: 0.15 },
+  { id: "fn.huntExp2", name: "사냥 경험치 +15%", fn: "huntExp", v: 0.15 },
+];
+
 export const BUFFS: readonly BuffDef[] = [
   ...COS_ROWS.map(([slot, key, name]): CosBuff => ({ id: `${slot}.${key}`, name, slot })),
   ...FN_KINDS.map((fn): FnBuff => ({ id: `fn.${fn}`, name: FN_TEXT[fn], fn })),
+  ...FN_TIER2,
 ];
 const BUFF_BY_ID = new Map(BUFFS.map((b) => [b.id, b]));
 export const buffById = (id: string): BuffDef | undefined => BUFF_BY_ID.get(id);
 export const fnBuffId = (fn: FnKind) => `fn.${fn}`;
+/** 기능 버프 하나의 값 (단계가 있으면 그 값) */
+export const fnValueOf = (b: FnBuff): number => b.v ?? FN_VALUE[b.fn];
+/** 그 종류가 가질 수 있는 값들 (사냥 판 티켓 검사 — lib/rpg/foodRun okRunFood) */
+export const fnValuesOf = (fn: FnKind): number[] => [...new Set(BUFFS.filter((b): b is FnBuff => isFnBuff(b) && b.fn === fn).map(fnValueOf))];
 
 // ── 레시피 ──
 
@@ -337,9 +353,17 @@ export type Recipe = {
   buffs: readonly string[];
   /** 처음부터 레시피 북에 보이는 레시피 — 12/1 운영 결정: 기본 40개 전부 (고급·희귀는 실루엣 + 재료 하나 힌트) */
   open?: true;
+  /**
+   * 12/3 2차 비밀 레시피 (기획안 「힌트 없음 — 찾으면 서버 최초 알림」): 찾기 전엔 레시피 북에 실루엣·힌트도 없다 (view bookEntries),
+   * 서버에서 처음 만든 사람은 마을 소식으로 알린다 (service cook)
+   */
+  secret?: true;
+  /** 12/3 「숯 장인 정식」: 먹은 탄 요리가 이만큼 있어야 맞는 레시피로 본다 (모자라면 정체불명 죽) */
+  needBurnt?: number;
 };
 
-type Row = readonly [id: string, name: string, ing: readonly Ingredient[], buff: string];
+/** buff = 버프 하나 또는 여럿 (12/3 2차 — 같은 꾸미기 칸은 겹치지 않게, 기능은 2개까지) */
+type Row = readonly [id: string, name: string, ing: readonly Ingredient[], buff: string | readonly string[]];
 /** 등급마다 재료 칸 수 기본값 (재료 칸 차례대로) */
 export const GRADE_QTY: Record<CookGrade, readonly number[]> = { basic: [3, 1], adv: [3, 2, 1], rare: [1, 3, 2], legend: [1, 2, 2] };
 /** 드문 재료(★3 이상)가 ×3·×2 자리에 오는 레시피만 따로 (갑오징어·눈꽃 나비·고추냉이·영지) */
@@ -348,9 +372,35 @@ const REC_QTY: Readonly<Record<string, readonly number[]>> = {
   r_smeltfry: [3, 1, 1],
   r_redbreamsashimi: [1, 1, 2],
   r_wispskewer: [1, 3, 1],
+  // 12/3 2차: 드문 재료(★3 이상)가 ×2·×3 자리에 오는 것 · 전설은 모두 ★4~5라 ×1 (흔한 재료만 ×2)
+  r_octopus: [1, 2, 1],
+  r_flintzap: [3, 1, 1],
+  r_cardgimbap: [3, 1, 1],
+  r_blackbreamsoup: [1, 3, 1],
+  r_mandarinstew: [1, 3, 1],
+  r_crystalice: [2, 1, 2],
+  r_elixirstew: [1, 1, 1],
+  r_dragonnoodle: [1, 1, 2],
+  r_moonhairset: [1, 1, 1],
+  r_yeouijutteok: [1, 1, 2],
+  r_mermaidjelly: [1, 2, 1],
+  r_kingcourse: [1, 1, 1],
+  r_charcoalset: [3, 2, 1],
+  r_overtime: [1, 1, 1],
+  r_whalegukbap: [1, 2, 2],
+  r_foxtteok: [1, 3, 2],
 };
-const rows = (grade: CookGrade, list: readonly Row[], openFirst = 0): Recipe[] =>
-  list.map(([id, name, ing, buff], i) => ({ id, name, grade, ing, qty: REC_QTY[id] ?? GRADE_QTY[grade].slice(0, ing.length), buffs: [buff], ...(i < openFirst ? { open: true as const } : {}) }));
+const rows = (grade: CookGrade, list: readonly Row[], openFirst = 0, extra: Partial<Recipe> = {}): Recipe[] =>
+  list.map(([id, name, ing, buff], i) => ({
+    id,
+    name,
+    grade,
+    ing,
+    qty: REC_QTY[id] ?? GRADE_QTY[grade].slice(0, ing.length),
+    buffs: typeof buff === "string" ? [buff] : [...buff],
+    ...(i < openFirst ? { open: true as const } : {}),
+    ...extra,
+  }));
 
 // 기본 40 (재료 2, 100%). 12/1 운영 결정: 전부 처음부터 공개 (앞의 10개만 공개하던 것)
 const BASIC: readonly Row[] = [
@@ -422,7 +472,95 @@ const RARE: readonly Row[] = [
   ["r_wispskewer", "도깨비불 꼬치", ["b_wisp", "o_coal", "h_reishi"], "aura.wisp"],
 ];
 
-export const RECIPES: readonly Recipe[] = [...rows("basic", BASIC, BASIC.length), ...rows("adv", ADV), ...rows("rare", RARE)];
+// ── 12/3 2차 레시피 45개 (고급 20 · 희귀 15 · 전설 6 · 비밀 4) ── 기획안 4장 + 「12/1 운영자 수정」.
+// 도감에 없는 재료는 가장 가까운 실제 종으로 (북어 → 누치, 콩나물 → 미나리, 무 → 칡뿌리). 기획안 「발소리 쿵」처럼 사전에 없는 버프는 뺐다.
+
+// 고급 2차 20개 (재료 3, 75%)
+const ADV2: readonly Row[] = [
+  // 12/1 수정: 탈것 버프 대신 희귀 출현
+  ["r_gomchwissam", "곰취 우럭쌈", ["h_gomchwi", "f_rockfish", "o_seasalt"], "fn.rareSpawn"],
+  ["r_garliceel", "산마늘 장어구이", ["h_wildgarlic", "f_eel", "o_coal"], "name.fire"],
+  ["r_fernsoup", "고사리 육개장", ["h_fern", "f_catfish", "h_chopi"], ["head.sweat", "fun.sitSteam"]],
+  ["r_agarjelly", "우뭇가사리 묵", ["h_agar", "h_hamcho", "o_seasalt"], "name.ice"],
+  ["r_octopus", "문어 숙회", ["f_octopus", "h_parae", "h_chopi"], "size.bighead"],
+  ["r_razorgrill", "맛조개 구이", ["d_razor", "o_coal", "h_dropwort"], "foot.star"],
+  ["r_turbanskewer", "소라 꼬치", ["d_turban", "o_flint", "h_wildgarlic"], "aura.foam"],
+  ["r_fiddlerjang", "농게 장", ["d_fiddler", "h_chopi", "o_seasalt"], "walk.hop"],
+  ["r_mulletsalt", "숭어 소금구이", ["f_mullet", "o_seasalt", "o_coal"], ["fn.snowCd", "fun.bigSnowball"]],
+  ["r_sweetfishfry", "은어 튀김", ["f_sweetfish", "h_mugwort", "o_seasalt"], "name.wave"],
+  ["r_kkeokjistew", "꺽지 매운탕", ["f_kkeokji", "h_chopi", "h_dropwort"], "color.cold"],
+  ["r_swirisoup", "쉬리 맑은국", ["f_swiri", "h_rockmaple", "h_dropwort"], "foot.flower"],
+  ["r_catfishstew", "야근 메기찜", ["f_catfish", "h_glowcap", "o_coal"], "fn.towerSec"],
+  // 기획안 「북어 대신 누치 · 콩나물 대신 미나리」
+  ["r_hangover", "회식 헛개 해장국", ["h_hovenia", "f_nuchi", "h_dropwort"], ["fn.move", "color.sick"]],
+  // 12/1 수정: 노린재 쌈 → 물 먹은 보고서 죽
+  ["r_reportporridge", "물 먹은 보고서 죽", ["f_report", "h_parae", "o_seasalt"], "aura.rain"],
+  ["r_flowerpancake", "호랑나비 화전", ["b_swallowtail", "h_mugwort", "b_bee"], ["aura.butterfly", "fun.bubbleHeart"]],
+  // 12/1 수정: 사슴벌레 숯불구이 → 부싯돌 번개 꼬치
+  ["r_flintzap", "부싯돌 번개 꼬치", ["o_flint", "f_lamprey", "o_coal"], "aura.zap"],
+  ["r_cardgimbap", "명함 김밥", ["d_cards", "h_laver", "f_chambung"], "aura.paper"],
+  ["r_usbtteok", "USB 떡볶이", ["d_usb", "h_mugwort", "h_chopi"], "color.neon"],
+  ["r_cassettecookie", "카세트 쿠키", ["d_cassette", "h_mugwort", "b_bee"], "foot.note"],
+];
+
+// 희귀 2차 15개 (재료 3, 55%, 희귀 재료 1개 이상). 12/3 희귀 사냥 요리 사다리: 노루궁뎅이 = 경험치 +15%, 공룡 화석 = 공격력 +15%, 마감 장어 = 야근 빌딩 +10초
+const RARE2: readonly Row[] = [
+  ["r_neungistew", "능이 백숙", ["h_neungi", "f_carp", "h_wildgarlic"], ["fn.huntHp", "aura.steam"]],
+  ["r_lionmanestew", "노루궁뎅이 스튜", ["h_lionmane", "f_willow", "h_deodeok"], ["fn.huntExp2", "aura.star"]],
+  ["r_reishitea", "영지 차", ["h_reishi", "h_omija", "b_bee"], "fn.presence"],
+  ["r_blackbreamsoup", "감성돔 지리", ["f_blackbream", "h_dropwort", "h_laver"], ["color.silver", "aura.fish"]],
+  ["r_mandarinstew", "쏘가리 매운탕", ["f_mandarin", "h_chopi", "h_wasabi"], ["name.fire", "fun.bubbleFire"]],
+  ["r_eelbowl", "마감 장어 덮밥", ["f_eel", "h_wildgarlic", "f_chambung"], ["head.offwork", "fn.towerSec"]],
+  ["r_seacuccold", "해삼 냉채", ["d_seacuc", "h_agar", "h_chopi"], "color.ghost"],
+  // 기획안 「무 대신 칡뿌리」
+  ["r_nakjisoup", "낙지 연포탕", ["d_nakji", "h_kudzu", "h_dropwort"], "walk.skate"],
+  ["r_pearlrisotto", "진주 크림 리조또", ["o_pearl", "h_shiitake", "d_clam"], ["color.silver", "name.stardust"]],
+  ["r_amethystjelly", "자수정 젤리", ["o_amethyst", "h_agar", "b_bee"], "color.glow"],
+  ["r_crystalice", "수정 얼음과자", ["o_quartz", "b_snowwing", "b_bee"], ["name.ice", "foot.snow", "fun.bubbleIce"]],
+  ["r_diamondcandy", "사직서 다이아 사탕", ["o_diamond", "b_bee", "o_seasalt"], "head.crown"],
+  ["r_opalcake", "성과급 오팔 케이크", ["o_opal", "h_darae", "b_bee"], "color.goldEdge"],
+  ["r_goldbeetleset", "월급날 풍뎅이 화과자", ["b_gold", "f_chambung", "h_fern"], "foot.gold"],
+  ["r_fossilsoup", "공룡 화석 수프", ["d_fossil", "h_kudzu", "o_coal"], ["size.big", "fn.huntAtk2"]],
+];
+
+// 전설 6개 (30%, 60분). 12/1 수정: 잉어왕 코스 + 상점 판매가, 불로초 백숙 + 상점 구매가
+const LEGEND: readonly Row[] = [
+  ["r_elixirstew", "불로초 백숙", ["h_elixir", "f_dragon", "h_hasuo"], ["color.rainbow", "name.gold", "fn.buyDown"]],
+  ["r_dragonnoodle", "용궁 미역 잔치국수", ["h_dragonkelp", "d_goldclam", "o_pearl"], ["color.sea", "aura.foam"]],
+  // 기획안 「은빛 + 별 발자국 + 밤 야광」 — 은빛·야광이 같은 몸 색 칸이라 야광만
+  ["r_moonhairset", "달빛 은갈치 정식", ["f_moonhair", "o_moonstone", "h_songi"], ["color.glow", "foot.star"]],
+  ["r_yeouijutteok", "이무기 여의주 경단", ["o_yeouiju", "f_imugi", "b_bee"], ["walk.float", "aura.ring", "name.rainbow"]],
+  ["r_mermaidjelly", "인어의 눈물 젤리", ["o_mermaid", "h_agar", "b_seafirefly"], ["color.ghost", "aura.foam"]],
+  // 기획안 「「퇴근!」 네온 + 금화 + 금빛 테」 + 12/1 상점 판매가 +10%
+  ["r_kingcourse", "정시퇴근 잉어왕 코스", ["f_king", "h_ginseng", "d_goldkey"], ["head.offwork", "aura.coin", "color.goldEdge", "fn.sellUp"]],
+];
+
+// 비밀 4개 (힌트 없음 — 찾으면 서버 최초 알림). 숯 장인·야근 특식은 고급, 고래·여우는 ★5 재료 하나라 희귀 확률
+const SECRET_ADV: readonly Row[] = [
+  // 「탄 요리를 3번 먹고 만드는」: 먹은 탄 요리 3개 이상일 때만 (needBurnt)
+  ["r_charcoalset", "숯 장인 정식", ["o_coal", "o_flint", "d_coppel"], ["head.chef", "foot.fire", "color.mono"]],
+  // 회사 잡동사니 3종
+  ["r_overtime", "야근 특식", ["f_badge", "d_cards", "d_mug"], ["head.bulb", "aura.paper", "fn.towerSec"]],
+];
+const SECRET_RARE: readonly Row[] = [
+  ["r_whalegukbap", "고래 국밥", ["f_whalescale", "h_miyeok", "h_dropwort"], ["color.sea", "aura.fish", "walk.float"]],
+  ["r_foxtteok", "여우 꼬리 떡", ["b_gumiho", "h_mugwort", "b_bee"], ["fun.noShadow", "aura.wisp", "walk.sneak"]],
+];
+/** 숯 장인 정식을 만들 수 있는 먹은 탄 요리 수 */
+export const CHARCOAL_NEED_BURNT = 3;
+
+export const RECIPES: readonly Recipe[] = [
+  ...rows("basic", BASIC, BASIC.length),
+  ...rows("adv", ADV),
+  ...rows("rare", RARE),
+  ...rows("adv", ADV2),
+  ...rows("rare", RARE2),
+  ...rows("legend", LEGEND),
+  ...rows("adv", SECRET_ADV, 0, { secret: true }).map((r) => (r.id === "r_charcoalset" ? { ...r, needBurnt: CHARCOAL_NEED_BURNT } : r)),
+  ...rows("rare", SECRET_RARE, 0, { secret: true }),
+];
+/** 1차(12/1) 레시피 수 — 그 뒤는 2차 */
+export const PHASE1_RECIPES = 55;
 const RECIPE_BY_ID = new Map(RECIPES.map((r) => [r.id, r]));
 export const recipeById = (id: string): Recipe | undefined => RECIPE_BY_ID.get(id);
 
@@ -439,12 +577,26 @@ export const MYSTERY_FOOD = "x_mystery";
 export const MYSTERY_NAME = "정체불명 죽";
 export const MYSTERY_BUFF = "color.sick";
 export const MYSTERY_XP = 1;
-/** 요리 칸 id → 레시피 (탄 요리면 그 레시피, 정체불명 죽은 없음) */
+/** 요리 칸 id → 레시피 (탄 요리면 그 레시피, 정체불명 죽·코스·탄 코스는 없음) */
 export const recipeOfFood = (foodId: string): Recipe | undefined => recipeById(isBurntId(foodId) ? `r${foodId.slice(1)}` : foodId);
-export const FOOD_IDS: readonly string[] = [...RECIPES.flatMap((r) => [r.id, burntIdOf(r.id)]), MYSTERY_FOOD];
-export const isFoodId = (id: unknown): id is string => typeof id === "string" && FOOD_IDS.includes(id);
+
+// ── 12/3 코스 요리 (만든 요리 2~3개 → 한 상, lib/cooking/courseData) ── 요리 칸 id = 코스 id (c_…), 실패는 모두 「탄 코스」 x_course
+
+export { COURSE_BURNT, COURSE_BURNT_NAME, type Course };
+export const COURSES: readonly Course[] = buildCourses(RECIPES);
+const COURSE_BY_ID = new Map(COURSES.map((c) => [c.id, c]));
+export const courseById = (id: string): Course | undefined => COURSE_BY_ID.get(id);
+export const isCourseId = (id: string): boolean => COURSE_BY_ID.has(id);
+
+/** 요리 칸 id 전부: 레시피마다 요리·탄 요리 → 정체불명 죽 → 코스 → 탄 코스 (가방 [요리] 칸 차례도 이것) */
+export const FOOD_IDS: readonly string[] = [...RECIPES.flatMap((r) => [r.id, burntIdOf(r.id)]), MYSTERY_FOOD, ...COURSES.map((c) => c.id), COURSE_BURNT];
+const FOOD_ID_SET = new Set(FOOD_IDS);
+export const isFoodId = (id: unknown): id is string => typeof id === "string" && FOOD_ID_SET.has(id);
 export function foodName(foodId: string): string {
   if (foodId === MYSTERY_FOOD) return MYSTERY_NAME;
+  if (foodId === COURSE_BURNT) return COURSE_BURNT_NAME;
+  const c = courseById(foodId);
+  if (c) return c.name;
   const r = recipeOfFood(foodId);
   if (!r) return foodId;
   return isBurntId(foodId) ? `탄 ${r.name}` : r.name;
@@ -460,6 +612,9 @@ export function ingredientPrice(ing: Ingredient): number {
 /** 요리 한 개 판매가 (칭호·버프 전): 재료 판매가 × 넣는 수의 합 × 1.1 ÷ 성공 확률 (반올림). 탄 요리 1P */
 export function foodBasePrice(foodId: string): number {
   if (isBurntId(foodId)) return BURNT_PRICE;
+  // 12/3 코스: 들어간 요리 판매가(칭호·버프 전) 합 × 1.1
+  const c = courseById(foodId);
+  if (c) return Math.round(c.parts.reduce((n, id) => n + foodBasePrice(id), 0) * COURSE_MARKUP);
   const r = recipeById(foodId);
   if (!r) return 0;
   const sum = r.ing.reduce((n, i, k) => n + ingredientPrice(i) * (r.qty[k] ?? 1), 0);

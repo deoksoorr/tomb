@@ -64,7 +64,10 @@ describe("요리하기 (/api/cook/make)", () => {
   it("세션이 없으면 401, 빈 계정 상태", async () => {
     expect((await state.GET(call("/api/cook"))).status).toBe(401);
     const v = await newVisitor();
-    expect(await getState(v)).toEqual({ food: {}, buffs: [], xp: 0, crafts: {}, made: {}, first: {}, xpToday: {} });
+    // 12/3 오늘의 주문 3개(아직 안 냄)도 같이
+    const st = await getState(v);
+    expect(st).toEqual({ food: {}, buffs: [], xp: 0, crafts: {}, made: {}, first: {}, xpToday: {}, orders: { day: kstDay(), resetAt: expect.any(Number), list: expect.any(Array) } });
+    expect(st.orders.list.map((o) => o.done)).toEqual([false, false, false]);
   });
 
   it("기본 요리 성공: 재료가 가방에서 빠지고 요리 칸에 1개, 경험치 1, 도감에 처음 성공한 날", async () => {

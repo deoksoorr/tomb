@@ -37,6 +37,11 @@ describe("cookFx (12/1 요리 꾸미기 버프)", () => {
     expect(sameCookFx(out, out.slice(1))).toBe(false);
     expect(sameCookFx(undefined, [])).toBe(true);
   });
+  it("12/3 끝나는 시각 상한 120분: 전설 코스 「용궁 잔치」 90분 × 칭호 버프 시간 +30%(117분)도 받는다", () => {
+    const now = 1_000_000;
+    expect(COOK_FX_MAX_MS).toBe(120 * 60_000);
+    expect(sanitizeCookFx([{ i: "color.sea", u: now + Math.round(90 * 1.3 * 60_000) }], now)).toHaveLength(1);
+  });
   it("증서: 걸린 목록 전체를 싣고, 끝나는 시각이 터무니없으면 거절", async () => {
     const nowSec = 1_000;
     const ck = [{ i: "aura.firefly", u: nowSec * 1000 + 30 * 60_000 }];

@@ -83,7 +83,8 @@ import { signalMaintenance } from "@/lib/maintClient";
 import { sessionSource } from "@/lib/signupSourceClient";
 import { CHANNEL_FULL_MSG, lobbyChannelFull } from "./switchPolicy";
 import { tabId } from "@/lib/tabId";
-import { sanitizeCookFx, staffTpDenyText, type CookFx, type StaffTpDenyWhy } from "@tomb/protocol";
+import { parseCookShareOffer, sanitizeCookFx, staffTpDenyText, type ArenaMode, type ArenaTeam, type CookFx, type StaffTpDenyWhy } from "@tomb/protocol";
+import { arenaClient, isArenaMsg } from "../arena/ArenaClient";
 
 /** 12/1 요리 증서를 다시 붙을 때 한 번 더 보내는 시간 (증서는 60초짜리) */
 const COOK_GRANT_RESEND_MS = 55_000;
@@ -649,6 +650,11 @@ export class RealtimeClient {
 
   private cookGrant: { grant: string; at: number } | null = null;
 
+  /** 12/4 모닥불 나눠먹기 증서 (먹을 때 웹이 서명). 서버가 검증해 그 모닥불 옆 이웃에게만 알린다 (다시 보내지 않는다 — 나눔은 한 번) */
+  cookShare(grant: string): void {
+    this.send({ t: "cookShare", grant });
+  }
+
   /** 11/27 좌대 입장권 증서 (웹이 사기·연장 때 서명). 서버가 검증해 그 채널 좌대 주인 표에 넣는다 */
   raft(grant: string): void {
     this.send({ t: "raft", grant });
@@ -711,6 +717,43 @@ export class RealtimeClient {
   snowHit(by: Sid, n: number, h: number): boolean {
     if (!this.online) return false;
     this.send({ t: "snowHit", by, n, h });
+    return true;
+  }
+
+  // ── 12/3 눈싸움 배틀존 (판정은 서버 — 보내는 것은 줄 서기·준비·던진 방향·퍼 담기뿐. 접속 중이 아니면 false) ──
+
+  /** 줄 서기 (게시판 둘레에서 — 서버가 내 위치를 보니 위치를 먼저 보낸다). tm = 2대2 고른 팀 (없으면 아무 팀) */
+  arJoin(mode: ArenaMode, stake?: number, tm?: ArenaTeam): boolean {
+    if (!this.online) return false;
+    this.flushPose();
+    this.send(stake ? { t: "arJoin", mode, stake } : mode === "2v2" && tm !== undefined ? { t: "arJoin", mode, tm } : { t: "arJoin", mode });
+    return true;
+  }
+
+  arLeave(): boolean {
+    if (!this.online) return false;
+    this.send({ t: "arLeave" });
+    return true;
+  }
+
+  arReady(id: string, ok: boolean): boolean {
+    if (!this.online) return false;
+    this.send({ t: "arReady", id, ok });
+    return true;
+  }
+
+  /** 던지기: a = 방향 (도). 출발점은 서버가 아는 내 위치라 위치를 먼저 보낸다 */
+  arThrow(a: number): boolean {
+    if (!this.online) return false;
+    this.flushPose();
+    this.send({ t: "arThrow", a: ((Math.round(a) % 360) + 360) % 360 });
+    return true;
+  }
+
+  arScoop(on: boolean): boolean {
+    if (!this.online) return false;
+    if (on) this.flushPose();
+    this.send({ t: "arScoop", on });
     return true;
   }
 
@@ -1010,6 +1053,11 @@ export class RealtimeClient {
       if (!m) return;
       // 11/15 맵을 옮기는 중: 서버가 옮기기 전에 보낸 옛 맵 소식은 버린다 (mapped 다음부터가 새 맵 소식)
       if (this.mapPending !== null && OLD_MAP_EVENTS.has(m.t)) return;
+      // 12/3 눈싸움 배틀존: 채널 하나의 소식 보관소로 (장면과 상관없이 — game/arena/ArenaClient)
+      if (isArenaMsg(m)) {
+        arenaClient.receive(m, this);
+        return;
+      }
       switch (m.t) {
         case "mapped":
           // 11/26 앞 맵 요청의 늦은 답: 다음 요청을 간격 때문에 아직 들고 있으면 그 요청의 답이 아니다
@@ -1023,6 +1071,15 @@ export class RealtimeClient {
           break;
         case "cook":
           if (typeof m.sid === "number") this.h.onCook?.(m.sid, sanitizeCookFx(m.ck));
+          break;
+        case "cookShare": {
+          // 12/4 같은 모닥불 옆 이웃의 나눔 (받기는 웹이 자리·인원을 다시 본다)
+          const o = parseCookShareOffer(m as unknown as Record<string, unknown>);
+          if (o) bridge.emit("cook:shareOffer", o);
+          break;
+        }
+        case "cookShared":
+          if (typeof m.n === "number" && m.n > 0) bridge.emit("cook:shared", { n: m.n });
           break;
         case "raftOut":
           if (typeof m.n === "number" && typeof m.x === "number" && typeof m.y === "number") this.h.onRaftOut?.(m.n, m.x, m.y, m.why);

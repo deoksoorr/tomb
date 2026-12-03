@@ -2,6 +2,7 @@ import { speciesById } from "../forage/catalog";
 import {
   buffById,
   COOK_GRADE_LABEL,
+  courseById,
   COOK_TITLES,
   COS_SLOT_LABEL,
   COSMETIC_MAX,
@@ -44,7 +45,10 @@ export function buffLine(id: string): string {
 }
 
 export const isFnBuffId = (id: string): boolean => id.startsWith("fn.");
-export const fnKindOf = (id: string): FnKind | null => (isFnBuffId(id) ? (id.slice(3) as FnKind) : null);
+export const fnKindOf = (id: string): FnKind | null => {
+  const d = isFnBuffId(id) ? buffById(id) : undefined;
+  return d && isFnBuff(d) ? d.fn : null;
+};
 
 /** 남은 시간 글: 1시간 아래 「12:40」, 넘으면 「1:02:05」 */
 export function clock(ms: number): string {
@@ -170,8 +174,11 @@ export type BookFacts = {
   first: Readonly<Record<string, string>>;
 };
 
+/** 12/3 레시피 북에 보이는 레시피: 비밀 레시피는 찾은(처음 성공한) 뒤에만 — 찾기 전엔 칸·실루엣·힌트 모두 없다 */
+export const bookRecipes = (first: Readonly<Record<string, string>>): Recipe[] => RECIPES.filter((r) => !r.secret || !!first[r.id]);
+
 export function bookEntries(f: BookFacts, perk: Pick<CookPerk, "success"> & Partial<Pick<CookPerk, "great">>): BookEntry[] {
-  return RECIPES.map((recipe) => {
+  return bookRecipes(f.first).map((recipe) => {
     const crafts = f.crafts[recipe.id] ?? 0;
     const known = !!recipe.open || !!f.first[recipe.id];
     return {
@@ -224,6 +231,9 @@ export function titleProgress(xp: number, first: Readonly<Record<string, string>
 export function foodGradeText(foodId: string): string {
   if (foodId === MYSTERY_FOOD) return "정체불명 요리";
   if (isBurntId(foodId)) return "탄 요리";
+  // 12/3 코스 요리
+  const c = courseById(foodId);
+  if (c) return c.legend ? "전설 코스 요리" : "코스 요리";
   const r = recipeOfFood(foodId);
   return r ? `${COOK_GRADE_LABEL[r.grade]} 요리` : "요리";
 }

@@ -18,6 +18,7 @@ export type PanelId =
   | "dye"
   | "pointEvent"
   | "lottery"
+  | "arena"
   | "review"
   | "towerGrant"
   | "devnotes"
@@ -75,6 +76,7 @@ export const NAV: NavGroup[] = [
       { id: "dye", label: "염색권", desc: "정한 색만 쓸 수 있는 고정 색 염색권을 만들어 선물함으로 보내요." },
       { id: "pointEvent", label: "포인트 2배 이벤트", desc: "고른 항목의 적립을 늘리는 이벤트를 켜고 꺼요. 끝나는 시각을 정하면 저절로 꺼져요." },
       { id: "lottery", label: "행운권 추첨", desc: "이번 주 행운권 판매와 상금을 보고 지원금을 더해요. 최근 추첨 결과도 여기 있어요." },
+      { id: "arena", label: "눈싸움", desc: "같은 두 사람이 포인트 걸기를 자주 한 기록과 최근 눈싸움 경기를 봐요. 몰아주기를 찾을 때 써요." },
       { id: "review", label: "기록 확인", desc: "너무 빨리 깬 야근 빌딩 판, 서버 최초 칭호, 서버 최고 층 기록을 확인해요. 인정하면 붙잡아 둔 보상과 자리가 들어가요." },
       { id: "towerGrant", label: "야근 빌딩 대신 정산", desc: "서버가 잘못 거절한 야근 빌딩 판을 판 끝과 똑같이 정산해 넣어요. 상자는 새로 굴려요." },
     ],

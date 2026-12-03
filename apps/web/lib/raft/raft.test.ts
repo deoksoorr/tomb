@@ -124,6 +124,14 @@ describe("좌대 입장권 사기·연장", () => {
     expect(r.status.dayLeftMin).toBe(0);
   });
 
+  it("12/3 관리자 오늘 사용 분: 계정 차례대로, 다른 날·없는 계정은 0", async () => {
+    const a = await account(1000);
+    const b = await account(1000);
+    await getRaftStore().buy(a, "검수", 77, 1, T0);
+    expect(await getRaftStore().usedToday([b, a], "20261127")).toEqual([0, 120]);
+    expect(await getRaftStore().usedToday([a], "20261128")).toEqual([0]);
+  });
+
   it("칭호 기록: 산 수(연장 포함)·산 시간(분)", async () => {
     const a = await account(5000);
     await buyRaft(a, 9, 1, T0);

@@ -41,7 +41,12 @@ export interface RaftStore {
   renew(acct: string, now: number): Promise<RaftDeal>;
   /** 개발 전용: 내 입장권 끝을 지금 + leftMs로 (연장 창·끝남 확인용) */
   devLeft(acct: string, leftMs: number, now: number): Promise<RaftOwn | null>;
+  /** 12/3 관리자 「지금 접속자」: 계정마다 그날(KST) 산 좌대 시간 합 (분, accts 차례 그대로 — Redis는 MGET 몇 번) */
+  usedToday(accts: readonly string[], day: string): Promise<number[]>;
 }
+
+/** 관리자 하루 사용량 MGET 한 번에 읽는 키 수 */
+const USED_MGET_CHUNK = 200;
 
 const parseHold = (n: number, raw: string): RaftHold | null => {
   const m = /^([^|]+)\|(\d+)\|(\d+)\|(\d+)\|([^]*)$/.exec(raw);
@@ -135,6 +140,9 @@ export class MemoryRaft implements RaftStore {
     own.until = until;
     this.cools.set(`${own.ch}:${acct}`, until);
     return { ...own };
+  }
+  async usedToday(accts: readonly string[], day: string): Promise<number[]> {
+    return accts.map((a) => this.days.get(`${day}:${a}`) ?? 0);
   }
 }
 
@@ -271,6 +279,15 @@ export class RedisRaft implements RaftStore {
   async mine(acct: string, ch: number, day: string) {
     const r = (await this.redis.mget<(string | number | null)[]>(keys.own(acct), keys.cool(ch, acct), keys.day(day, acct))) ?? [];
     return { own: parseOwn(r[0] === null || r[0] === undefined ? null : String(r[0])), coolUntil: Number(r[1]) || 0, used: Number(r[2]) || 0 };
+  }
+  async usedToday(accts: readonly string[], day: string): Promise<number[]> {
+    const out: number[] = [];
+    for (let i = 0; i < accts.length; i += USED_MGET_CHUNK) {
+      const part = accts.slice(i, i + USED_MGET_CHUNK);
+      const r = (await this.redis.mget<(string | number | null)[]>(...part.map((a) => keys.day(day, a)))) ?? [];
+      out.push(...part.map((_, j) => Number(r[j]) || 0));
+    }
+    return out;
   }
   private async keysFor(acct: string, ch: number, now: number) {
     const day = kstDay(now);
