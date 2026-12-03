@@ -147,7 +147,7 @@ function SnackVend({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="과자 자판기" onClose={onClose} fitHeight phoneCard>
       <div className={s.vend}>
-        <p className={s.lead}>포구 갈매기가 좋아하는 과자예요. 백사장이나 선착장, 방파제에서 던져 줘요.</p>
+        <p className={s.lead}>백사장·선착장·방파제에서 갈매기에게 던져 줘요.</p>
         <div className={s.status} role="status">
           <span className={s.have} aria-label={`가진 과자, ${SNACK.plain.name} ${have.plain}개, ${SNACK.spicy.name} ${have.spicy}개`}>
             가진 과자

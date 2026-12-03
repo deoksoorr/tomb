@@ -336,7 +336,7 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
                     ? "아직 세지 못했어요."
                     : !online.reachable
                       ? "실시간 서버에 닿지 못했어요. 잠시 뒤 다시 세어 주세요."
-                      : `지금 접속 중인 사람은 ${online.count.toLocaleString("ko-KR")}명이에요. 운영자와 정지 계정은 빼고 세요. 채널, 맵, 집, 사냥터 어디에 있든 한 번씩 들어가요.`}
+                      : `지금 접속 중인 사람은 ${online.count.toLocaleString("ko-KR")}명이에요 (운영자·정지 계정 제외).`}
               </p>
               <button type="button" className={ui.button} disabled={onlineBusy} onClick={() => void loadOnline()}>
                 다시 세기
@@ -344,8 +344,7 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
             </div>
           ) : mode === "all" ? (
             <p className={ui.hint}>
-              지금까지 들어온 모든 계정이 받을 수 있어요 (보낸 뒤에 처음 들어온
-              계정은 제외). 계정마다 복사하지 않고 받을 때 처리해요.
+              지금까지 들어온 모든 계정이 받아요 (보낸 뒤 처음 온 계정은 제외).
             </p>
           ) : (
             <div className={social.targetBox}>
@@ -414,8 +413,7 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
               </span>
               {picked.length === 0 ? (
                 <p className={social.picked}>
-                  찾은 계정을 누르면 담겨요. 여러 명을 담아 한 번에 보낼 수
-                  있어요.
+                  찾은 계정을 누르면 담겨요.
                 </p>
               ) : (
                 <ul className={g.chips} aria-label="고른 계정">
@@ -502,7 +500,7 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
           <input
             type="search"
             className={ui.input}
-            placeholder="아이템·재료·요리 이름으로 찾기 (모든 종류에서)"
+            placeholder="아이템·재료·요리 이름으로 찾기"
             value={itemQuery}
             onChange={(e) => setItemQuery(e.target.value)}
             aria-label="아이템 검색"
@@ -552,7 +550,7 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
           <span className={ui.label}>고른 아이템</span>
           {lines.length === 0 ? (
             <p className={ui.hint}>
-              위에서 누르면 담겨요. 같은 걸 다시 누르면 개수가 늘어요.
+              누를 때마다 하나씩 담겨요.
             </p>
           ) : (
             <ul className={g.cart}>
@@ -646,11 +644,6 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
               })}
             </ul>
           )}
-          <p className={ui.hint}>
-            꾸미기는 기간을 고를 수 있어요. 기본은 가방에 이용권으로 들어가고,
-            3일·7일·30일은 받는 즉시 옷장(입고 있으면 그대로)에 기간이 더해지고,
-            영구는 영구 소장이 돼요.
-          </p>
         </div>
 
         <div className={g.step}>
@@ -678,7 +671,7 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
           >
             {armed
               ? mode === "online"
-                ? `지금 접속 중인 ${(online?.count ?? 0).toLocaleString("ko-KR")}명에게 보내요. 한 번 더 누르면 보내요`
+                ? `접속 중인 ${(online?.count ?? 0).toLocaleString("ko-KR")}명에게 보낼까요? (한 번 더 누르기)`
                 : mode === "all"
                 ? "정말 전체에게 보낼까요? (한 번 더 누르기)"
                 : picked.length > 1
@@ -687,8 +680,7 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
               : "확인"}
           </button>
           <p className={ui.hint}>
-            받지 않은 선물은 30일 동안 보관돼요. 유저는 메뉴의 선물함(빨간
-            점)에서 받아요.
+            받지 않은 선물은 30일 동안 보관돼요.
           </p>
         </div>
       </form>

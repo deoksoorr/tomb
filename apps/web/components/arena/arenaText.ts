@@ -43,7 +43,7 @@ export function denyText(why: ArenaDenyWhy): string {
     case "full":
       return "줄이 꽉 찼어요. 잠시 후 다시 신청해 주세요.";
     case "stake":
-      return "걸 수 없는 포인트예요. 포인트 걸기는 1대1만 할 수 있어요.";
+      return "포인트 걸기는 1대1만 할 수 있어요.";
     case "state":
       return "이미 줄을 서 있어요.";
     case "map":
@@ -51,7 +51,7 @@ export function denyText(why: ArenaDenyWhy): string {
     case "match":
       return "경기 중에는 신청할 수 없어요.";
     case "team":
-      return "그 팀은 자리가 꽉 찼어요. 다른 팀이나 [아무 팀]으로 신청해 주세요.";
+      return "그 팀은 자리가 꽉 찼어요. 다른 팀을 골라 주세요.";
     default:
       return "지금은 신청할 수 없어요.";
   }
@@ -93,7 +93,7 @@ export function cancelText(why: ArenaCancelWhy, name?: string, mine?: boolean): 
     case "stakeOff":
       return "지금은 포인트 걸기를 쉬고 있어요.";
     case "web":
-      return "서버가 바빠 대결을 시작하지 못했어요. 잠시 후 다시 신청해 주세요.";
+      return "서버가 바빠 시작하지 못했어요. 다시 신청해 주세요.";
     default:
       return "대결이 취소됐어요.";
   }
@@ -119,7 +119,7 @@ export function roundText(win: ArenaTeam | -1, why: ArenaRoundWhy): { big: strin
 
 /** 경기 끝 띠 (구경꾼 포함) */
 export function endText(win: ArenaTeam | -1, why: ArenaEndWhy, sc: [number, number]): { big: string; small: string } {
-  if (why === "void") return { big: "무효 경기", small: "서버 문제로 경기가 무효가 됐어요. 건 포인트는 돌려드려요" };
+  if (why === "void") return { big: "무효 경기", small: "건 포인트는 돌려드려요" };
   if (win === -1) return { big: "무승부", small: `빨강 ${sc[0]} : ${sc[1]} 파랑` };
   return { big: `${teamName(win)} 승리!`, small: `빨강 ${sc[0]} : ${sc[1]} 파랑` };
 }

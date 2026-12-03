@@ -257,7 +257,7 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
           {storyTab ? (
             <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-story`}>
               <InfoCard title="프롤로그 · 퇴근하지 못한 밤">
-                <p className={ui.hint}>새벽 3시, 보고서 마지막 장을 고치던 밤. 이 마을에 처음 온 날의 이야기예요.</p>
+                <p className={ui.hint}>이 마을에 처음 온 날의 이야기예요.</p>
                 <button
                   type="button"
                   className={cx(ui.button, ui.primary)}

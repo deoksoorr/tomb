@@ -4,7 +4,7 @@
   flex: 1;
   display: grid;
   /* 12/1 레시피 북 카드 판(한 줄에 둘)이 넓게: 요리대는 좁게 */
-  grid-template-columns: 250px minmax(0, 1fr);
+  grid-template-columns: 264px minmax(0, 1fr);
   /* 12/3 줄 높이를 창 높이에 묶는다: 예전엔 요리대가 길면(코스 — 설명 여러 줄·없는 요리 안내) 줄이 창보다 길어져
      창 본문의 아래 흐림(.body[data-more]::after)이 판 끝 = 내용 한가운데에 떠서 코스 카드 칩·빨간 안내 위에 뿌연 띠로 겹쳤다 (운영자 스크린샷) */
   grid-template-rows: minmax(0, 1fr);
@@ -22,7 +22,12 @@
   gap: 10px;
   min-width: 0;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
+  /* 12/3 단추 테두리는 바깥 2px 그림자라 스크롤 칸 끝에서 잘렸다 (운영자 스크린샷: [만들기] 오른쪽 끝·글이 스크롤 막대에 붙음).
+     둘레 2px + 오른쪽 8px 띄우고, 스크롤 막대 자리는 늘 비워 둬서 [요리]·[코스]를 오가도 폭이 같게 */
+  padding: 2px 8px 2px 2px;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
@@ -483,6 +488,7 @@
 
   .bench {
     overflow: visible;
+    padding: 0;
   }
 
   .book {

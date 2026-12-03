@@ -104,12 +104,12 @@ function BbqDialog({ stand, shop, cook, onClose }: { stand: BbqStand; shop: bool
   const icons = useIcons(items.map((m) => m.id));
   const title = shop ? "캠핑장 매점" : stand === "kiosk" ? "포구 매점" : stand === "vending" || stand === "seaVend" ? "음료 자판기" : "야외 바베큐";
   const lead = shop
-    ? "출출하면 하나 데워 드려요. 먹으면 몸이 커지거나 걸음이 빨라져요."
+    ? "먹으면 몸이 커지거나 이동 속도가 올라요."
     : stand === "kiosk"
-      ? "바닷바람 맞으며 한 입 해요. 먹으면 몸이 커지거나 걸음이 빨라져요."
+      ? "먹으면 몸이 커지거나 이동 속도가 올라요."
       : tab === "drink"
-        ? "버튼을 누르면 덜컹 떨어져요. 마실수록 볼이 발그레해져요."
-        : "숯불에 막 구웠어요. 먹으면 몸이 커지거나 걸음이 빨라져요.";
+        ? "마실수록 볼이 발그레해져요."
+        : "먹으면 몸이 커지거나 이동 속도가 올라요.";
   const tabs = grill && (
     <div className={styles.tabs} role="tablist" aria-label="바베큐 그릴">
       {(

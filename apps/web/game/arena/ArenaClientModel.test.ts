@@ -1,6 +1,6 @@
 import { ARENA_FENCE, ARENA_FIELD, ARENA_GATE, ARENA_PILES, ARENA_THROW_CD_MS, type ArenaStateView } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
-import { aliveEnemies, arenaActive, arenaThrowing, canThrow, checkOk, clampFighter, clockText, fighterOf, keepOut, nearArena, phaseLeft, pileNear, teamOf, type ArenaCheckView } from "./ArenaClientModel";
+import { aliveEnemies, arenaActive, arenaThrowing, canThrow, checkOk, clampFighter, clockText, fighterOf, keepOut, keepOutHint, mayEnterArena, nearArena, phaseLeft, pileNear, teamOf, type ArenaCheckView } from "./ArenaClientModel";
 
 // 12/3 눈싸움 배틀존 화면 쪽 계산 (서버 arState를 읽기만)
 
@@ -99,6 +99,19 @@ describe("자리", () => {
     expect(keepOut(600, 950, 600, 948)).toEqual({ x: ARENA_GATE.x1, y: ARENA_FENCE.y0 - 4 });
     // 밖이면 그대로
     expect(keepOut(524, ARENA_FENCE.y0 - 2, 524, ARENA_FENCE.y0 - 3)).toBeNull();
+  });
+  it("경기가 없으면 아무도 울타리 안에 못 들어선다 (선수만 — 끝 화면까지)", () => {
+    expect(mayEnterArena(null, 1)).toBe(false);
+    expect(keepOutHint(null)).toBe("게시판에서 대결을 신청하세요.");
+    // 경기 없을 때 입구로 걸어 들어와도 막힌다
+    expect(keepOut(524, ARENA_FENCE.y0 + 3, 524, ARENA_FENCE.y0 - 1)).toEqual({ x: 524, y: ARENA_FENCE.y0 - 1 });
+    const s = S({ ph: "live" });
+    const f = s.p[0].sid;
+    expect(mayEnterArena(s, f)).toBe(true);
+    expect(mayEnterArena(s, 999)).toBe(false);
+    expect(mayEnterArena(s, null)).toBe(false);
+    expect(mayEnterArena({ ...s, ph: "end" }, f)).toBe(true);
+    expect(keepOutHint(s)).toBe("경기 중인 선수만 들어갈 수 있어요.");
   });
 });
 

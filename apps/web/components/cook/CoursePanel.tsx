@@ -47,7 +47,7 @@ export default function CoursePanel({
     <div className={styles.panel}>
       <section className={cx(styles.bench, "more-fade")} aria-label="코스 요리대" ref={watchMoreBelow}>
         {head}
-        <p className={styles.lead}>만든 요리를 한 상으로 차려요. 버프를 모두 합치고 지속 시간은 1.5배예요.</p>
+        <p className={styles.lead}>요리 버프를 한 상에 모두 합쳐요.</p>
         {row && (
           <div className={styles.slots} data-n={row.parts.length}>
             {row.parts.map((p) => (
@@ -83,7 +83,7 @@ export default function CoursePanel({
             </span>
             <div className={styles.cardText}>
               <b>코스를 골라 주세요</b>
-              <span>목록에서 코스를 누르면 들어갈 요리와 버프가 보여요.</span>
+              <span>목록에서 코스를 골라 주세요.</span>
             </div>
           </div>
         )}
@@ -106,7 +106,7 @@ export default function CoursePanel({
         </button>
         {row && !row.ready && (
           <p className={ui.error}>
-            요리 칸에 {missingText(row.parts)}{josa(missingText(row.parts), "이", "가")} 없어요. 먼저 만들어 와요.
+            {missingText(row.parts)}{josa(missingText(row.parts), "이", "가")} 없어요.
           </p>
         )}
         {room && <p className={ui.error}>{room}</p>}
@@ -116,7 +116,7 @@ export default function CoursePanel({
           </p>
         )}
         <p className={styles.foot}>
-          실패하면 들어간 요리는 사라지고 「탄 코스」가 나와요. 같은 코스는 하루 {COOK_XP_DAILY_PER_RECIPE}번까지 경험치를 받아요.
+          실패하면 「탄 코스」가 나와요.
         </p>
       </section>
 
@@ -127,7 +127,7 @@ export default function CoursePanel({
             만들어 본 코스 {made}/{COURSES.length}
           </span>
         </header>
-        <p className={styles.foot}>요리 칸에 있는 요리를 하나씩 넣어요. 만들 수 있는 코스가 먼저 보여요.</p>
+        <p className={styles.foot}>요리 칸의 요리를 하나씩 넣어요.</p>
         <ul className={cx(fc.grid, styles.list, "more-fade")} data-book="" ref={watchMoreBelow}>
           {rows.map((r) => (
             <li key={r.course.id}>

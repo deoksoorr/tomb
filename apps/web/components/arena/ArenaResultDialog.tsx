@@ -35,7 +35,7 @@ export default function ArenaResultDialog({ result, onClose }: { result: ArenaRe
           <span data-team="0">빨강 {result.sc[0]}</span> : <span data-team="1">{result.sc[1]} 파랑</span>
         </p>
         <ul className={s.payList} aria-live="polite">
-          {(late && !result.pay ? ["보상 정산이 늦어지고 있어요. 잠시 후 내 정보에서 포인트를 확인해 주세요."] : lines).map((l) => (
+          {(late && !result.pay ? ["정산이 늦어지고 있어요. 잠시 후 포인트를 확인해 주세요."] : lines).map((l) => (
             <li key={l}>{l}</li>
           ))}
         </ul>

@@ -64,8 +64,10 @@ export const ARENA_END_SHOW_MS = 5_000;
 export const ARENA_JOIN_GAP_MS = 300;
 /** 퍼 담기 시작·멈춤 연결당 최소 간격 */
 export const ARENA_SCOOP_GAP_MS = 150;
-/** 경기 중 울타리 안 구경꾼을 다시 내보내는 사람마다 최소 간격 */
+/** 울타리 안 구경꾼을 다시 내보내는(막혔다고 다시 알리는) 사람마다 최소 간격 */
 export const ARENA_SWEEP_GAP_MS = 1_000;
+/** 경기가 없을 때 울타리 안을 훑는 최소 간격 (틱마다 마을 사람 전체를 보지 않게) */
+export const ARENA_IDLE_SCAN_MS = 500;
 /** 다시 설 눈벽 자리에 선수 발이 있으면 이만큼 뒤에 다시 본다 */
 export const ARENA_WALL_RETRY_MS = 1_000;
 /** 눈덩이가 경기장(ARENA_FIELD) 밖으로 이만큼 나가면 떨어진다 */
@@ -183,6 +185,7 @@ export class ArenaHall {
   private stateDirty = false;
   private lastBoard = "";
   private readonly swept = new Map<string, number>();
+  private lastScan = -Infinity;
 
   constructor(private readonly host: ArenaHallHost) {}
 
@@ -203,6 +206,30 @@ export class ArenaHall {
   /** 경기 중(끝 화면 전) 선수인가 — 걷기 제한·자리·탈것·눈싸움 막기 */
   locked(visitorId: string): boolean {
     return !!this.m && this.m.ph !== "end" && this.m.f.some((f) => sameEntry(f, visitorId));
+  }
+
+  /**
+   * 12/3 울타리 안(inArenaFence)에 있어도 되는가: 지금 경기(끝 화면 포함)의 선수만. 경기가 없으면 아무도 (준비 확인 중인 사람도 — 경기가 시작돼 자리에 놓일 때부터)
+   */
+  mayEnter(visitorId: string): boolean {
+    return !!this.m && this.m.f.some((f) => sameEntry(f, visitorId));
+  }
+
+  /** 들어오면 안 되는 사람이 울타리 안에 있으면 바로 입구 밖으로 (입장·다시 붙기·순간이동·맵 옮기기 뒤). 옮겼으면 true */
+  guard(visitorId: string, now: number): boolean {
+    const p = this.host.peerOf(visitorId);
+    if (!p || !p.here || !inArenaFence(p.x, p.y) || this.mayEnter(visitorId)) return false;
+    const at = exitSpot(0, 1);
+    this.swept.set(visitorId, now);
+    this.host.place(p.sid, at.x, at.y);
+    return true;
+  }
+
+  /** 막힌 걸음을 화면에 다시 알려도 되는가 (사람마다 ARENA_SWEEP_GAP_MS에 한 번) */
+  bounce(visitorId: string, now: number): boolean {
+    if (now - (this.swept.get(visitorId) ?? -Infinity) < ARENA_SWEEP_GAP_MS) return false;
+    this.swept.set(visitorId, now);
+    return true;
   }
 
   /** 경기 중 선수의 걷기 예산 (아니면 null) */
@@ -331,6 +358,7 @@ export class ArenaHall {
       this.check = c;
       const who = c.who.map((x) => ({ sid: x.sid, name: x.name, tm: x.tm }));
       for (const x of c.who) this.host.send(x.sid, { t: "arCheck", id: c.id, mode: c.mode, stake: c.stake, until: c.until, who });
+      this.sweep(now, true);
       this.host.requestTick();
       return;
     }
@@ -428,7 +456,7 @@ export class ArenaHall {
     const here = (t: ArenaTeam) => m.f.some((x) => x.tm === t && x.gone === null);
     if (!here(0) && !here(1)) return this.finish(m, -1, "void", now);
     this.round(m, now);
-    this.sweep(m, now, true);
+    this.sweep(now, true);
     this.host.requestTick();
   }
 
@@ -543,6 +571,11 @@ export class ArenaHall {
     }
     const m = this.m;
     if (m) this.step(m, now);
+    else if (now - this.lastScan >= ARENA_IDLE_SCAN_MS) {
+      // 12/3 경기가 없어도 울타리 안은 아무도 못 있는다 (걸음·순간이동은 채널이 먼저 막는다 — 놓친 사람을 줍는 그물)
+      this.lastScan = now;
+      this.sweep(now, false);
+    }
     if (this.stateDirty && this.m) {
       this.stateDirty = false;
       this.host.broadcast({ t: "arState", s: this.view(this.m) });
@@ -554,6 +587,7 @@ export class ArenaHall {
     this.presence(m, now);
     if (m.ph === "end") {
       if (now >= m.end) this.clear(m, now);
+      else this.sweep(now, false);
       return;
     }
     if (m.ph === "count" || m.ph === "live" || m.ph === "sudden") {
@@ -583,7 +617,7 @@ export class ArenaHall {
       } else if (m.ph === "sudden") this.endRound(m, -1, "draw", now);
       else if (m.ph === "break") this.round(m, now);
     }
-    if (this.m === m && phaseOf(m) !== "end") this.sweep(m, now, false);
+    if (this.m === m && phaseOf(m) !== "end") this.sweep(now, false);
   }
 
   /** 20초 넘게 없는 선수가 있으면 그 팀이 진다 (두 팀 다면 먼저 없어진 쪽). 첫 판 전에 모두 없으면 무효. 판이 끝났으면 true */
@@ -783,9 +817,9 @@ export class ArenaHall {
     this.board();
   }
 
-  /** 경기 중 울타리 안 구경꾼을 밖으로 (사람마다 1초에 한 번) */
-  private sweep(m: Match, now: number, force: boolean): void {
-    const fighters = new Set(m.f.map((f) => f.visitorId));
+  /** 울타리 안 구경꾼(지금 경기 선수가 아닌 사람 — 경기가 없으면 모두)을 밖으로 (force가 아니면 사람마다 1초에 한 번) */
+  private sweep(now: number, force: boolean): void {
+    const fighters = new Set(this.m ? this.m.f.map((f) => f.visitorId) : []);
     const out: ArenaPeer[] = [];
     for (const p of this.host.villagers()) {
       if (fighters.has(p.visitorId) || !p.here || !inArenaFence(p.x, p.y)) continue;

@@ -611,7 +611,7 @@ export function Story1Card({ onClose }: { onClose: () => void }) {
   if (!fresh)
     return (
       <InfoCard title={STORY1_TITLE} aside="읽기">
-        <p className={ui.hint}>마을 관리인이 들려주는 신규 입주 교육 이야기예요.</p>
+        <p className={ui.hint}>마을 관리인의 입주 교육 이야기예요.</p>
         <ClaimHint ch={1} />
         {readButton(1, "1장 읽기", false, onClose)}
       </InfoCard>
@@ -619,7 +619,7 @@ export function Story1Card({ onClose }: { onClose: () => void }) {
   return (
     <InfoCard title={STORY1_TITLE} aside={done ? "완료" : `진행 중 ${stepsDone}/${FIRST_STEPS.length}`}>
       <p className={ui.hint}>
-        첫 걸음 미션 {FIRST_STEPS.length}가지를 하는 동안 마을 관리인이 들려주는 이야기예요. 끝내면 칭호 「{STORY1_TITLE_NAME}」을 받아요.
+        첫 걸음 미션을 끝내면 칭호 「{STORY1_TITLE_NAME}」을 받아요.
       </p>
       <p className={ui.hint}>{readable.length ? `읽은 장면: ${readable.map((b) => STORY1_BEAT_LABEL[b]).join(" · ")}` : "아직 읽은 장면이 없어요."}</p>
       {readButton(1, "1장 다시 읽기", !readable.length, onClose)}
@@ -628,9 +628,9 @@ export function Story1Card({ onClose }: { onClose: () => void }) {
 }
 
 const STORY_HOW: Readonly<Record<StoryCh, string>> = {
-  2: "달물결 포구에 처음 가면 시작해요. 조개 할매와 물때를 기다리는 이야기예요.",
-  3: "언젠가 캠핑장에 처음 가면 시작해요 (2장을 끝내야 캠핑장이 열려요).",
-  4: `사냥터 Lv.${STORY_TOWER_LV}이 되면 시작해요. 야근 빌딩에서 퇴근 도장을 모아요.`,
+  2: "달물결 포구에 처음 가면 시작해요.",
+  3: "2장을 끝내고 캠핑장에 가면 시작해요.",
+  4: `사냥터 Lv.${STORY_TOWER_LV}이 되면 시작해요.`,
 };
 
 /** 12/3 도감 [이야기] 2·3·4장 칸: 새 계정 = 진행 · 본 장면 · 다시 읽기, 옛 계정 = 읽기 + 끝까지 읽으면 보상 한 번 */

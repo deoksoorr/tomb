@@ -55,7 +55,7 @@ function FavCardsDialog({ favs, onClose }: { favs: readonly CardId[]; onClose: (
     <Dialog title="즐겨찾기 카드" fitHeight phoneCard coverBelow onClose={done}>
       <div className={c.favBox}>
         <p className={c.favHint}>
-          즐겨찾기 카드는 자동으로 고를 때 등급보다 먼저 골라요. <b>{sel.length}</b>/{FAV_CARD_MAX}
+          자동 선택 때 등급보다 먼저 골라요. <b>{sel.length}</b>/{FAV_CARD_MAX}
         </p>
         {GROUP_CARDS.map((g) => (
           <section key={g.key} className={c.favGroup} aria-label={g.name}>

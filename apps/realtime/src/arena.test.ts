@@ -704,6 +704,52 @@ describe("arena match", () => {
     expect(h.to(99).map((m) => m.t)).toEqual(["arBoard", "arState"]);
   });
 
+  it("no match: the fence is off-limits to everyone — idle sweep, guard, nobody may enter", () => {
+    const h = hallSetup();
+    h.add("e", 520, 900);
+    expect(h.hall.mayEnter("e")).toBe(false);
+    h.run(600);
+    expect(h.to(h.P("e").sid)).toEqual([{ t: "arPos", ...exitSpot(0, 1) }]);
+    expect(inArenaFence(h.P("e").x, h.P("e").y)).toBe(false);
+    // 순간이동·입장 뒤 바로 (간격 없이)
+    h.at(600, 950, "e");
+    expect(h.hall.guard("e", h.now)).toBe(true);
+    expect(h.P("e")).toMatchObject({ x: ARENA_EXIT.x, y: ARENA_EXIT.y });
+    expect(h.hall.guard("e", h.now)).toBe(false);
+    // 실내(here 아님)는 건드리지 않는다
+    h.at(600, 950, "e");
+    h.P("e").here = false;
+    h.run(1_200);
+    expect(h.P("e")).toMatchObject({ x: 600, y: 950 });
+  });
+
+  it("ready check start sweeps everyone out (those in the check too — fighters only once placed)", async () => {
+    const h = hallSetup();
+    h.add("a");
+    h.add("b");
+    h.add("c", 520, 900);
+    h.join("a");
+    // a가 줄 선 뒤 몰래 울타리 안으로 (틱 없이)
+    h.at(600, 900, "a");
+    h.join("b");
+    const id = h.checkId("a");
+    expect(inArenaFence(h.P("a").x, h.P("a").y)).toBe(false);
+    expect(inArenaFence(h.P("c").x, h.P("c").y)).toBe(false);
+    expect(h.hall.mayEnter("a")).toBe(false);
+    h.hall.ready("a", id, true, h.now);
+    h.hall.ready("b", id, true, h.now);
+    await h.flush();
+    // 경기 시작: 선수는 시작 자리(울타리 안)로, 들어가도 된다
+    expect(h.P("a")).toMatchObject(ARENA_SPAWNS[0][0]);
+    expect(h.P("b")).toMatchObject(ARENA_SPAWNS[1][0]);
+    expect(h.hall.mayEnter("a") && h.hall.mayEnter("b")).toBe(true);
+    expect(h.hall.mayEnter("c")).toBe(false);
+    h.at(524, 910, "a");
+    h.run(3_000);
+    expect(h.P("a")).toMatchObject({ x: 524, y: 910 });
+    expect(h.hall.guard("a", h.now)).toBe(false);
+  });
+
   it("without web hooks: starts right away, no result", () => {
     const h = hallSetup({ noWeb: true });
     h.add("a");
@@ -877,6 +923,32 @@ describe("arena in ChannelCore", () => {
     for (let t = 1_550; t <= 2_500; t += 50) core.tick(t);
     expect(evOf(e, "arPos").length).toBeGreaterThanOrEqual(1);
     expect(inArenaFence(core.peer(3)!.x, core.peer(3)!.y)).toBe(false);
+  });
+
+  it("no match: walking into the gate is stopped at the edge (arPos), never inside", () => {
+    const { core, join } = coreSetup();
+    const e = join("e", { x: 524, y: 815 });
+    // 화면이 막다가 몇 px 넘친 걸음: 서버는 밖에 멈춰 두기만 (arPos 없음 — 탈것에서 내리지 않게)
+    core.message(e, mv(524, 825), 500);
+    for (let t = 550; t <= 900; t += 50) core.tick(t);
+    expect(inArenaFence(core.peer(1)!.x, core.peer(1)!.y)).toBe(false);
+    expect(evOf(e, "arPos")).toHaveLength(0);
+    core.message(e, mv(524, 840), 1_000);
+    for (let t = 1_050; t <= 2_000; t += 50) core.tick(t);
+    const p = core.peer(1)!;
+    expect(inArenaFence(p.x, p.y)).toBe(false);
+    expect(evOf(e, "arPos")).toHaveLength(1);
+    expect(inArenaFence(evOf(e, "arPos")[0].x, evOf(e, "arPos")[0].y)).toBe(false);
+  });
+
+  it("spawning / warping inside the fence (old saved spot) lands at the exit", () => {
+    const { core, join } = coreSetup();
+    const e = join("e", { x: 600, y: 950 });
+    expect(core.peer(1)).toMatchObject({ x: ARENA_EXIT.x, y: ARENA_EXIT.y });
+    expect(evOf(e, "arPos")).toEqual([{ t: "arPos", ...exitSpot(0, 1) }]);
+    core.message(e, send({ t: "warp", x: 450, y: 900 }), 5_000);
+    expect(inArenaFence(core.peer(1)!.x, core.peer(1)!.y)).toBe(false);
+    expect(evOf(e, "arPos")).toHaveLength(2);
   });
 
   it("going away / to another map / disconnecting drops you from the queue", () => {

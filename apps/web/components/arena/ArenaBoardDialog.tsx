@@ -92,19 +92,19 @@ function JoinTab() {
         {fighting ? (
           <p className={s.note}>지금 경기 중이에요.</p>
         ) : check ? (
-          <p className={s.note}>상대가 모였어요! 준비 확인 창에서 [준비]를 눌러 주세요.</p>
+          <p className={s.note}>상대가 모였어요! [준비]를 눌러 주세요.</p>
         ) : mine ? (
           <div className={s.queued}>
             <p className={s.note}>
               {queueLabel(mine)}
-              {mine.stake ? " 걸기" : ""} 줄에 서 있어요. 사람이 모이면 준비 확인 창이 떠요.
+              {mine.stake ? " 걸기" : ""} 줄에 서 있어요.
             </p>
             <button type="button" className={ui.button} onClick={() => bridge.emit("arena:leave")}>
               줄 서기 취소
             </button>
           </div>
         ) : (
-          board?.busy && <p className={s.muted}>지금 경기 중이에요. 줄을 서 두면 끝나고 바로 이어서 시작해요.</p>
+          board?.busy && <p className={s.muted}>지금 경기 중이에요. 줄을 서면 다음에 시작해요.</p>
         )}
         <div className={s.modes}>
           <button type="button" className={cx(ui.button, ui.primary, s.modeBtn)} disabled={locked} onClick={() => join("1v1")}>
@@ -237,7 +237,7 @@ function RankTab() {
             ))}
           </ol>
         ) : (
-          <p className={s.muted}>아직 이번 주 기록이 없어요. 첫 승리를 노려 보세요!</p>
+          <p className={s.muted}>아직 이번 주 기록이 없어요.</p>
         )}
       </InfoCard>
       {rank.prizes.length > 0 && (

@@ -27,7 +27,7 @@ export function courseRoomMsg(food: Readonly<Record<string, number>>, c: Course)
   if (courseRoom(food, c, COURSE_BURNT, FOOD_STACK_MAX, FOOD_TOTAL_MAX)) return null;
   if ((food[c.id] ?? 0) >= FOOD_STACK_MAX) return `「${c.name}」 칸이 가득 찼어요. (한 종류 ${FOOD_STACK_MAX}개까지)`;
   if ((food[COURSE_BURNT] ?? 0) >= FOOD_STACK_MAX) return `「탄 코스」 칸이 가득 찼어요. 먹거나 팔고 와요.`;
-  return `요리 칸이 가득 찼어요. (모두 ${FOOD_TOTAL_MAX}개까지) 먹거나 팔고 와요.`;
+  return "요리 칸이 가득 찼어요. 먹거나 팔고 와요.";
 }
 
 /** 모자란 요리 글 (「쑥떡 · 파래전이 없어요」) */

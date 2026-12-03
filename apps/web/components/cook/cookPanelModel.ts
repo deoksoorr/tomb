@@ -233,13 +233,8 @@ export function startCookRun<T>(o: {
 
 export const whereTitle = (where: CookWhere, name?: string): string => `요리 · ${where === "kitchen" && name ? name : COOK_WHERE_LABEL[where]}`;
 
-export function whereLead(where: CookWhere, place?: string): string {
-  // 12/1 촌캉스 마당 아궁이 (요리 자리는 모닥불 종류, 이름만 아궁이)
-  if (place === "아궁이") return "아궁이 불이 활활 타요. 레시피를 고르면 가방에서 재료를 바로 담아요.";
-  if (where === "grill") return "그릴에 불이 올랐어요. 레시피를 고르면 가방에서 재료를 바로 담아요.";
-  if (where === "kitchen") return "부엌 불을 켰어요. 레시피를 고르면 가방에서 재료를 바로 담아요.";
-  return "모닥불이 타닥타닥 타요. 레시피를 고르면 가방에서 재료를 바로 담아요.";
-}
+/** 요리대 첫 줄 (12/3 안내글 줄임: 모닥불·그릴·부엌·아궁이 모두 같은 한 줄) */
+export const COOK_LEAD = "레시피를 고르면 재료가 바로 담겨요.";
 
 /** 등급 · 성공 확률 줄 */
 export const gradeLine = (r: Pick<Recipe, "grade">, chance: number): string => `${COOK_GRADE_LABEL[r.grade]} · 성공 ${Math.round(chance * 100)}%`;
@@ -253,7 +248,7 @@ export function recipeBlurb(r: Recipe): string {
 
 /** 요리 칸이 가득 찼는지 (그 요리·탄 요리 칸) — 요리하기 전에 안내 */
 export function foodRoomFor(food: Readonly<Record<string, number>>, recipeId: string | null, total: number, totalMax: number): string | null {
-  if (total >= totalMax) return `요리 칸이 가득 찼어요. (모두 ${totalMax}개까지) 먹거나 팔고 와요.`;
+  if (total >= totalMax) return "요리 칸이 가득 찼어요. 먹거나 팔고 와요.";
   if (recipeId) {
     const burnt = `x${recipeId.slice(1)}`;
     if ((food[recipeId] ?? 0) >= FOOD_STACK_MAX || (food[burnt] ?? 0) >= FOOD_STACK_MAX)

@@ -120,6 +120,8 @@ import {
   type RideOffWhy,
   arenaWalk,
   clampToArenaField,
+  ARENA_FENCE,
+  inArenaFence,
   type ArenaResultBody,
   type ArenaResultReply,
   type ArenaStartBody,
@@ -414,6 +416,10 @@ const seatKeyMap = (key: string): { map: MapId; id: string } => {
   for (const m of ["camp", "sea"] as const) if (key.startsWith(SEAT_KEY_PREFIX[m])) return { map: m, id: key.slice(SEAT_KEY_PREFIX[m].length) };
   return { map: "village", id: key };
 };
+/** 12/3 울타리 안 깊이 (px, 밖이면 0 이하) — 화면이 막는 몇 px 넘침과 막지 않은 걸음을 가른다 */
+const fenceDepth = (x: number, y: number): number => Math.min(x - ARENA_FENCE.x0, ARENA_FENCE.x1 - x, y - ARENA_FENCE.y0, ARENA_FENCE.y1 - y);
+/** 이보다 깊이 들어오려 하면 화면에 서버 자리를 다시 알린다 (arPos) */
+const ARENA_BOUNCE_DEPTH = 12;
 /** 저장·전송용 맵 표시 (마을이면 없음) */
 const mapField = (map: MapId): { map?: AwayMapId } => (map === "village" ? {} : { map });
 
@@ -1088,7 +1094,11 @@ export class ChannelCore<C extends object> {
     // 11/17 캠핑장이면 지금 서 있는 눈사람
     if (!this.cfg.room && map === "camp") this.sendSnowmen(p, now);
     // 12/3 마을이면 배틀존 게시판·경기
-    if (map === "village") this.arena?.greet(p.sid);
+    if (map === "village") {
+      this.arena?.greet(p.sid);
+      // 12/3 울타리 안에 저장된 자리(경기 중 끊긴 선수·옛 자리)로 들어왔으면 입구 밖으로 (arPos)
+      this.arena?.guard(p.visitorId, now);
+    }
     // 11/26 이 채널 구역별 마지막 집 바뀜 (늦게 들어온 사람도 CDN 옛 목록을 거르게 — 웹 homesRefresh staleHomesV. 옛 웹은 다시 한 번 받을 뿐)
     if (!this.cfg.room) for (const [zone, v] of this.homes.known()) this.sendTo(p, { t: "homes", zone, v });
     // 고블린을 잡았는데 증서를 받기 전에 끊겼다 → 다시 보낸다 (웹은 같은 고블린을 한 번만 지급한다)
@@ -1362,6 +1372,15 @@ export class ChannelCore<C extends object> {
         p.tx = p.x;
         p.ty = p.y;
       }
+    } else if (this.arena && mapOfPeer(p) === "village" && !p.away && inArenaFence(next.x, next.y) && !this.arena.mayEnter(p.visitorId)) {
+      // 12/3 눈싸움장 울타리 안은 지금 경기 선수만: 이미 안이면(놓친 순간이동) 입구 밖으로, 밖에서 들어서려 하면 그 자리에 멈춘다.
+      // 화면이 막지 않고 깊이 들어온 경우만 자리를 다시 알린다 (화면은 한 프레임 몇 px 넘었다 돌아오니 — 그때마다 arPos면 탈것에서 내린다)
+      if (this.arena.guard(p.visitorId, now)) return true;
+      const deep = fenceDepth(p.tx, p.ty) > ARENA_BOUNCE_DEPTH;
+      next = { x: p.x, y: p.y };
+      p.tx = p.x;
+      p.ty = p.y;
+      if (deep && this.arena.bounce(p.visitorId, now)) this.sendTo(p, { t: "arPos", x: Math.round(p.x), y: Math.round(p.y) });
     }
     const moved = next.x !== p.x || next.y !== p.y;
     p.x = next.x;
@@ -1842,6 +1861,8 @@ export class ChannelCore<C extends object> {
     if (ok && map === "camp") this.raftArrive(p, target !== cur, now);
     if (ok && target !== cur) this.sendChatLog(p, now);
     if (ok && target !== cur && map === "village") this.arena?.greet(p.sid);
+    // 12/3 같은 맵 옮기기·마을 도착 자리가 울타리 안이면 입구 밖으로
+    if (ok && map === "village") this.arena?.guard(p.visitorId, now);
   }
 
   /**
@@ -1891,6 +1912,7 @@ export class ChannelCore<C extends object> {
       if (target === "village") this.arena?.greet(p.sid);
       this.sendChatLog(p, now);
     }
+    if (target === "village") this.arena?.guard(p.visitorId, now);
   }
 
   /**
@@ -2412,6 +2434,8 @@ export class ChannelCore<C extends object> {
     this.chasing.delete(p.sid);
     this.markDirty(p); // 96px 넘게 떨어지면 클라이언트가 보간 없이 스냅한다
     this.raftBlocked(p, p.x, p.y, now);
+    // 12/3 순간이동으로 눈싸움장 울타리 안에 내리지 않는다
+    if (mapOfPeer(p) === "village") this.arena?.guard(p.visitorId, now);
   }
 
   // ── 22번 황금 고블린(보너스 요정) ── (판정은 goblin.ts GoblinCore, 여기서는 알림·증서만 잇는다)

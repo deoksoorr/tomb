@@ -92,13 +92,13 @@ export default function FoodBag() {
           <strong>
             {total} / {FOOD_TOTAL_MAX}
           </strong>
-          {full ? <em>가득 찼어요. 먹거나 팔면 다시 담을 수 있어요</em> : <span>종류마다 {FOOD_STACK_MAX}개까지 담겨요</span>}
+          {full ? <em>가득 찼어요. 먹거나 팔아 주세요</em> : <span>종류마다 {FOOD_STACK_MAX}개까지 담겨요</span>}
         </p>
       )}
       {!state ? (
         <p className={error ? ui.error : ui.hint}>{error ?? "불러오는 중…"}</p>
       ) : rows.length === 0 ? (
-        <p className={ui.hint}>아직 요리가 없어요. 모닥불·바베큐 그릴·내 집 부엌에서 E를 눌러 채집한 재료로 만들어 보세요.</p>
+        <p className={ui.hint}>아직 요리가 없어요. 모닥불·그릴·부엌에서 만들어요.</p>
       ) : (
         <div className={f.bagGrid} role="listbox" aria-label="요리 칸">
           {rows.map(({ id, n }) => (
@@ -131,7 +131,7 @@ export default function FoodBag() {
           {notice}
         </p>
       )}
-      <p className={cx(ui.hint, s.foot)}>꾸미기 버프는 칸마다 하나씩, 한 번에 4개까지 걸려요. 기능 버프는 서로 다른 것 2개까지예요.</p>
+      <p className={cx(ui.hint, s.foot)}>꾸미기 버프는 4개, 기능 버프는 2개까지 걸려요.</p>
     </section>
   );
 }
@@ -175,7 +175,7 @@ function FoodCard({
             {n} / {FOOD_STACK_MAX}
           </dd>
         </dl>
-        {order && <p className={s.order}>오늘의 주문 요리예요. 의뢰 게시판에 내면 {order.reward}P를 받아요.</p>}
+        {order && <p className={s.order}>주문 요리예요. 의뢰 게시판에 내면 {order.reward}P를 받아요.</p>}
         {warn && <p className={s.warn}>{warn}</p>}
         <div className={s.btns}>
           <button type="button" className={cx(ui.button, ui.primary)} disabled={busy} onClick={onEat}>

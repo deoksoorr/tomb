@@ -12,6 +12,7 @@ import {
   ARENA_THROW_CD_MS,
   arenaAngle,
   arenaBallPos,
+  inArenaFence,
   type ArenaFighterView,
   type ArenaStateView,
   type ArenaTeam,
@@ -32,7 +33,7 @@ import { markCharTint } from "../world/charTint";
 import type { Sfx } from "../world/Sfx";
 import { ensureSnowFightTextures, PUFF_FRAMES, SNOWFIGHT_TEX } from "../world/snowFightArt";
 import { arenaClient, type ArenaS2C } from "./ArenaClient";
-import { aliveEnemies, arenaActive, arenaThrowing, canThrow, clampFighter, fighterOf, keepOut, nearArena, pileNear } from "./ArenaClientModel";
+import { aliveEnemies, arenaActive, arenaThrowing, canThrow, clampFighter, fighterOf, keepOut, keepOutHint, mayEnterArena, nearArena, pileNear } from "./ArenaClientModel";
 import { ARENA_VEST } from "./ArenaMatchLook";
 import { aimEnd, autoAim, dirOfAngle } from "./arenaAim";
 
@@ -42,7 +43,7 @@ import { aimEnd, autoAim, dirOfAngle } from "./arenaAim";
 //  - 선수는 경기복(AvatarView.setUniform — 꾸미기·칭호·오라·펫·탈것·먹거리 크기를 모두 빼고 팀 색 조끼)과 고정 걸음(Player.arenaSpeed)
 //  - 내가 선수면: 경기장 안으로만 걷고(ARENA_FIELD), 점프·앉기·타기·상호작용·평소 눈 던지기 대신
 //    PC = 마우스 쪽 점선 · 왼클릭/Space/F 던지기 · E 꾹 퍼 담기, 폰 = [던지기](누르면 자동 겨누기, 끌면 그쪽) · [퍼 담기] 꾹
-//  - 선수가 아닌데 경기 중이면 울타리 안으로 못 들어간다 (서버도 arPos로 내보낸다)
+//  - 지금 경기 선수가 아니면(경기가 없어도) 울타리 안으로 못 들어간다 (서버도 arPos로 내보낸다)
 //  - 서버가 나를 옮기면(arPos) 그 자리로 순간이동하고 카메라를 다시 붙인다
 //  - 폰 선수는 경기 동안 카메라를 조금 멀리 (두 진지가 한 화면에 — arenaCamera). 경기가 끝나거나·나가거나·끊기면 원래 줌으로
 
@@ -86,6 +87,8 @@ const FLOAT_MS = 800;
 const BOARD_USE = 34;
 /** 경기 중 같은 안내를 다시 띄우기까지 */
 const TOAST_GAP_MS = 2500;
+/** 서버가 시작 자리(울타리 안)에 놓은 뒤 arState를 기다리는 시간 — 그동안 밀어내지 않는다 */
+const PLACED_IN_GRACE_MS = 3000;
 /** 마우스가 이만큼 안 움직이면 PC 점선을 숨긴다 */
 const MOUSE_IDLE_MS = 6000;
 /** 퍼 담는 동안 쪼그려 앉은 몸짓을 다시 거는 간격 */
@@ -109,6 +112,8 @@ export class ArenaMatch {
   private mouse: { cx: number; cy: number; at: number } | null = null;
   private prevX = NaN;
   private prevY = NaN;
+  /** 서버가 나를 울타리 안(시작 자리)에 놓은 화면 시각 — arPos가 arState보다 먼저 와도 잠깐은 밀어내지 않는다 */
+  private placedInAt = -Infinity;
   private toastAt = -Infinity;
   private toastMsg = "";
   private crouchAt = 0;
@@ -339,11 +344,12 @@ export class ArenaMatch {
       const ny = pl.y + (b.velocity.y * 1) / 60;
       const n = clampFighter(nx, ny);
       if (n) b.setVelocity(n.x !== nx ? 0 : b.velocity.x, n.y !== ny ? 0 : b.velocity.y);
-    } else if (arenaActive(s) && Number.isFinite(this.prevX)) {
+    } else if (!mayEnterArena(s, this.mySid) && Number.isFinite(this.prevX) && performance.now() - this.placedInAt > PLACED_IN_GRACE_MS) {
+      // 12/3 울타리 안은 늘 지금 경기 선수만 (경기가 없어도 — 서버도 같은 규칙으로 막는다)
       const k = keepOut(pl.x, pl.y, this.prevX, this.prevY);
       if (k) {
         pl.body.reset(k.x, k.y);
-        this.say("경기 중이라 울타리 안으로 들어갈 수 없어요.");
+        this.say(keepOutHint(s));
       }
     }
     this.prevX = pl.x;
@@ -629,6 +635,7 @@ export class ArenaMatch {
     const pl = this.d.player();
     this.d.leaveRides();
     pl.warp(x, y, this.d.scene.time.now, null);
+    if (inArenaFence(x, y)) this.placedInAt = performance.now();
     this.prevX = x;
     this.prevY = y;
     this.d.recenter();

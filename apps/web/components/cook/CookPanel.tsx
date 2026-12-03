@@ -47,6 +47,7 @@ import {
   filterRows,
   foodRoomFor,
   ingChips,
+  COOK_LEAD,
   leftAfter,
   ownedOf,
   recipeBlurb,
@@ -55,7 +56,6 @@ import {
   startCookRun,
   TIMES_CHOICES,
   timesMax,
-  whereLead,
 } from "./cookPanelModel";
 import styles from "./CookPanel.module.css";
 import fc from "./FoodCard.module.css";
@@ -76,7 +76,7 @@ type Phase = { k: "pick" } | { k: "cooking"; at: number; name: string; chance: n
 /**
  * onCompact = 12/1 요리 중·결과 동안은 창을 냄비 그림에 맞춘 작은 카드로 (부르는 창이 Dialog kind를 바꾼다 — true면 작은 카드, false면 다시 표준 창)
  */
-export default function CookPanel({ where, place, onClose, onCompact }: { where: CookWhere; place?: string; onClose: () => void; onCompact?: (on: boolean) => void }) {
+export default function CookPanel({ where, onClose, onCompact }: { where: CookWhere; /** 아궁이 등 자리 이름 (12/3 안내글 줄임 뒤로 첫 줄엔 안 씀) */ place?: string; onClose: () => void; onCompact?: (on: boolean) => void }) {
   const { state: cook, error: cookErr } = useCook();
   const { state: forage } = useForage();
   const { me } = useMe();
@@ -355,7 +355,7 @@ export default function CookPanel({ where, place, onClose, onCompact }: { where:
     <div className={styles.panel}>
       <section className={cx(styles.bench, "more-fade")} aria-label="요리대" ref={watchMoreBelow}>
         {modeToggle}
-        <p className={styles.lead}>{whereLead(where, place)}</p>
+        <p className={styles.lead}>{COOK_LEAD}</p>
         <div className={styles.slots} data-n={shownSlots}>
           {slots.slice(0, shownSlots).map((id, i) => (
             <button
@@ -411,8 +411,8 @@ export default function CookPanel({ where, place, onClose, onCompact }: { where:
               <b>{items.length < 2 ? "재료를 2개 이상 넣어 주세요" : "처음 보는 조합이에요"}</b>
               <span>
                 {items.length < 2
-                  ? "레시피 북에서 요리를 누르면 재료가 담겨요. 빈 칸을 눌러 직접 골라도 돼요."
-                  : "맞는 레시피가 있으면 새 레시피가 열려요. 없으면 「정체불명 죽」이 나와요."}
+                  ? "빈 칸을 눌러 직접 골라도 돼요."
+                  : "틀린 조합이면 「정체불명 죽」이 나와요."}
               </span>
             </div>
           </div>
@@ -455,7 +455,7 @@ export default function CookPanel({ where, place, onClose, onCompact }: { where:
         >
           {recipe && n > 1 ? `요리하기 ×${n}` : "요리하기"}
         </button>
-        {recipe && maxTimes < 1 && !room && <p className={ui.error}>재료가 모자라요. 넣는 수만큼 가방에 있어야 해요.</p>}
+        {recipe && maxTimes < 1 && !room && <p className={ui.error}>재료가 모자라요.</p>}
         {room && <p className={ui.error}>{room}</p>}
         {error && (
           <p className={ui.error} role="alert">
@@ -464,8 +464,8 @@ export default function CookPanel({ where, place, onClose, onCompact }: { where:
         )}
         <p className={styles.foot}>
           {recipe
-            ? `실패하면 재료는 사라지고 「탄 ${recipe.name}」${josa(recipe.name, "이", "가")} 나와요. 같은 요리는 하루 ${COOK_XP_DAILY_PER_RECIPE}번까지 경험치를 받아요.`
-            : `재료는 성공해도 실패해도 사라져요. 같은 요리는 하루 ${COOK_XP_DAILY_PER_RECIPE}번까지 경험치를 받아요.`}
+            ? `실패하면 「탄 ${recipe.name}」${josa(recipe.name, "이", "가")} 나와요.`
+            : "넣은 재료는 성공해도 실패해도 사라져요."}
         </p>
       </section>
 
@@ -535,9 +535,9 @@ export default function CookPanel({ where, place, onClose, onCompact }: { where:
               </li>
             ),
           )}
-          {shown.length === 0 && <li className={styles.empty}>{filter === "ready" ? "지금 재료로 바로 만들 수 있는 요리가 없어요." : "레시피가 없어요."}</li>}
+          {shown.length === 0 && <li className={styles.empty}>{filter === "ready" ? "바로 만들 수 있는 요리가 없어요." : "레시피가 없어요."}</li>}
         </ul>
-        <p className={styles.foot}>기본 요리는 처음부터 다 보여요. 고급·희귀는 맞는 조합을 찾으면 열려요. 빈 재료 칸을 누르면 가방에서 직접 골라요.</p>
+        <p className={styles.foot}>고급·희귀 레시피는 조합을 찾으면 열려요.</p>
       </section>
 
       {picker !== null && <Picker left={left} onPick={(id) => put(picker, id)} onClose={() => setPicker(null)} />}
@@ -597,7 +597,7 @@ function Picker({ left, onPick, onClose }: { left: Readonly<Record<string, numbe
         </button>
       </header>
       {list.length === 0 ? (
-        <p className={ui.hint}>가방에 재료가 없어요. 낚시하고 채집해서 모아 와요.</p>
+        <p className={ui.hint}>가방에 재료가 없어요.</p>
       ) : (
         <div className={styles.pickGrid}>
           {list.map(({ id, n, sp }) => (

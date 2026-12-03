@@ -82,9 +82,19 @@ export function clampFighter(x: number, y: number): { x: number; y: number } | n
   return nx === x && ny === y ? null : { x: nx, y: ny };
 }
 
+/** 12/3 울타리 안에 있어도 되는가: 지금 경기(끝 화면 포함)의 선수만 — 경기가 없으면 아무도 (서버 ArenaHall.mayEnter와 같다) */
+export function mayEnterArena(s: ArenaStateView | null | undefined, sid: Sid | null | undefined): boolean {
+  return !!fighterOf(s, sid);
+}
+
+/** 울타리에 막혔을 때 안내 (경기 중이면 선수만, 아니면 게시판으로) */
+export function keepOutHint(s: ArenaStateView | null | undefined): string {
+  return s ? "경기 중인 선수만 들어갈 수 있어요." : "게시판에서 대결을 신청하세요.";
+}
+
 /**
- * 경기 중 선수가 아닌 사람이 울타리 안에 들어섰다 → 들어오기 전 자리(밖이면)나 입구 바로 바깥으로 되돌린다.
- * 안 들어섰으면 null. (서버도 들어온 구경꾼을 arPos로 내보낸다 — 화면은 먼저 막는다)
+ * 선수가 아닌 사람(경기가 없을 때는 모두)이 울타리 안에 들어섰다 → 들어오기 전 자리(밖이면)나 입구 바로 바깥으로 되돌린다.
+ * 안 들어섰으면 null. (서버도 들어온 사람을 arPos로 내보낸다 — 화면은 먼저 막는다)
  */
 export function keepOut(x: number, y: number, prevX: number, prevY: number): { x: number; y: number } | null {
   if (!inArenaFence(x, y)) return null;

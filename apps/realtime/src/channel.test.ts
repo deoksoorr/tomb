@@ -307,10 +307,10 @@ describe("speed validation", () => {
     const { core, join } = setup();
     const a = join("a");
     const b = join("b");
-    core.message(a, send({ t: "warp", x: 400, y: 900 }), 0);
+    core.message(a, send({ t: "warp", x: 300, y: 900 }), 0);
     core.message(a, send({ t: "warp", x: 100, y: 100 }), SERVER_WARP_COOLDOWN_MS - 1);
     core.tick(100);
-    expect(entriesOf(b)).toEqual([{ sid: 1, x: 400, y: 900, state: STATE.idle, dir: DIR.down }]);
+    expect(entriesOf(b)).toEqual([{ sid: 1, x: 300, y: 900, state: STATE.idle, dir: DIR.down }]);
     core.message(a, send({ t: "warp", x: 9999, y: 100 }), SERVER_WARP_COOLDOWN_MS + 10); // 범위 밖
     core.message(a, send({ t: "warp", x: 100, y: 100 }), SERVER_WARP_COOLDOWN_MS + 20);
     core.tick(SERVER_WARP_COOLDOWN_MS + 100);

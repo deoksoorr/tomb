@@ -103,8 +103,8 @@ export default function CookOrders({ viewOnly = false }: { viewOnly?: boolean })
       <p className={ui.hint} role="status">
         {notice ??
           (viewOnly
-            ? "주문은 마을 의뢰 게시판에서 납품해요."
-            : `주문한 요리를 하나 내면 판매가의 ${ORDER_MUL}배를 포인트로 받아요. 요리는 모닥불·바베큐 그릴·집 부엌에서 만들어요.`)}
+            ? "주문은 의뢰 게시판에서 납품해요."
+            : `주문한 요리를 내면 판매가의 ${ORDER_MUL}배를 받아요.`)}
       </p>
     </div>
   );
