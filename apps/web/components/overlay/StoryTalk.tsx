@@ -43,6 +43,8 @@ import {
   storyBit,
   storyActive,
   storyOpened,
+  storyMustWait,
+  storyOrder,
   storyPages,
   storyDone,
   storySeen,
@@ -128,7 +130,7 @@ function stateOf(me: Me, nearGrave: boolean) {
 /** 도감 읽기 쪽 (그 장 전부 — 2·3·4장은 lib/story, 1장은 lib/story1) */
 function allPages(ch: StoryReadCh): StoryPage[] {
   if (ch === 1) return STORY1_BEATS.flatMap((b) => STORY1_PAGES[b]);
-  return (STORY_BEATS[ch] as readonly StoryBeat[]).flatMap((b) => storyPages(ch, b, null));
+  return storyOrder(ch).flatMap((b) => storyPages(ch, b, null));
 }
 
 /**
@@ -177,7 +179,14 @@ export default function StoryTalk({ active }: { active: boolean }) {
       // 다른 창(새 이웃 꾸러미·도감 등 모달)이 떠 있으면 닫힐 때까지 기다린다 — 모달이 맨 위라 대화 창이 가려진다.
       // 12/3 캠핑장 NPC 말 상자(처음 도착 인사 등 camp:talk)가 떠 있어도 기다린다 (두 창이 겹쳤다)
       // 12/3 눈싸움 경기 중(선수)·준비 확인 중에도 기다린다 (대화 창이 키를 막아 경기가 멈췄다)
-      if (document.querySelector("dialog[open]") || bridge.last("camp:talk") || bridge.last("arena:hud")?.fighter || bridge.last("arena:check")) {
+      if (
+        storyMustWait({
+          dialogOpen: !!document.querySelector("dialog[open]"),
+          campTalk: !!bridge.last("camp:talk"),
+          fighter: !!bridge.last("arena:hud")?.fighter,
+          arenaCheck: !!bridge.last("arena:check"),
+        })
+      ) {
         t = window.setTimeout(tryShow, 700);
         return;
       }
@@ -264,7 +273,7 @@ export default function StoryTalk({ active }: { active: boolean }) {
       const v = cur.story;
       if (!v) return;
       const done = storyDone(v.p, ch);
-      const beats = (STORY_BEATS[ch] as readonly StoryBeat[]).filter((b) => done || storySeen(v, ch, b));
+      const beats = storyOrder(ch).filter((b) => done || storySeen(v, ch, b));
       if (!beats.length) return;
       setShow({ pages: beats.flatMap((b) => storyPages(ch, b, null)), replay: true });
       return;
@@ -640,7 +649,7 @@ export function StoryChapterCard({ ch, onClose }: { ch: StoryCh; onClose: () => 
     );
   const done = storyDone(v.p, ch);
   const opened = storyOpened(v.p, ch);
-  const beats = (STORY_BEATS[ch] as readonly StoryBeat[]).filter((b) => done || storySeen(v, ch, b));
+  const beats = storyOrder(ch).filter((b) => done || storySeen(v, ch, b));
   const labels = STORY_BEAT_LABEL[ch] as Readonly<Record<string, string>>;
   return (
     <InfoCard title={STORY_TITLE[ch]} aside={done ? "완료" : opened ? "진행 중" : "아직"}>

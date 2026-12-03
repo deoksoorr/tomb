@@ -149,15 +149,23 @@ export function canClaimStory(fresh: boolean, readAt: number | undefined, claime
 
 export type StoryBeat2 = "start" | "meet" | "fish" | "dig" | "end";
 export type StoryBeat3 = "start" | "cook" | "bbq" | "star" | "lunch";
-export type StoryBeat4 = "start" | "doc" | "done";
+export type StoryBeat4 = "start" | "doc" | "done" | "ready";
 export const STORY_BEATS = {
   2: ["start", "meet", "fish", "dig", "end"] as const,
   3: ["start", "cook", "bbq", "star", "lunch"] as const,
-  4: ["start", "doc", "done"] as const,
+  // 12/3 ready(도장 다 모음)는 나중에 붙여서 비트는 맨 끝 — 저장된 비트(메모리 저장소·이 기기 기록)가 밀리지 않게. 읽는 순서는 STORY_ORDER
+  4: ["start", "doc", "done", "ready"] as const,
 } satisfies Record<StoryCh, readonly string[]>;
 export type StoryBeat = (typeof STORY_BEATS)[StoryCh][number];
 export const isStoryBeat = (ch: StoryCh, b: unknown): b is StoryBeat => typeof b === "string" && (STORY_BEATS[ch] as readonly string[]).includes(b);
-/** 장면 비트 (장 안에서 순서대로 1, 2, 4, …) */
+/** 이야기 순서 (장면이 뜨는 순서 · 도감 다시 읽기 · 읽은 장면 목록) — 비트 순서(STORY_BEATS)와 다를 수 있다 */
+export const STORY_ORDER: { readonly [C in StoryCh]: readonly (typeof STORY_BEATS)[C][number][] } = {
+  2: STORY_BEATS[2],
+  3: STORY_BEATS[3],
+  4: ["start", "doc", "ready", "done"],
+};
+export const storyOrder = (ch: StoryCh): readonly StoryBeat[] => STORY_ORDER[ch];
+/** 장면 비트 (STORY_BEATS 안에서 순서대로 1, 2, 4, …) */
 export const storyBit = (ch: StoryCh, b: StoryBeat): number => 1 << (STORY_BEATS[ch] as readonly string[]).indexOf(b);
 
 export const STORY_TITLE: Readonly<Record<StoryCh, string>> = { 2: "2장 물때를 기다리는 법", 3: "3장 언젠가는 오늘", 4: "4장 회장님의 퇴근" };
@@ -236,12 +244,18 @@ export const STORY_PAGES: { readonly [C in StoryCh]: Readonly<Record<(typeof STO
       { who: "manager", lines: ["야근 빌딩 넋들이 퇴근 결재를", "못 받았대요."] },
       { who: "manager", lines: ["결재란에 도장 찍을 분이…", "한 분뿐이라서요."] },
       { who: "manager", lines: [`야근 빌딩에서 ${STORY_DOC_NAME} ${STORY_DOCS}개,`, "그다음 회장님 독대 한 판이에요."] },
-      { who: "manager", lines: [`회장님 독대는 야근 빌딩`, `${STORY_CHAIR_FLOOR}층을 넘어야 들어갈 수 있어요.`] },
+      { who: "manager", lines: ["독대는 「판교의 등대」에서 해요.", `야근 빌딩 ${STORY_CHAIR_FLOOR}층을 넘으면 열려요.`] },
     ],
     doc: [
       { who: "soul", lines: ["퇴근… 결재… 올렸는데…", "반려… 사유: 분위기…"] },
       { who: "soul", lines: ["이거 주시면", "저희 대신 올려 주세요."] },
       { who: "soul", lines: ["참고로 회장님은 결재 대신", "텀블러를 던져요."] },
+    ],
+    // 12/3 퇴근 도장을 다 모은 판 바로 뒤 (사냥 결과에서 돌아오면) — 다음에 할 일을 알려 준다
+    ready: [
+      { who: "manager", lines: [`${STORY_DOC_NAME} 다섯 개, 다 모으셨네요.`, "이제 회장님 독대 한 판이면 돼요."] },
+      { who: "manager", lines: ["「판교의 등대」로 가세요.", `${STORY_CHAIR_FLOOR}층을 넘으면 독대가 열려요.`] },
+      { who: "manager", lines: ["이기든 지든", "끝까지만 가 보세요."] },
     ],
     done: [
       { who: "chairman", lines: ["퇴근? 퇴근이라는 단어는", "우리 회사에 없어."] },
@@ -263,7 +277,7 @@ export const STORY_PAGES: { readonly [C in StoryCh]: Readonly<Record<(typeof STO
 export const STORY_BEAT_LABEL: { readonly [C in StoryCh]: Readonly<Record<(typeof STORY_BEATS)[C][number], string>> } = {
   2: { start: "바닷가 나들이", meet: "조개 할매", fish: "첫 고기", dig: "한 시간 뒤", end: "조개껍데기 목걸이" },
   3: { start: "언젠가 씨", cook: "모닥불", bbq: "바베큐", star: "별자리", lunch: "도시락" },
-  4: { start: "퇴근 결재", doc: "넋", done: "회장님의 퇴근" },
+  4: { start: "퇴근 결재", doc: "넋", ready: "도장 다섯 개", done: "회장님의 퇴근" },
 };
 
 /** 장면 쪽 고르기: 다시 읽기(live 없음)는 전부, 지금 보는 것은 아직 시작 안 한 장의 예고만 */
@@ -300,7 +314,7 @@ export function pendingStory(v: StoryView, env: StoryEnv): { ch: StoryCh; beat: 
   const push = (ch: StoryCh, want: Record<string, boolean>, keep: readonly string[]) => {
     if (!storyOpened(p, ch)) return;
     const done = storyDone(p, ch);
-    for (const b of STORY_BEATS[ch]) if (want[b] && !storySeen(v, ch, b) && (!done || keep.includes(b))) out.push({ ch, beat: b });
+    for (const b of storyOrder(ch)) if (want[b] && !storySeen(v, ch, b) && (!done || keep.includes(b))) out.push({ ch, beat: b });
   };
   push(
     2,
@@ -315,8 +329,13 @@ export function pendingStory(v: StoryView, env: StoryEnv): { ch: StoryCh; beat: 
     ["start", "end"],
   );
   push(3, { start: true, cook: !!p.s3c, bbq: !!p.s3b, star: !!p.s3s, lunch: !!p.s3d }, ["start", "lunch"]);
-  push(4, { start: true, doc: p.s4n > 0, done: !!p.s4d }, ["start", "done"]);
+  push(4, { start: true, doc: p.s4n > 0, ready: p.s4n >= STORY_DOCS, done: !!p.s4d }, ["start", "done"]);
   return out;
+}
+
+/** 장면을 지금 띄우면 안 되는 때 → 닫힐 때까지 기다린다 (components/overlay/StoryTalk): 다른 창(모달) · 캠핑장 NPC 말 상자 · 눈싸움 경기 중(선수) · 준비 확인 중 */
+export function storyMustWait(s: { dialogOpen: boolean; campTalk: boolean; fighter: boolean; arenaCheck: boolean }): boolean {
+  return s.dialogOpen || s.campTalk || s.fighter || s.arenaCheck;
 }
 
 /** 할 일 창 칸: 지금 장의 할 것 (done = 했음) */
@@ -347,7 +366,7 @@ export function storySteps(v: StoryView, ch: StoryCh): { ch: StoryCh; steps: Sto
       ch,
       steps: [
         { label: `야근 빌딩에서 ${STORY_DOC_NAME} 모으기`, done: p.s4n >= STORY_DOCS, prog: `${p.s4n}/${STORY_DOCS}` },
-        { label: `회장님 독대 한 판 (${STORY_CHAIR_FLOOR}층 넘으면 입장, 승패 무관)`, done: false },
+        { label: `판교의 등대에서 회장님 독대 한 판 (${STORY_CHAIR_FLOOR}층 넘으면 입장, 승패 무관)`, done: false },
       ],
     };
   return null;

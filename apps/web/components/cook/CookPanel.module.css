@@ -5,16 +5,27 @@
   display: grid;
   /* 12/1 레시피 북 카드 판(한 줄에 둘)이 넓게: 요리대는 좁게 */
   grid-template-columns: 250px minmax(0, 1fr);
+  /* 12/3 줄 높이를 창 높이에 묶는다: 예전엔 요리대가 길면(코스 — 설명 여러 줄·없는 요리 안내) 줄이 창보다 길어져
+     창 본문의 아래 흐림(.body[data-more]::after)이 판 끝 = 내용 한가운데에 떠서 코스 카드 칩·빨간 안내 위에 뿌연 띠로 겹쳤다 (운영자 스크린샷) */
+  grid-template-rows: minmax(0, 1fr);
   gap: 12px;
   min-height: 0;
   height: 100%;
 }
 
+/* 12/3 요리대가 창보다 길면 요리대만 스크롤 (아래 흐림은 more-fade) */
 .bench {
   display: grid;
+  /* 줄은 늘 내용 높이 (스크롤 칸이 되면 grid가 [요리]·[코스] 단추 줄 같은 가로 스크롤 칸을 0으로 눌러 버린다) */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 10px;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .lead {
@@ -414,6 +425,28 @@
   text-overflow: ellipsis;
 }
 
+/* 12/3 코스 칩: 버프 이름이 길면 이름만 … 하고 시간(「· 45분」)은 늘 보인다 */
+.courseChip {
+  display: flex;
+  min-width: 0;
+}
+
+.courseChip > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.courseChip > span:last-child {
+  flex: none;
+}
+
+/* 12/3 요리대의 고른 코스 칩은 줄바꿈 (버프가 셋이어도 다 보이게) */
+.chipWrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* 12/1 칩 아래 한 줄: 버프가 하는 일 (폰에서도 한 줄) */
 .buffDesc {
   max-width: 100%;
@@ -444,7 +477,12 @@
   .panel {
     flex: none;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
     height: auto;
+  }
+
+  .bench {
+    overflow: visible;
   }
 
   .book {

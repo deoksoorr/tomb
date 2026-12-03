@@ -15,10 +15,13 @@ import {
   STORY_CHS,
   STORY_DOC_NAME,
   STORY_DOCS,
+  STORY_ORDER,
   STORY_PAGES,
   STORY_READ_MIN_MS,
   STORY_TOWER_LV,
   STORY2_REWARD_ID,
+  storyBit,
+  storyMustWait,
   type StoryRec,
   type StoryView,
 } from "@/lib/story";
@@ -152,6 +155,36 @@ describe("이야기 2·3·4장 진행 규칙 (순수)", () => {
     expect(pendingStory(after, { map: "village", talked: new Set() })).toEqual([]);
   });
 
+  it("12/3 4장 「도장 다섯 개」: 새 계정이 퇴근 도장 5개를 처음 채우면 한 번 (4개까진 없음 · 본 뒤·장 끝낸 뒤·옛 계정은 없음)", () => {
+    const env = { map: "village", talked: new Set<never>() };
+    const v = (p: Partial<StoryRec>, s4 = 0): StoryView => ({ p: rec({ s4o: 1, ...p }), seen: [0, 0, s4], claimed: 0 });
+    const seenSD = storyBit(4, "start") | storyBit(4, "doc");
+    const beats = (x: StoryView) => pendingStory(x, env).map((y) => y.beat);
+    expect(beats(v({ s4n: STORY_DOCS - 1 }, seenSD))).toEqual([]);
+    expect(beats(v({ s4n: STORY_DOCS }, seenSD))).toEqual(["ready"]);
+    // 도장 장면을 못 보고 다 모았으면 넋 → 도장 다섯 개 순서
+    expect(beats(v({ s4n: STORY_DOCS }, storyBit(4, "start")))).toEqual(["doc", "ready"]);
+    expect(beats(v({ s4n: STORY_DOCS }, seenSD | storyBit(4, "ready")))).toEqual([]);
+    // 독대까지 끝냈으면 건너뛰고 회장님 장면만
+    expect(beats(v({ s4n: STORY_DOCS, s4d: 1 }, seenSD))).toEqual(["done"]);
+    // 옛 계정: 4장이 안 열리니(진행 훅 무시) 장면도 없다
+    let old = EMPTY_STORY;
+    for (const op of [["open", 4], ["docs", STORY_DOCS]] as const) old = applyStory(false, old, op[0], op[1]).rec;
+    expect(pendingStory({ p: old, seen: [0, 0, 0], claimed: 0 }, env)).toEqual([]);
+    // 비트는 뒤에 붙여서 옛 장면 비트가 그대로 · 읽는 순서는 독대 앞
+    expect([storyBit(4, "start"), storyBit(4, "doc"), storyBit(4, "done"), storyBit(4, "ready")]).toEqual([1, 2, 4, 8]);
+    expect(STORY_ORDER[4]).toEqual(["start", "doc", "ready", "done"]);
+    expect([...STORY_ORDER[4]].sort()).toEqual([...STORY_BEATS[4]].sort());
+    expect(STORY_PAGES[4].ready.map((p) => p.who)).toEqual(["manager", "manager", "manager"]);
+    expect(JSON.stringify(STORY_PAGES[4].ready)).toContain(`${STORY_CHAIR_FLOOR}층`);
+  });
+
+  it("12/3 장면은 다른 창·캠핑장 말 상자·눈싸움 경기 중·준비 확인 중엔 기다린다", () => {
+    const none = { dialogOpen: false, campTalk: false, fighter: false, arenaCheck: false };
+    expect(storyMustWait(none)).toBe(false);
+    for (const k of Object.keys(none) as (keyof typeof none)[]) expect(storyMustWait({ ...none, [k]: true }), k).toBe(true);
+  });
+
   it("쪽마다 두 줄까지, 줄마다 한글 17자 너비 안 · 숫자는 실제 입장 조건과 같다", () => {
     const em = (l: string) => [...l].reduce((w, c) => w + (/[가-힣]/.test(c) ? 1 : 0.55), 0);
     for (const ch of STORY_CHS)
@@ -219,8 +252,15 @@ describe("새 계정: 장 시작 · 캠핑장 잠금 · 보상 한 번", () => {
     await storyTick(v.id, "open", 4);
     await storyTick(v.id, "boss");
     expect((await meOf(v)).story?.p.s4d).toBe(0);
-    for (let i = 0; i < 7; i++) await storyTick(v.id, "docs", 1);
+    const env = { map: "village", talked: new Set<never>() };
+    for (let i = 0; i < STORY_DOCS - 1; i++) await storyTick(v.id, "docs", 1);
+    expect(pendingStory((await meOf(v)).story!, env).map((x) => x.beat)).not.toContain("ready");
+    for (let i = 0; i < 3; i++) await storyTick(v.id, "docs", 1);
     expect((await meOf(v)).story?.p.s4n).toBe(STORY_DOCS);
+    // 도장 다섯 개 장면: 한 번 보면(서버 표시) 다시 안 뜬다
+    expect(pendingStory((await meOf(v)).story!, env).map((x) => x.beat)).toContain("ready");
+    expect((await post(v, { ch: 4, beat: "ready" })).status).toBe(200);
+    expect(pendingStory((await meOf(v)).story!, env).map((x) => x.beat)).not.toContain("ready");
     expect(await storyTick(v.id, "boss")).toBe(4);
     expect(await storyTick(v.id, "boss")).toBe(0);
     forgetTitles();

@@ -2,8 +2,8 @@
 
 import type { ReactNode } from "react";
 import { COOK_XP_DAILY_PER_RECIPE, COURSES, type Course, type CookPerk } from "@/lib/cooking/catalog";
-import { buffChip, descsOf } from "@/lib/cooking/copy";
-import { courseBaseChance, courseChance } from "@/lib/cooking/rules";
+import { buffChip, buffLabel, descsOf } from "@/lib/cooking/copy";
+import { buffDurationMs, buffsOfFood, courseBaseChance, courseChance } from "@/lib/cooking/rules";
 import type { CookState } from "@/lib/cooking/types";
 import { josa, pct } from "@/lib/cooking/view";
 import { watchMoreBelow } from "../ui/moreBelow";
@@ -45,7 +45,7 @@ export default function CoursePanel({
   const descs = c ? descsOf(c.id) : [];
   return (
     <div className={styles.panel}>
-      <section className={styles.bench} aria-label="코스 요리대">
+      <section className={cx(styles.bench, "more-fade")} aria-label="코스 요리대" ref={watchMoreBelow}>
         {head}
         <p className={styles.lead}>만든 요리를 한 상으로 차려요. 버프를 모두 합치고 지속 시간은 1.5배예요.</p>
         {row && (
@@ -67,7 +67,7 @@ export default function CoursePanel({
             <FoodIcon foodId={c.id} size={48} />
             <div className={styles.cardText}>
               <b>{c.name}</b>
-              <span className={cx(styles.buffChip, styles.cardChip)}>{buffChip(c.id)}</span>
+              <span className={cx(styles.buffChip, styles.cardChip, styles.chipWrap)}>{buffChip(c.id)}</span>
               {descs.map((d) => (
                 <span key={d}>{d}</span>
               ))}
@@ -136,12 +136,12 @@ export default function CoursePanel({
                 className={fc.card}
                 data-short={!r.ready || undefined}
                 aria-pressed={picked === r.course.id}
-                title={`${r.course.name} — ${descsOf(r.course.id).join(" ")}`}
+                title={`${r.course.name} (${buffChip(r.course.id)}) — ${descsOf(r.course.id).join(" ")}`}
                 onClick={() => onPick(r.course.id)}
               >
                 <FoodIcon foodId={r.course.id} size={48} className={fc.icon} />
                 <b className={fc.name}>{r.course.name}</b>
-                <span className={fc.chip}>{buffChip(r.course.id)}</span>
+                <CourseChip id={r.course.id} />
                 <p className={fc.desc}>{descsOf(r.course.id).join(" ")}</p>
                 <span className={fc.foot}>
                   {r.parts.map((p) => (
@@ -160,5 +160,18 @@ export default function CoursePanel({
         </ul>
       </section>
     </div>
+  );
+}
+
+/** 12/3 목록 카드 칩: 버프가 여럿이면 「눈송이 외 2개 · 68분」 (이름이 길면 이름만 …, 시간은 늘 보임 — 전체 이름은 고르면 요리대 칩·카드 title에) */
+function CourseChip({ id }: { id: string }) {
+  const names = buffsOfFood(id).map(buffLabel);
+  if (!names.length) return null;
+  const min = Math.round(buffDurationMs(id, { buffTime: 0 }) / 60_000);
+  return (
+    <span className={cx(fc.chip, styles.courseChip)}>
+      <span>{names[0]}</span>
+      <span>{`${names.length > 1 ? ` 외 ${names.length - 1}개` : ""} · ${min}분`.replace(/^ /, "\u00a0")}</span>
+    </span>
   );
 }

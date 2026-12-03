@@ -353,7 +353,7 @@ export default function CookPanel({ where, place, onClose, onCompact }: { where:
   const found = foundCount(cook.first);
   return (
     <div className={styles.panel}>
-      <section className={styles.bench} aria-label="요리대">
+      <section className={cx(styles.bench, "more-fade")} aria-label="요리대" ref={watchMoreBelow}>
         {modeToggle}
         <p className={styles.lead}>{whereLead(where, place)}</p>
         <div className={styles.slots} data-n={shownSlots}>
