@@ -83,7 +83,7 @@ import { signalMaintenance } from "@/lib/maintClient";
 import { sessionSource } from "@/lib/signupSourceClient";
 import { CHANNEL_FULL_MSG, lobbyChannelFull } from "./switchPolicy";
 import { tabId } from "@/lib/tabId";
-import { parseCookShareOffer, sanitizeCookFx, staffTpDenyText, type ArenaMode, type ArenaTeam, type CookFx, type StaffTpDenyWhy } from "@tomb/protocol";
+import { COOK_FX_INTERVAL_MS, parseCookShareOffer, sanitizeCookFx, staffTpDenyText, type ArenaMode, type ArenaTeam, type CookFx, type StaffTpDenyWhy } from "@tomb/protocol";
 import { arenaClient, isArenaMsg } from "../arena/ArenaClient";
 
 /** 12/1 요리 증서를 다시 붙을 때 한 번 더 보내는 시간 (증서는 60초짜리) */
@@ -460,6 +460,7 @@ export class RealtimeClient {
     this.stopped = true;
     this.gen++;
     this.lookPacer.destroy();
+    this.cookPacer.destroy();
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.clearTimers();
     if (this.statsTimer) clearInterval(this.statsTimer);
@@ -645,10 +646,15 @@ export class RealtimeClient {
   /** 12/1 요리 꾸미기 버프 증서 (먹을 때 웹이 서명). 다시 붙으면 1분 안 증서는 한 번 더 보낸다 (입장 토큰을 잠깐 다시 쓰면 옛 목록일 수 있다) */
   cook(grant: string): void {
     this.cookGrant = { grant, at: Date.now() };
-    this.send({ t: "cook", grant });
+    this.cookPacer.push(grant);
   }
 
   private cookGrant: { grant: string; at: number } | null = null;
+  /** 12/3 서버는 요리 증서를 연결당 COOK_FX_INTERVAL_MS에 하나만 받고 나머지는 버린다 → 1초 안에 둘 먹으면 두 번째가 남에게 안 보이던 것. 최신 하나를 간격 뒤에 보낸다 */
+  private readonly cookPacer = new LookPacer((grant) => {
+    this.send({ t: "cook", grant });
+    return true;
+  }, COOK_FX_INTERVAL_MS + 150);
 
   /** 12/4 모닥불 나눠먹기 증서 (먹을 때 웹이 서명). 서버가 검증해 그 모닥불 옆 이웃에게만 알린다 (다시 보내지 않는다 — 나눔은 한 번) */
   cookShare(grant: string): void {

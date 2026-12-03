@@ -1635,7 +1635,14 @@ export class CampScene extends Phaser.Scene {
     setDoorHint(ladderFoot ? "사다리로 올라가기" : null);
     // 11/26 해먹에 누워 있는 동안
     if (pl.state === "hammock") other = { x: pl.x, y: pl.y + 8, text: "이동하면 일어나요" };
-    this.seatHint.update(other ? null : seat, pl, sittingFor, this.talking !== null || this.campfire.active !== null, labelScale, other, standText);
+    const hidden = this.talking !== null || this.campfire.active !== null;
+    this.seatHint.update(other ? null : seat, pl, sittingFor, hidden, labelScale, other, standText);
+    // 12/3 NPC 발밑 안내가 집터 팻말 글씨와 겹치면 (순이 할머니 발밑 = 솔바람채 「분양 중」 팻말) 이름표 바로 위로 올린다 — 글씨 크기(PC·폰)대로 실제 사각형으로 본다
+    if (other && obj?.kind === "npc" && obj.npc && other.text.endsWith(obj.label)) {
+      const r = this.seatHint.bounds();
+      const top = r && this.homes?.platesHit(r) ? this.map.npcNameTop(obj.npc) : null;
+      if (top !== null) this.seatHint.update(null, pl, sittingFor, hidden, labelScale, { ...other, y: top - 1, above: true }, standText);
+    }
   }
 
   /** 대화 창: NPC에게서 멀어지면 닫는다 */

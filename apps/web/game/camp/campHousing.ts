@@ -150,6 +150,19 @@ export class CampHousing {
   private taken = new Set<number>();
   private built = new Map<number, Built>();
   private plates = new Map<number, LotPlate>();
+
+  /** 12/3 그 사각형(월드)이 집터 팻말·문패 글씨와 겹치나 (「E 순이 할머니에게 말 걸기」가 「분양 중 · 솔바람채」에 덮이던 것) */
+  platesHit(r: Phaser.Geom.Rectangle): boolean {
+    for (const p of this.plates.values()) {
+      const parts: { getBounds(): Phaser.Geom.Rectangle; visible: boolean }[] = p.sign ? [p.sign.text] : p.labels;
+      for (const o of parts) {
+        if (!o.visible) continue;
+        const b = o.getBounds();
+        if (r.x < b.right && r.right > b.x && r.y < b.bottom && r.bottom > b.y) return true;
+      }
+    }
+    return false;
+  }
   private myId: string | null = null;
   private ch: number | null = null;
   /** 11/26 집 목록을 받기 전에 문 앞으로 가라고 했다 (다른 맵 집에서 나와 막 도착 — 빈 터 그림의 문 자리였다) → 받아 그리면 그 집 문 앞으로 한 번 더 */

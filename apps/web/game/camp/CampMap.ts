@@ -842,6 +842,12 @@ export class CampMap implements CampMapApi {
   // ── NPC·이름표 (판이 바뀌어도 남는다) ──
 
   /** 11/27 캠핑장 NPC 그림 키 (지금 판 — 겨울·크리스마스 — 에 맞춘). 좌대 매표소 직원 자리 그림이 쓴다 */
+  /** 12/3 NPC 이름표 위 끝 (월드 y) — 안내가 발밑 팻말과 겹칠 때 이름표 위로 올린다 (CampScene) */
+  npcNameTop(id: CampNpcId): number | null {
+    const n = this.npcs.get(id);
+    return n?.label.visible ? n.label.getBounds().top : null;
+  }
+
   npcTexture(id: CampNpcId): string {
     return seasonKey(Art.CAMP_TEX.npc(id), this.concept);
   }

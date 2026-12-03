@@ -13,6 +13,7 @@ import {
   STORY_BEATS,
   STORY_CHAIR_FLOOR,
   STORY_CHS,
+  STORY_DOC_NAME,
   STORY_DOCS,
   STORY_PAGES,
   STORY_READ_MIN_MS,
@@ -116,7 +117,7 @@ describe("이야기 2·3·4장 진행 규칙 (순수)", () => {
     expect(applyStory(true, r, "lunch").done).toBe(3);
   });
 
-  it("4장: 결재서는 4장 중에만, 5장까지만 · 독대는 5장 뒤에만", () => {
+  it("4장: 퇴근 도장은 4장 중에만, 5개까지만 · 독대는 5개 뒤에만", () => {
     let r = rec({ s4o: 1 });
     expect(applyStory(true, r, "boss").done).toBe(0);
     for (let i = 0; i < 4; i++) r = applyStory(true, r, "docs", 2).rec;
@@ -127,7 +128,15 @@ describe("이야기 2·3·4장 진행 규칙 (순수)", () => {
     expect(applyStory(true, d.rec, "docs", 1).changed).toBe(false);
   });
 
-  it("결재서 굴림: 0층 판은 0장, 판당 0~2장, 낮은 확률", () => {
+  it("12/3 4장 모으는 것 이름은 「퇴근 도장」 (일일 미션 보상 「결재 서류」와 헷갈리지 않게 — 대사·할 일에 「결재서」가 없다)", () => {
+    expect(STORY_DOC_NAME).toBe("퇴근 도장");
+    const text = JSON.stringify(STORY_PAGES);
+    expect(text).not.toMatch(/결재서|결재 서류/);
+    expect(text).toContain(`퇴근 도장 ${STORY_DOCS}개`);
+    expect(text).toContain("퇴근 도장? 5개나?");
+  });
+
+  it("퇴근 도장 굴림: 0층 판은 0개, 판당 0~2개, 낮은 확률", () => {
     expect(rollStoryDocs(0, () => 0)).toBe(0);
     expect(rollStoryDocs(3, () => 0)).toBe(1);
     expect(rollStoryDocs(6, () => 0)).toBe(2);
@@ -199,7 +208,7 @@ describe("새 계정: 장 시작 · 캠핑장 잠금 · 보상 한 번", () => {
     expect(await joinCamp(v)).toBe(true);
   });
 
-  it("3장 도시락 → 칭호 「연차 소진 완료」, 4장 결재서 5장 + 독대 → 「사직서 수리 완료」 (한 번만)", async () => {
+  it("3장 도시락 → 칭호 「연차 소진 완료」, 4장 퇴근 도장 5개 + 독대 → 「사직서 수리 완료」 (한 번만)", async () => {
     const v = await newAccount(true);
     await post(v, { open: 3 });
     expect((await post(v, { do: "lunch" })).status).toBe(409);

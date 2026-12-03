@@ -18,7 +18,7 @@ export const POST = handler(async (req) => {
   const visitorId = await requireVisitor(req);
   const { ticket, damage, durationMs, god } = await readBody(req, Body);
   const res = await finishChair(visitorId, ticket, damage, durationMs, Date.now(), { god });
-  // 12/3 이야기 4장: 퇴근 결재서 5장을 모은 뒤 독대 한 판 (이기든 지든 끝까지 — lib/story)
+  // 12/3 이야기 4장: 퇴근 도장 5개을 모은 뒤 독대 한 판 (이기든 지든 끝까지 — lib/story)
   await storyTick(visitorId, "boss");
   return json<ChairFinishResponse>(res);
 });

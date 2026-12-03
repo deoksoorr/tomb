@@ -76,6 +76,8 @@ import { BumperRide } from "../bumper/BumperRide";
 import { ArenaMatch } from "../arena/ArenaMatch";
 import { ARENA_VIEW_BOX } from "../arena/arenaCamera";
 import { ArenaView, preloadArenaArt } from "../arena/ArenaView";
+import { arenaColliders, inArenaPen } from "../arena/arenaLayout";
+import { ARENA_FENCE, sweepArenaBox } from "@tomb/protocol";
 import { BUMPER_DOOR } from "../bumper/bumperLayout";
 import { PlazaRides, type RideHost } from "../world/PlazaRides";
 import { SkyRides } from "../world/SkyRides";
@@ -2678,6 +2680,27 @@ export class WorldScene extends Phaser.Scene {
     this.bumper = new BumperRide({ ...host, atlas: this.atlas, colliders: this.map.colliders, act: (k) => this.doAct(k), darkness: () => this.atmos?.levels.darkness ?? 0 });
     // 12/3 눈싸움장 그림 (충돌은 layout.staticColliders — arena/arenaLayout)
     this.arenaView = new ArenaView({ scene: this, darkness: () => this.atmos?.levels.darkness ?? 0 }, this.concept);
+    // 12/3 눈싸움장 걷기 충돌 (울타리·눈벽·진지·더미 — 길찾기 격자와 같은 상자. 눈벽은 무너져도 그대로). 귀신의집·야근 빌딩과 같은 방식
+    const arenaBoxes = arenaColliders();
+    for (const r of arenaBoxes) {
+      const z = this.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h);
+      z.removeFromDisplayList();
+      this.map.colliders.add(z);
+    }
+    // 12/3 눈벽·둔덕은 6~8px로 얇아서 fps가 낮으면(프레임이 길면) 한 걸음에 건너뛴다 → 물리 한 번 돈 뒤 이번 걸음을 2px씩 다시 밀어 본다
+    const sweep = (): void => {
+      const b = this.player?.body;
+      if (!b?.enable) return;
+      // 이번 걸음(시작 ~ 끝)이 울타리 둘레에 닿을 때만 — 프레임이 아주 길어도 끝점만 보고 놓치지 않게 걸음 전체에서 울타리에 가장 가까운 점으로 본다
+      const near = (a: number, c: number, hi: number) => Math.max(Math.min(a, c), Math.min(hi, Math.max(a, c)));
+      if (!inArenaPen(near(b.prev.x, b.position.x, ARENA_FENCE.x1), near(b.prev.y, b.position.y, ARENA_FENCE.y1), 24)) return;
+      const to = sweepArenaBox(b.prev.x, b.prev.y, b.position.x, b.position.y, b.width, b.height, arenaBoxes);
+      if (to.x === b.position.x && to.y === b.position.y) return;
+      b.position.set(to.x, to.y);
+      b.updateCenter();
+    };
+    this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, sweep);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.physics.world?.off(Phaser.Physics.Arcade.Events.WORLD_STEP, sweep));
     // 놀이기구 2: 날씨는 이 뒤에 만들어지므로 그때그때 읽는다
     const atmos = () => this.atmos;
     const rig = () => this.rig;

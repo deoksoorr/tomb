@@ -1,6 +1,10 @@
 import {
   ARENA_AMMO_MAX,
   ARENA_BALL_MAX_MS,
+  ARENA_BLOCK_BOXES,
+  ARENA_FOOT_BOX,
+  ARENA_RAMPARTS,
+  ARENA_WALLS,
   ARENA_BOARD,
   ARENA_BREAK_MS,
   ARENA_COUNTDOWN_MS,
@@ -821,6 +825,35 @@ describe("arena in ChannelCore", () => {
     expect(core.peer(1)).toMatchObject({ x: ARENA_FIELD.x1, y: ARENA_FIELD.y0 });
     core.message(a, send({ t: "snowball", x: ARENA_FIELD.x1, y: ARENA_FIELD.y0, tx: ARENA_FIELD.x1 - 60, ty: ARENA_FIELD.y0 + 10 }), t0 + 8_300);
     expect(evs(a).filter((e) => e.t === "snowball")).toHaveLength(0);
+  });
+
+  it("fighter MOVE never passes through snow walls (broken too) or ramparts — server slides/stops at the edge", async () => {
+    const { core, a } = await coreMatch();
+    const { w, h } = ARENA_FOOT_BOX;
+    const inside = (x: number, y: number) => ARENA_BLOCK_BOXES.some((b) => x - w / 2 < b.x + b.w && x + w / 2 > b.x && y - h < b.y + b.h && y > b.y);
+    const pos = () => core.peer(1)!;
+    let t = 1_450 + ARENA_COUNTDOWN_MS + 100;
+    for (let k = 1_500; k <= t; k += 50) core.tick(k);
+    const walk = (x: number, y: number, ms = 2_000) => {
+      core.message(a, mv(x, y), t);
+      for (const end = t + ms; t <= end; t += 50) {
+        core.tick(t);
+        expect(inside(pos().x, pos().y)).toBe(false);
+      }
+      return pos();
+    };
+    // 빨강 둔덕(x 394~402) 바로 동쪽으로 → 둔덕 앞에서 멈춘다
+    const r = ARENA_RAMPARTS[0];
+    expect(walk(r.x + r.w + 20, pos().y).x).toBe(r.x - w / 2);
+    // 둔덕 위로 돌아 나와 북서쪽 눈벽 아래에 선다 → 벽 바로 위 목표로 곧장 걸어도 벽 아래 가장자리에 멈춘다
+    const wl = ARENA_WALLS[0];
+    expect(walk(wl.x + wl.w / 2, wl.y + wl.h + 20)).toMatchObject({ x: wl.x + wl.w / 2, y: wl.y + wl.h + 20 });
+    expect(walk(wl.x + wl.w / 2, wl.y - 12).y).toBe(wl.y + wl.h + h);
+    // 무너뜨려도 (서버 벽 상태와 상관없이) 그대로 막힌다
+    const m = (core.arenaHall as unknown as { m: { w: number[]; wr: number[] } }).m;
+    m.w.fill(0);
+    m.wr.fill(t + 600_000);
+    expect(walk(wl.x + wl.w / 2, wl.y - 12).y).toBe(wl.y + wl.h + h);
   });
 
   it("throws through the channel use the server position; non-fighters are ignored", async () => {

@@ -24,6 +24,7 @@ import {
 import { FIRST_STEPS } from "@/lib/retain";
 import { onApiJson } from "@/lib/api";
 import { setStoryCampLock, setStoryTalkHook } from "@/lib/storyHook";
+import { clearPendingSeen, markPendingSeen, readPendingSeen } from "@/lib/storySeenMerge";
 import { managerStage, managerTalk } from "@/lib/storyManager";
 import { setTideMinute } from "@/game/sea/tideClock";
 import {
@@ -188,19 +189,30 @@ export default function StoryTalk({ active }: { active: boolean }) {
       setN(0);
       setTaps(0);
       // 한 번만: 띄우는 순간 표시 (서버 실패해도 이번 접속엔 다시 안 뜬다 — 다음 접속에 한 번 더 뜰 수는 있다)
+      // 12/3 이 기기에도 적어 둔다 → 서버 표시 전에 새로고침해도·늦은 /api/me가 와도 다시 안 뜬다 (서버가 받으면 지운다 — lib/storySeenMerge)
       if (nx.ch === 1) {
-        meStore.set({ ...cur, story1: { seen: (cur.story1?.seen ?? 0) | STORY1_BIT[nx.beat], done: !!cur.story1?.done } });
-        api.seeStory1(nx.beat).catch(() => {
-          // 다음 접속 때 다시 뜰 뿐이다
-        });
+        const bit = STORY1_BIT[nx.beat];
+        markPendingSeen(cur.accountId, 1, bit);
+        meStore.set({ ...cur, story1: { seen: (cur.story1?.seen ?? 0) | bit, done: !!cur.story1?.done } });
+        api
+          .seeStory1(nx.beat)
+          .then(() => clearPendingSeen(cur.accountId, 1, bit))
+          .catch(() => {
+            // 이 기기에 남겨 두고 다음 접속 때 다시 보낸다
+          });
         setShow({ pages: [...STORY1_PAGES[nx.beat]], replay: false });
         return;
       }
       if (!cur.story) return;
-      meStore.set({ ...cur, story: withStorySeen(cur.story, nx.ch, storyBit(nx.ch, nx.beat)) });
-      api.seeStory(nx.ch, nx.beat).catch(() => {
-        // 다음 접속 때 다시 뜰 뿐이다
-      });
+      const bit = storyBit(nx.ch, nx.beat);
+      markPendingSeen(cur.accountId, nx.ch, bit);
+      meStore.set({ ...cur, story: withStorySeen(cur.story, nx.ch, bit) });
+      api
+        .seeStory(nx.ch, nx.beat)
+        .then(() => clearPendingSeen(cur.accountId, nx.ch, bit))
+        .catch(() => {
+          // 이 기기에 남겨 두고 다음 접속 때 다시 보낸다
+        });
       setShow({
         pages: storyPages(nx.ch, nx.beat, { rec: cur.story.p }),
         replay: false,
@@ -211,6 +223,25 @@ export default function StoryTalk({ active }: { active: boolean }) {
     t = window.setTimeout(tryShow, SHOW_DELAY_MS);
     return () => window.clearTimeout(t);
   }, [next]);
+
+  // 12/3 지난 접속에 띄웠는데 서버 표시가 끊긴 장면 (새로고침 등) → 계정마다 한 번 다시 보낸다 (화면 사본에는 useMe가 이미 합쳐 둔다)
+  const acct = me?.accountId ?? null;
+  const resent = useRef<string | null>(null);
+  useEffect(() => {
+    if (!acct || resent.current === acct) return;
+    resent.current = acct;
+    const left = readPendingSeen(acct);
+    STORY1_BEATS.forEach((b) => {
+      const bit = STORY1_BIT[b];
+      if (left.s1 & bit) void api.seeStory1(b).then(() => clearPendingSeen(acct, 1, bit)).catch(() => undefined);
+    });
+    for (const ch of STORY_CHS) {
+      for (const b of STORY_BEATS[ch] as readonly StoryBeat[]) {
+        const bit = storyBit(ch, b);
+        if (left.s[ch - 2] & bit) void api.seeStory(ch, b).then(() => clearPendingSeen(acct, ch, bit)).catch(() => undefined);
+      }
+    }
+  }, [acct]);
 
   // 도감 [이야기] 읽기: 새 계정은 본 장면만 (끝낸 장은 전부), 옛 계정은 그 장 전부 + 끝까지 넘기면 보상 한 번
   useBridgeEvent("story:replay", (p) => {
@@ -590,7 +621,7 @@ export function Story1Card({ onClose }: { onClose: () => void }) {
 const STORY_HOW: Readonly<Record<StoryCh, string>> = {
   2: "달물결 포구에 처음 가면 시작해요. 조개 할매와 물때를 기다리는 이야기예요.",
   3: "언젠가 캠핑장에 처음 가면 시작해요 (2장을 끝내야 캠핑장이 열려요).",
-  4: `사냥터 Lv.${STORY_TOWER_LV}이 되면 시작해요. 야근 빌딩에서 퇴근 결재서를 모아요.`,
+  4: `사냥터 Lv.${STORY_TOWER_LV}이 되면 시작해요. 야근 빌딩에서 퇴근 도장을 모아요.`,
 };
 
 /** 12/3 도감 [이야기] 2·3·4장 칸: 새 계정 = 진행 · 본 장면 · 다시 읽기, 옛 계정 = 읽기 + 끝까지 읽으면 보상 한 번 */

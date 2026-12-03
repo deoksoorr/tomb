@@ -11,6 +11,7 @@ import { buffById, isBurntId, isFnBuff, MYSTERY_FOOD } from "./catalog";
 import { cookFxOf } from "./fx";
 import { applyEat, buffDurationMs, buffsOfFood } from "./rules";
 import { cookState } from "./service";
+import { agungiShareOk } from "./spot";
 import { cookStore, parseBuffs, type CookStore } from "./store";
 import type { CookState } from "./types";
 
@@ -167,6 +168,8 @@ export function shareBuffsOf(food: string): string[] {
 /** 그 자리가 모닥불 옆이면 그 모닥불 (실내·다른 곳이면 null) */
 const fireOf = (w: PeerWhere | undefined) => (w && !w.away ? cookSpotNear(mapOfWhere(w), "bonfire", w.x, w.y, COOK_SPOT_SLACK) : null);
 
+export { agungiShareOk } from "./spot";
+
 /** 10초 기억한 자리 먼저, ok가 아니면 새로 한 번 (방금 걸어왔다). 실시간 서버에 닿지 못하면 null */
 async function whereNow(acct: string, ok: (w: PeerWhere | undefined) => boolean): Promise<PeerWhere | undefined | null> {
   const cached = await shareDeps.where([acct]).catch(() => null);
@@ -185,6 +188,7 @@ export async function offerShare(acct: string, food: string, now = Date.now(), s
   const w = await whereNow(acct, (x) => !!fireOf(x));
   const spot = w ? fireOf(w) : null;
   if (!w || !spot) return null;
+  if (!(await agungiShareOk(spot, w))) return null;
   if (!(await store.claimGiver(acct, COOK_SHARE_GIVE_MS))) return null;
   const offer: ShareOffer = { id: nanoid(12), from: acct, fromName: await displayName(acct, now).catch(() => "이웃"), food, buffs, spot: spot.id, map: spot.map, ch: w.ch, until: now + COOK_SHARE_MS };
   await store.put(offer, SHARE_TTL_SEC);

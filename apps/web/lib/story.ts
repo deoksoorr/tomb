@@ -1,7 +1,7 @@
 // 12/3 이야기 2·3·4장 (1장은 lib/story1). 대본 ~/Desktop/목요일작업/이야기/2장.md·3장.md·4장.md
 //  - 2장 「물때를 기다리는 법」 (조개 할매, 달물결 포구): 바닷가 낚시 1마리 + 갯벌 바지락 3개 (순서 상관없음) → 꾸미기 「조개껍데기 목걸이」 (선물함, 영구)
 //  - 3장 「언젠가는 오늘」 (언젠가 캠핑장): 모닥불 요리 · 바베큐 · 별자리 1개 (순서 상관없음) → 순이 할머니 도시락 → 칭호 「연차 소진 완료」
-//  - 4장 「회장님의 퇴근」 (야근 빌딩): 야근 빌딩 판에서 퇴근 결재서 5장 (4장 중에만 서버가 굴림) → 회장님 독대 한 판 (승패 무관) → 칭호 「사직서 수리 완료」
+//  - 4장 「회장님의 퇴근」 (야근 빌딩): 야근 빌딩 판에서 퇴근 도장 5개 (4장 중에만 서버가 굴림) → 회장님 독대 한 판 (승패 무관) → 칭호 「사직서 수리 완료」
 // 12/3 운영자 확정:
 //  - 새 계정(프롤로그를 본 계정 — 계정 해시 prologueSeen)만 장을 직접 한다. 2장 = 달물결 포구에 처음 들어올 때 · 3장 = 언젠가 캠핑장에 처음 들어올 때 ·
 //    4장 = 사냥터 Lv.50 (다음 사냥터 입장 GET /api/rpg). 캠핑장은 2장을 끝내야 열린다 (입장 토큰 camp — app/api/join, storyCampLocked)
@@ -24,7 +24,7 @@ export const EMPTY_STORY: StoryRec = { s2o: 0, s2f: 0, s2c: 0, s2d: 0, s3o: 0, s
 
 export const STORY_CLAMS = 3;
 export const STORY_DOCS = 5;
-/** 4장 퇴근 결재서: 야근 빌딩 판 하나(1층 이상 깬 판)에서 한 장 나올 확률, 5층 이상 깼으면 한 장 더 나올 확률 (판당 0~2장 — 평균 8~10판) */
+/** 4장 퇴근 도장: 야근 빌딩 판 하나(1층 이상 깬 판)에서 한 개 나올 확률, 5층 이상 깼으면 한 개 더 나올 확률 (판당 0~2개 — 평균 8~10판) */
 export const STORY_DOC_P1 = 0.4;
 export const STORY_DOC_P2 = 0.15;
 /** 야근 빌딩 입장 레벨 · 회장님 독대 입장 층 (lib/rpg/tower TOWER_MIN_LEVEL · lib/chairman/rules CHAIR_MIN_FLOOR — 화면 번들을 가볍게 두려고 숫자로, story.test가 같은지 본다) */
@@ -168,7 +168,7 @@ export const STORY3_TITLE_ID = "t_story3";
 export const STORY3_TITLE_NAME = "연차 소진 완료";
 export const STORY4_TITLE_ID = "t_story4";
 export const STORY4_TITLE_NAME = "사직서 수리 완료";
-export const STORY_DOC_NAME = "퇴근 결재서";
+export const STORY_DOC_NAME = "퇴근 도장"; // 12/3 「퇴근 결재서」→「퇴근 도장」 (일일 미션 보상 「결재 서류」와 헷갈려서 — id·저장 키는 그대로 docs·s4n)
 
 /** 화면이 장면을 고를 때 물때 쪽 (2장 할매 대사: 물 찼을 때·빠졌을 때 다른 쪽) */
 export type StoryTidePage = StoryPage & { /** 다음 장 예고 쪽: 그 장을 아직 시작 안 했을 때만 (다시 읽기는 늘) */ teaser?: StoryCh };
@@ -235,7 +235,7 @@ export const STORY_PAGES: { readonly [C in StoryCh]: Readonly<Record<(typeof STO
     start: [
       { who: "manager", lines: ["야근 빌딩 넋들이 퇴근 결재를", "못 받았대요."] },
       { who: "manager", lines: ["결재란에 도장 찍을 분이…", "한 분뿐이라서요."] },
-      { who: "manager", lines: [`야근 빌딩에서 ${STORY_DOC_NAME} ${STORY_DOCS}장,`, "그다음 회장님 독대 한 판이에요."] },
+      { who: "manager", lines: [`야근 빌딩에서 ${STORY_DOC_NAME} ${STORY_DOCS}개,`, "그다음 회장님 독대 한 판이에요."] },
       { who: "manager", lines: [`회장님 독대는 야근 빌딩`, `${STORY_CHAIR_FLOOR}층을 넘어야 들어갈 수 있어요.`] },
     ],
     doc: [
@@ -246,7 +246,7 @@ export const STORY_PAGES: { readonly [C in StoryCh]: Readonly<Record<(typeof STO
     done: [
       { who: "chairman", lines: ["퇴근? 퇴근이라는 단어는", "우리 회사에 없어."] },
       { who: "chairman", lines: ["사전에서도 내가 뺐어."] },
-      { who: "chairman", lines: ["헉… 헉… 자네, 그 서류 뭐야.", "퇴근 결재서? 5장이나?"] },
+      { who: "chairman", lines: ["헉… 헉… 자네, 그 도장 뭐야.", "퇴근 도장? 5개나?"] },
       { who: "chairman", lines: ["감히 묶음으로?"] },
       { who: "chairman", lines: ["…나도 퇴근을 안 해 봐서 몰라.", "집에 가면 뭘 하는 건지."] },
       { who: "chairman", lines: ["회장실 불 끄는 법도 몰라서", "삼십 년을 켜 놨지 뭔가."] },
@@ -279,7 +279,7 @@ export type StoryView = { p: StoryRec; seen: [number, number, number]; claimed: 
 export const storyClaimed = (v: StoryView, ch: StoryReadCh) => (v.claimed & (1 << ch)) !== 0;
 /** 새 계정 캠핑장 잠금 (2장 끝나기 전) — 화면 안내용. 진짜 막기는 입장 토큰 (app/api/join) */
 export const storyCampLocked = (fresh: boolean, r: StoryRec) => fresh && !r.s2d;
-export const STORY_CAMP_LOCK_MSG = "캠핑장은 아직이에요. 바닷가 할매부터 만나고 오세요. 달물결 포구행 버스는 옛 묘역 아래 정류장이에요.";
+export const STORY_CAMP_LOCK_MSG = "캠핑장은 아직이에요. 바닷가 할매 일부터 도와드리고 오세요. 달물결 포구행 버스는 옛 묘역 아래 정류장이에요.";
 export const seenOf = (v: StoryView, ch: StoryCh) => v.seen[ch - 2] ?? 0;
 export const storySeen = (v: StoryView, ch: StoryCh, b: StoryBeat) => (seenOf(v, ch) & storyBit(ch, b)) !== 0;
 

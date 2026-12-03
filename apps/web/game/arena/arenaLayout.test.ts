@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARENA_ARCH, ARENA_BOARD, ARENA_EXIT, ARENA_FENCE, ARENA_GATE, ARENA_PILES, ARENA_PROPS_SOLID, ARENA_RAMPARTS, ARENA_SPAWNS, ARENA_WALL_HITS, ARENA_WALLS, ARENA_YARD, FURNITURE, SEATS } from "@tomb/protocol";
+import { ARENA_ARCH, ARENA_BLOCK_BOXES, ARENA_BOARD, arenaWalk, sweepArenaBox, ARENA_EXIT, ARENA_FENCE, ARENA_GATE, ARENA_PILES, ARENA_PROPS_SOLID, ARENA_RAMPARTS, ARENA_SPAWNS, ARENA_WALL_HITS, ARENA_WALLS, ARENA_YARD, FURNITURE, SEATS } from "@tomb/protocol";
 import { standPoint } from "../logic/sit";
 import { allFurnitureColliders, allProps, inWater, interactables, propCollider, standable, staticColliders, walkableGrid, WALK, type Rect } from "../world/layout";
 import { critterGrid, restSpots, CRITTERS } from "../world/life/critterSim";
@@ -163,5 +163,72 @@ describe("눈싸움장 그림 데이터 (snow)", () => {
   it("눈벽 남은 횟수 → 그림 단계 (멀쩡·금·금 많이·무너짐)", () => {
     expect(ARENA_WALL_HITS).toBe(3);
     expect([3, 2, 1, 0, -1, NaN].map(wallStage)).toEqual([0, 1, 2, 3, 3, 3]);
+  });
+});
+
+// 12/3 QA: 경기 중 눈벽·무너진 눈벽·진지 둔덕을 걸어서 지나가던 것 — fps가 낮으면 한 프레임 걸음(84px/s × 100ms = 8.4px)이 6px 벽을 건너뛴다.
+// WorldScene은 물리 한 번(WORLD_STEP) 뒤 이번 걸음을 sweepArenaBox로 2px씩 다시 민다 → 같은 계산을 낮은 fps로 흉내 낸다.
+describe("arena walls stop walking even at low fps (sweep)", () => {
+  const BODY = { w: 8, h: 5 }; // Player 몸 (발 위치 = 아래 가운데)
+  const boxes = arenaColliders();
+  const overlapsAny = (x: number, y: number) => boxes.some((b) => x < b.x + b.w && x + BODY.w > b.x && y < b.y + b.h && y + BODY.h > b.y);
+  /** 상자(b) 한쪽 12px 떨어진 곳에서 반대편 12px 너머를 향해 최고 속도로 dt마다 걷는다 */
+  const run = (b: Rect, side: "n" | "s" | "w" | "e", dtMs: number, speed: number, sweep: boolean) => {
+    const cx = b.x + b.w / 2 - BODY.w / 2;
+    const cy = b.h > 20 ? b.y + 4 : b.y + b.h / 2 - BODY.h / 2; // 둔덕은 윗부분으로 (진지 쪽 깃발 받침을 피해)
+    const start = side === "n" ? { x: cx, y: b.y - BODY.h - 12 } : side === "s" ? { x: cx, y: b.y + b.h + 12 } : side === "w" ? { x: b.x - BODY.w - 12, y: cy } : { x: b.x + b.w + 12, y: cy };
+    const dir = side === "n" ? { x: 0, y: 1 } : side === "s" ? { x: 0, y: -1 } : side === "w" ? { x: 1, y: 0 } : { x: -1, y: 0 };
+    expect(overlapsAny(start.x, start.y)).toBe(false);
+    let p = { ...start };
+    for (let i = 0; i < 20; i++) {
+      const step = (speed * dtMs) / 1000;
+      const to = { x: p.x + dir.x * step, y: p.y + dir.y * step };
+      p = sweep ? sweepArenaBox(p.x, p.y, to.x, to.y, BODY.w, BODY.h, boxes) : to;
+      if (sweep) expect(overlapsAny(p.x, p.y)).toBe(false);
+    }
+    // 시작한 쪽에 그대로 있나
+    const stayed = side === "n" ? p.y + BODY.h <= b.y : side === "s" ? p.y >= b.y + b.h : side === "w" ? p.x + BODY.w <= b.x : p.x >= b.x + b.w;
+    return { p, stayed };
+  };
+  const targets: [string, Rect, ("n" | "s" | "w" | "e")[]][] = [
+    ...ARENA_WALLS.map((w, i): [string, Rect, ("n" | "s" | "w" | "e")[]] => [`wall ${i}`, w, ["n", "s", "w", "e"]]),
+    ...ARENA_RAMPARTS.map((r, i): [string, Rect, ("n" | "s" | "w" | "e")[]] => [`rampart ${i}`, r, ["w", "e", "n", "s"]]),
+  ];
+
+  it("without the sweep a 100ms frame at full speed jumps a 6px wall (the bug)", () => {
+    const fast = 84 * 1.48 * 1.35; // 평소 가장 빠른 걸음 (선수 고정 84보다 빠르다 — 구경꾼·경기 밖)
+    expect(run(ARENA_WALLS[0], "n", 100, fast, false).stayed).toBe(false);
+  });
+
+  for (const dt of [16, 100, 250, 500]) {
+    for (const speed of [84, 84 * 1.48 * 1.35]) {
+      it(`dt=${dt}ms speed=${Math.round(speed)}px/s: never passes any wall/rampart from any side`, () => {
+        for (const [name, b, sides] of targets) {
+          for (const side of sides) {
+            const r = run(b, side, dt, speed, true);
+            expect(r.stayed, `${name} from ${side} at ${JSON.stringify(r.p)}`).toBe(true);
+          }
+        }
+      });
+    }
+  }
+
+  it("slides along a wall instead of sticking (x and y handled separately)", () => {
+    const w = ARENA_WALLS[0];
+    const p = sweepArenaBox(w.x + 4, w.y + w.h + 1, w.x + 14, w.y - 20, BODY.w, BODY.h, boxes);
+    expect(p).toEqual({ x: w.x + 14, y: w.y + w.h });
+  });
+
+  it("starting inside a box lets you walk out", () => {
+    const w = ARENA_WALLS[0];
+    const p = sweepArenaBox(w.x + 4, w.y + 1, w.x + 4, w.y + 30, BODY.w, BODY.h, boxes);
+    expect(p).toEqual({ x: w.x + 4, y: w.y + 30 });
+  });
+
+  it("server arenaWalk (foot point) uses the same boxes and never crosses a broken-or-not wall", () => {
+    const w = ARENA_WALLS[4];
+    const foot = arenaWalk(w.x + 14, w.y + w.h + 20, w.x + 14, w.y - 30);
+    expect(foot).toEqual({ x: w.x + 14, y: w.y + w.h + 5 });
+    expect(ARENA_INNER_COLLIDERS).toBe(ARENA_BLOCK_BOXES);
   });
 });

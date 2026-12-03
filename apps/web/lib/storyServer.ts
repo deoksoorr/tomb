@@ -38,13 +38,13 @@ export async function storyTick(acct: string, op: StoryOp, n = 1, now = Date.now
   }
 }
 
-/** 4장 퇴근 결재서: 야근 빌딩 판 하나에서 나온 장 수 (서버 굴림 — 1층 이상 깬 판만, 5층 이상이면 한 장 더 나올 수 있다) */
+/** 4장 퇴근 도장: 야근 빌딩 판 하나에서 나온 개수 (서버 굴림 — 1층 이상 깬 판만, 5층 이상이면 한 장 더 나올 수 있다) */
 export function rollStoryDocs(floors: number, rand: () => number = Math.random): number {
   if (floors < 1) return 0;
   return (rand() < STORY_DOC_P1 ? 1 : 0) + (floors >= 5 && rand() < STORY_DOC_P2 ? 1 : 0);
 }
 
-/** 야근 빌딩 판 끝: 결재서를 굴려 4장 중이면 센다 (4장이 아니면 저장소가 무시 — 굴려서 0장이면 명령도 안 쓴다) */
+/** 야근 빌딩 판 끝: 퇴근 도장을 굴려 4장 중이면 센다 (4장이 아니면 저장소가 무시 — 굴려서 0장이면 명령도 안 쓴다) */
 export async function storyTowerRun(acct: string, floors: number, now = Date.now()): Promise<void> {
   const n = rollStoryDocs(floors);
   if (n > 0) await storyTick(acct, "docs", n, now);

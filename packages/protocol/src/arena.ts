@@ -91,6 +91,68 @@ export function clampToArenaField(x: number, y: number): ArenaPt {
   return { x: Math.max(ARENA_FIELD.x0, Math.min(ARENA_FIELD.x1, x)), y: Math.max(ARENA_FIELD.y0, Math.min(ARENA_FIELD.y1, y)) };
 }
 
+/** 눈 더미 발 상자 (가운데 둘레 18×5) */
+export function arenaPileFoot(p: ArenaPt): ArenaBox {
+  return { x: p.x - ARENA_PILE_FOOT.w / 2, y: p.y - 2, w: ARENA_PILE_FOOT.w, h: ARENA_PILE_FOOT.h };
+}
+/** 울타리 안 걷기를 막는 상자: 눈벽 6(무너져도 그대로 막는다) · 진지 둔덕 2 · 탄약 상자·깃발 받침 4 · 눈 더미 5 */
+export const ARENA_BLOCK_BOXES: readonly ArenaBox[] = [...ARENA_WALLS, ...ARENA_RAMPARTS, ...ARENA_PROPS_SOLID, ...ARENA_PILES.map(arenaPileFoot)];
+/** 사람 발 상자 (화면 Player 몸 8×5, 발 위치 = 아래 가운데) */
+export const ARENA_FOOT_BOX = { w: 8, h: 5 } as const;
+/** 한 번에 미는 가장 큰 걸음 (px) — 상자가 4px 이상이라 2px씩이면 프레임이 길어도(낮은 fps) 건너뛰지 못한다 */
+const SWEEP_STEP = 2;
+
+const overlaps = (x: number, y: number, w: number, h: number, b: ArenaBox): boolean => x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y;
+
+/**
+ * w×h 상자(왼쪽 위 ax,ay)를 (bx,by)까지 옮기되 boxes를 뚫지 않게: x 먼저, 그다음 y를 2px 이하로 끊어 밀고,
+ * 부딪히면 그 상자 가장자리에 붙여 멈춘다 (벽을 따라 미끄러진다). 처음부터 겹쳐 있던 상자는 무시한다 (빠져나갈 수 있게).
+ */
+export function sweepArenaBox(ax: number, ay: number, bx: number, by: number, w: number, h: number, boxes: readonly ArenaBox[], yFirst = false): ArenaPt {
+  const live = boxes.filter((b) => !overlaps(ax, ay, w, h, b));
+  let x = ax;
+  let y = ay;
+  const axis = (isX: boolean): void => {
+    const from = isX ? x : y;
+    const d = (isX ? bx : by) - from;
+    if (d === 0) return;
+    const n = Math.ceil(Math.abs(d) / SWEEP_STEP);
+    for (let i = 1; i <= n; i++) {
+      const v = from + (d * i) / n;
+      const hit = live.find((b) => (isX ? overlaps(v, y, w, h, b) : overlaps(x, v, w, h, b)));
+      if (hit) {
+        const prev = from + (d * (i - 1)) / n;
+        // 상자 가장자리에 붙인다 (뒤로 물러나지는 않게)
+        const flush = isX ? (d > 0 ? hit.x - w : hit.x + hit.w) : d > 0 ? hit.y - h : hit.y + hit.h;
+        const v2 = d > 0 ? Math.max(prev, flush) : Math.min(prev, flush);
+        if (isX) x = v2;
+        else y = v2;
+        return;
+      }
+    }
+    if (isX) x = from + d;
+    else y = from + d;
+  };
+  if (yFirst) {
+    axis(false);
+    axis(true);
+  } else {
+    axis(true);
+    axis(false);
+  }
+  return { x, y };
+}
+
+/** 선수 발 위치를 (ax,ay)→(bx,by)로 걷되 눈벽·진지·소품·더미를 뚫지 않게 (서버 권한 — x 먼저·y 먼저 중 목표에 더 가까운 쪽) */
+export function arenaWalk(ax: number, ay: number, bx: number, by: number, boxes: readonly ArenaBox[] = ARENA_BLOCK_BOXES): ArenaPt {
+  const { w, h } = ARENA_FOOT_BOX;
+  const toFoot = (p: ArenaPt): ArenaPt => ({ x: p.x + w / 2, y: p.y + h });
+  const a = toFoot(sweepArenaBox(ax - w / 2, ay - h, bx - w / 2, by - h, w, h, boxes));
+  if (a.x === bx && a.y === by) return a;
+  const b = toFoot(sweepArenaBox(ax - w / 2, ay - h, bx - w / 2, by - h, w, h, boxes, true));
+  return Math.hypot(b.x - bx, b.y - by) < Math.hypot(a.x - bx, a.y - by) ? b : a;
+}
+
 // ── 규칙 ──
 export const ARENA_HP = 100;
 export const ARENA_HIT_DMG = 20;

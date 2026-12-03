@@ -1,9 +1,11 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { COOK_SHARE_MAX, COOK_SHARE_MS, COOK_SPOTS, verifyGrant, type PeerWhere } from "@tomb/protocol";
+import { campLotByNo, COOK_SHARE_MAX, COOK_SHARE_MS, COOK_SPOTS, verifyGrant, type PeerWhere } from "@tomb/protocol";
+import { getHouseStore } from "@/lib/housing/service";
+import type { HouseRecord } from "@/lib/housing/store";
 import { buffById, burntIdOf, COOK_MINUTES, FOOD_STACK_MAX, isFnBuff, RECIPES } from "@/lib/cooking/catalog";
 import { cookStore } from "@/lib/cooking/service";
-import { MemoryShareStore, shareBuffsOf, shareDeps, shareStore, type ShareTakeResponse } from "@/lib/cooking/share";
+import { agungiShareOk, MemoryShareStore, shareBuffsOf, shareDeps, shareStore, type ShareTakeResponse } from "@/lib/cooking/share";
 import type { EatResponse } from "@/lib/cooking/types";
 import { env } from "@/lib/env";
 import * as session from "../session/route";
@@ -131,6 +133,28 @@ describe("모닥불 나눠먹기 (12/4)", () => {
     spy.mockResolvedValue({ [a.id]: at(camp.x, camp.y, { map: "camp" }) });
     expect((await eat(a, cosmeticFood.id)).share).toBeTruthy();
     expect((await eat(a, cosmeticFood.id)).share).toBeUndefined(); // 30초 안
+  });
+
+  it("12/3 촌캉스 아궁이: 분양 안 된 터·터 밖에서는 나눔 없음, 분양된 터 안 아궁이에서만 나눈다", async () => {
+    const ag = COOK_SPOTS.find((s) => s.lot === 15)!;
+    const lot = campLotByNo(15)!;
+    const [a, b, owner] = [await newVisitor(), await newVisitor(), await newVisitor()];
+    // 분양 안 됨 (아궁이 그림·불이 없는 빈 터) → 나눔 없음
+    place({ [a.id]: at(ag.x, ag.y, { map: "camp" }) });
+    expect((await eat(a, cosmeticFood.id)).share).toBeUndefined();
+    // 분양됨 (주인은 누구든) → 터 안 아궁이 앞에서는 나눈다
+    const real = getHouseStore().village.bind(getHouseStore());
+    vi.spyOn(getHouseStore(), "village").mockImplementation(async (ch, zone) => (ch === 1 && zone === "camp" ? [{ id: `c${owner.id}`, lot: 15, hidden: false, zone: "camp" } as HouseRecord] : real(ch, zone)));
+    expect((await eat(a, cosmeticFood.id)).share).toBeTruthy();
+    // 아궁이 반경 여유 안이지만 터 밖(울타리 아래 길) → 나눔 없음
+    const outside = at(ag.x, lot.y + lot.h + 6, { map: "camp" });
+    expect(Math.hypot(outside.x - ag.x, outside.y - ag.y)).toBeLessThanOrEqual(ag.r + 28 + 40);
+    expect(await agungiShareOk(ag, outside)).toBe(false);
+    // 다른 채널(그 채널에선 빈 터) → 나눔 없음
+    place({ [b.id]: at(ag.x, ag.y, { map: "camp", ch: 2 }) });
+    expect((await eat(b, cosmeticFood.id)).share).toBeUndefined();
+    // 일반 모닥불은 분양과 상관없다
+    expect(await agungiShareOk(camp, at(camp.x, camp.y, { map: "camp" }))).toBe(true);
   });
 
   it("나눔 저장소가 터져도 먹기는 된다", async () => {

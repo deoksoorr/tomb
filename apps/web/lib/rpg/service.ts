@@ -616,7 +616,7 @@ export async function finishRun(acct: string, token: string, result: RunResult, 
   const potionsUsed = result.game === "hunt" ? cappedPotions(result.potionsUsed, t.pt) : {};
   if (t.tw) {
     const done = await finishTower(acct, t, result, elapsed, ipHash, now, dropSeed, potionsUsed);
-    // 12/3 이야기 4장: 퇴근 결재서 (4장 중일 때만 센다 — 서버가 굴림, 5장까지 · lib/storyServer)
+    // 12/3 이야기 4장: 퇴근 도장 (4장 중일 때만 센다 — 서버가 굴림, 5장까지 · lib/storyServer)
     await storyTowerRun(acct, result.game === "hunt" ? (result.floors ?? 0) : 0, now);
     return done;
   }

@@ -327,3 +327,33 @@ describe("맵 옮기기 답이 늦어도 되돌아가지 않아요 (캠핑장·�
       });
     }
 });
+
+describe("RealtimeClient 요리 증서 간격 (12/3)", () => {
+  beforeEach(() => {
+    FakeWs.last = null;
+    vi.stubGlobal("WebSocket", FakeWs);
+    vi.stubGlobal("document", { hidden: false, addEventListener: () => undefined, removeEventListener: () => undefined });
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => joinRes })));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("1초 안에 두 번 먹으면 첫 증서는 바로, 마지막 증서는 서버 간격(1초) 뒤에 보낸다 (두 번째가 버려지던 것)", async () => {
+    const c = new RealtimeClient({ name: "가람", color: "#e8d9b0", channel: 3 }, callbacks([], "w"));
+    const ws = await online(c);
+    vi.useFakeTimers();
+    const cooks = () => ws.sent.filter((s) => s.includes('"t":"cook"'));
+    const base = cooks().length;
+    c.cook("g1");
+    c.cook("g2");
+    c.cook("g3");
+    expect(cooks().slice(base)).toHaveLength(1);
+    expect(cooks().at(-1)).toContain("g1");
+    vi.advanceTimersByTime(1_200);
+    expect(cooks().slice(base)).toHaveLength(2);
+    expect(cooks().at(-1)).toContain("g3");
+    c.stop();
+  });
+});

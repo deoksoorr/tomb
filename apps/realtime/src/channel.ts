@@ -118,6 +118,7 @@ import {
   type RaftOutWhy,
   type ConnActExtra,
   type RideOffWhy,
+  arenaWalk,
   clampToArenaField,
   type ArenaResultBody,
   type ArenaResultReply,
@@ -1352,7 +1353,16 @@ export class ChannelCore<C extends object> {
     }
     // 12/3 배틀존 선수는 모두 같은 걸음 (선수 예산)
     const budget = this.arena?.budget(p.visitorId) ?? p.budget;
-    const next = stepToward(p, target, budget.take(want, now));
+    let next = stepToward(p, target, budget.take(want, now));
+    // 12/3 배틀존 선수는 눈벽(무너져도)·진지 둔덕·소품·더미를 뚫고 가지 못한다 (서버 권한 — 화면과 같은 상자, 벽을 따라 미끄러진다).
+    // 한 걸음도 못 가면 목표를 그 자리로 (계속 쫓지 않게)
+    if (this.arena?.locked(p.visitorId) && (next.x !== p.x || next.y !== p.y)) {
+      next = arenaWalk(p.x, p.y, next.x, next.y);
+      if (next.x === p.x && next.y === p.y) {
+        p.tx = p.x;
+        p.ty = p.y;
+      }
+    }
     const moved = next.x !== p.x || next.y !== p.y;
     p.x = next.x;
     p.y = next.y;

@@ -1,4 +1,4 @@
-import { ARENA_ARCH, ARENA_BOARD, ARENA_FENCE, ARENA_GATE, ARENA_PILE_FOOT, ARENA_PILES, ARENA_PROPS_SOLID, ARENA_RAMPARTS, ARENA_WALLS, ARENA_YARD } from "@tomb/protocol";
+import { ARENA_ARCH, ARENA_BLOCK_BOXES, ARENA_BOARD, ARENA_FENCE, ARENA_GATE, ARENA_YARD, arenaPileFoot } from "@tomb/protocol";
 import type { Rect } from "../world/layout";
 
 // 12/3 눈싸움장 (예전 오리 연못 + 범퍼카장 서쪽 1/3) — 순수 데이터 (Phaser 없음 → arenaLayout.test.ts가 겹침·틈·걸어서 닿는지 검사한다).
@@ -45,12 +45,10 @@ export const ARENA_OUTER_COLLIDERS: readonly Rect[] = [
 ];
 
 /** 눈 더미 발 상자 (가운데 둘레 18×5) */
-export function pileFoot(p: { x: number; y: number }): Rect {
-  return { x: p.x - ARENA_PILE_FOOT.w / 2, y: p.y - 2, w: ARENA_PILE_FOOT.w, h: ARENA_PILE_FOOT.h };
-}
+export const pileFoot: (p: { x: number; y: number }) => Rect = arenaPileFoot;
 
 /** 울타리 안 걷기를 막는 것: 눈벽 6 · 진지 둔덕 2 · 탄약 상자·깃발 받침 4 · 눈 더미 5 */
-export const ARENA_INNER_COLLIDERS: readonly Rect[] = [...ARENA_WALLS, ...ARENA_RAMPARTS, ...ARENA_PROPS_SOLID, ...ARENA_PILES.map(pileFoot)];
+export const ARENA_INNER_COLLIDERS: readonly Rect[] = ARENA_BLOCK_BOXES; // 서버(실시간 arenaWalk)와 같은 상자
 
 /** 눈싸움장 걷기 충돌 전부 (layout.staticColliders) */
 export function arenaColliders(): Rect[] {

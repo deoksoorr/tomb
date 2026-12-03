@@ -46,7 +46,7 @@ export class SeatHint {
     sittingFor: number,
     hidden: boolean,
     labelScale: number,
-    other: { x: number; y: number; text: string; dim?: boolean } | null = null,
+    other: { x: number; y: number; text: string; dim?: boolean; above?: boolean } | null = null,
     standText: string | null = null,
   ): void {
     const t = this.text;
@@ -63,9 +63,12 @@ export class SeatHint {
       t.setPosition(Math.round(player.x), player.y + 3).setAlpha(Math.min(1, (SITTING_HINT_MS - sittingFor) / 600)).setVisible(true);
       return;
     }
+    // 12/3 above = (x, y) 위에 선다 (아래 끝 기준 — 이름표 바로 위 등). 아니면 (x, y + 4) 아래로
+    const oy = other?.above ? 1 : 0;
+    if (t.originY !== oy) t.setOrigin(0.5, oy);
     if (!seat && other && !hidden) {
       if (t.text !== other.text) this.set(other.text);
-      t.setPosition(Math.round(other.x), other.y + 4).setAlpha(1).setVisible(true);
+      t.setPosition(Math.round(other.x), other.above ? other.y : other.y + 4).setAlpha(1).setVisible(true);
       return;
     }
     if (!seat || hidden) {
@@ -74,6 +77,11 @@ export class SeatHint {
     }
     if (t.text !== this.sitLabel) t.setText(this.sitLabel);
     t.setPosition(seat.x, seat.y + 4).setAlpha(1).setVisible(true);
+  }
+
+  /** 지금 떠 있는 안내 사각형 (월드). 안 보이면 null */
+  bounds(): Phaser.Geom.Rectangle | null {
+    return this.text.visible ? this.text.getBounds() : null;
   }
 
   private set(text: string): void {

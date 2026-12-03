@@ -1,4 +1,4 @@
-import { decodeSnapshot, DIR, encodeEvent, encodeMove, HUNT_ACT_INTERVAL_MS, isEmoId, isHuntRoom, isPhraseId, MOVE_STEADY_MS, sanitizeCookFx, type CookFx, PING, PONG, ROOM_SOLO_STEADY_MS, STATE, type ActKind, type C2S, type HuntAct, type PeerInfo, type PeerState, type Sid } from "@tomb/protocol";
+import { COOK_FX_INTERVAL_MS, decodeSnapshot, DIR, encodeEvent, encodeMove, HUNT_ACT_INTERVAL_MS, isEmoId, isHuntRoom, isPhraseId, MOVE_STEADY_MS, sanitizeCookFx, type CookFx, PING, PONG, ROOM_SOLO_STEADY_MS, STATE, type ActKind, type C2S, type HuntAct, type PeerInfo, type PeerState, type Sid } from "@tomb/protocol";
 import type { AppearanceChange } from "../sprites/avatar";
 import type { RoomJoinRequest, RoomJoinResponse } from "@/lib/types";
 import type { IncomingChatLine } from "../logic/chatLog";
@@ -189,6 +189,7 @@ export class RoomClient {
   /** 방에서 나간다 (close 1000 → 서버가 유예 없이 자리를 비운다) */
   leave(): void {
     this.lookPacer.destroy();
+    this.cookPacer.destroy();
     this.lookGrant = null;
     if (this.target === null) return;
     this.reset(1000, "bye");
@@ -318,10 +319,16 @@ export class RoomClient {
   /** 12/1 요리 꾸미기 버프 증서 (먹을 때 웹이 서명). 다시 붙으면 55초 안 증서는 한 번 더 */
   cook(grant: string): void {
     this.cookGrant = { grant, at: Date.now() };
-    if (this.online) this.ws!.send(encodeEvent({ t: "cook", grant }));
+    this.cookPacer.push(grant);
   }
 
   private cookGrant: { grant: string; at: number } | null = null;
+  /** 12/3 서버가 1초에 하나만 받는다 → 최신 하나를 간격 뒤에 (RealtimeClient와 같다) */
+  private readonly cookPacer = new LookPacer((grant) => {
+    if (!this.online) return false;
+    this.ws!.send(encodeEvent({ t: "cook", grant }));
+    return true;
+  }, COOK_FX_INTERVAL_MS + 150);
   private readonly lookPacer = new LookPacer((grant) => {
     if (!this.online) return false;
     this.ws!.send(encodeEvent({ t: "look", grant }));

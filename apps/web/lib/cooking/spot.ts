@@ -1,8 +1,9 @@
-import { COOK_SPOT_SLACK, cookSpotNear, isCookKitchenItem, type PeerWhere } from "@tomb/protocol";
+import { campLotByNo, COOK_SPOT_SLACK, cookSpotNear, isCookKitchenItem, type CookSpot, type PeerWhere } from "@tomb/protocol";
 import { whereOf } from "../ban";
 import { HttpError } from "../http";
 import { mapOfWhere } from "../housing/visitGate";
 import { getHouseStore, houseIdFor } from "../housing/service";
+import type { HouseStore } from "../housing/store";
 import type { CookWhere } from "./catalog";
 
 // 12/1 요리하는 곳 확인 (서버): 실시간 서버가 아는 내 자리로 본다 (lib/forage/service assertInMap·assertAtWorkSpot과 같은 방식).
@@ -29,6 +30,19 @@ export function cookSpotVerdict(where: CookWhere, w: PeerWhere | undefined, myHo
   if (w.away) return "notHere";
   return cookSpotNear(mapOfWhere(w), where === "grill" ? "grill" : "bonfire", w.x, w.y, COOK_SPOT_SLACK) ? "ok" : "notHere";
 }
+
+/**
+ * 12/3 촌캉스 아궁이(spot.lot 있음)는 그 터가 분양돼 있고(집이 있어야 아궁이가 있다 — game/camp/campHousing) 내가 그 터 안에 있어야 쓴다.
+ * 아궁이 불은 실시간 서버가 저장하지 않아 웹은 모른다 → 분양 + 터 안으로 본다. 다른 모닥불은 그대로 true (요리·나눔 같은 규칙)
+ */
+export async function agungiShareOk(spot: CookSpot, w: PeerWhere, houses: Pick<HouseStore, "village"> = getHouseStore()): Promise<boolean> {
+  if (spot.lot === undefined) return true;
+  const lot = campLotByNo(spot.lot);
+  if (!lot || w.x < lot.x || w.x > lot.x + lot.w || w.y < lot.y || w.y > lot.y + lot.h) return false;
+  const list = await houses.village(w.ch, "camp").catch(() => null);
+  return !!list?.some((h) => h.lot === spot.lot && !h.hidden);
+}
+export const AGUNGI_NOT_OK_MSG = "분양된 촌캉스 터 안에서만 그 아궁이로 요리할 수 있어요.";
 
 const failOpenLogged = new Map<string, number>();
 function failOpen(acct: string, now: number): void {
@@ -58,7 +72,11 @@ export async function assertAtCookSpot(acct: string, where: CookWhere, now: numb
     w = fresh[acct];
     v = cookSpotVerdict(where, w, mine);
   }
-  if (v === "ok") return;
+  if (v === "ok") {
+    const spot = where === "bonfire" && w ? cookSpotNear(mapOfWhere(w), "bonfire", w.x, w.y, COOK_SPOT_SLACK) : null;
+    if (spot && w && !(await agungiShareOk(spot, w))) throw new HttpError(409, "NOT_AT_COOK_SPOT", AGUNGI_NOT_OK_MSG);
+    return;
+  }
   if (v === "notInGame") throw new HttpError(409, "NOT_IN_GAME", COOK_NOT_IN_GAME_MSG);
   if (v === "notHere") throw new HttpError(409, "NOT_AT_COOK_SPOT", COOK_NOT_HERE_MSG[where]);
   if (!(await houseHasKitchen(w!.house!))) throw new HttpError(409, "NOT_AT_COOK_SPOT", "부엌 가구가 있는 집에서만 요리할 수 있어요.");
