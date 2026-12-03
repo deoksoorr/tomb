@@ -493,7 +493,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 판매 창 전체 (고정 크기 창 안: 목록만 스크롤) */
+/* 12/3 판매 창은 높이가 내용만큼 (Dialog fitHeight·phoneCard). 데스크톱은 많아도 표준 창 높이(660)까지만 늘고 목록만 스크롤 */
+@media (min-width: 561px) and (pointer: fine) {
+  .sellDialog[data-fit] {
+    --dialog-max-h: min(660px, calc(100dvh / var(--uz) - var(--safe-top) - var(--safe-bottom)));
+  }
+}
+
+/* 판매 창 전체 (창 안: 목록만 스크롤) */
 .sellShop {
   display: flex;
   flex: 1;

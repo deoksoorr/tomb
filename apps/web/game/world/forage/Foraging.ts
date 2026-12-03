@@ -92,7 +92,7 @@ const BOOTH_SIGN = "좌대 매표소";
  */
 const STALL_AT: Record<Npc["id"], { dx: number; dy: number; oy?: number }> = {
   fishmonger: { dx: -22, dy: 2 },
-  collector: { dx: -20, dy: 6 },
+  collector: { dx: -20, dy: 2 }, // 12/3 강가 둑 (좌판이 오솔길에 걸치지 않게 2px만 앞으로)
   haenyeo: { dx: SEA_BUYER_STALL.x - SEA_BUYER.x, dy: SEA_BUYER_STALL.y - SEA_BUYER.y, oy: 2 },
   // 11/26 캠핑장 낚시터 사장님: 미끼·대여 부스 옆 (11/28 부스 오른쪽 앞 둑길 가장자리 — 부스는 왼쪽 위 protocol CAMP_TRADER_STALL, 그림 아래 두 줄이 그림자)
   trader: { dx: CAMP_TRADER_STALL.x - CAMP_TRADER.x, dy: CAMP_TRADER_STALL.y - CAMP_TRADER.y, oy: 2 },

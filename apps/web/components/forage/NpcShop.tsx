@@ -102,7 +102,8 @@ export default function NpcShop({ npcId, onClose }: { npcId: NpcId; onClose: () 
   }
 
   return (
-    <Dialog title={`${npc.name} · ${npc.title}`} onClose={onClose}>
+    // 12/3 운영자: 팔 게 없으면 창이 쓸데없이 컸다 → 높이는 가진 물건만큼 (fitHeight · 폰은 가운데 카드), 많으면 표준 창 높이까지만 늘고 목록만 스크롤
+    <Dialog title={`${npc.name} · ${npc.title}`} onClose={onClose} fitHeight phoneCard className={s.sellDialog}>
       <div className={s.sellShop}>
         <div className={s.npcHello}>
           {portrait && <img src={portrait} width={48} height={52} alt="" style={{ imageRendering: "pixelated" }} />}
@@ -185,6 +186,7 @@ export default function NpcShop({ npcId, onClose }: { npcId: NpcId; onClose: () 
               </span>
             </div>
           )}
+          {rows.length > 0 && (
           <div className={s.sellFoot}>
             <span className={s.total}>
               합계 <strong>{fmtP(total)}P</strong>
@@ -198,9 +200,13 @@ export default function NpcShop({ npcId, onClose }: { npcId: NpcId; onClose: () 
               </button>
             </span>
           </div>
-          <p className={ui.hint} role="status">
-            {notice ?? "고른 것을 한 번에 팔아요. 희귀할수록 비싸요."}
-          </p>
+          )}
+          {/* 비었을 때는 방금 판 결과만 (안내 문구는 목록이 있을 때만) */}
+          {(rows.length > 0 || notice) && (
+            <p className={ui.hint} role="status">
+              {notice ?? "고른 것을 한 번에 팔아요. 희귀할수록 비싸요."}
+            </p>
+          )}
           </>
         )}
       </div>

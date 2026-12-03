@@ -256,8 +256,9 @@ describe("광장 놀거리 (50번: 가운데에도 상호작용)", () => {
       expect(i.label.length).toBeGreaterThan(0);
       expect(inWater(i.ax, i.ay), i.id).toBe(false);
     }
-    // 11/16 바닷가행 정류장 자리의 매달릴 나무가 한 그루 빠졌다 (25), 11/19 언덕 서쪽이 옛 묘역이 되며 마른 나무 한 그루 (24)
-    expect(items.filter((i) => i.kind === "tree").length).toBeGreaterThanOrEqual(24);
+    // 11/16 바닷가행 정류장 자리의 매달릴 나무가 한 그루 빠졌다 (25), 11/19 언덕 서쪽이 옛 묘역이 되며 마른 나무 한 그루 (24),
+    // 12/3 눈싸움장 북서쪽 등불 기둥에 가지가 걸친 구경 마당 은행나무 한 그루 (23), 범퍼카 링크 동쪽 난간에 걸친 단풍나무 한 그루 (22)
+    expect(items.filter((i) => i.kind === "tree").length).toBeGreaterThanOrEqual(22);
   });
 
   it("광장 한가운데 큰 모닥불, 둘레에 그네·해먹·분수·놀거리·매달릴 나무가 고루 있다", () => {

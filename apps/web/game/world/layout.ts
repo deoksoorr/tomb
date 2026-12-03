@@ -1,6 +1,7 @@
 import {
   BRIDGES,
   BUMPER_GATE,
+  BUMPER_RINK,
   CAMPFIRES,
   DOCK_DECK,
   DUCK_POND,
@@ -77,7 +78,7 @@ import { managerColliders, managerInteractables } from "./managerLayout";
 import { OFFICE_STALL_H, OFFICE_STALL_W } from "../sprites/officeSeller";
 import { TOWER_H, TOWER_W } from "../tower/towerArt";
 import { LIGHTHOUSE, lighthouseArtRects, lighthouseColliders, lighthouseInteractables } from "../lighthouse/lighthouseLayout";
-import { ARENA_LANDMARK, arenaColliders, inArenaPen, inArenaYard } from "../arena/arenaLayout";
+import { ARENA_LANDMARK, arenaColliders, inArenaFrontYard, inArenaPen, inArenaYard } from "../arena/arenaLayout";
 
 // 정적 맵 배치 (순수 데이터). 좌석·스폰·특별한 장소·강·연못·필지·묘역 좌표는 packages/protocol/src/world.ts가 원본이고,
 // 여기서는 그 사이를 채우는 나무·석등·오래된 묘비·철책·촛불·안개·종루·납골당 등 소품과 바닥 종류, 물(강·호수·연못), 물살, 충돌, 상호작용 대상을 정한다.
@@ -640,7 +641,11 @@ function buildProps(): PropDef[] {
   scatter(out, { x: 930, y: 220, w: 42, h: 520 }, 6, 47, treeKind, 34);
   scatter(out, { x: 380, y: 196, w: 140, h: 80 }, 4, 51, treeKind, 30);
   // 12/3 눈싸움장 바닥 그림 위 작은 버섯은 뺀다 (뽑은 뒤에 거른다 — 다른 나무 자리는 그대로)
-  return out.filter((p) => !(p.kind === "mushroom" && inArenaYard(p.x, p.y)));
+  // 12/3 울타리 북쪽 구경 마당(오솔길 ~ 울타리 사이)의 은행나무·덤불도 뺀다 — 북서쪽 등불 기둥·울타리 깃발에 가지가 걸쳤다
+  // 12/3 범퍼카 링크 동쪽 난간에 가지가 걸치고 곤충 자리(b930_868)를 덮던 단풍나무도 뺀다 (링크 둘레 20px 안의 나무)
+  const R = BUMPER_RINK;
+  const byRink = (p: PropDef) => isTree(p.kind) && p.x > R.x - 20 && p.x < R.x + R.w + 20 && p.y > R.y && p.y < R.y + R.h + 10;
+  return out.filter((p) => !(p.kind === "mushroom" && inArenaYard(p.x, p.y)) && !inArenaFrontYard(p.x, p.y) && !byRink(p));
 }
 
 /** 맵의 모든 정적 소품 (손으로 놓은 것 + 결정적으로 흩뿌린 것) */

@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ARENA_ARCH, ARENA_BLOCK_BOXES, ARENA_BOARD, arenaWalk, sweepArenaBox, ARENA_EXIT, ARENA_FENCE, ARENA_GATE, ARENA_PILES, ARENA_PROPS_SOLID, ARENA_RAMPARTS, ARENA_SPAWNS, ARENA_WALL_HITS, ARENA_WALLS, ARENA_YARD, FURNITURE, SEATS } from "@tomb/protocol";
+import { ARENA_ARCH, ARENA_BLOCK_BOXES, ARENA_BOARD, BUMPER_RINK, arenaWalk, sweepArenaBox, ARENA_EXIT, ARENA_FENCE, ARENA_GATE, ARENA_PILES, ARENA_PROPS_SOLID, ARENA_RAMPARTS, ARENA_SPAWNS, ARENA_WALL_HITS, ARENA_WALLS, ARENA_YARD, FURNITURE, SEATS } from "@tomb/protocol";
 import { standPoint } from "../logic/sit";
-import { allFurnitureColliders, allProps, inWater, interactables, propCollider, standable, staticColliders, walkableGrid, WALK, type Rect } from "../world/layout";
+import { allFurnitureColliders, allProps, groundKind, inWater, interactables, isLiveTree, nearWater, propCollider, standable, staticColliders, walkableGrid, WALK, type Rect } from "../world/layout";
 import { critterGrid, restSpots, CRITTERS } from "../world/life/critterSim";
 import { RESIDENTS } from "../world/life/residentData";
-import { GATHER_NODES } from "@/lib/forage/catalog";
+import { nearVillageSeller, ResidentSim, residentSpots, wanderPoints } from "../world/life/residentSim";
+import { GATHER_NODES, npcsOn } from "@/lib/forage/catalog";
 import { arenaArtFor, wallStage } from "./arenaArt";
 import { ARENA_ART_SNOW } from "./arenaArtSnow";
-import { ARENA_FENCE_COLLIDERS, ARENA_INNER_COLLIDERS, arenaColliders, inArenaPen, pileFoot } from "./arenaLayout";
+import { ARENA_FENCE_COLLIDERS, ARENA_INNER_COLLIDERS, ARENA_LAMP_POSTS, arenaColliders, inArenaFrontYard, inArenaPen, inArenaYard, pileFoot } from "./arenaLayout";
 
 // 12/3 눈싸움장 자리 검사 (시안 check.py와 같은 뜻을 실제 충돌 데이터로): 겹침·좁은 틈·입구에서 안쪽 전부 걸어서 닿는지, 오리 연못 흔적이 없는지
 
@@ -116,6 +117,67 @@ describe("눈싸움장 충돌", () => {
     }
     expect(interactables().some((i) => i.id === "dock:duck")).toBe(false);
     for (const n of GATHER_NODES.filter((q) => !q.map)) expect(inArenaPen(n.x, n.y, 12), n.id).toBe(false);
+  });
+
+  // 12/3 운영자 화면: 수집가 유령이 눈싸움장 북서쪽 등불 기둥·울타리에 끼어 이름표가 겹쳐 쌓였다 → 오솔길 건너 강가로 옮겼다.
+  // 마을 상인(어부 영감·수집가 유령)과 좌판이 울타리·등불·나무·벤치·채집 지점·길·물과 떨어져 있고, 손님이 설 자리가 있는지 본다
+  it("마을 상인과 좌판은 눈싸움장 울타리·등불·다른 충돌·나무·채집 지점과 떨어져 있고 손님이 설 자리가 있다", () => {
+    const MAT: Record<string, { dx: number; dy: number }> = { fishmonger: { dx: -22, dy: 2 }, collector: { dx: -20, dy: 2 } }; // game/world/forage/Foraging STALL_AT
+    const solid = staticColliders();
+    // 울타리 북쪽 구경 마당에는 흩뿌린 나무·덤불이 없다 (북서쪽 등불 기둥에 은행나무 가지가 걸쳤던 것)
+    for (const p of allProps()) expect(inArenaFrontYard(p.x, p.y), `${p.kind}@${p.x},${p.y}`).toBe(false);
+    // 범퍼카 링크 둘레 20px 안에 나무가 없다 (동쪽 난간에 단풍나무 가지가 걸치고 곤충 자리를 덮던 것)
+    const R = BUMPER_RINK;
+    for (const p of allProps()) if (/tree|pine|maple|ginkgo|autumn|willow/i.test(p.kind)) expect(p.x > R.x - 20 && p.x < R.x + R.w + 20 && p.y > R.y && p.y < R.y + R.h + 10, `${p.kind}@${p.x},${p.y}`).toBe(false);
+    for (const n of npcsOn("village")) {
+      const m = MAT[n.id];
+      expect(m, n.id).toBeTruthy();
+      const foot: Rect = { x: n.x - 6, y: n.y - 5, w: 12, h: 5 };
+      const sprite: Rect = { x: n.x - 12, y: n.y - 26, w: 24, h: 26 };
+      if (n.id === "collector") {
+        const mat: Rect = { x: n.x + m.dx - 13, y: n.y + m.dy - 12, w: 26, h: 12 };
+        const matFoot: Rect = { x: n.x + m.dx - 12, y: n.y + m.dy - 6, w: 24, h: 6 };
+        // 눈싸움장 그림·울타리·등불과 멀리
+        expect(inArenaYard(n.x, n.y, 24), n.id).toBe(false);
+        for (const l of ARENA_LAMP_POSTS) expect(Math.hypot(l.x - n.x, l.y - n.y), `등불 ${l.x},${l.y}`).toBeGreaterThan(48);
+        // 발·좌판이 다른 충돌과 4px 넘게 떨어져 있다
+        for (const r of solid) for (const a of [foot, matFoot]) expect(gap(a, r), `${JSON.stringify(a)} ~ ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(4);
+        // 나무 줄기·소품이 그림에 걸치지 않는다 (나무는 가지가 넓어 줄기에서 20px)
+        for (const p of allProps()) {
+          const d = Math.min(Math.hypot(p.x - n.x, p.y - n.y), Math.hypot(p.x - (n.x + m.dx), p.y - (n.y + m.dy)));
+          expect(d, `${p.kind}@${p.x},${p.y}`).toBeGreaterThan(isLiveTree(p.kind) || p.kind === "deadTree" ? 26 : 16);
+          for (const a of [sprite, mat]) expect(touches(a, { x: p.x - 3, y: p.y - 6, w: 6, h: 6 }), `${p.kind}@${p.x},${p.y}`).toBe(false);
+        }
+        // 땅은 풀밭 (오솔길·물 위가 아니다)
+        for (const a of [foot, matFoot]) for (const [x, y] of [[a.x, a.y], [a.x + a.w, a.y + a.h - 1]]) expect(groundKind(Math.floor(x / 16), Math.floor(y / 16)), `${x},${y}`).toBe("grass");
+        expect(nearWater(n.x, n.y - 26, 2)).toBe(false);
+        // 채집 지점(눌러서 캐는 자리)과 판매 자리가 겹치지 않는다 (어부 영감 노점 옆 발굴 자리는 호숫가 그대로)
+        for (const g of GATHER_NODES.filter((q) => !q.map)) expect(Math.hypot(g.x - n.x, g.y + 6 - (n.y + 10)), `${n.id} ~ ${g.id}`).toBeGreaterThan(34);
+      }
+      // 손님이 판매 자리(발 아래 10px)에 설 수 있다
+      expect(standable(n.x, n.y + 10), n.id).toBe(true);
+      for (const o of npcsOn("village")) if (o !== n) expect(Math.hypot(o.x - n.x, o.y - n.y)).toBeGreaterThan(80);
+    }
+  });
+
+  it("주민은 마을 상인·좌판 그림 위에 서거나 지나가지 않는다 (쉼 자리·들르는 점·한 시간 걸음)", { timeout: 60_000 }, () => {
+    for (const n of npcsOn("village")) {
+      expect(nearVillageSeller(n.x, n.y - 10), n.id).toBe(true);
+      expect(nearVillageSeller(n.x - 20, n.y - 4), `${n.id} 좌판`).toBe(true);
+      expect(standable(n.x, n.y + 10) && !nearVillageSeller(n.x, n.y + 10), `${n.id} 손님 자리`).toBe(true);
+    }
+    for (const def of RESIDENTS) {
+      for (const p of residentSpots(def)) expect(nearVillageSeller(p.x, p.y), `${def.name} ${p.x},${p.y}`).toBe(false);
+      for (const p of wanderPoints(def)) expect(nearVillageSeller(p.x, p.y), `${def.name} ${p.x},${p.y}`).toBe(false);
+    }
+    const T0 = Date.UTC(2026, 11, 3, 3);
+    RESIDENTS.forEach((def, i) => {
+      const sim = new ResidentSim(def, i, 1);
+      for (let t = T0; t < T0 + 3_600_000; t += 1_000) {
+        const p = sim.at(t);
+        expect(nearVillageSeller(p.x, p.y), `${def.name} ${Math.round(p.x)},${Math.round(p.y)}`).toBe(false);
+      }
+    });
   });
 
   it("구경 벤치에 앉고 일어설 자리는 울타리 밖 북쪽 마당 (경기장 안으로 내려서지 않는다)", () => {

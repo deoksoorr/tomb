@@ -7,7 +7,7 @@ import type { Rect } from "../world/layout";
 // 눈벽은 무너져도 충돌은 그대로 둔다 (걷기 격자는 고정 — 무너진 눈 더미 위로는 못 걷는다).
 //
 //   y=784 ━━━━━━━━━━━━━━━━━━━━[강 건너 오솔길]━━━━━━━━━━━━━━━━━━━━━━━━
-//        [수집가] [구경 벤치 bX] [게시판] ┃「눈싸움장」┃ [벤치 bS] [구경 벤치 bP]
+//        [나무]   [구경 벤치 bX] [게시판] ┃「눈싸움장」┃ [벤치 bS] [구경 벤치 bP]
 //   y=822 ┏━━━━━━━━━━━ 울타리 ━━━━━━━━━┛ 입구 ┗━━━━━━━━━━━ 울타리 ━━━━━━━━━━━┓
 //         ┃ 더미      ▭눈벽        ▭눈벽        ▭눈벽      더미 ┃
 //         ┃ ⚑ ) 빨강 진지     ▭          더미        ▭    파랑 진지 ( ⚑ ┃
@@ -64,6 +64,11 @@ export function inArenaPen(x: number, y: number, pad = 0): boolean {
 export function inArenaYard(x: number, y: number, pad = 0): boolean {
   const Y = ARENA_YARD;
   return x >= Y.x - pad && x <= Y.x + Y.w + pad && y >= Y.y - pad && y <= Y.y + Y.h + pad;
+}
+
+/** 울타리 북쪽 구경 마당 (오솔길 아래 ~ 북쪽 울타리, 울타리 서쪽 끝 ~ 동쪽 끝). 구경 벤치·게시판·아치만 두고 흩뿌리는 나무·덤불은 비운다 */
+export function inArenaFrontYard(x: number, y: number): boolean {
+  return x >= F.x0 - 2 && x <= F.x1 + 2 && y >= ARENA_YARD.y && y < F.y0;
 }
 
 /** 미니맵·안내 장소 표시 자리 (울타리 안 가운데) */

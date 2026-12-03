@@ -12,6 +12,7 @@ import { nearStall } from "../seasonStallLayout";
 import { nearMungnyang } from "../mungnyangLayout";
 import { nearOffice } from "../officeStallLayout";
 import { nearManager } from "../managerLayout";
+import { npcsOn } from "@/lib/forage/catalog";
 
 // 돌아다니는 마을 주민 — 결정적 시뮬레이션 (순수, Phaser 없음 → residents.test.ts).
 // 고양이·유령(critterSim)과 같은 방식: 채널 번호 = 시드, 서버 시계 = 시각 → 같은 채널의 모두가 같은 자리에서 같은 주민을 본다.
@@ -111,6 +112,13 @@ let residentGridCache: WalkGrid | null = null;
  * 11/19 주민 길 격자 = 고양이와 같은 걷기 격자 + 기간 한정 노점·주인 그림 둘레 (seasonStallLayout nearStall) + 분양사 보리 둘레 (mungnyangLayout nearMungnyang).
  * 칼돌이가 가구 보따리상 수레 뒤를 지나거나 그 앞에 멈춰 그림에 붙어 보였다 → 그 둘레로는 다니지도 멈추지도 않는다 (결정적 — 모든 화면이 같다)
  */
+/** 12/3 마을 상인(어부 영감·수집가 유령)과 왼쪽 좌판 그림 둘레 — 주민이 상인 그림 위로 지나가거나 겹쳐 서서 이름표가 쌓이지 않게 (손님이 서는 발 아래 길은 막지 않는다) */
+const SELLERS = npcsOn("village");
+export function nearVillageSeller(x: number, y: number): boolean {
+  for (const n of SELLERS) if (x > n.x - 38 && x < n.x + 16 && y > n.y - 26 && y < n.y + 4) return true;
+  return false;
+}
+
 export function residentGrid(): WalkGrid {
   if (residentGridCache) return residentGridCache;
   const g = critterGrid();
@@ -123,7 +131,8 @@ export function residentGrid(): WalkGrid {
       // 11/19 분양사 보리 둘레도 같이 (멍냥이가 들르던 점 (132,754)이 방석·치즈냥 위였다 — mungnyangLayout nearMungnyang)
       // 11/20 총무팀 문대리 카트 둘레도 (officeStallLayout nearOffice)
       // 12/3 광장 마을 관리인 둘레도 (managerLayout nearManager — 불씨가 관리인 그림에 겹쳐 서지 않게)
-      const near = (x: number, y: number) => nearStall(x, y) || nearMungnyang(x, y) || nearOffice(x, y) || nearManager(x, y);
+      // 12/3 마을 상인·좌판 둘레도 (nearVillageSeller — 솔방울이 수집가 유령 그림 위에 서 있었다)
+      const near = (x: number, y: number) => nearStall(x, y) || nearMungnyang(x, y) || nearOffice(x, y) || nearManager(x, y) || nearVillageSeller(x, y);
       if (near(x0, y0) || near(x0 + g.cell, y0) || near(x0, y0 + g.cell) || near(x0 + g.cell, y0 + g.cell)) extra[cy * g.cols + cx] = 1;
     }
   const inside = (cx: number, cy: number) => cx >= 0 && cy >= 0 && cx < g.cols && cy < g.rows;

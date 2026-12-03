@@ -69,7 +69,7 @@ export const EARN_RULES: readonly EarnRule[] = [
   { source: "houseLike", label: "내 집이 좋아요 받음", points: 2, dailyMax: 20, note: "다른 사람이 내 집에 좋아요를 누를 때, 하루 10번까지" },
   // 낚시·채집은 잡을 때가 아니라 NPC에게 팔 때 들어온다 (값은 lib/forage/catalog.ts). 11/22 대물·월척 배수 글은 catalog GRADE_PRICE_NOTE와 같게
   { source: "fish", label: "물고기 팔기", points: 0, dailyMax: null, note: "호수 낚시 잔교의 어부 영감에게 팔아요. 희귀할수록 비싸요. 직접 낚은 대물은 1.5배, 월척은 2.5배로 팔려요. 자동 낚시로 낚은 건 보통 값이에요." },
-  { source: "gather", label: "채집물 팔기", points: 0, dailyMax: null, note: "동물원과 눈싸움장 사이의 수집가에게 팔아요" },
+  { source: "gather", label: "채집물 팔기", points: 0, dailyMax: null, note: "동물원 북쪽 강가의 수집가에게 팔아요" },
   // 12/1 요리 팔기 (lib/cooking/service sellFood — 값은 catalog foodBasePrice: 재료 판매가 합 × 1.1 ÷ 성공 확률, 탄 요리 1P)
   { source: "cook", label: "요리 팔기", points: 0, dailyMax: null, note: "만든 요리를 상인에게 팔아요. 재료를 그냥 팔 때보다 조금 더 받아요. 탄 요리는 1P예요." },
   // 종마다 처음 등록 보상 (lib/forage/dexReward, 값은 catalog DEX_NEW_REWARD)

@@ -287,7 +287,7 @@ export const GUIDE_PARTS: readonly GuidePart[] = [
                 ],
                 [
                   "수집가",
-                  "동물원과 눈싸움장 사이",
+                  "동물원 북쪽, 오솔길 건너 강가",
                   "약초, 광석, 발굴품, 곤충을 사 가요"
                 ],
                 [
