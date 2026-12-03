@@ -133,9 +133,8 @@ export type C2S =
   /** 준비 확인 답 (id = arCheck의 판 번호) */
   | { t: "arReady"; id: string; ok: boolean }
   /** 눈덩이 던지기: a = 방향 각도(도, 0 = 오른쪽, 90 = 아래). 출발점은 서버가 아는 내 위치 */
-  | { t: "arThrow"; a: number }
-  /** 더미 앞에서 퍼 담기 시작(on)·멈춤 */
-  | { t: "arScoop"; on: boolean };
+  | { t: "arThrow"; a: number };
+// (12/4 퍼 담기 arScoop는 없앴다 — 눈덩이 무제한. 옛 화면이 보내면 모르는 t라 버린다)
 
 // ── 서버 → 클라이언트 ──
 export type WelcomeMsg = {
@@ -565,8 +564,6 @@ export function parseC2S(text: string): C2S | null {
       return typeof m.id === "string" && ARENA_MATCH_ID_RE.test(m.id) && typeof m.ok === "boolean" ? { t: "arReady", id: m.id, ok: m.ok } : null;
     case "arThrow":
       return isNum(m.a) ? { t: "arThrow", a: ((Math.round(m.a) % 360) + 360) % 360 } : null;
-    case "arScoop":
-      return typeof m.on === "boolean" ? { t: "arScoop", on: m.on } : null;
     case "map":
       return isMapId(m.m) && isNum(m.x) && isNum(m.y) ? { t: "map", m: m.m, x: Math.round(m.x), y: Math.round(m.y) } : null;
     case "tp":

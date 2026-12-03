@@ -136,7 +136,7 @@ import { CAMP_FIRE_INTERVAL_MS, CampFires, campFireLotFor } from "./campFire";
 import { HomesCoalescer } from "./homesRelay";
 import { RaftBoard } from "./rafts";
 import { ActLog, rideChange, rideOf } from "./rideLog";
-import { ARENA_JOIN_GAP_MS, ARENA_SCOOP_GAP_MS, ArenaHall, type ArenaPeer } from "./arena";
+import { ARENA_JOIN_GAP_MS, ArenaHall, type ArenaPeer } from "./arena";
 
 // 채널 하나의 상태 머신. ChannelDO는 소켓·스토리지·타이머만 이어 주고 판정은 전부 여기서 동기적으로 한다.
 // Workers API를 쓰지 않으므로 Node에서 그대로 단위 테스트하고(channel.test.ts) 부하 테스트의 틱 벤치마크에도 쓴다.
@@ -501,9 +501,8 @@ type Peer<C> = PeerRecord & {
   lastHuntAt?: number;
   /** 11/15 맵 옮기기 (없으면 아직 안 씀) */
   lastMapAt?: number;
-  /** 12/3 눈싸움 배틀존 줄 서기·빠지기·준비 / 퍼 담기 (없으면 아직 안 씀) */
+  /** 12/3 눈싸움 배틀존 줄 서기·빠지기·준비 (없으면 아직 안 씀) */
   lastArAt?: number;
-  lastArScoopAt?: number;
   /** 11/20 운영자 순간이동 (없으면 아직 안 씀) */
   lastTpAt?: number;
   /** 11/16 귓속말 상대 접속 확인 (없으면 아직 안 씀) */
@@ -1554,13 +1553,12 @@ export class ChannelCore<C extends object> {
       case "arLeave":
       case "arReady":
       case "arThrow":
-      case "arScoop":
         return this.onArena(p, m, now);
     }
   }
 
   /** 12/3 눈싸움 배틀존 (arena.ts): 월드 채널 마을에서만, 연결당 간격 */
-  private onArena(p: Peer<C>, m: Extract<C2S, { t: "arJoin" | "arLeave" | "arReady" | "arThrow" | "arScoop" }>, now: number): void {
+  private onArena(p: Peer<C>, m: Extract<C2S, { t: "arJoin" | "arLeave" | "arReady" | "arThrow" }>, now: number): void {
     const hall = this.arena;
     if (!hall || mapOfPeer(p) !== "village") return;
     switch (m.t) {
@@ -1569,11 +1567,6 @@ export class ChannelCore<C extends object> {
         if (!hall.locked(p.visitorId)) return;
         this.chase(p, now);
         return hall.throwBall(p.visitorId, m.a, now);
-      case "arScoop":
-        if (now - (p.lastArScoopAt ?? -Infinity) < ARENA_SCOOP_GAP_MS) return;
-        p.lastArScoopAt = now;
-        if (m.on) this.chase(p, now);
-        return hall.scoop(p.visitorId, m.on, now);
     }
     if (now - (p.lastArAt ?? -Infinity) < ARENA_JOIN_GAP_MS) return;
     p.lastArAt = now;

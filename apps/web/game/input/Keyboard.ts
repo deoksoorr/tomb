@@ -121,11 +121,6 @@ export class KeyboardInput {
     return this.down.has("KeyX") || this.down.has("KeyC");
   }
 
-  /** 12/3 E를 누르고 있는지 (눈싸움 배틀존 눈 더미 퍼 담기 — 누르는 순간은 interact로도 온다) */
-  get interactHeld(): boolean {
-    return this.down.has("KeyE");
-  }
-
   get running(): boolean {
     return this.down.has("ShiftLeft") || this.down.has("ShiftRight");
   }

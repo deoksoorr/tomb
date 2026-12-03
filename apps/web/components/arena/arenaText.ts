@@ -1,9 +1,11 @@
 import {
   ARENA_LOSE_P,
   ARENA_REWARD_DAILY,
+  ARENA_ROUND_MS,
   ARENA_SAME_OPP_DAILY,
   ARENA_STAKE_FEE,
   ARENA_STAKE_MIN_AGE_DAYS,
+  ARENA_SUDDEN_MS,
   ARENA_TEAM_NAMES,
   ARENA_TEAM_SIZE,
   ARENA_WIN_P,
@@ -28,8 +30,8 @@ export const pts = (n: number): string => `${n.toLocaleString("ko-KR")}P`;
 /** 규칙 요약 (게시판 창) */
 export const RULES: readonly string[] = [
   "HP 100 · 한 대 맞으면 HP 20이 줄어요",
-  "3판 2선승 · 한 판 2분 · 시간이 끝나면 HP가 많은 팀이 이겨요",
-  "눈 더미 앞에서 꾹 누르면 눈덩이를 퍼 담아요 (최대 5개)",
+  `3판 2선승 · 한 판 ${ARENA_ROUND_MS / 1000}초 · 시간이 끝나면 HP가 많은 팀이, 같으면 ${ARENA_SUDDEN_MS / 1000}초 서든데스`,
+  "눈덩이는 무제한 · F(폰은 [던지기])로 가는 쪽에 던지고, 달리기도 돼요",
   `하루 ${ARENA_REWARD_DAILY}판까지 보상이 있어요 (승 ${ARENA_WIN_P}P · 패 ${ARENA_LOSE_P}P)`,
   `포인트 걸기는 이긴 사람이 ${Math.round((1 - ARENA_STAKE_FEE) * 100)}%를 받고, ${Math.round(ARENA_STAKE_FEE * 100)}%는 사라져요`,
 ];

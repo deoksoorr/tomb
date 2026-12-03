@@ -1,6 +1,4 @@
 import {
-  ARENA_AMMO_MAX,
-  ARENA_AMMO_START,
   ARENA_BALL_MAX_MS,
   ARENA_BOARD,
   ARENA_BOARD_REACH,
@@ -13,14 +11,11 @@ import {
   ARENA_HIT_R,
   ARENA_HP,
   ARENA_MAX_ROUNDS,
-  ARENA_PILES,
-  ARENA_PILE_REACH,
   ARENA_QUEUE_MAX,
   ARENA_RAMPARTS,
   ARENA_READY_MS,
   ARENA_ROUNDS_TO_WIN,
   ARENA_ROUND_MS,
-  ARENA_SCOOP_MS,
   ARENA_SPAWNS,
   ARENA_SPEED,
   ARENA_SPEED_TOLERANCE,
@@ -62,8 +57,6 @@ import { MoveBudget } from "./logic";
 export const ARENA_END_SHOW_MS = 5_000;
 /** 줄 서기·빠지기·준비 답 연결당 최소 간격 */
 export const ARENA_JOIN_GAP_MS = 300;
-/** 퍼 담기 시작·멈춤 연결당 최소 간격 */
-export const ARENA_SCOOP_GAP_MS = 150;
 /** 울타리 안 구경꾼을 다시 내보내는(막혔다고 다시 알리는) 사람마다 최소 간격 */
 export const ARENA_SWEEP_GAP_MS = 1_000;
 /** 경기가 없을 때 울타리 안을 훑는 최소 간격 (틱마다 마을 사람 전체를 보지 않게) */
@@ -74,7 +67,7 @@ export const ARENA_WALL_RETRY_MS = 1_000;
 const BALL_FIELD_SLACK = 8;
 /** 내보내는 자리 사람 사이 간격 (px) */
 const EXIT_GAP = 14;
-/** 선수 걷기 예산 (초당 ARENA_SPEED × 여유, 모아 둘 수 있는 건 0.5초 분량) */
+/** 선수 걷기 예산 (초당 ARENA_SPEED = 마을 기본 달리기 × 여유, 모아 둘 수 있는 건 0.5초 분량) */
 const FIGHTER_RATE = ARENA_SPEED * ARENA_SPEED_TOLERANCE;
 const FIGHTER_BURST = FIGHTER_RATE * 0.5;
 
@@ -113,13 +106,9 @@ type Fighter = {
   /** 팀 안 번호 (시작 자리) */
   i: number;
   hp: number;
-  am: number;
   out: boolean;
   /** 없어진 시각 (있으면 null) — 판이 바뀌어도 이어 간다 */
   gone: number | null;
-  /** 퍼 담는 더미 번호 (-1 = 안 함) */
-  pile: number;
-  scoopAt: number;
   lastThrow: number;
   budget: MoveBudget;
 };
@@ -423,11 +412,8 @@ export class ArenaHall {
       tm: x.tm,
       i: idx[x.tm]++,
       hp: ARENA_HP,
-      am: ARENA_AMMO_START,
       out: false,
       gone: null,
-      pile: -1,
-      scoopAt: 0,
       lastThrow: -Infinity,
       budget: new MoveBudget(now, FIGHTER_RATE, FIGHTER_BURST),
     }));
@@ -460,7 +446,7 @@ export class ArenaHall {
     this.host.requestTick();
   }
 
-  /** 새 판: HP·눈덩이·눈벽을 되돌리고 선수를 시작 자리로 */
+  /** 새 판: HP·눈벽을 되돌리고 선수를 시작 자리로 */
   private round(m: Match, now: number): void {
     m.rd++;
     m.ph = "count";
@@ -472,9 +458,7 @@ export class ArenaHall {
     m.wr = ARENA_WALLS.map(() => 0);
     for (const f of m.f) {
       f.hp = ARENA_HP;
-      f.am = ARENA_AMMO_START;
       f.out = false;
-      f.pile = -1;
       f.lastThrow = -Infinity;
       if (f.gone === null) this.toSpawn(f, now);
     }
@@ -502,7 +486,6 @@ export class ArenaHall {
         if (m.ph !== "end") this.toSpawn(f, now);
       } else if (!here && f.gone === null) {
         f.gone = now;
-        f.pile = -1;
         this.dirty();
       }
     }
@@ -513,41 +496,17 @@ export class ArenaHall {
     if (!m || (m.ph !== "live" && m.ph !== "sudden")) return;
     const f = m.f.find((x) => sameEntry(x, visitorId));
     if (!f || f.out || f.hp <= 0 || f.gone !== null) return;
-    if (now - f.lastThrow < ARENA_THROW_SERVER_CD_MS || f.am <= 0) return;
+    // 12/4 눈덩이는 무제한 (퍼 담기 없음) — 던지기 간격만 본다
+    if (now - f.lastThrow < ARENA_THROW_SERVER_CD_MS) return;
     const p = this.host.peerOf(visitorId);
     if (!p || !p.on || !p.here) return;
     f.lastThrow = now;
-    f.am--;
-    f.pile = -1;
     const n = ++m.n;
     const x = Math.round(p.x);
     const y = Math.round(p.y);
     const ang = ((Math.round(a) % 360) + 360) % 360;
     m.balls.push({ n, vis: visitorId, tm: f.tm, x, y, a: ang, at: now, t: 0 });
     this.host.broadcast({ t: "arBall", n, sid: p.sid, x, y, a: ang, at: now });
-    this.dirty();
-    this.host.requestTick();
-  }
-
-  scoop(visitorId: string, on: boolean, now: number): void {
-    const m = this.m;
-    if (!m || (m.ph !== "count" && m.ph !== "live" && m.ph !== "sudden")) return;
-    const f = m.f.find((x) => sameEntry(x, visitorId));
-    if (!f) return;
-    if (!on) {
-      if (f.pile >= 0) {
-        f.pile = -1;
-        this.dirty();
-      }
-      return;
-    }
-    if (f.pile >= 0 || f.out || f.hp <= 0 || f.gone !== null || f.am >= ARENA_AMMO_MAX) return;
-    const p = this.host.peerOf(visitorId);
-    if (!p || !p.on || !p.here) return;
-    const pile = nearPile(p.x, p.y);
-    if (pile < 0) return;
-    f.pile = pile;
-    f.scoopAt = now;
     this.dirty();
     this.host.requestTick();
   }
@@ -594,7 +553,6 @@ export class ArenaHall {
       if (this.dcCheck(m, now)) return;
     }
     this.walls(m, now);
-    this.scoops(m, now);
     if (m.ph === "live" || m.ph === "sudden") {
       this.flyBalls(m, now);
       if (this.m !== m || phaseOf(m) === "break" || phaseOf(m) === "end") return;
@@ -656,26 +614,6 @@ export class ArenaHall {
     }
   }
 
-  private scoops(m: Match, now: number): void {
-    const can = m.ph === "count" || m.ph === "live" || m.ph === "sudden";
-    for (const f of m.f) {
-      if (f.pile < 0) continue;
-      const p = this.host.peerOf(f.visitorId);
-      const pile = ARENA_PILES[f.pile];
-      if (!can || !p || f.out || f.gone !== null || Math.hypot(p.x - pile.x, p.y - pile.y) > ARENA_PILE_REACH) {
-        f.pile = -1;
-        this.dirty();
-        continue;
-      }
-      while (f.pile >= 0 && now - f.scoopAt >= ARENA_SCOOP_MS) {
-        f.scoopAt += ARENA_SCOOP_MS;
-        f.am = Math.min(ARENA_AMMO_MAX, f.am + 1);
-        if (f.am >= ARENA_AMMO_MAX) f.pile = -1;
-        this.dirty();
-      }
-    }
-  }
-
   private flyBalls(m: Match, now: number): void {
     for (const ball of [...m.balls]) {
       if (this.m !== m || (m.ph !== "live" && m.ph !== "sudden")) return;
@@ -714,7 +652,6 @@ export class ArenaHall {
         f.hp = Math.max(0, f.hp - ARENA_HIT_DMG);
         if (f.hp <= 0) {
           f.out = true;
-          f.pile = -1;
         }
         this.dirty();
         if (m.f.filter((x) => x.tm === f.tm).every((x) => x.out)) {
@@ -735,7 +672,6 @@ export class ArenaHall {
     m.rounds.push({ w: win, why, ms: m.liveAt ? Math.max(0, now - m.liveAt) : 0, hits: [m.hits[0], m.hits[1]] });
     if (win !== -1) m.sc[win]++;
     m.balls = [];
-    for (const f of m.f) f.pile = -1;
     this.host.broadcast({ t: "arRound", rd: m.rd, win, why });
     if (win !== -1 && m.sc[win] >= ARENA_ROUNDS_TO_WIN) return this.finish(m, win, "win", now);
     if (m.rounds.length >= ARENA_MAX_ROUNDS) {
@@ -752,7 +688,6 @@ export class ArenaHall {
     m.ph = "end";
     m.end = now + ARENA_END_SHOW_MS;
     m.balls = [];
-    for (const f of m.f) f.pile = -1;
     this.host.broadcast({ t: "arEnd", id: m.id, win, sc: [m.sc[0], m.sc[1]], why });
     this.dirty();
     this.host.requestTick();
@@ -852,10 +787,8 @@ export class ArenaHall {
         name: f.name,
         tm: f.tm,
         hp: f.hp,
-        am: f.am,
         ...(f.out ? { out: 1 as const } : {}),
         ...(f.gone !== null ? { dc: f.gone } : {}),
-        ...(f.pile >= 0 ? { sc: 1 as const } : {}),
       })),
       w: [...m.w],
       wr: [...m.wr],
@@ -864,20 +797,6 @@ export class ArenaHall {
 }
 
 // ── 기하 (순수) ──
-
-/** 가장 가까운 더미 번호 (ARENA_PILE_REACH 안, 없으면 -1) */
-export function nearPile(x: number, y: number): number {
-  let best = -1;
-  let bd = Infinity;
-  ARENA_PILES.forEach((p, i) => {
-    const d = Math.hypot(x - p.x, y - p.y);
-    if (d <= ARENA_PILE_REACH && d < bd) {
-      bd = d;
-      best = i;
-    }
-  });
-  return best;
-}
 
 const inBox = (x: number, y: number, b: ArenaBox) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 

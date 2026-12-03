@@ -2,8 +2,6 @@ import {
   ARENA_FENCE,
   ARENA_FIELD,
   ARENA_GATE,
-  ARENA_PILE_REACH,
-  ARENA_PILES,
   ARENA_THROW_CD_MS,
   ARENA_YARD,
   inArenaFence,
@@ -55,20 +53,6 @@ export function aliveEnemies(s: ArenaStateView | null | undefined, my: ArenaTeam
   return s ? s.p.filter((p) => p.tm !== my && !p.out && p.hp > 0) : [];
 }
 
-/** (x,y)에서 퍼 담을 수 있는 눈 더미 번호 (없으면 -1) — 서버와 같은 거리 */
-export function pileNear(x: number, y: number, reach = ARENA_PILE_REACH): number {
-  let best = -1;
-  let bd = reach;
-  ARENA_PILES.forEach((p, i) => {
-    const d = Math.hypot(p.x - x, p.y - y);
-    if (d <= bd) {
-      bd = d;
-      best = i;
-    }
-  });
-  return best;
-}
-
 /** 경기장 둘레 (그림 구역을 pad만큼 넓힌 곳) 안인가 — 구경꾼에게 작은 점수판을 보여 준다 */
 export function nearArena(x: number, y: number, pad = 80): boolean {
   const Y = ARENA_YARD;
@@ -102,13 +86,12 @@ export function keepOut(x: number, y: number, prevX: number, prevY: number): { x
   return { x: Math.max(ARENA_GATE.x0, Math.min(ARENA_GATE.x1, x)), y: ARENA_FENCE.y0 - 4 };
 }
 
-export type ThrowCheck = "ok" | "cool" | "empty" | "wait";
+export type ThrowCheck = "ok" | "cool" | "wait";
 
-/** 지금 던질 수 있는가: wait = 경기 단계가 아니다, cool = 쿨타임, empty = 눈덩이 없음 */
+/** 지금 던질 수 있는가: wait = 경기 단계가 아니다, cool = 쿨타임 (12/4 눈덩이는 무제한) */
 export function canThrow(s: ArenaStateView | null | undefined, me: ArenaFighterView | null, lastAt: number, now: number): ThrowCheck {
   if (!me || !arenaThrowing(s) || me.out || me.hp <= 0) return "wait";
   if (now - lastAt < ARENA_THROW_CD_MS) return "cool";
-  if (me.am <= 0) return "empty";
   return "ok";
 }
 

@@ -537,7 +537,6 @@ export class WorldScene extends Phaser.Scene {
       atlas: this.atlas,
       sfx: this.sfx,
       reduced: this.reduced,
-      canvas,
       player: () => this.player,
       remotes: () => this.remotes,
       net: () => this.net,
@@ -553,11 +552,7 @@ export class WorldScene extends Phaser.Scene {
         if (this.player.inBoat) this.boats.disembark(true);
       },
       labelScale: () => this.rig.labelScale,
-      toWorld: (cx, cy) => {
-        const r = canvas.getBoundingClientRect();
-        const p = this.cameras.main.getWorldPoint(((cx - r.left) * canvas.width) / Math.max(1, r.width), ((cy - r.top) * canvas.height) / Math.max(1, r.height));
-        return { x: p.x, y: p.y };
-      },
+      move: () => this.move,
     });
     const look = bridge.last("look:set");
     if (look) this.applyLook(look.look, look.lookGrant, look);
@@ -1438,7 +1433,7 @@ export class WorldScene extends Phaser.Scene {
     const now = this.time.now;
     const occupied = this.net.online ? this.seats : EMPTY_SEATS;
     const mySid = this.net.online ? this.net.mySid : null;
-    // 12/3 배틀존 선수: Space = 던지기, 앉기·타기·E(누르고 있으면 퍼 담기)는 경기 중 없음
+    // 12/3 배틀존 선수: 점프·앉기·타기·E는 경기 중 없음 (12/4 던지기는 F만 — Space·클릭 던지기·퍼 담기 없앰)
     if (this.arena?.onAction(a)) return;
     // 놀이기구 2: 관람차가 돌거나 열기구가 떠 있는 동안 X·E·스페이스는 두 번 눌러 내리기 (SkyRides)
     if (this.sky.onAction(a)) return;
@@ -2224,7 +2219,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.hub.read(this.move);
     if (this.hub.isBlocked || this.tripLock) this.move.ax = this.move.ay = 0;
-    // 12/3 배틀존 선수: 고정 걸음·3·2·1과 퍼 담는 동안 멈춤 (arena/ArenaMatch)
+    // 12/3 배틀존 선수: 마을 기본 걸음·달리기(배율 없음)·3·2·1 동안 멈춤 (arena/ArenaMatch)
     this.arena?.preMove(this.move);
     this.walker.steer(this.move, Math.hypot(this.move.ax, this.move.ay) >= DEADZONE_ENTER, now);
     // 11/18 눈을 뭉치는 잠깐은 그 자리에 선다

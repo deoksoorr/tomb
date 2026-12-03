@@ -1,8 +1,9 @@
+import { RUN_SPEED } from "./constants";
 import type { Sid } from "./types";
 
 // 12/3 눈싸움 배틀존 (마을 오리 연못 + 범퍼카장 서쪽 1/3 자리, 울타리 친 경기장 21×11칸).
 // 실시간 서버(채널 DO)가 판정의 주인이다: 줄 서기·준비 확인·경기 진행·눈덩이 날기·맞음·HP·눈벽·라운드·끊김을 모두 서버가 정한다.
-// 화면은 서버가 알려 준 것(arState·arBall·arHit…)을 그리기만 하고, 보낼 수 있는 것은 「던진 방향」「퍼 담기 시작·멈춤」「줄 서기」「준비」뿐이다.
+// 화면은 서버가 알려 준 것(arState·arBall·arHit…)을 그리기만 하고, 보낼 수 있는 것은 「던진 방향」「줄 서기」「준비」뿐이다 (12/4 퍼 담기 없앰 — 눈덩이 무제한).
 // 포인트(참가 보상·포인트 걸기·랭킹·칭호)는 웹(Redis)이 한다: 실시간 서버가 경기 시작 직전 arenaStart, 끝나면 arenaResult를
 // 서명해서(JOIN_SECRET, internal.ts) 웹 /api/internal/arena로 보낸다 (손님 화면은 결과를 보내지 않는다 — 가짜 결과·두 번 받기를 막는다).
 // 경기마다 판 번호(id)와 방식(mode)을 남긴다 (나중에 운영자 상금 토너먼트가 같은 기록을 쓴다).
@@ -69,7 +70,7 @@ export const ARENA_PROPS_SOLID: readonly ArenaBox[] = [
   { x: 372, y: 909, w: 6, h: 4 },
   { x: 672, y: 909, w: 6, h: 4 },
 ];
-/** 눈 더미 5개 (가운데 = 퍼 담는 자리). 발 상자는 가운데 둘레 18×5 */
+/** 눈 더미 5개 (장식·걷기 충돌 — 12/4부터 퍼 담기는 없다). 발 상자는 가운데 둘레 18×5 */
 export const ARENA_PILES: readonly ArenaPt[] = [
   { x: 414, y: 851 },
   { x: 414, y: 971 },
@@ -160,13 +161,7 @@ export const ARENA_HIT_DMG = 20;
 export const ARENA_THROW_CD_MS = 800;
 /** 서버가 받는 던지기 간격 (지터 여유) */
 export const ARENA_THROW_SERVER_CD_MS = 700;
-export const ARENA_AMMO_MAX = 5;
-/** 라운드 시작 때 손에 든 눈덩이 */
-export const ARENA_AMMO_START = 3;
-/** 더미 앞에서 퍼 담기 한 번 (1초에 1개, 누르고 있는 동안 계속 — 5개가 차면 멈춘다) */
-export const ARENA_SCOOP_MS = 1_000;
-/** 퍼 담기를 받는 더미 가운데와 서버 위치 거리 */
-export const ARENA_PILE_REACH = 22;
+// (12/4 눈덩이는 무제한 — 퍼 담기·든 눈덩이 수는 없앴다. 눈 더미는 장식·충돌만)
 /** 눈덩이 속도 (px/s, 땅 위 곧은 선) · 가장 먼 거리 */
 export const ARENA_BALL_SPEED = 230;
 export const ARENA_BALL_RANGE = 180;
@@ -182,9 +177,10 @@ export const ARENA_WALL_RESPAWN_MS = 30_000;
 export const ARENA_ROUNDS_TO_WIN = 2;
 /** 비긴 판(서든데스도 안 끝남)이 있으면 더 하는데, 그래도 이만큼 넘으면 무승부로 끝낸다 */
 export const ARENA_MAX_ROUNDS = 5;
-export const ARENA_ROUND_MS = 120_000;
-/** 시간 끝 + HP 같음 → 한 방 서든데스 (먼저 맞히는 팀이 이긴다). 이 시간 안에 아무도 못 맞히면 그 판은 비김 */
-export const ARENA_SUDDEN_MS = 60_000;
+/** 한 판 (12/4 2분 → 1분) */
+export const ARENA_ROUND_MS = 60_000;
+/** 시간 끝 + HP 같음 → 한 방 서든데스 (먼저 맞히는 팀이 이긴다). 이 시간 안에 아무도 못 맞히면 그 판은 비김 (12/4 1분 → 30초) */
+export const ARENA_SUDDEN_MS = 30_000;
 /** 라운드 시작 전 3·2·1 */
 export const ARENA_COUNTDOWN_MS = 3_000;
 /** 라운드 결과를 보여 주는 쉬는 시간 */
@@ -193,8 +189,8 @@ export const ARENA_BREAK_MS = 4_000;
 export const ARENA_DC_LOSE_MS = 20_000;
 /** 준비 확인 창 */
 export const ARENA_READY_MS = 15_000;
-/** 경기 중 선수 걷기 속도 (모두 같다 — 달리기·칭호·탈것·요리 속도는 꺼진다) */
-export const ARENA_SPEED = 84;
+/** 경기 중 선수 가장 빠른 걸음 = 마을 기본 달리기 (걷기·달리기 모두 마을 기본 속도 그대로 — 칭호·탈것·요리·먹거리 배율은 꺼진다) */
+export const ARENA_SPEED = RUN_SPEED;
 /** 서버 속도 검증 여유 */
 export const ARENA_SPEED_TOLERANCE = 1.35;
 /** 채널 하나 줄 서기 최대 */
@@ -261,14 +257,10 @@ export type ArenaFighterView = {
   name: string;
   tm: ArenaTeam;
   hp: number;
-  /** 든 눈덩이 */
-  am: number;
   /** 이번 판 HP 0 (나가 있음) */
   out?: 1;
   /** 끊긴(또는 실내·다른 맵에 간) 시각 (서버 ms). 돌아오면 없어진다 */
   dc?: number;
-  /** 퍼 담는 중 */
-  sc?: 1;
 };
 export type ArenaStateView = {
   id: string;

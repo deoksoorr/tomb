@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { ARENA_AMMO_MAX, ARENA_THROW_CD_MS } from "@tomb/protocol";
+import { ARENA_THROW_CD_MS } from "@tomb/protocol";
 import { arenaThrowing, fighterOf } from "@/game/arena/ArenaClientModel";
 import { dragAim } from "@/game/arena/arenaAim";
 import { bridge } from "@/game/bridge";
@@ -11,10 +11,9 @@ import PixelIcon from "../ui/PixelIcon";
 import styles from "../overlay/MobileControls.module.css";
 import s from "./arena.module.css";
 
-// 12/3 눈싸움 배틀존 폰 단추 (경기 선수일 때 MobileControls의 [상호작용]·[점프]·[앉기]·[달리기] 대신).
-//  [던지기] (엄지 큰 자리): 짧게 누르면 보는 쪽 90° 안 가장 가까운 상대에게 자동 겨누기, 누른 채 끌면 끈 쪽 점선이 나오고 떼면 그쪽으로.
-//           던진 뒤 쿨타임만큼 시계처럼 어둡게 덮고, 든 눈덩이 수를 작게.
-//  [퍼 담기]: 눈 더미 앞에서만 켜진다. 누르고 있는 동안 퍼 담기 (떼면 멈춤).
+// 12/3 눈싸움 배틀존 폰 단추 (경기 선수일 때 MobileControls의 [상호작용] 자리 — [달리기]는 그대로 남는다).
+//  [던지기] (엄지 큰 자리): 짧게 누르면 걷는 쪽(멈춰 있으면 보는 쪽) 90° 안 가장 가까운 상대에게 (마을 눈싸움과 같은 겨누기), 누른 채 끌면 끈 쪽 점선이 나오고 떼면 그쪽으로.
+//           던진 뒤 쿨타임만큼 시계처럼 어둡게 덮는다. 12/4 눈덩이는 무제한 (든 눈덩이 수·[퍼 담기] 없앰).
 
 export function ArenaThrowButton({ off }: { off: boolean }) {
   const st = useBridgeValue("arena:state");
@@ -81,7 +80,6 @@ export function ArenaThrowButton({ off }: { off: boolean }) {
   }
 
   const turn = (left / ARENA_THROW_CD_MS) * 360;
-  const am = me?.am ?? 0;
   return (
     <button
       type="button"
@@ -89,7 +87,7 @@ export function ArenaThrowButton({ off }: { off: boolean }) {
       data-slot="interact"
       data-cool={left > 0 || undefined}
       data-held={aiming || undefined}
-      aria-label={`던지기, 눈덩이 ${am}개. 짧게 누르면 가까운 상대에게, 끌면 그쪽으로 던져요`}
+      aria-label="던지기. 짧게 누르면 가는 쪽 가까운 상대에게, 끌면 그쪽으로 던져요"
       aria-disabled={!live || undefined}
       onPointerDown={onDown}
       onPointerMove={onMove}
@@ -106,65 +104,6 @@ export function ArenaThrowButton({ off }: { off: boolean }) {
         <PixelIcon name="snowball" size={18} />
       </span>
       {aiming ? "떼면 던지기" : "던지기"}
-      <span className={s.ammo} data-empty={am === 0 || undefined} aria-hidden="true">
-        {am}/{ARENA_AMMO_MAX}
-      </span>
-    </button>
-  );
-}
-
-export function ArenaScoopButton({ off }: { off: boolean }) {
-  const hud = useBridgeValue("arena:hud");
-  const can = hud?.pile === true;
-  const [held, setHeld] = useState(false);
-  const pointer = useRef<number | null>(null);
-
-  function release() {
-    if (pointer.current === null) return;
-    pointer.current = null;
-    setHeld(false);
-    bridge.emit("input:arScoop", { on: false });
-  }
-  useEffect(() => {
-    if (off || !can) release();
-  });
-  useEffect(
-    () => () => {
-      if (pointer.current !== null) bridge.emit("input:arScoop", { on: false });
-    },
-    [],
-  );
-  function onDown(e: PointerEvent<HTMLButtonElement>) {
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (pointer.current !== null || !can) return;
-    e.preventDefault();
-    pointer.current = e.pointerId;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // 붙잡지 못해도 pointerup·cancel로 뗀다
-    }
-    setHeld(true);
-    bridge.emit("input:arScoop", { on: true });
-  }
-  function onUp(e: PointerEvent<HTMLButtonElement>) {
-    if (e.pointerId === pointer.current) release();
-  }
-  return (
-    <button
-      type="button"
-      className={cx(styles.action, styles.roll)}
-      data-slot="jump"
-      data-held={held || undefined}
-      disabled={!can}
-      aria-pressed={held}
-      aria-label={can ? "퍼 담기: 누르고 있는 동안 눈덩이를 퍼 담아요" : "퍼 담기: 눈 더미 앞에서 누를 수 있어요"}
-      onPointerDown={onDown}
-      onPointerUp={onUp}
-      onPointerCancel={onUp}
-      onLostPointerCapture={onUp}
-    >
-      {held || hud?.scoop ? "퍼 담는 중" : "퍼 담기"}
     </button>
   );
 }

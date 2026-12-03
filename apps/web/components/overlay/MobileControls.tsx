@@ -9,7 +9,7 @@ import { cx } from "../ui/cx";
 import FloatingStick, { tapCanvasAt } from "../ui/FloatingStick";
 import PixelIcon from "../ui/PixelIcon";
 import RideButton from "../zoo/RideButton";
-import { ArenaScoopButton, ArenaThrowButton } from "../arena/ArenaTouchButtons";
+import { ArenaThrowButton } from "../arena/ArenaTouchButtons";
 import { ExprButton } from "./ExprRadial";
 import { pressProps } from "./pressProps";
 import styles from "./MobileControls.module.css";
@@ -20,7 +20,7 @@ import styles from "./MobileControls.module.css";
  * + 그 위 같은 크기 [채팅] (누르면 키보드 위 한 줄 입력칸, ChatSheet). 채팅 중에는 조이스틱·버튼을 숨긴다.
  * 11/18 캠핑장 눈덩이를 들고 있으면 [점프] 자리가 [굴리기]가 된다 (RollButton — 누르고 있는 동안 굴리기, 떼면 다시 안기).
  * 11/18 겨울판 마을·캠핑장 바깥에서 던질 수 있으면 [달리기] 위에 [눈 던지기](11/19 [앉기] 위는 채팅에 가려 옮김) (SnowButton — 게임이 snow:can으로 알려 준다).
- * 12/3 눈싸움 배틀존 선수(경기 중)면 [상호작용] 자리에 [던지기], [점프] 자리에 [퍼 담기] — [앉기]·[달리기]·[눈 던지기]·[타기]는 숨긴다 (components/arena/ArenaTouchButtons).
+ * 12/3 눈싸움 배틀존 선수(경기 중)면 [상호작용] 자리에 [던지기] (components/arena/ArenaTouchButtons), [달리기]는 그대로 — [점프]·[앉기]·[눈 던지기]·[타기]는 숨긴다 (12/4 퍼 담기 없앰·달리기 허용).
  */
 export default function MobileControls({
   onSay,
@@ -70,6 +70,11 @@ export default function MobileControls({
     setRunning(on);
     bridge.emit("input:runToggle", { on });
   }
+  const runButton = (
+    <button type="button" className={styles.action} data-slot="run" aria-pressed={running} {...pressProps(toggleRun)}>
+      달리기
+    </button>
+  );
 
   return (
     <>
@@ -78,7 +83,7 @@ export default function MobileControls({
         {arena ? (
           <>
             <ArenaThrowButton off={chatOpen || viewing} />
-            <ArenaScoopButton off={chatOpen || viewing} />
+            {runButton}
           </>
         ) : (
           <>
@@ -118,15 +123,7 @@ export default function MobileControls({
                 {passenger ? "내리기" : snowBreak ? "허물기" : nearSeat ? (nearSeat.kind === "bench" ? "벤치에 앉기" : "의자에 앉기") : "앉기"}
               </button>
             )}
-            <button
-              type="button"
-              className={styles.action}
-              data-slot="run"
-              aria-pressed={running}
-              {...pressProps(toggleRun)}
-            >
-              달리기
-            </button>
+            {runButton}
           </>
         )}
         <ExprButton className={cx(styles.action, styles.expr)} onOpen={onSay} onRadial={onRadial}>

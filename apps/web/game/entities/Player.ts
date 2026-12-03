@@ -1,5 +1,5 @@
 import * as Phaser from "phaser";
-import { DIR, isAvatarBody, JUMP_MS, RUN_MULTIPLIER, STATE, titleOfLook, WALK_SPEED, type DirId, type Seat, type StateName } from "@tomb/protocol";
+import { DIR, isAvatarBody, JUMP_MS, STATE, titleOfLook, type DirId, type Seat, type StateName } from "@tomb/protocol";
 import { champSpeedAdd } from "@/lib/champPerks";
 import { chairSpeedAdd } from "@/lib/chairPerks";
 import { titlePerk } from "@/lib/titles";
@@ -124,10 +124,10 @@ export class Player {
   /** 놀이기구 2: 관람차가 돌거나 열기구가 떠 있는 동안 — 이동·점프로 내려오지 않는다 (내리기는 SkyRides가 정한다) */
   rideLock = false;
   /**
-   * 12/3 눈싸움 배틀존 선수: 땅 위 걸음을 이 속도(px/s, ARENA_SPEED)로 고정한다 — 달리기·칭호·타는 펫·먹거리·요리 속도·취기 휘청·눈 맞아 밀림·점프를 끈다.
-   * null = 평소 (장면의 arena/ArenaMatch가 경기 동안만 켠다)
+   * 12/3 눈싸움 배틀존 선수: 땅 위 걸음을 마을 기본 걷기·달리기 속도 그대로 (12/4 달리기 허용 — WALK_SPEED·RUN_SPEED, 서버 ARENA_SPEED와 같다).
+   * 칭호·타는 펫·먹거리·요리 속도 배율·취기 휘청·눈 맞아 밀림·점프는 끈다. false = 평소 (장면의 arena/ArenaMatch가 경기 동안만 켠다)
    */
-  arenaSpeed: number | null = null;
+  arenaPlain = false;
   /** 뛰어내리기(hopOff) 점프의 시작 높이 — 매트 위 높이에서 땅까지 포물선에 섞어 내린다 */
   private hopBase = 0;
 
@@ -231,7 +231,7 @@ export class Player {
 
   /** 점프 시작. 앉아 있으면 점프 대신 일어난다. 뛰었으면 true */
   jump(now: number, seats: SeatRequester | null): boolean {
-    if (this.arenaSpeed !== null) return false;
+    if (this.arenaPlain) return false;
     if (this.sitting) {
       this.stand(now, seats);
       return false;
@@ -335,13 +335,13 @@ export class Player {
     const perkAdd = this.titleSpeed ? champSpeedAdd(this.view.champBits) + chairSpeedAdd(bridge.last("me:chair")?.perk) : 0;
     // 12/1 요리 버프 「이동 속도 +10%」 (마을·캠핑장 — 바베큐 걸음과 같은 자리, lib/cooking foodMoveMul). 실시간 서버 속도 검증은 달리기 × 1.5 고정이라 MAX_GROUND_MUL 안이면 된다
     const cookMove = this.titleSpeed ? foodMoveMul(bridge.last("me:cookBuffs")?.buffs, Date.now()) : 1;
-    const arena = this.arenaSpeed !== null && !wet;
+    const arena = this.arenaPlain && !wet;
     const mul = wet
       ? this.diving
         ? DIVE_SPEED
         : SWIM_SPEED
       : arena
-        ? this.arenaSpeed! / (WALK_SPEED * (this.move.running ? RUN_MULTIPLIER : 1))
+        ? 1
         : Math.min(MAX_GROUND_MUL, this.rideMul * (this.titleSpeed ? this.titleMul + perkAdd : 1) * this.boost * cookMove);
     // 강물에 떠내려가는 만큼 (가만히 있어도 흘러간다)
     const cur = wet && this.current ? this.current(this.x, this.y) : null;
@@ -401,7 +401,7 @@ export class Player {
   holdPlace = false;
   snowPush(ux: number, uy: number, now: number): void {
     if (now - this.pushAt < SNOW_PUSH_GAP_MS) return;
-    if (this.holdPlace || this.arenaSpeed !== null) return;
+    if (this.holdPlace || this.arenaPlain) return;
     if (!(this.state === "idle" || this.state === "walk" || this.state === "run") || this.view.ridingOn || this.anchor || this.boatSeatId || this.carSeatId) return;
     const m = Math.hypot(ux, uy);
     if (!(m > 0)) return;

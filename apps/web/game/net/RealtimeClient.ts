@@ -726,7 +726,7 @@ export class RealtimeClient {
     return true;
   }
 
-  // ── 12/3 눈싸움 배틀존 (판정은 서버 — 보내는 것은 줄 서기·준비·던진 방향·퍼 담기뿐. 접속 중이 아니면 false) ──
+  // ── 12/3 눈싸움 배틀존 (판정은 서버 — 보내는 것은 줄 서기·준비·던진 방향뿐. 접속 중이 아니면 false) ──
 
   /** 줄 서기 (게시판 둘레에서 — 서버가 내 위치를 보니 위치를 먼저 보낸다). tm = 2대2 고른 팀 (없으면 아무 팀) */
   arJoin(mode: ArenaMode, stake?: number, tm?: ArenaTeam): boolean {
@@ -756,12 +756,6 @@ export class RealtimeClient {
     return true;
   }
 
-  arScoop(on: boolean): boolean {
-    if (!this.online) return false;
-    if (on) this.flushPose();
-    this.send({ t: "arScoop", on });
-    return true;
-  }
 
   /** 22번: 황금 고블린에 닿았다 (판정은 서버) */
   claimGoblin(id: string): void {

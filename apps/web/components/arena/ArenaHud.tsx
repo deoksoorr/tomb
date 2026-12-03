@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ARENA_AMMO_MAX, ARENA_HP, type ArenaStateView } from "@tomb/protocol";
+import { ARENA_HP, type ArenaStateView } from "@tomb/protocol";
 import { arenaActive, clockText, fighterOf, phaseLeft } from "@/game/arena/ArenaClientModel";
 import { ARENA_VEST } from "@/game/arena/ArenaMatchLook";
 import { isTouchUi } from "@/game/input/keyHint";
@@ -13,8 +13,8 @@ import { endText, roundText } from "./arenaText";
 import s from "./arena.module.css";
 
 // 12/3 눈싸움 배틀존 HUD (마을에서만 — 경기가 열려 있고, 내가 선수이거나 경기장 둘레에 있을 때).
-//  - PC: 위 가운데 작은 점수판 [빨강 n : n 파랑 · 1판 · 1:23] + 선수면 내 HP·눈덩이·퍼 담기 안내
-//  - 폰: 칩 줄에 칩 하나 [빨강 1:0 파랑 · 1:23] → 누르면 칩 줄 아래에 선수별 HP·눈덩이 (맵 위에 떠 있는 판 없음)
+//  - PC: 위 가운데 작은 점수판 [빨강 n : n 파랑 · 1판 · 1:23] + 선수면 내 HP·조작 안내 한 줄
+//  - 폰: 칩 줄에 칩 하나 [빨강 1:0 파랑 · 1:23] → 누르면 칩 줄 아래에 선수별 HP (맵 위에 떠 있는 판 없음)
 //  - 가운데 띠 (잠깐만, 누를 수 없음): 3·2·1 · 시작! · 서든데스 · 판 결과 · 경기 결과
 
 type Banner = { key: number; big: string; small?: string; tone?: "red" | "blue" | "plain" };
@@ -47,7 +47,7 @@ export default function ArenaHud({ coarse }: { coarse: boolean }) {
     <>
       {/* 띠는 선수와 경기장 둘레 구경꾼에게만 (마을 다른 곳까지 3·2·1이 뜨지 않게) */}
       <Banners state={s0} serverNow={serverNow} on={inVillage && (!!me || hud?.near === true)} />
-      {show && s0 && (coarse ? <PhoneChip s={s0} serverNow={serverNow} mySid={st?.me ?? null} /> : <PcBoard s={s0} serverNow={serverNow} mySid={st?.me ?? null} pile={hud?.pile === true} scoop={hud?.scoop === true} />)}
+      {show && s0 && (coarse ? <PhoneChip s={s0} serverNow={serverNow} mySid={st?.me ?? null} /> : <PcBoard s={s0} serverNow={serverNow} mySid={st?.me ?? null} />)}
     </>
   );
 }
@@ -69,7 +69,7 @@ function Score({ st }: { st: ArenaStateView }) {
   );
 }
 
-function PcBoard({ s: st, serverNow, mySid, pile, scoop }: { s: ArenaStateView; serverNow: number; mySid: number | null; pile: boolean; scoop: boolean }) {
+function PcBoard({ s: st, serverNow, mySid }: { s: ArenaStateView; serverNow: number; mySid: number | null }) {
   const me = fighterOf(st, mySid);
   const left = phaseLeft(st, serverNow);
   return (
@@ -88,20 +88,7 @@ function PcBoard({ s: st, serverNow, mySid, pile, scoop }: { s: ArenaStateView; 
               <span style={{ width: `${(me.hp / ARENA_HP) * 100}%` }} />
             </span>
           </span>
-          <span>
-            눈덩이 <b>{me.am}</b>/{ARENA_AMMO_MAX}
-          </span>
-          {me.out ? (
-            <span className={s.muted}>이번 판은 쉬어요</span>
-          ) : scoop ? (
-            <span className={s.hint}>퍼 담는 중…</span>
-          ) : pile && me.am < ARENA_AMMO_MAX ? (
-            <span className={s.hint}>E를 꾹 눌러 퍼 담기</span>
-          ) : me.am === 0 ? (
-            <span className={s.warn}>눈 더미에서 퍼 담아요</span>
-          ) : (
-            <span className={s.muted}>클릭·Space로 던지기</span>
-          )}
+          {me.out ? <span className={s.muted}>이번 판은 쉬어요</span> : <span className={s.muted}>F 던지기 · Shift 달리기</span>}
         </div>
       )}
     </div>
@@ -136,7 +123,7 @@ function PhoneChip({ s: st, serverNow, mySid }: { s: ArenaStateView; serverNow: 
                   <span className={hc.fill} style={{ width: `${(p.hp / ARENA_HP) * 100}%`, background: ARENA_VEST[p.tm].body }} />
                 </span>
                 <span className={hc.time}>
-                  {p.out ? "쉬는 중" : `HP ${p.hp}`} · 눈 {p.am}
+                  {p.out ? "쉬는 중" : `HP ${p.hp}`}
                 </span>
               </li>
             ))}
@@ -184,7 +171,7 @@ function Banners({ state, serverNow, on }: { state: ArenaStateView | null; serve
     return (
       <div className={s.banner} aria-live="assertive" key={`c${n}`}>
         <b className={s.count}>{n}</b>
-        <small>{state.rd}판 · {isTouchUi() ? "[던지기]" : "클릭·Space"}로 던져요</small>
+        <small>{state.rd}판 · {isTouchUi() ? "[던지기]" : "F"}로 던져요</small>
       </div>
     );
   }

@@ -24,14 +24,6 @@
   line-height: 1.5;
 }
 
-.hint {
-  color: #bfe0ff;
-}
-
-.warn {
-  color: #ffb27a;
-}
-
 .sub {
   margin: 12px 0 6px;
   color: var(--muted);
@@ -431,17 +423,6 @@
 
 .throwBtn[data-held] {
   background: rgba(72, 98, 124, 0.9);
-}
-
-.ammo {
-  position: relative;
-  color: #dce8f4;
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-}
-
-.ammo[data-empty] {
-  color: #ffb27a;
 }
 
 /* ── 게시판 2대2 팀 고르기 (준비 확인 창의 팀 칸을 그대로 쓰고 자리·단추만) ── */

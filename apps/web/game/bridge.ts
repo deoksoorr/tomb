@@ -358,9 +358,9 @@ export type GameEvents = {
   "arena:open": undefined;
   /**
    * 마을 장면이 보는 내 자리 (sticky, 바뀔 때만): near = 경기장 둘레(구경꾼 점수판), fighter = 지금 경기 선수,
-   * pile = 눈 더미 앞(퍼 담기 가능), scoop = 퍼 담는 중, cd = 다시 던질 수 있는 화면 시각
+   * cd = 다시 던질 수 있는 화면 시각 (12/4 퍼 담기 없앰)
    */
-  "arena:hud": { near: boolean; fighter: boolean; pile: boolean; scoop: boolean; cd: number };
+  "arena:hud": { near: boolean; fighter: boolean; cd: number };
 };
 
 
@@ -691,8 +691,6 @@ export type UiEvents = {
   "input:arThrow": { a?: number };
   /** 폰 [던지기]를 끄는 중 겨누기 점선 (null = 끝) */
   "input:arAim": { a: number | null };
-  /** 폰 [퍼 담기] 누르고 있음 */
-  "input:arScoop": { on: boolean };
 };
 
 export type ForageUse =

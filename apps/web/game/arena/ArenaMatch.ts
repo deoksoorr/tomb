@@ -1,16 +1,11 @@
 import * as Phaser from "phaser";
 import {
-  ARENA_AMMO_MAX,
   ARENA_BALL_MAX_MS,
   ARENA_BOARD,
   ARENA_BOARD_REACH,
   ARENA_HIT_DMG,
   ARENA_HP,
-  ARENA_PILES,
-  ARENA_SCOOP_MS,
-  ARENA_SPEED,
   ARENA_THROW_CD_MS,
-  arenaAngle,
   arenaBallPos,
   inArenaFence,
   type ArenaFighterView,
@@ -33,16 +28,17 @@ import { markCharTint } from "../world/charTint";
 import type { Sfx } from "../world/Sfx";
 import { ensureSnowFightTextures, PUFF_FRAMES, SNOWFIGHT_TEX } from "../world/snowFightArt";
 import { arenaClient, type ArenaS2C } from "./ArenaClient";
-import { aliveEnemies, arenaActive, arenaThrowing, canThrow, clampFighter, fighterOf, keepOut, keepOutHint, mayEnterArena, nearArena, pileNear } from "./ArenaClientModel";
+import { aliveEnemies, arenaActive, arenaThrowing, canThrow, clampFighter, fighterOf, keepOut, keepOutHint, mayEnterArena, nearArena } from "./ArenaClientModel";
 import { ARENA_VEST } from "./ArenaMatchLook";
-import { aimEnd, autoAim, dirOfAngle } from "./arenaAim";
+import { aimEnd, autoAim, dirOfAngle, moveAngle } from "./arenaAim";
 
 // 12/3 눈싸움 배틀존 — 마을 장면 쪽 (그리기 + 내 입력). 판정은 실시간 서버, 소식은 ArenaClient가 들고 있다.
 //  - 모두(구경꾼 포함): 선수 머리 위 HP 막대(팀 색) · 날아가는 눈덩이(서버 시각으로 arenaBallPos — 그림자·살짝 포물선) ·
-//    맞음(퍽 + 휘청 + 「-20」) · 벽 맞음(퍽 + 눈벽 남은 HP → arenaView.setWalls) · 퍼 담는 선수 위 진행 고리
-//  - 선수는 경기복(AvatarView.setUniform — 꾸미기·칭호·오라·펫·탈것·먹거리 크기를 모두 빼고 팀 색 조끼)과 고정 걸음(Player.arenaSpeed)
+//    맞음(퍽 + 휘청 + 「-20」) · 벽 맞음(퍽 + 눈벽 남은 HP → arenaView.setWalls)
+//  - 선수는 경기복(AvatarView.setUniform — 꾸미기·칭호·오라·펫·탈것·먹거리 크기를 모두 빼고 팀 색 조끼)과 마을 기본 걸음·달리기(Player.arenaPlain — 배율 없음)
 //  - 내가 선수면: 경기장 안으로만 걷고(ARENA_FIELD), 점프·앉기·타기·상호작용·평소 눈 던지기 대신
-//    PC = 마우스 쪽 점선 · 왼클릭/Space/F 던지기 · E 꾹 퍼 담기, 폰 = [던지기](누르면 자동 겨누기, 끌면 그쪽) · [퍼 담기] 꾹
+//    12/4 눈덩이는 무제한(퍼 담기 없음), 던지기는 마을 눈싸움처럼 걷는 쪽(아니면 보는 쪽) + 그쪽 부채꼴 안 가장 가까운 상대로:
+//    PC = F, 폰 = [던지기](누르면 같은 겨누기, 끌면 그쪽). 마우스 겨누기·클릭 던지기는 없다
 //  - 지금 경기 선수가 아니면(경기가 없어도) 울타리 안으로 못 들어간다 (서버도 arPos로 내보낸다)
 //  - 서버가 나를 옮기면(arPos) 그 자리로 순간이동하고 카메라를 다시 붙인다
 //  - 폰 선수는 경기 동안 카메라를 조금 멀리 (두 진지가 한 화면에 — arenaCamera). 경기가 끝나거나·나가거나·끊기면 원래 줌으로
@@ -52,7 +48,6 @@ export type ArenaMatchDeps = {
   atlas: GlyphAtlas;
   sfx: Sfx;
   reduced: boolean;
-  canvas: HTMLCanvasElement;
   player: () => Player;
   remotes: () => ReadonlyMap<Sid, RemoteAvatar>;
   net: () => RealtimeClient;
@@ -69,8 +64,8 @@ export type ArenaMatchDeps = {
   /** 탄 것(범퍼카·배)에서 내린다 (서버가 옮기기 직전) */
   leaveRides: () => void;
   labelScale: () => number;
-  /** 화면(client) → 월드 */
-  toWorld: (clientX: number, clientY: number) => { x: number; y: number };
+  /** 지금 이동 입력 (던지는 쪽 — 마을 눈싸움과 같게 걷는 쪽이 먼저) */
+  move: () => { ax: number; ay: number };
 };
 
 type Ball = { n: number; sid: Sid; x: number; y: number; a: number; at: number; img: Phaser.GameObjects.Sprite | null; shadow: Phaser.GameObjects.Image | null; z: number };
@@ -89,10 +84,6 @@ const BOARD_USE = 34;
 const TOAST_GAP_MS = 2500;
 /** 서버가 시작 자리(울타리 안)에 놓은 뒤 arState를 기다리는 시간 — 그동안 밀어내지 않는다 */
 const PLACED_IN_GRACE_MS = 3000;
-/** 마우스가 이만큼 안 움직이면 PC 점선을 숨긴다 */
-const MOUSE_IDLE_MS = 6000;
-/** 퍼 담는 동안 쪼그려 앉은 몸짓을 다시 거는 간격 */
-const CROUCH_MS = 260;
 
 export class ArenaMatch {
   private readonly balls = new Map<number, Ball>();
@@ -102,22 +93,16 @@ export class ArenaMatch {
   private readonly off: (() => void)[] = [];
   /** 지금 경기복을 입힌 원격 선수 (경기가 끝나면 벗긴다) */
   private readonly dressed = new Set<Sid>();
-  /** 퍼 담기 시작을 본 시각 (sid → 화면 시각) — 진행 고리 */
-  private readonly scoopAt = new Map<Sid, number>();
   private lastThrowAt = -Infinity;
-  private scoopSent = false;
-  private touchScoop = false;
   /** 폰 [던지기]를 끄는 중 방향 (null = 아님) */
   private touchAim: number | null = null;
-  private mouse: { cx: number; cy: number; at: number } | null = null;
   private prevX = NaN;
   private prevY = NaN;
   /** 서버가 나를 울타리 안(시작 자리)에 놓은 화면 시각 — arPos가 arState보다 먼저 와도 잠깐은 밀어내지 않는다 */
   private placedInAt = -Infinity;
   private toastAt = -Infinity;
   private toastMsg = "";
-  private crouchAt = 0;
-  private hud = { near: false, fighter: false, pile: false, scoop: false, cd: 0 };
+  private hud = { near: false, fighter: false, cd: 0 };
   private wallsKey = "";
   private destroyed = false;
   /** 폰 경기 구도를 켰다 */
@@ -138,32 +123,6 @@ export class ArenaMatch {
     );
     this.off.push(bridge.on("input:arThrow", ({ a }) => this.touchThrow(a)));
     this.off.push(bridge.on("input:arAim", ({ a }) => (this.touchAim = a)));
-    this.off.push(
-      bridge.on("input:arScoop", ({ on }) => {
-        this.touchScoop = on;
-        this.d.hub().setScoopHold(on);
-      }),
-    );
-    // PC 마우스: 점선 방향 · 왼클릭 던지기 (카메라의 탭 처리는 장면이 capturesTap으로 막는다)
-    const move = (e: PointerEvent) => {
-      if (e.pointerType === "mouse") this.mouse = { cx: e.clientX, cy: e.clientY, at: performance.now() };
-    };
-    const down = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse" || e.button !== 0) return;
-      this.mouse = { cx: e.clientX, cy: e.clientY, at: performance.now() };
-      if (this.fighting && this.d.here() && !this.d.hub().isBlocked) this.throwAt(this.mouseAngle() ?? this.autoAngle());
-    };
-    const leave = (e: PointerEvent) => {
-      if (e.pointerType === "mouse") this.mouse = null;
-    };
-    d.canvas.addEventListener("pointermove", move);
-    d.canvas.addEventListener("pointerdown", down);
-    d.canvas.addEventListener("pointerleave", leave);
-    this.off.push(() => {
-      d.canvas.removeEventListener("pointermove", move);
-      d.canvas.removeEventListener("pointerdown", down);
-      d.canvas.removeEventListener("pointerleave", leave);
-    });
     // 이미 경기 중인 채널에 들어왔으면 바로 맞춘다
     const s = arenaClient.state;
     if (s) this.d.walls(s.w);
@@ -191,7 +150,7 @@ export class ArenaMatch {
     return this.me !== null;
   }
 
-  /** 카메라 탭(사람 메뉴·묘비·소품)을 이번엔 받지 않는다 — 선수의 왼클릭은 던지기 */
+  /** 카메라 탭(사람 메뉴·묘비·소품·탭 걷기)을 경기 중 선수는 받지 않는다 (12/4 클릭 던지기는 없앴다 — 경기 중 엉뚱한 창이 안 뜨게) */
   capturesTap(): boolean {
     return this.fighting && this.d.here();
   }
@@ -240,18 +199,14 @@ export class ArenaMatch {
   /** 장면의 키 (선수일 때만 가로챈다). 가로챘으면 true */
   onAction(a: KeyAction): boolean {
     if (!this.fighting) return false;
-    if (a === "jump") {
-      this.throwAt(this.mouseAngle() ?? this.autoAngle());
-      return true;
-    }
-    // 앉기·타기·상호작용(E는 누르고 있는 동안 퍼 담기 — update가 본다)은 경기 중엔 없다. 손 흔들기·환호·이모티콘은 그대로
-    return a === "sit" || a === "ride" || a === "interact";
+    // 점프(Space)·앉기·타기·상호작용(E)은 경기 중엔 없다 (던지기는 F). 손 흔들기·환호·이모티콘은 그대로
+    return a === "jump" || a === "sit" || a === "ride" || a === "interact";
   }
 
   /** F·[눈 던지기]: 선수면 배틀존 던지기로 (평소 눈싸움 대신). 가로챘으면 true */
   throwKey(): boolean {
     if (!this.fighting) return false;
-    this.throwAt(this.mouseAngle() ?? this.autoAngle());
+    this.throwAt(this.autoAngle());
     return true;
   }
 
@@ -261,19 +216,7 @@ export class ArenaMatch {
     this.throwAt(a ?? this.autoAngle());
   }
 
-  /** 마우스 쪽 각도 (마우스가 캔버스 밖이면 null) */
-  private mouseAngle(): number | null {
-    const m = this.mouse;
-    if (!m) return null;
-    const pl = this.d.player();
-    const w = this.d.toWorld(m.cx, m.cy);
-    const dx = w.x - pl.x;
-    const dy = w.y - (pl.y - 6);
-    if (Math.hypot(dx, dy) < 2) return null;
-    return arenaAngle(dx, dy);
-  }
-
-  /** 자동 겨누기: 보는 쪽 부채꼴 안 가장 가까운 상대 (없으면 보는 쪽) */
+  /** 마을 눈싸움과 같은 겨누기: 걷는 쪽(멈춰 있으면 보는 쪽) 부채꼴 안 가장 가까운 상대 (없으면 그 쪽 그대로) */
   private autoAngle(): number {
     const pl = this.d.player();
     const me = this.me;
@@ -282,7 +225,7 @@ export class ArenaMatch {
       const pos = this.posOf(p.sid);
       return { sid: p.sid, x: pos?.x ?? NaN, y: pos?.y ?? NaN };
     });
-    return autoAim(pl.x, pl.y, pl.dir, targets.filter((t) => Number.isFinite(t.x))).a;
+    return autoAim(pl.x, pl.y, pl.dir, targets.filter((t) => Number.isFinite(t.x)), undefined, moveAngle(this.d.move())).a;
   }
 
   private throwAt(a: number): void {
@@ -291,7 +234,6 @@ export class ArenaMatch {
     const now = performance.now();
     const ok = canThrow(s, me, this.lastThrowAt, now);
     if (ok === "cool") return;
-    if (ok === "empty") return this.say("눈덩이가 없어요. 눈 더미 앞에서 퍼 담아 주세요.");
     if (ok === "wait") {
       if (s?.ph === "count") this.say("곧 시작해요!");
       return;
@@ -314,18 +256,16 @@ export class ArenaMatch {
 
   // ── 매 프레임 (장면 update 안에서) ──
 
-  /** 이동 입력을 받은 뒤·내 캐릭터를 움직이기 전: 선수면 고정 걸음, 3·2·1과 퍼 담는 동안은 멈춤 */
+  /** 이동 입력을 받은 뒤·내 캐릭터를 움직이기 전: 선수면 마을 기본 걸음·달리기(배율 없음), 3·2·1 동안은 멈춤 */
   preMove(move: MoveInput): void {
     const pl = this.d.player();
     const me = this.me;
     if (!me || !this.d.here()) {
-      if (pl.arenaSpeed !== null) pl.arenaSpeed = null;
+      if (pl.arenaPlain) pl.arenaPlain = false;
       return;
     }
-    pl.arenaSpeed = ARENA_SPEED;
-    // 달리기 그림으로 (속도는 arenaSpeed가 정한다 — 달리기 키와 상관없이 모두 같다)
-    move.run = true;
-    if (this.state?.ph === "count" || this.scoopSent) move.ax = move.ay = 0;
+    pl.arenaPlain = true;
+    if (this.state?.ph === "count") move.ax = move.ay = 0;
   }
 
   /** 내 캐릭터를 움직인 뒤: 선수는 경기장 안으로, 구경꾼은 경기 중 울타리 밖으로 */
@@ -375,7 +315,7 @@ export class ArenaMatch {
 
     // 경기복: 경기가 열려 있는 동안 선수만
     pl.view.setUniform(me ? me.tm : null);
-    if (!me && pl.arenaSpeed !== null) pl.arenaSpeed = null;
+    if (!me && pl.arenaPlain) pl.arenaPlain = false;
     const remotes = this.d.remotes();
     for (const sid of this.dressed) {
       const r = remotes.get(sid);
@@ -406,33 +346,11 @@ export class ArenaMatch {
       this.d.walls([3, 3, 3, 3, 3, 3]);
     }
 
-    this.updateScoop(me, now);
-    this.drawBars(s, active, labelScale, now);
+    this.drawBars(s, active, labelScale);
     this.updateBalls();
     this.updateFloaters(now, labelScale);
     this.drawAim(me, pl);
     this.publishHud(me, pl, now);
-  }
-
-  /** 퍼 담기: 누르고 있고·더미 앞이고·덜 찼으면 서버에 시작, 아니면 멈춤 */
-  private updateScoop(me: ArenaFighterView | null, now: number): void {
-    const pl = this.d.player();
-    const want = !!me && this.d.here() && arenaThrowing(this.state) && !me.out && me.am < ARENA_AMMO_MAX && this.d.hub().scoopHeld && pileNear(pl.x, pl.y) >= 0;
-    if (want !== this.scoopSent) {
-      if (want) {
-        if (this.d.net().arScoop(true)) this.scoopSent = true;
-      } else {
-        this.d.net().arScoop(false);
-        this.scoopSent = false;
-      }
-    }
-    // 쪼그려 퍼 담는 몸짓 (나: 장면 시계)
-    if (this.scoopSent && now - this.crouchAt > CROUCH_MS) {
-      this.crouchAt = now;
-      const p = ARENA_PILES[pileNear(pl.x, pl.y)];
-      if (p) pl.dir = dirOfAngle(arenaAngle(p.x - pl.x, p.y - pl.y));
-      pl.view.gesture(pl.dir, CROUCH_MS + 60, this.d.scene.time.now);
-    }
   }
 
   /** 선수 자리 (나·원격). 화면에 없으면 null */
@@ -445,19 +363,14 @@ export class ArenaMatch {
     return r && r.visible ? { x: r.x, y: r.y, view: r.view } : null;
   }
 
-  /** 머리 위 HP 막대 (+ 퍼 담는 중 고리) */
-  private drawBars(s: ArenaStateView | null, active: boolean, ls: number, now: number): void {
+  /** 머리 위 HP 막대 */
+  private drawBars(s: ArenaStateView | null, active: boolean, ls: number): void {
     const g = this.gfx;
     g.clear();
-    if (!s || !active) {
-      this.scoopAt.clear();
-      return;
-    }
+    if (!s || !active) return;
     const w = 26 * ls;
     const h = 4 * ls;
     for (const p of s.p) {
-      if (p.sc && !this.scoopAt.has(p.sid)) this.scoopAt.set(p.sid, now);
-      else if (!p.sc) this.scoopAt.delete(p.sid);
       const pos = this.posOf(p.sid);
       if (!pos) continue;
       const l = pos.view.label;
@@ -471,49 +384,32 @@ export class ArenaMatch {
       // 20씩 눈금
       g.fillStyle(0x0c0f14, 0.6 * dim);
       for (let k = 1; k < ARENA_HP / ARENA_HIT_DMG; k++) g.fillRect(x + (w * k * ARENA_HIT_DMG) / ARENA_HP - ls * 0.25, top, ls * 0.5, h);
-      const sc = this.scoopAt.get(p.sid);
-      if (sc !== undefined && !p.out) {
-        const t = ((now - sc) % ARENA_SCOOP_MS) / ARENA_SCOOP_MS;
-        const cx = pos.x + w / 2 + 5 * ls;
-        const cy = top + h / 2;
-        const r = 3.2 * ls;
-        g.lineStyle(1.6 * ls, 0x0c0f14, 0.7).strokeCircle(cx, cy, r);
-        g.lineStyle(1.6 * ls, 0xe8f4ff, 1).beginPath().arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + t * Math.PI * 2, false).strokePath();
-      }
     }
   }
 
-  /** 내 발밑: 든 눈덩이 수(5칸)와 쿨타임 막대 · 겨누기 점선 */
+  /** 내 발밑: 쿨타임 막대 · 폰 [던지기]를 끄는 동안 겨누기 점선 (12/4 든 눈덩이 수·마우스 점선은 없앴다) */
   private drawAim(me: ArenaFighterView | null, pl: Player): void {
     const g = this.aimGfx;
     g.clear();
     if (!me || !this.d.here()) return;
     const now = performance.now();
-    // 든 눈덩이
-    const y = pl.y + 4;
-    for (let i = 0; i < ARENA_AMMO_MAX; i++) {
-      const x = pl.x - 8 + i * 4;
-      if (i < me.am) g.fillStyle(0xf4f8ff, 0.95).fillCircle(x, y, 1.4);
-      else g.fillStyle(0x0c0f14, 0.45).fillCircle(x, y, 1.2);
-    }
     // 쿨타임
+    const y = pl.y + 4;
     const cd = Math.max(0, ARENA_THROW_CD_MS - (now - this.lastThrowAt));
     if (cd > 0) {
       g.fillStyle(0x0c0f14, 0.55).fillRect(pl.x - 9, y + 3, 18, 1.5);
       g.fillStyle(0xbfe0ff, 0.9).fillRect(pl.x - 9, y + 3, 18 * (1 - cd / ARENA_THROW_CD_MS), 1.5);
     }
     if (!arenaThrowing(this.state) || me.out) return;
-    // 겨누기: 폰은 끄는 동안, PC는 마우스가 캔버스 위에 있을 때
-    const m = this.mouse;
-    const a = this.touchAim ?? (m && now - m.at < MOUSE_IDLE_MS ? this.mouseAngle() : null);
+    const a = this.touchAim;
     if (a === null) return;
     const sx = pl.x;
     const sy = pl.y - 6;
     const end = aimEnd(sx, sy, a);
     const len = Math.hypot(end.x - sx, end.y - sy);
-    // 눈이 없으면 주황, 쿨타임 중이면 흐리게 — 얼음판(밝은 바닥)에서도 보이게 어두운 테를 두른다
-    const col = me.am <= 0 ? 0xffa060 : 0xffffff;
-    const al = me.am > 0 && cd <= 0 ? 0.95 : 0.55;
+    // 쿨타임 중이면 흐리게 — 얼음판(밝은 바닥)에서도 보이게 어두운 테를 두른다
+    const col = 0xffffff;
+    const al = cd <= 0 ? 0.95 : 0.55;
     for (let d = 6; d <= len; d += 7) {
       const k = d / len;
       const x = sx + ((end.x - sx) * d) / len;
@@ -530,11 +426,10 @@ export class ArenaMatch {
     const here = this.d.here();
     const near = here && nearArena(pl.x, pl.y);
     const fighter = here && !!me;
-    const pile = !!me && fighter && !me.out && pileNear(pl.x, pl.y) >= 0;
     const cd = this.lastThrowAt + ARENA_THROW_CD_MS > now ? Date.now() + (this.lastThrowAt + ARENA_THROW_CD_MS - now) : 0;
     const h = this.hud;
-    if (h.near === near && h.fighter === fighter && h.pile === pile && h.scoop === this.scoopSent && Math.abs(h.cd - cd) < 50) return;
-    this.hud = { near, fighter, pile, scoop: this.scoopSent, cd };
+    if (h.near === near && h.fighter === fighter && Math.abs(h.cd - cd) < 50) return;
+    this.hud = { near, fighter, cd };
     bridge.emit("arena:hud", this.hud);
   }
 
@@ -696,7 +591,6 @@ export class ArenaMatch {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    if (this.scoopSent) this.d.net()?.arScoop(false);
     if (this.framed) {
       this.framed = false;
       this.d.frame(false);
@@ -711,6 +605,6 @@ export class ArenaMatch {
     // 장면이 내려가는 중이라 그림(경기복)은 건드리지 않는다 — 장면을 다시 만들면 새 아바타가 경기 상태대로 다시 입는다
     this.dressed.clear();
     const pl = this.d.player();
-    if (pl) pl.arenaSpeed = null;
+    if (pl) pl.arenaPlain = false;
   }
 }

@@ -1,7 +1,7 @@
 import { ARENA_STAKE_PRESETS } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
 import type { ArenaMeResponse } from "@/lib/arena/types";
-import { cancelText, denyText, endText, outcome, payLines, queueLabel, roundText, stakeBlock, stakeWinText, teamSlots } from "./arenaText";
+import { cancelText, denyText, endText, outcome, payLines, queueLabel, roundText, RULES, stakeBlock, stakeWinText, teamSlots } from "./arenaText";
 
 // 12/3 눈싸움 배틀존 문구
 
@@ -15,6 +15,15 @@ const ME: ArenaMeResponse = {
   week: { wins: 3, rank: 4 },
   nextTitle: null,
 };
+
+describe("규칙 (12/4)", () => {
+  it("한 판 60초 · 서든데스 30초 · 눈덩이 무제한 · F 던지기 · 달리기", () => {
+    expect(RULES[1]).toBe("3판 2선승 · 한 판 60초 · 시간이 끝나면 HP가 많은 팀이, 같으면 30초 서든데스");
+    expect(RULES[2]).toContain("무제한");
+    expect(RULES[2]).toContain("F");
+    expect(RULES.join(" ")).not.toContain("퍼 담");
+  });
+});
 
 describe("2대2 팀 고르기", () => {
   const q = [

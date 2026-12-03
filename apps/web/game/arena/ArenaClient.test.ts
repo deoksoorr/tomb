@@ -15,8 +15,8 @@ const S = (ph: ArenaStateView["ph"], id = "1-abc-def"): ArenaStateView => ({
   sc: [0, 0],
   end: 0,
   p: [
-    { sid: 1, name: "가", tm: 0, hp: 100, am: 3 },
-    { sid: 2, name: "나", tm: 1, hp: 100, am: 3 },
+    { sid: 1, name: "가", tm: 0, hp: 100 },
+    { sid: 2, name: "나", tm: 1, hp: 100 },
   ],
   w: [3, 3, 3, 3, 3, 3],
   wr: [0, 0, 0, 0, 0, 0],

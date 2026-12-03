@@ -1,5 +1,4 @@
 import {
-  ARENA_AMMO_MAX,
   ARENA_BALL_MAX_MS,
   ARENA_BLOCK_BOXES,
   ARENA_FOOT_BOX,
@@ -16,7 +15,6 @@ import {
   ARENA_QUEUE_MAX,
   ARENA_READY_MS,
   ARENA_ROUND_MS,
-  ARENA_SCOOP_MS,
   ARENA_SPAWNS,
   ARENA_SPEED,
   ARENA_SPEED_TOLERANCE,
@@ -25,11 +23,13 @@ import {
   ARENA_WALL_RESPAWN_MS,
   AVATAR_COLORS,
   DIR,
+  RUN_SPEED,
   STATE,
   encodeEvent,
   encodeMove,
   inArenaFence,
   parseArenaResultBody,
+  seatById,
   type ArenaResultBody,
   type ArenaResultReply,
   type ArenaStartBody,
@@ -145,18 +145,12 @@ function hallSetup(o: { start?: (b: ArenaStartBody) => Promise<ArenaStartResult>
 type H = ReturnType<typeof hallSetup>;
 const PILE0 = ARENA_PILES[0];
 
-/** a가 피트 0에서 오른쪽(0도)으로 던져 b를 KO (5번 맞힘, 모자라면 퍼 담기) */
+/** a가 피트 0에서 오른쪽(0도)으로 던져 b를 KO (5번 맞힘 — 눈덩이는 무제한) */
 function koRight(h: H, a: string, b: string) {
   h.at(PILE0.x, PILE0.y, a);
   h.at(PILE0.x + 80, PILE0.y, b);
   let hits = 0;
   for (let guard = 0; guard < 40 && hits < 5; guard++) {
-    const am = h.lastState()!.p.find((f) => f.name === a.toUpperCase())!.am;
-    if (am === 0) {
-      h.hall.scoop(a, true, h.now);
-      h.run(ARENA_SCOOP_MS * 2 + 50);
-      continue;
-    }
     const before = h.of(h.bc, "arHit").length;
     h.throwBall(a, 0);
     h.run(ARENA_THROW_SERVER_CD_MS + 50);
@@ -434,8 +428,8 @@ describe("arena match", () => {
     const s0 = h.lastState()!;
     expect(s0).toMatchObject({ id, mode: "1v1", stake: 0, ph: "count", rd: 1, sc: [0, 0], w: [3, 3, 3, 3, 3, 3], wr: [0, 0, 0, 0, 0, 0] });
     expect(s0.p).toEqual([
-      { sid: 1, name: "A", tm: 0, hp: 100, am: 3 },
-      { sid: 2, name: "B", tm: 1, hp: 100, am: 3 },
+      { sid: 1, name: "A", tm: 0, hp: 100 },
+      { sid: 2, name: "B", tm: 1, hp: 100 },
     ]);
     // 카운트다운 중에는 못 던진다
     h.throwBall("a", 0);
@@ -451,7 +445,7 @@ describe("arena match", () => {
     expect(h.lastState()!.p[1]).toMatchObject({ hp: 0, out: 1 });
     h.run(ARENA_BREAK_MS);
     expect(h.lastState()).toMatchObject({ ph: "count", rd: 2 });
-    expect(h.lastState()!.p[1]).toEqual({ sid: 2, name: "B", tm: 1, hp: 100, am: 3 });
+    expect(h.lastState()!.p[1]).toEqual({ sid: 2, name: "B", tm: 1, hp: 100 });
     h.run(ARENA_COUNTDOWN_MS);
     expect(koRight(h, "a", "b")).toBe(5);
     expect(h.of(h.bc, "arEnd")).toEqual([{ t: "arEnd", id, win: 0, sc: [2, 0], why: "win" }]);
@@ -513,7 +507,7 @@ describe("arena match", () => {
     expect(h.of(h.bc, "arBall")).toHaveLength(n);
   });
 
-  it("ammo, cooldown, scoop (needs reach, 1s per ball, max 5)", async () => {
+  it("unlimited snowballs: only the throw cooldown limits (no ammo, no scoop)", async () => {
     const h = hallSetup();
     await h.startMatch(["a", "b"]);
     h.run(ARENA_COUNTDOWN_MS);
@@ -523,37 +517,14 @@ describe("arena match", () => {
     h.run(300);
     h.throwBall("a", 270); // 간격 안
     expect(h.of(h.bc, "arBall")).toHaveLength(1);
-    h.run(ARENA_THROW_SERVER_CD_MS);
-    h.throwBall("a", 270);
-    h.run(ARENA_THROW_SERVER_CD_MS);
-    h.throwBall("a", 270);
-    h.run(ARENA_THROW_SERVER_CD_MS);
-    expect(h.lastState()!.p[0].am).toBe(0);
-    h.throwBall("a", 270); // 빈손
-    expect(h.of(h.bc, "arBall")).toHaveLength(3);
-    // 더미에서 멀면 퍼 담지 못한다
-    h.at(PILE0.x + 40, PILE0.y, "a");
-    h.hall.scoop("a", true, h.now);
-    h.run(ARENA_SCOOP_MS * 2);
-    expect(h.lastState()!.p[0]).toMatchObject({ am: 0 });
-    h.at(PILE0.x + 10, PILE0.y + 5, "a");
-    h.hall.scoop("a", true, h.now);
-    h.run(50);
-    expect(h.lastState()!.p[0].sc).toBe(1);
-    h.run(ARENA_SCOOP_MS - 100);
-    expect(h.lastState()!.p[0].am).toBe(0);
-    h.run(100);
-    expect(h.lastState()!.p[0].am).toBe(1);
-    h.run(ARENA_SCOOP_MS * 10);
-    expect(h.lastState()!.p[0]).toEqual({ sid: 1, name: "A", tm: 0, hp: 100, am: ARENA_AMMO_MAX });
-    // 걸어 나가면 멈춘다
-    h.throwBall("a", 270);
-    h.hall.scoop("a", true, h.now);
-    h.run(200);
-    h.at(PILE0.x + 60, PILE0.y, "a");
-    h.run(ARENA_SCOOP_MS * 2);
-    expect(h.lastState()!.p[0].am).toBe(ARENA_AMMO_MAX - 1);
-    expect(h.lastState()!.p[0].sc).toBeUndefined();
+    // 예전 상한(5개)을 넘어 열 번 더 — 간격만 지키면 모두 나간다
+    for (let i = 0; i < 10; i++) {
+      h.run(ARENA_THROW_SERVER_CD_MS);
+      h.throwBall("a", 270);
+    }
+    expect(h.of(h.bc, "arBall")).toHaveLength(11);
+    // 상태에 든 눈덩이 수·퍼 담기 표시가 없다
+    expect(h.lastState()!.p[0]).toEqual({ sid: 1, name: "A", tm: 0, hp: 100 });
   });
 
   it("walls break after 3 hits and respawn after 30s (not on a fighter), ramparts never break", async () => {
@@ -563,12 +534,6 @@ describe("arena match", () => {
     h.at(600, 960, "b");
     h.at(452, 900, "a"); // 눈벽 0 (438,864) 아래
     for (let i = 0; i < 3; i++) {
-      if (h.lastState()!.p[0].am === 0) {
-        h.at(PILE0.x, PILE0.y, "a");
-        h.hall.scoop("a", true, h.now);
-        h.run(ARENA_SCOOP_MS + 50);
-        h.at(452, 900, "a");
-      }
       h.throwBall("a", 270);
       h.run(ARENA_THROW_SERVER_CD_MS + 50);
       expect(h.of(h.bc, "arHit").at(-1)).toMatchObject({ k: "w", w: 0 });
@@ -577,10 +542,7 @@ describe("arena match", () => {
     const wr = h.lastState()!.wr[0];
     expect(wr).toBeGreaterThan(h.now);
     // 무너진 자리는 지나간다
-    h.at(PILE0.x, PILE0.y, "a");
-    h.hall.scoop("a", true, h.now);
-    h.run(ARENA_SCOOP_MS * 2 + 50);
-    h.at(452, 900, "a");
+    h.run(ARENA_THROW_SERVER_CD_MS + 50);
     h.throwBall("a", 270);
     h.run(ARENA_BALL_MAX_MS + 100);
     expect(h.of(h.bc, "arHit").at(-1)).toMatchObject({ k: "x" });
@@ -595,9 +557,6 @@ describe("arena match", () => {
     expect(h.lastState()!.w[0]).toBe(3);
     expect(h.lastState()!.wr[0]).toBe(0);
     // 둔덕은 몇 번을 맞아도 막는다
-    h.at(ARENA_PILES[1].x, ARENA_PILES[1].y, "a");
-    h.hall.scoop("a", true, h.now);
-    h.run(ARENA_SCOOP_MS * 5);
     h.at(420, 913, "a");
     for (let i = 0; i < 4; i++) {
       h.throwBall("a", 180);
@@ -608,6 +567,9 @@ describe("arena match", () => {
   });
 
   it("time up: higher team HP wins; tie → sudden death, first hit wins", async () => {
+    // 12/4 한 판 1분 · 서든데스 30초
+    expect(ARENA_ROUND_MS).toBe(60_000);
+    expect(ARENA_SUDDEN_MS).toBe(30_000);
     const h = hallSetup();
     await h.startMatch(["a", "b"]);
     h.run(ARENA_COUNTDOWN_MS);
@@ -860,7 +822,9 @@ describe("arena in ChannelCore", () => {
     const p = core.peer(1)!;
     const moved = Math.hypot(p.x - ARENA_SPAWNS[0][0].x, p.y - ARENA_SPAWNS[0][0].y);
     const rate = ARENA_SPEED * ARENA_SPEED_TOLERANCE;
-    expect(moved).toBeLessThanOrEqual(rate * 0.5 + rate * 1.02 + 1);
+    // 12/4 선수 걸음 = 마을 기본 달리기 (RUN_SPEED × 여유). 틱마다 정수로 반올림되니 몇 px 여유
+    expect(ARENA_SPEED).toBe(RUN_SPEED);
+    expect(moved).toBeLessThanOrEqual(rate * 0.5 + rate * 1.02 + 5);
     expect(moved).toBeGreaterThan(rate * 0.9);
     for (let t = t0 + 1_050; t <= t0 + 8_000; t += 50) core.tick(t);
     expect(core.peer(1)).toMatchObject({ x: ARENA_FIELD.x1, y: ARENA_FIELD.y0 });
@@ -1013,5 +977,37 @@ describe("arena in ChannelCore", () => {
     expect(evOf(a, "arState").at(-1)!.s).toBeNull();
     expect(s.core.tick(9_000)).toBe(false);
     expect(results).toHaveLength(1);
+  });
+  // 12/4 실서버 신고: 게시판 왼쪽 구경 벤치 bX에 앉자마자 일어선다 · [대결 신청]이 아무 반응 없다.
+  // (원인은 배포 사이: v94 화면이 옛 실시간 서버 — bX가 예전 자리 354,990이고 arJoin을 모름 — 에 붙어 있던 몇 분. 코드는 같은 조건을 지키는지 고정한다)
+  it("spectator benches bX/bP/bS: sitting is accepted and never swept/clamped (idle and during a match)", async () => {
+    const seats = ["bX-0", "bX-1", "bP-0", "bP-1", "bS-0", "bS-1"].map((id) => seatById(id)!);
+    for (const st of seats) expect(inArenaFence(st.x, st.y)).toBe(false);
+    for (const during of [false, true]) {
+      const m = during ? await coreMatch() : { ...coreSetup() };
+      const watchers = seats.map((st, i) => {
+        const c = m.join(`w${i}`, { x: st.x, y: st.y + 4 });
+        c.out.length = 0;
+        m.core.message(c, send({ t: "sit", seatId: st.id }), 2_000);
+        return c;
+      });
+      for (let t = 2_050; t <= 6_000; t += 50) m.core.tick(t);
+      watchers.forEach((c, i) => {
+        expect(evOf(c, "seat")).toContainEqual({ t: "seat", seatId: seats[i].id, sid: expect.any(Number) });
+        expect(evOf(c, "seatDenied")).toHaveLength(0);
+        expect(evOf(c, "arPos")).toHaveLength(0);
+      });
+    }
+  });
+
+  it("idle: arJoin right in front of the board (where E opens it) queues you, from a fresh connection too", () => {
+    const s = coreSetup();
+    for (const [i, at] of [{ x: ARENA_BOARD.x, y: ARENA_BOARD.y + 4 }, { x: ARENA_BOARD.x - 40, y: ARENA_BOARD.y - 6 }, { x: ARENA_BOARD.x + 30, y: ARENA_BOARD.y + 6 }].entries()) {
+      const c = s.join(`j${i}`, at);
+      s.core.message(c, send({ t: "arJoin", mode: "1v1" }), 1_000 + i);
+      expect(evOf(c, "arDeny")).toHaveLength(0);
+      expect(evOf(c, "arPos")).toHaveLength(0);
+      if (i === 0) expect(evOf(c, "arBoard").at(-1)).toMatchObject({ q: [{ name: "j0", mode: "1v1" }] });
+    }
   });
 });

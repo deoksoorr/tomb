@@ -1,6 +1,6 @@
 import { ARENA_BALL_RANGE, ARENA_BALL_START, DIR } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
-import { aimEnd, angleGap, autoAim, dirOfAngle, dragAim, DRAG_DEAD_PX, facingAngle } from "./arenaAim";
+import { aimEnd, angleGap, autoAim, dirOfAngle, dragAim, DRAG_DEAD_PX, facingAngle, moveAngle } from "./arenaAim";
 
 // 12/3 눈싸움 배틀존 겨누기 (폰 자동 겨누기·끌어 겨누기, PC 점선)
 
@@ -40,6 +40,16 @@ describe("자동 겨누기 (부채꼴 안 가장 가까운 상대)", () => {
       { sid: 2, x: 10, y: 40 },
     ]);
     expect(r).toEqual({ a: 0, sid: null });
+  });
+  it("12/4 마을 눈싸움처럼 걷는 쪽이 먼저: 걷는 중이면 그 쪽(대각선 포함) 부채꼴, 멈춰 있으면 보는 쪽", () => {
+    expect(moveAngle({ ax: 0, ay: 0 })).toBeNull();
+    expect(moveAngle({ ax: 0.2, ay: 0.1 })).toBeNull();
+    expect(moveAngle({ ax: 1, ay: 0 })).toBe(0);
+    expect(moveAngle({ ax: 0.7, ay: 0.7 })).toBeCloseTo(45);
+    // 보는 쪽은 오른쪽이지만 아래로 걷는 중 → 아래 상대를 겨눈다
+    expect(autoAim(0, 0, DIR.right, [{ sid: 1, x: 0, y: 50 }, { sid: 2, x: 60, y: 0 }], undefined, moveAngle({ ax: 0, ay: 1 })).sid).toBe(1);
+    // 걷는 쪽에 상대가 없으면 걷는 쪽 그대로
+    expect(autoAim(0, 0, DIR.right, [{ sid: 2, x: 60, y: 0 }], undefined, moveAngle({ ax: -1, ay: 0 }))).toEqual({ a: 180, sid: null });
   });
   it("상대가 없으면 보는 쪽", () => {
     expect(autoAim(5, 5, DIR.up, [])).toEqual({ a: 270, sid: null });

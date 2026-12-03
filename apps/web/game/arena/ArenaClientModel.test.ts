@@ -1,6 +1,6 @@
-import { ARENA_FENCE, ARENA_FIELD, ARENA_GATE, ARENA_PILES, ARENA_THROW_CD_MS, type ArenaStateView } from "@tomb/protocol";
+import { ARENA_BOARD, ARENA_FENCE, ARENA_FIELD, ARENA_GATE, ARENA_THROW_CD_MS, seatById, type ArenaStateView } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
-import { aliveEnemies, arenaActive, arenaThrowing, canThrow, checkOk, clampFighter, clockText, fighterOf, keepOut, keepOutHint, mayEnterArena, nearArena, phaseLeft, pileNear, teamOf, type ArenaCheckView } from "./ArenaClientModel";
+import { aliveEnemies, arenaActive, arenaThrowing, canThrow, checkOk, clampFighter, clockText, fighterOf, keepOut, keepOutHint, mayEnterArena, nearArena, phaseLeft, teamOf, type ArenaCheckView } from "./ArenaClientModel";
 
 // 12/3 눈싸움 배틀존 화면 쪽 계산 (서버 arState를 읽기만)
 
@@ -13,8 +13,8 @@ const S = (over: Partial<ArenaStateView> = {}): ArenaStateView => ({
   sc: [0, 0],
   end: 10_000,
   p: [
-    { sid: 1, name: "가", tm: 0, hp: 100, am: 3 },
-    { sid: 2, name: "나", tm: 1, hp: 60, am: 0 },
+    { sid: 1, name: "가", tm: 0, hp: 100 },
+    { sid: 2, name: "나", tm: 1, hp: 60 },
   ],
   w: [3, 3, 3, 3, 3, 3],
   wr: [0, 0, 0, 0, 0, 0],
@@ -53,9 +53,9 @@ describe("선수·팀", () => {
     const s = S({
       mode: "2v2",
       p: [
-        { sid: 1, name: "a", tm: 0, hp: 100, am: 3 },
-        { sid: 2, name: "b", tm: 1, hp: 0, am: 3, out: 1 },
-        { sid: 3, name: "c", tm: 1, hp: 40, am: 3 },
+        { sid: 1, name: "a", tm: 0, hp: 100 },
+        { sid: 2, name: "b", tm: 1, hp: 0, out: 1 },
+        { sid: 3, name: "c", tm: 1, hp: 40 },
       ],
     });
     expect(aliveEnemies(s, 0).map((p) => p.sid)).toEqual([3]);
@@ -63,14 +63,13 @@ describe("선수·팀", () => {
 });
 
 describe("던지기 가능", () => {
-  const me = { sid: 1, name: "가", tm: 0 as const, hp: 100, am: 3 };
-  it("경기 중·쿨타임 끝·눈덩이 있음이면 ok", () => {
+  const me = { sid: 1, name: "가", tm: 0 as const, hp: 100 };
+  it("경기 중·쿨타임 끝이면 ok (12/4 눈덩이 무제한 — 든 수 없음)", () => {
     expect(canThrow(S(), me, -Infinity, 1000)).toBe("ok");
   });
-  it("쿨타임 · 눈덩이 없음 · 경기 아님 · 나가 있음", () => {
+  it("쿨타임 · 경기 아님 · 나가 있음", () => {
     expect(canThrow(S(), me, 1000, 1000 + ARENA_THROW_CD_MS - 1)).toBe("cool");
     expect(canThrow(S(), me, 1000, 1000 + ARENA_THROW_CD_MS)).toBe("ok");
-    expect(canThrow(S(), { ...me, am: 0 }, -Infinity, 0)).toBe("empty");
     expect(canThrow(S({ ph: "count" }), me, -Infinity, 0)).toBe("wait");
     expect(canThrow(S(), { ...me, hp: 0, out: 1 }, -Infinity, 0)).toBe("wait");
     expect(canThrow(S(), null, -Infinity, 0)).toBe("wait");
@@ -78,10 +77,14 @@ describe("던지기 가능", () => {
 });
 
 describe("자리", () => {
-  it("눈 더미 가까이 (퍼 담기 거리)", () => {
-    const p = ARENA_PILES[4];
-    expect(pileNear(p.x + 10, p.y)).toBe(4);
-    expect(pileNear(p.x + 40, p.y)).toBe(-1);
+  it("12/4 구경 벤치 bX·bP·bS 자리와 게시판 앞은 울타리 밖 — 앉아 있거나 서 있어도 밀어내지 않는다", () => {
+    for (const id of ["bX-0", "bX-1", "bP-0", "bP-1", "bS-0", "bS-1"]) {
+      const st = seatById(id)!;
+      expect(keepOut(st.x, st.y, st.x, st.y)).toBeNull();
+      // 벤치 앞에 섰다가 앉는 걸음 (아래 → 자리)
+      expect(keepOut(st.x, st.y, st.x, st.y + 10)).toBeNull();
+    }
+    for (const [x, y] of [[ARENA_BOARD.x, ARENA_BOARD.y + 4], [ARENA_BOARD.x - 30, ARENA_FENCE.y0 - 3]]) expect(keepOut(x, y, x, y)).toBeNull();
   });
   it("경기장 둘레", () => {
     expect(nearArena(524, 900)).toBe(true);
