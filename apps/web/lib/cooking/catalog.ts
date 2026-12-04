@@ -35,9 +35,15 @@ export const GREAT_SERVINGS = 2;
 /** 요리 칸: 채집 가방(500)과 따로. 종류당 20개, 전체 100개 */
 export const FOOD_STACK_MAX = 20;
 export const FOOD_TOTAL_MAX = 100;
-/** 판매가 = 재료 판매가 합 × 1.1 ÷ 성공 확률. 탄 요리는 1P */
+/** 판매가 = 재료 판매가 합 × 1.1 ÷ 성공 확률. 12/4 탄 요리는 그 요리 판매가의 BURNT_SHARE(최소 1P), 탄 코스·정체불명 죽은 고정값 */
 export const FOOD_SELL_MARKUP = 1.1;
 export const BURNT_PRICE = 1;
+/** 12/4 운영자 「실패해도 최소값은 보장」: 탄 요리 = 그 요리 판매가(칭호·버프 전)의 50% */
+export const BURNT_SHARE = 0.5;
+/** 12/4 탄 코스 (코스 10개가 같은 칸을 쓴다): 가장 싼 코스(84P)의 절반쯤 */
+export const COURSE_BURNT_PRICE = 40;
+/** 12/4 정체불명 죽 (아무 재료로나 나오니 고정값). 운영자 20P: 가장 싼 재료 둘(4P)로 만들어도 재료가 개당 10P — 중간값 물고기(14P)보다 낮게 */
+export const MYSTERY_PRICE = 20;
 
 // ── 요리하는 곳 ──
 
@@ -609,9 +615,15 @@ export function ingredientPrice(ing: Ingredient): number {
   return prices.length ? Math.min(...prices) : 0;
 }
 
-/** 요리 한 개 판매가 (칭호·버프 전): 재료 판매가 × 넣는 수의 합 × 1.1 ÷ 성공 확률 (반올림). 탄 요리 1P */
+/** 요리 한 개 판매가 (칭호·버프 전): 재료 판매가 × 넣는 수의 합 × 1.1 ÷ 성공 확률 (반올림). 탄 요리는 그 요리의 절반 */
 export function foodBasePrice(foodId: string): number {
-  if (isBurntId(foodId)) return BURNT_PRICE;
+  // 12/4 정체불명 죽은 0P라 팔리지 않았다 → 고정값. 탄 코스도 고정값, 탄 요리는 원래 요리 판매가의 절반
+  if (foodId === MYSTERY_FOOD) return MYSTERY_PRICE;
+  if (foodId === COURSE_BURNT) return COURSE_BURNT_PRICE;
+  if (isBurntId(foodId)) {
+    const src = recipeOfFood(foodId);
+    return src ? Math.max(BURNT_PRICE, Math.round(foodBasePrice(src.id) * BURNT_SHARE)) : BURNT_PRICE;
+  }
   // 12/3 코스: 들어간 요리 판매가(칭호·버프 전) 합 × 1.1
   const c = courseById(foodId);
   if (c) return Math.round(c.parts.reduce((n, id) => n + foodBasePrice(id), 0) * COURSE_MARKUP);

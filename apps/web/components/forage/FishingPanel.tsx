@@ -44,9 +44,12 @@ export default function FishingPanel({
   onCatch,
   onSunken,
   onLeave,
+  adopt = false,
 }: {
   spot: string;
   water: FishWater;
+  /** 12/5 들어오고 처음 앉은 자리: 지난 화면에서 켜 둔 자동 낚시가 남아 있으면 같은 자리면 이어받고, 다른 자리면 정산하고 끈다 (ForageLayer) */
+  adopt?: boolean;
   onCatch: (r: CatchResult) => void;
   /** 물에 빠진 꾸미기를 건졌을 때 (11/28 기간제) */
   onSunken: (c: SunkenCatch) => void;
@@ -68,7 +71,8 @@ export default function FishingPanel({
   const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // 자동 낚시: 상태(서버가 준 값)와 다음 찌 올리기 예상 시각(performance.now 기준, 보이는 동안 표시용)
   const [auto, setAuto] = useState<AutoFishStatus | null>(null);
-  const [autoBusy, setAutoBusy] = useState(false);
+  // 12/5 이어받기(adopt) 확인 중엔 켜기를 잠깐 막는다
+  const [autoBusy, setAutoBusy] = useState(adopt);
   const autoRef = useRef<AutoFishStatus | null>(null);
   /** 11/28 이번에 켠 자동 낚시로 낚은 수 (끝날 때 「자동 낚시 끝. N마리 낚았어요.」) — 정산 응답마다 더한다 */
   const autoCaught = useRef(0);
@@ -254,6 +258,52 @@ export default function FishingPanel({
       .finally(() => setAutoBusy(false));
   }
 
+  // 12/5 새로고침·앱 전환 뒤 같은 자리로 되살아났다: 켜 둔 자동 낚시를 이어받는다 (예전엔 들어오자마자 꺼서 폰 좌대 낚시가 앱을 다녀올 때마다 꺼졌다)
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!adopt) return;
+    forageApi
+      .autoSync()
+      .then((r) => {
+        // 이어받기 전에 창이 닫혔다 (일어남·장면 떠남) → 남은 세션은 끈다 (닫힐 때 끄는 것은 이어받은 뒤에만 — 아래 정리)
+        if (!mounted.current) {
+          if (r.auto) void forageApi.autoStop().catch(() => undefined);
+          return;
+        }
+        if (r.auto && r.auto.spot === spot) {
+          applyAuto(r);
+          go("ready");
+          rod("wait");
+          setUnfold(false);
+          setMsg({ text: "자동 낚시 중… 움직이거나 일어나면 꺼져요", tone: "good" });
+          return;
+        }
+        forageStore.set(r.state);
+        toastAutoCatch(r);
+        // 다른 자리에서 켜 둔 것: 정산하고 끈다
+        if (r.auto)
+          return forageApi
+            .autoStop()
+            .then((x) => {
+              forageStore.set(x.state);
+              toastAutoCatch(x);
+            })
+            .catch(() => undefined);
+      })
+      .catch(() => {
+        // 이어받지 못했다 — [자동 낚시 켜기]로 다시 (켤 때 남은 세션은 서버가 정산한다)
+      })
+      .finally(() => mounted.current && setAutoBusy(false));
+    // 처음 한 번만 (applyAuto는 ref·setter만 쓴다)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /** 정산 한 번 (실패하면 다음 주기에 다시) */
   function syncAuto() {
     return forageApi
@@ -295,16 +345,12 @@ export default function FishingPanel({
         void sync();
       }
     });
-    // 탭·창을 닫으면 끈다 (응답은 못 받는다 — 다음에 들어오면 ForageLayer가 남은 세션을 정산한다)
-    const onHide = (e: PageTransitionEvent) => {
-      if (!e.persisted && autoRef.current) forageApi.autoStopBeacon();
-    };
-    window.addEventListener("pagehide", onHide);
+    // 12/5 탭을 닫거나 새로고침해도 여기서는 끄지 않는다: 같은 자리로 되살아나면 이어받고(adopt), 아니면 다음에 들어올 때 ForageLayer가 정산하고 끈다.
+    // 끊긴 동안은 서버가 세지 않는다 (접속해 있던 시간만 — lib/forage/autoSpot·service beatAutoFishAt)
     return () => {
       clearInterval(timer);
       clearInterval(tick);
       offBg();
-      window.removeEventListener("pagehide", onHide);
     };
     // applyAuto는 ref·setter만 쓴다
     // eslint-disable-next-line react-hooks/exhaustive-deps

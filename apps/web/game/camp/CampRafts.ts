@@ -79,6 +79,8 @@ export class CampRafts {
   /** 좌대 입장권을 파는 서버인지 (상태를 한 번이라도 받았으면) — 아니면 아무것도 막지 않는다 */
   private enabled = false;
   private mine: RaftMine | null = null;
+  /** 12/5 내 입장권 상태를 웹에서 한 번이라도 받았는지 (좌석표 board만 먼저 오면 mine이 비어 있다 — 그동안 낚시 자리를 막지 않는다) */
+  private mineKnown = false;
   private dayLeftMin = 0;
   /** 서버 시각 - 화면 시각 */
   private offset = 0;
@@ -171,6 +173,7 @@ export class CampRafts {
     const ch = this.d.net().channel;
     if (ch !== null && st.ch !== ch) return;
     this.enabled = true;
+    this.mineKnown = true;
     this.offset = st.now - Date.now();
     this.mine = st.mine && st.mine.ch === st.ch ? st.mine : null;
     this.dayLeftMin = st.dayLeftMin;
@@ -203,6 +206,8 @@ export class CampRafts {
 
   /** 좌대 낚시 자리를 못 쓰는 까닭 (Foraging blocked) */
   spotBlocked(spotId: string): string | null {
+    // 12/5 새로고침·다시 접속으로 좌대 자리에 되살아난 직후: 입장권을 아직 못 받았으면 막지 않는다 (받고 나서 없으면 그때 일어난다 — 서버도 따로 판정)
+    if (!this.mineKnown) return null;
     const n = campRaftOfSpot(spotId);
     return n !== null && !this.canEnter(n) ? `입장권이 있어야 ${n}번 좌대에서 낚시할 수 있어요.` : null;
   }

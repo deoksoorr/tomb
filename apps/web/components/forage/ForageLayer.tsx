@@ -48,6 +48,9 @@ type InsectDone = { result: BugsResult; aborted: boolean; items: CatchResult[] |
 /** 잡은 것 카드. cosmetic이면 물에 빠진 꾸미기 (11/28 기간제 — days) */
 type Card = { item: CatchResult; more: number; cosmetic?: SunkenCatch };
 
+/** 12/5 들어온 뒤 이만큼 낚시 자리로 되살아나지 않으면 남은 자동 세션을 끈다 (폰: 마을 화면 → 서버 맵 따라가기 → 장면 만들기까지) */
+const LEFTOVER_STOP_MS = 25_000;
+
 const NEUTRAL = { str: 0, agi: 0, vit: 0, int: 0, dex: 0, luk: 0 };
 const NO_EQUIP = { weapon: null, armor: null, head: null, acc1: null, acc2: null };
 
@@ -86,25 +89,44 @@ export default function ForageLayer() {
   const closeInsectDone = useCallback(() => setInsectDone(null), []);
   const cardTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef(false);
+  /** 12/5 들어온 직전 남은 자동 세션 끄기 (낚시·일터 자리에 앉으면 그 창이 대신 맡는다) */
+  const leftover = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 남은 세션을 낚시 창이 이어받을지 (들어오고 처음 앉은 낚시 자리만) */
+  const [adopt, setAdopt] = useState(false);
+  const takeLeftover = () => {
+    if (!leftover.current) return false;
+    clearTimeout(leftover.current);
+    leftover.current = null;
+    return true;
+  };
 
   // 처음: 내 가방·도감·피어 있는 지점
   useEffect(() => {
     void forageStore.refresh();
     // 12/1 걸린 요리 버프 (이동 속도 버프 등 — 게임에 sticky로 알린다, lib/cooking/client)
     void cookApi.state().catch(() => {});
-    // 지난번에 자동 낚시를 켠 채 떠났으면 접속해 있던 동안 낚은 것을 정산하고 끈다 (지금은 앉아 있지 않으니)
-    forageApi
-      .autoStop()
-      .then((r) => {
-        if (!r.items.length && !r.gear.length && !r.raftGear?.length) return;
-        forageStore.set(r.state);
-        // 꾸미기를 받았으면 내 정보도 새로 (toastAutoCatch → refreshCosmetics)
-        toastAutoCatch(r);
-      })
-      .catch(() => {
-        // 다음 입장 때 다시
-      });
-    return () => forageStore.stop();
+    // 지난번에 자동 낚시를 켠 채 떠났으면 접속해 있던 동안 낚은 것을 정산하고 끈다.
+    // 12/5 바로 끄지 않고 잠깐 기다린다: 새로고침·앱 전환 뒤 그 낚시 자리(좌대)로 되살아나면 낚시 창이 이어받는다 (FishingPanel adopt).
+    // 예전엔 여기서 바로 꺼서 폰에서 앱을 다녀올 때마다 좌대 자동 낚시가 꺼졌다 (접속 기록 「직접 끔」). 서버는 접속해 있던 시간만 센다
+    leftover.current = setTimeout(() => {
+      leftover.current = null;
+      forageApi
+        .autoStop()
+        .then((r) => {
+          if (!r.items.length && !r.gear.length && !r.raftGear?.length) return;
+          forageStore.set(r.state);
+          // 꾸미기를 받았으면 내 정보도 새로 (toastAutoCatch → refreshCosmetics)
+          toastAutoCatch(r);
+        })
+        .catch(() => {
+          // 다음 입장 때 다시
+        });
+    }, LEFTOVER_STOP_MS);
+    return () => {
+      if (leftover.current) clearTimeout(leftover.current);
+      leftover.current = null;
+      forageStore.stop();
+    };
   }, []);
 
   function showCard(items: CatchResult[]) {
@@ -146,10 +168,13 @@ export default function ForageLayer() {
     if (u.kind === "fish") {
       setNpc(null);
       setWork(null);
+      setAdopt(takeLeftover());
       setFishing({ spot: u.spot, water: u.water });
     } else if (u.kind === "work") {
       setNpc(null);
       setFishing(null);
+      // 일터 창은 서자마자 켠다 (켤 때 남은 세션을 서버가 정산한다)
+      takeLeftover();
       setWork(u.spot);
     } else if (u.kind === "npc") setNpc(u.npc);
     else if (u.kind === "board") {
@@ -236,6 +261,7 @@ export default function ForageLayer() {
           key={fishing.spot}
           spot={fishing.spot}
           water={fishing.water}
+          adopt={adopt}
           onCatch={(r) => showCard([r])}
           onSunken={(c) => {
             // 꾸미기가 늘었다 → 내 정보는 낚시 창이 새로 받는다 (autoToast refreshCosmetics — 직접·자동 모두)

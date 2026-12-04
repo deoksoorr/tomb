@@ -88,11 +88,11 @@ describe("코스 버프", () => {
     expect(buffDurationMs("c_sparkle", NO_COOK_PERK)).toBe(67.5 * MIN);
   });
 
-  it("탄 코스: 얼굴 그을음 10분, 1P", () => {
+  it("탄 코스: 얼굴 그을음 10분, 12/4 40P 고정", () => {
     expect(buffsOfFood(COURSE_BURNT)).toEqual([SOOT_BUFF]);
     expect(buffDurationMs(COURSE_BURNT, NO_COOK_PERK)).toBe(10 * MIN);
-    expect(foodBasePrice(COURSE_BURNT)).toBe(1);
-    expect(foodSellPrice(COURSE_BURNT, 0.1, 0.1)).toBe(1);
+    expect(foodBasePrice(COURSE_BURNT)).toBe(40);
+    expect(foodSellPrice(COURSE_BURNT, 0.1, 0.1)).toBe(40);
   });
 });
 

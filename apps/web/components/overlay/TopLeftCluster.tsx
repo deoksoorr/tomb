@@ -8,7 +8,7 @@ import styles from "./TopLeftCluster.module.css";
 /**
  * 11/22 터치 화면(폰·태블릿) 왼쪽 위 칩 묶음. 12/01 운영자 「상단 레이아웃이 깔끔해야 한다」 → 칩 줄 하나로:
  *  - 위 가장자리 바 바로 아래 한 줄(높이 고정 --strip-h). 넘치면 줄바꿈 없이 옆으로 밀어 본다 (가로 스크롤)
- *  - 칩 순서: 12/3 눈싸움 점수(경기 중) · 소식 · 할 일 · +10P · 2배 · 긴급 · 자동 낚시/채집 · 냄비 · 물때 · 과자
+ *  - 칩 순서: 12/5 자동 낚시/채집(맨 앞 — [끄기]가 늘 보이게) · 12/3 눈싸움 점수(경기 중) · 소식 · 할 일 · +10P · 2배 · 긴급 · 냄비 · 물때 · 과자
  *  - 칩을 누르면 펼치는 것(소식 목록·긴급 막대·냄비 목록)은 칩 줄 바로 아래 한 칸(pop)에 하나만 (TopLeftPop, useTopPop)
  *  - 칩은 각자 자리에서 그리고(상태·동작 그대로), 이 상자로 포털만 한다. 데스크톱은 상자가 없어 예전 자리 그대로
  *  - 상자 맨 아래 y를 --tl-bottom(문서 루트)으로 알린다 → 그 아래 놓이는 것이 칩을 가리지 않는다
@@ -123,7 +123,12 @@ export function TopLeftCluster({ setStrip, setPop, hide, dim }: { setStrip: (el:
   const [strip, setStripEl] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!strip) return;
+    let fish = false;
     const put = () => {
+      // 12/5 자동 낚시·채집 칩이 새로 붙으면(맨 앞) 칩 줄을 처음으로 — 옆으로 밀어 둔 채면 [끄기]가 밖에 있다
+      const hasFish = !!strip.querySelector('[data-tl="fish"]');
+      if (hasFish && !fish && strip.scrollLeft > 0) strip.scrollTo({ left: 0 });
+      fish = hasFish;
       const more = strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 2;
       if (more) strip.setAttribute("data-more", "");
       else strip.removeAttribute("data-more");

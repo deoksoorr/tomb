@@ -133,25 +133,29 @@ describe("요리 카탈로그 (1차 55개 + 12/3 2차 45개)", () => {
     // 레시피마다 요리·탄 요리 + 정체불명 죽
     expect(FOOD_IDS.filter((id) => !id.startsWith("c_") && id !== "x_course")).toHaveLength(201);
     expect(foodName(MYSTERY_FOOD)).toBe("정체불명 죽");
-    expect(foodBasePrice(MYSTERY_FOOD)).toBe(1);
+    expect(foodBasePrice(MYSTERY_FOOD)).toBe(20);
     expect(buffsOfFood(MYSTERY_FOOD)).toEqual(["color.sick"]);
     expect(buffDurationMs(MYSTERY_FOOD, NO_COOK_PERK)).toBe(30 * MIN);
   });
 });
 
 describe("판매가", () => {
-  it("재료 판매가 × 넣는 수의 합 × 1.1 ÷ 성공 확률 (반올림), 탄 요리 1P", () => {
+  it("재료 판매가 × 넣는 수의 합 × 1.1 ÷ 성공 확률 (반올림), 12/4 탄 요리는 그 절반", () => {
     const sp = (id: string) => gradedPrice(speciesById(id)!, 0);
     // 12/2 확률 고정 90/75/55% → 값도 그 확률로 나눈다
     expect(foodBasePrice("r_chubfry")).toBe(Math.round(((sp("f_chub") * 3 + sp("o_seasalt")) * 1.1) / 0.9));
     expect(foodBasePrice("r_bollakgrill")).toBe(Math.round(((sp("f_bollak") * 3 + sp("h_bellflower") * 2 + sp("o_seasalt")) * 1.1) / 0.75));
     expect(foodBasePrice("r_songigrill")).toBe(Math.round(((sp("h_songi") + sp("o_seasalt") * 3 + sp("o_coal") * 2) * 1.1) / 0.55));
-    expect(foodBasePrice("x_songigrill")).toBe(1);
+    expect(foodBasePrice("x_songigrill")).toBe(Math.round(foodBasePrice("r_songigrill") * 0.5));
+    // 아주 싼 요리라도 탄 요리는 최소 1P
+    expect(Math.min(...RECIPES.map((r) => foodBasePrice(burntIdOf(r.id))))).toBeGreaterThanOrEqual(1);
   });
-  it("별 셋 주방장 +10% · 상점 판매가 버프 +10%는 곱하고, 탄 요리는 그대로 1P", () => {
+  it("별 셋 주방장 +10% · 상점 판매가 버프 +10%는 곱하고, 탄 요리·정체불명 죽은 그대로", () => {
     const base = foodBasePrice("r_songigrill");
     expect(foodSellPrice("r_songigrill", 0.1, 0.1)).toBe(Math.round(base * 1.1 * 1.1));
-    expect(foodSellPrice("x_songigrill", 0.1, 0.1)).toBe(1);
+    expect(foodSellPrice("x_songigrill", 0.1, 0.1)).toBe(foodBasePrice("x_songigrill"));
+    // 12/4 정체불명 죽 20P (칭호·버프 곱 없음)
+    expect(foodSellPrice("x_mystery", 0.1, 0.1)).toBe(20);
   });
 });
 

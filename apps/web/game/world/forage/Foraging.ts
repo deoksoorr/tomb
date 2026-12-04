@@ -104,6 +104,8 @@ export class Foraging {
   private readonly override: AmbienceOverride;
   private night = false;
   private serverKnows = false;
+  /** 12/5 이 장면의 첫 입장 정보를 아직 받지 않았다 (새로고침·앱 전환 뒤 낚시 자리 위로 되살아났는지 그때 한 번 본다 — resumeOnSpot) */
+  private firstWelcome = true;
   private readonly npcImgs: { npc: Npc; img: Phaser.GameObjects.Image; label: Phaser.GameObjects.BitmapText; title: Phaser.GameObjects.BitmapText; stall: Phaser.GameObjects.Image; sign?: Phaser.GameObjects.BitmapText }[] = [];
   /** 이 맵에 서 있는 NPC */
   private readonly npcs: readonly Npc[];
@@ -347,10 +349,11 @@ export class Foraging {
     }
   }
 
-  private sitAt(id: string): void {
+  /** restore: 새로고침·다시 접속으로 그 자리에 되살아났다 (좌대 입장권은 아직 못 받았을 수 있어 막지 않는다 — 서버가 켜기를 판정) */
+  private sitAt(id: string, restore = false): void {
     const spot = this.spotById(id);
     if (!spot) return;
-    const why = this.d.blocked?.(spot);
+    const why = restore ? null : this.d.blocked?.(spot);
     if (why) {
       this.d.toast(why);
       return;
@@ -450,8 +453,25 @@ export class Foraging {
       if (owner === undefined) this.d.net().sit(f.id);
       else if (owner !== m.sid) this.lost();
     }
+    const first = this.firstWelcome;
+    this.firstWelcome = false;
+    if (first && !f && this.serverKnows) this.resumeOnSpot(m);
     this.syncRods();
     this.rebuildItems();
+  }
+
+  /**
+   * 12/5 새로고침·앱 전환 뒤 다시 붙었는데(되살린 자리·서버가 아는 자리를 따라감) 낚시 자리(좌대 포함) 바로 위다 → 방금 앉은 것처럼 낚시 창을 다시 연다.
+   * 앉은 채 되살아나도 창이 없으면 누를 게 없었다 (폰 좌대: 자동 낚시 켜기·일어나기가 안 보임). 켜 둔 자동 낚시는 창이 이어받는다 (FishingPanel adopt)
+   */
+  private resumeOnSpot(m: WelcomeMsg): void {
+    const pl = this.d.player();
+    if (pl.inBoat || pl.anchored) return;
+    const spot = this.spots.find((s) => Math.abs(s.x - pl.x) <= 1.5 && Math.abs(s.y - pl.y) <= 1.5);
+    if (!spot) return;
+    const owner = m.seats[spot.id];
+    if (owner !== undefined && owner !== m.sid) return;
+    this.sitAt(spot.id, true);
   }
 
   seatChanged(seatId: string, sid: Sid | null): void {

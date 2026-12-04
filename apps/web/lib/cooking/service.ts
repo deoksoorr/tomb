@@ -269,7 +269,7 @@ export async function eat(acct: string, food: string, now = Date.now(), store: C
 
 /**
  * 요리 팔기 (어느 상인이든 같은 값 — 서버는 위치를 모른다, 채집물 팔기와 같은 이유). 포인트 항목은 "cook" (lib/economy — 포인트 이벤트로 고를 수 있다).
- * 값 = 요리 판매가 (칭호 「별 셋 주방장」 +10%, 상점 판매가 버프 +10% 곱) — 탄 요리는 1P. 비싼 것부터 지갑 여유 안에서만 판다
+ * 값 = 요리 판매가 (칭호 「별 셋 주방장」 +10%, 상점 판매가 버프 +10% 곱) — 탄 요리·탄 코스·정체불명 죽은 칭호·버프 없이 그 값 그대로. 비싼 것부터 지갑 여유 안에서만 판다
  */
 export async function sellFood(acct: string, want: Record<string, number>, ipHash: string, now = Date.now(), store: CookStore = cookStore()): Promise<FoodSellResponse> {
   const day = kstDay(now);

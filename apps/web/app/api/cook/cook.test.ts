@@ -307,14 +307,14 @@ describe("12/2 같은 요리 경험치는 하루 5번까지", () => {
 });
 
 describe("팔기 (/api/cook/sell)", () => {
-  it("판매가 = 재료 판매가 합 × 1.1 ÷ 성공 확률, 탄 요리 1P — 포인트 항목 cook", async () => {
+  it("판매가 = 재료 판매가 합 × 1.1 ÷ 성공 확률, 탄 요리는 그 절반 — 포인트 항목 cook", async () => {
     const v = await newVisitor();
     await cookStore().restoreFood(v.id, { r_chubfry: 2, r_songigrill: 1, x_songigrill: 3 }, FOOD_STACK_MAX);
     const before = await points(v);
     const res = await sell.POST(call("/api/cook/sell", v, { items: { r_chubfry: 2, r_songigrill: 1, x_songigrill: 3 } }));
     expect(res.status).toBe(200);
     const r = await body<FoodSellResponse>(res);
-    const expected = foodBasePrice("r_chubfry") * 2 + foodBasePrice("r_songigrill") + 3;
+    const expected = foodBasePrice("r_chubfry") * 2 + foodBasePrice("r_songigrill") + foodBasePrice("x_songigrill") * 3;
     expect(r).toMatchObject({ sold: { r_chubfry: 2, r_songigrill: 1, x_songigrill: 3 }, earned: expected, capped: false });
     expect(r.state.food).toEqual({});
     expect(r.me.points - before).toBe(expected);
