@@ -538,7 +538,7 @@ export default function CookPanel({ where, onClose, onCompact }: { where: CookWh
           )}
           {shown.length === 0 && <li className={styles.empty}>{filter === "ready" ? "바로 만들 수 있는 요리가 없어요." : "레시피가 없어요."}</li>}
         </ul>
-        <p className={styles.foot}>고급·희귀 레시피는 조합을 찾으면 열려요.</p>
+        <p className={styles.foot}>고급·희귀·전설은 처음 만들면 레시피가 다 열려요.</p>
       </section>
 
       {picker !== null && <Picker left={left} onPick={(id) => put(picker, id)} onClose={() => setPicker(null)} />}

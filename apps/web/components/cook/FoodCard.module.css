@@ -183,7 +183,7 @@ button.card:hover {
 /* 거르기 칩 (전체 · 바로 가능 · 기본 · 고급 · 희귀) */
 .filters {
   display: flex;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -194,10 +194,13 @@ button.card:hover {
 }
 
 .filter {
-  flex: none;
-  min-height: 30px;
-  padding: 2px 8px;
-  font-size: 12px;
+  /* 12/4 여섯 칸이 창 너비 안에 다 들어가게 (전설 칸이 잘렸다): 글자를 줄이고 칸끼리 너비를 나눠 쓴다 */
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 28px;
+  padding: 2px 4px;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .filter[aria-pressed="true"] {
@@ -206,9 +209,9 @@ button.card:hover {
 }
 
 .filter > small {
-  margin-left: 3px;
+  margin-left: 2px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10px;
 }
 
 /* 요리 창 레시피 북 카드: 이름 / 재료·등급 성공률 (그림 옆), 효과 칩·한 줄 설명은 카드 너비 전체 */
@@ -282,8 +285,9 @@ button.card:hover {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 12px;
-  line-height: 1.45;
+  /* 12/4 카드 안 재료 힌트가 길어 두세 줄로 넘쳤다: 한 단계 작게 */
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 /* 글처럼 이어 쓰고, 넘치면 둘째 줄부터 조금 들여 쓴다 (맵·곳 글이 길어도 줄 수가 적게) */
