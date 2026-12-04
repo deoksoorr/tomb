@@ -148,11 +148,13 @@ describe(`사냥터 서비스 (${redisEnv ? "redis" : "memory"})`, () => {
   it("판 끝내기: 티켓 재사용 409, 11/19 예전 하루 한도(1200)를 넘어도 계속 받는다", async () => {
     const a = acct();
     const cap = 1200;
-    // 판을 30번 넘게 2분 간격으로 돌리므로 자정 직전에 돌리면 하루가 바뀐다 → 한낮(한국 시간 12시)에 고정
+    // 12/4 한 판에 1업(HUNT_LEVEL_SHARE 1)이라 같은 사냥터를 61판 돌리면 적정 레벨(+10)을 넘어 포인트가 막힌다 →
+    // 오늘 이미 예전 한도만큼 받은 것으로 두고 몇 판만 돌린다
     let now = Date.parse("2026-03-10T03:00:00Z");
+    await getRpgStore().addDaily(a, kstDay(now), { points: cap });
     let total = 0;
     let last = { points: -1, capped: false };
-    for (let i = 0; i < cap / 20 + 1; i++) {
+    for (let i = 0; i < 3; i++) {
       const run = await startRun(a, "hunt", "easy", now);
       const plan = huntPlan(run.seed, "easy");
       const kills: Record<string, number> = {};
@@ -164,10 +166,10 @@ describe(`사냥터 서비스 (${redisEnv ? "redis" : "memory"})`, () => {
       if (i === 0) await expect(finishRun(a, run.ticket, result, `ip-${a}`, now + 122_000)).rejects.toMatchObject({ code: "TICKET_USED" });
       now += 130_000;
     }
-    expect(total).toBe(cap + 20);
+    expect(total).toBe(60);
     expect(last).toEqual({ points: 20, capped: false });
-    expect((await getRpgStore().daily(a, kstDay(now))).points).toBe(cap + 20);
+    expect((await getRpgStore().daily(a, kstDay(now))).points).toBe(cap + 60);
     // 11/20 판 수 누적 (관리자 유저 상세): 쉬움 첫 사냥터에 끝낸 판·깬 판
-    expect((await getRpgStore().get(a)).hz?.["meeting-room"]).toEqual([cap / 20 + 1, cap / 20 + 1]);
+    expect((await getRpgStore().get(a)).hz?.["meeting-room"]).toEqual([3, 3]);
   });
 });

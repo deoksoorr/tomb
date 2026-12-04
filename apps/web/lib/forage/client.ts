@@ -1,5 +1,6 @@
 import { request } from "../api";
 import type { BugsResult } from "../rpg/types";
+import type { StaffDexView } from "../staffDex";
 import type { DexCat, NpcId } from "./catalog";
 import type {
   AutoFishResponse,
@@ -42,4 +43,6 @@ export const forageApi = {
   /** 게임 안에서 누른 사람 (채널·방 + sid). 계정은 서버가 푼다 */
   dexOfPeer: (peer: DexPeer) => request<PublicDex>("/api/forage/dex/peer", post(peer)),
   dexOf: (accountId: string) => request<PublicDex>(`/api/forage/dex/${encodeURIComponent(accountId)}`, { cache: "no-store" }),
+  /** 12/4 운영자만: 남의 도감 나머지 (보상 진행·요리·이야기 — 서버가 운영자인지 본다) */
+  staffDex: (who: { accountId: string } | DexPeer) => request<StaffDexView>("/api/staff/dex", post(who)),
 };

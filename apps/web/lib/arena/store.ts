@@ -114,6 +114,8 @@ export interface ArenaStore {
   unlock(week: string): Promise<void>;
   /** 개발 전용: 가입 시각 바꾸기 */
   devAge(acct: string, createdAt: number): Promise<void>;
+  /** 12/4 관리자: 그 주 랭킹에서 뺀다 (점검 계정 — 승·패 기록·포인트는 그대로). 있었으면 true */
+  unrank(week: string, acct: string): Promise<boolean>;
 }
 
 /** 판 기록 JSON 앞부분 (pay·esc는 저장소가 붙인다 — 끝 「}」를 뺀 것) */
@@ -359,6 +361,10 @@ export class MemoryArena implements ArenaStore {
   }
   async devAge(acct: string, createdAt: number) {
     this.acc().arenaDevAge(acct, createdAt);
+  }
+  async unrank(week: string, acct: string) {
+    this.weekLoss.get(week)?.delete(acct);
+    return this.weeks.get(week)?.delete(acct) ?? false;
   }
 }
 
@@ -710,6 +716,10 @@ export class RedisArena implements ArenaStore {
   }
   async devAge(acct: string, createdAt: number) {
     await this.redis.hset(K.acct(acct), { createdAt: String(createdAt) });
+  }
+  async unrank(week: string, acct: string) {
+    const [n] = await Promise.all([this.redis.zrem(arenaKeys.week(week), acct), this.redis.hdel(arenaKeys.weekLoss(week), acct)]);
+    return Number(n) > 0;
   }
 }
 

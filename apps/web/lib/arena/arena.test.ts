@@ -31,7 +31,7 @@ import {
   weekLabel,
   winTitleCrossed,
 } from "./rules";
-import { arenaAdmin, arenaHolders, arenaMe, arenaRank, arenaResult, arenaStart, resetArenaMemo, settleArenaWeek, sweepArenaEscrows } from "./service";
+import { arenaAdmin, arenaHolders, arenaMe, arenaRank, arenaResult, arenaStart, arenaUnrank, resetArenaMemo, settleArenaWeek, sweepArenaEscrows } from "./service";
 import { getArenaStore, MemoryArena } from "./store";
 import * as internalRoute from "@/app/api/internal/arena/route";
 import * as meRoute from "@/app/api/arena/me/route";
@@ -322,6 +322,22 @@ describe("주간 랭킹·정리", () => {
     expect(last.me).toBeNull();
     forgetTitles(a);
     expect((await titleStatus(a, after + 4)).earned).toContain("t_arenaW1");
+  });
+  it("관리자 랭킹 빼기 (점검 계정): 그 주 랭킹에서만 빠지고 다른 사람은 그대로", async () => {
+    const W2 = "20270111";
+    const at2 = weekStartMs(W2) + 3_600_000;
+    resetArenaMemo();
+    const [t, e, d] = await Promise.all([account(0), account(0), account(0)]);
+    await arenaResult(resultBody(startBody([t], [d]), 0), at2);
+    await arenaResult(resultBody(startBody([e], [d]), 0), at2 + 1);
+    expect((await arenaRank(t, at2 + 10)).me).toEqual({ rank: 1, wins: 1 });
+    expect(await arenaUnrank(t, at2 + 20)).toBe(true);
+    expect(await arenaUnrank(t, at2 + 21)).toBe(false);
+    resetArenaMemo();
+    const rk = await arenaRank(t, at2 + 30);
+    expect(rk.me).toEqual({ rank: null, wins: 0 });
+    expect(rk.top.map((r) => r.wins)).toEqual([1]);
+    expect((await arenaRank(e, at2 + 31)).me).toEqual({ rank: 1, wins: 1 });
   });
   it("마감 전·첫 주 전은 정리하지 않는다", async () => {
     expect(await settleArenaWeek(W, weekEndMs(W) - 1)).toBeNull();

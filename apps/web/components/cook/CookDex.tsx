@@ -6,18 +6,20 @@ import { foodSilhouetteUrl } from "@/game/sprites/foodArt";
 import { COOK_GRADE_LABEL, COOK_GRADES, COOK_TITLES, COOK_XP_DAILY_PER_RECIPE, cookPerkOf, cookPerkText, type CookGrade, type CookTitle } from "@/lib/cooking/catalog";
 import { madeKinds } from "@/lib/cooking/rules";
 import { buffNamesText, descOf } from "@/lib/cooking/copy";
-import { bookEntries, foundCount, pct, recipeIngText, titleProgress } from "@/lib/cooking/view";
+import { bookEntries, foundCount, knownIngLines, pct, titleProgress } from "@/lib/cooking/view";
 import { useMe } from "@/lib/hooks/useMe";
 import { titleOfLook } from "@tomb/protocol";
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import s from "../forage/forage.module.css";
 import FoodIcon from "./FoodIcon";
+import IngLines from "./IngLines";
 import { cookStore, useCook } from "./cookStore";
 import c from "./CookDex.module.css";
 
 // 12/1 도감 [요리] 칸 (시안 2d): 요리 경험치·다음 칭호 막대, 요리 칭호 5단계(달았을 때만 효과), 등급별 레시피 칸(모르는 것은 실루엣).
 // 레시피별 성공 확률(등급 고정 + 칭호)·대성공·만든 수는 칸을 누르면 아래 자세히에.
+// 12/4 view를 주면 운영자가 보는 남의 요리 도감 (그 사람 기록·단 칭호 — 읽기만)
 
 const TITLE_GRADE: Record<CookTitle["grade"], string> = {
   bronze: "일반",
@@ -29,14 +31,19 @@ const TITLE_GRADE: Record<CookTitle["grade"], string> = {
 const ymd = (d: string) => (d.length === 8 ? `${d.slice(0, 4)}.${d.slice(4, 6)}.${d.slice(6)}` : d);
 const n = (x: number) => x.toLocaleString("ko-KR");
 
-export default function CookDex() {
-  const { state, error } = useCook();
+/** 12/4 운영자가 남의 도감을 볼 때: 그 사람 요리 기록 (lib/staffDex) */
+export type CookDexView = { xp: number; crafts: Record<string, number>; made: Record<string, number>; first: Record<string, string>; worn: string | null };
+
+export default function CookDex({ view }: { view?: CookDexView }) {
+  const cook = useCook();
   const { me } = useMe();
   const [sel, setSel] = useState<string | null>(null);
   useEffect(() => {
-    void cookStore.refresh();
-  }, []);
-  const worn = titleOfLook(me?.equipped?.map((e) => e.itemId));
+    if (!view) void cookStore.refresh();
+  }, [view]);
+  const state = view ?? cook.state;
+  const error = view ? null : cook.error;
+  const worn = view ? view.worn : titleOfLook(me?.equipped?.map((e) => e.itemId));
   const perk = cookPerkOf(worn);
   const entries = useMemo(() => (state ? bookEntries(state, perk) : []), [state, perk]);
   if (!state) return <p className={error ? ui.error : ui.hint}>{error ?? "레시피 북을 펼치는 중…"}</p>;
@@ -81,7 +88,7 @@ export default function CookDex() {
       <div className={c.titles}>
         {COOK_TITLES.map((t) => {
           const ok = reached(t);
-          const on = worn === t.id;
+          const on = !!worn && worn === t.id;
           const ratio = Math.min(1, state.xp / t.xp);
           const extra = [
             t.rareKinds !== undefined ? `희귀 요리 ${madeKinds(state.first, "rare")}/${t.rareKinds}종` : "",
@@ -128,7 +135,7 @@ export default function CookDex() {
                     className={s.cell}
                     data-known={has}
                     aria-pressed={sel === e.recipe.id}
-                    aria-label={e.known ? e.recipe.name : `${i + 1}번 · 아직 모름`}
+                    aria-label={e.known ? e.recipe.name : `${e.recipe.name} · 아직 못 만듦`}
                     onClick={() => setSel(e.recipe.id)}
                   >
                     <span className={s.num}>{i + 1}</span>
@@ -154,20 +161,23 @@ export default function CookDex() {
             <img src={foodSilhouetteUrl(pick.recipe.id, 3)} width={48} height={48} alt="" aria-hidden="true" style={{ imageRendering: "pixelated" }} />
           )}
           <div>
-            <h4>{pick.known ? pick.recipe.name : "? ? ?"}</h4>
+            <h4>{pick.recipe.name}</h4>
+            {/* 12/4 모르는 레시피도 이름·버프·효과는 보이고, 재료는 등급마다 보이는 칸만 (나머지는 묶음 이름) + 나오는 맵 */}
             <dl>
               <dt>등급</dt>
               <dd>
                 {COOK_GRADE_LABEL[pick.recipe.grade]} 요리 (재료 {pick.recipe.ing.length}개)
               </dd>
-              {pick.known ? (
+              <dt>버프</dt>
+              <dd>{buffNamesText(pick.recipe.id)}</dd>
+              <dt>효과</dt>
+              <dd className={c.desc}>{descOf(pick.recipe.id)}</dd>
+              <dt>{pick.known ? "재료" : "재료 힌트"}</dt>
+              <dd className={c.ings}>
+                <IngLines lines={pick.hint ?? knownIngLines(pick.recipe)} />
+              </dd>
+              {pick.known && (
                 <>
-                  <dt>재료</dt>
-                  <dd>{recipeIngText(pick.recipe)}</dd>
-                  <dt>버프</dt>
-                  <dd>{buffNamesText(pick.recipe.id)}</dd>
-                  <dt>효과</dt>
-                  <dd className={c.desc}>{descOf(pick.recipe.id)}</dd>
                   <dt>성공 확률</dt>
                   <dd>{pct(pick.chance)}</dd>
                   <dt>대성공</dt>
@@ -182,11 +192,6 @@ export default function CookDex() {
                       <dd>{ymd(state.first[pick.recipe.id])}</dd>
                     </>
                   )}
-                </>
-              ) : (
-                <>
-                  <dt>재료 힌트</dt>
-                  <dd>{pick.hint}</dd>
                 </>
               )}
             </dl>

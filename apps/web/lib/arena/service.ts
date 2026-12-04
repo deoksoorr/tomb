@@ -246,6 +246,11 @@ export async function arenaAdmin(now = Date.now()): Promise<ArenaAdminResponse> 
   };
 }
 
+/** 12/4 관리자: 이번 주 눈싸움 랭킹에서 뺀다 (점검 계정 — 승·패 기록·받은 포인트는 그대로) */
+export async function arenaUnrank(acct: string, now = Date.now()): Promise<boolean> {
+  return getArenaStore().unrank(kstWeek(now), acct);
+}
+
 /** 개발 전용: 그 계정을 가입한 지 days일 된 것으로 (포인트 걸기 3일 조건 시험) */
 export async function arenaDevAge(acct: string, days: number, now = Date.now()): Promise<number> {
   const at = now - Math.max(0, days) * 86_400_000;

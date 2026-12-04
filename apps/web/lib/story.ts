@@ -179,7 +179,12 @@ export const STORY4_TITLE_NAME = "사직서 수리 완료";
 export const STORY_DOC_NAME = "퇴근 도장"; // 12/3 「퇴근 결재서」→「퇴근 도장」 (일일 미션 보상 「결재 서류」와 헷갈려서 — id·저장 키는 그대로 docs·s4n)
 
 /** 화면이 장면을 고를 때 물때 쪽 (2장 할매 대사: 물 찼을 때·빠졌을 때 다른 쪽) */
-export type StoryTidePage = StoryPage & { /** 다음 장 예고 쪽: 그 장을 아직 시작 안 했을 때만 (다시 읽기는 늘) */ teaser?: StoryCh };
+export type StoryTidePage = StoryPage & {
+  /** 다음 장 예고 쪽: 그 장을 아직 시작 안 했을 때만 (다시 읽기는 늘) */
+  teaser?: StoryCh;
+  /** 12/4 장면(영상)에서는 대화 창 대신 끝 카드 아래 한마디로 (lib/storyCine) */
+  outro?: true;
+};
 
 export const STORY_PAGES: { readonly [C in StoryCh]: Readonly<Record<(typeof STORY_BEATS)[C][number], readonly StoryTidePage[]>> } = {
   2: {
@@ -268,8 +273,8 @@ export const STORY_PAGES: { readonly [C in StoryCh]: Readonly<Record<(typeof STO
       { who: "chairman", lines: ["그럼… 나도 오늘은", "일찍 갈까."] },
       { who: "manager", lines: ["결재 완료. 오늘 빌딩 불,", "처음 꺼졌어요."] },
       { who: "manager", lines: ["…회장님 텀블러는", "두고 갔네요. 일부러."], reward: `칭호 「${STORY4_TITLE_NAME}」 획득` },
-      { who: "manager", lines: ["진짜 퇴근이 뭔지,", "이제 조금 알 것 같죠?"] },
-      { who: "manager", lines: ["다음 이야기는", "조금 천천히 올게요."] },
+      { who: "manager", lines: ["진짜 퇴근이 뭔지,", "이제 조금 알 것 같죠?"], outro: true },
+      { who: "manager", lines: ["다음 이야기는", "조금 천천히 올게요."], outro: true },
     ],
   },
 };
@@ -285,6 +290,16 @@ export function storyPages(ch: StoryCh, beat: StoryBeat, live: { rec: StoryRec }
   const all = (STORY_PAGES[ch] as Record<string, readonly StoryTidePage[]>)[beat] ?? [];
   return all.filter((p) => !live || !p.teaser || !storyOpened(live.rec, p.teaser));
 }
+
+/**
+ * 12/4 도감 [이야기] 다시 읽기도 처음 볼 때와 같은 연출로: 「한 시간 뒤…」 물 빠짐(fx lowTide)·호미질(tap)을 그대로 한다.
+ * 물 빠짐을 쓰는 쪽이 있으면 창을 닫을 때 화면 물때를 되돌린다 (tideBack — 처음 볼 때는 끝 장면이 되돌린다)
+ */
+export function replayFx(pages: readonly StoryPage[]): { tideBack?: true } {
+  return pages.some((p) => p.fx === "lowTide") ? { tideBack: true } : {};
+}
+/** 그 쪽에서 눌러야 하는 횟수 (처음·다시 읽기 같다 — 바지락 캐기 3번) */
+export const pageTaps = (p: StoryPage) => p.tap ?? 0;
 
 // ── 화면 상태 ──
 

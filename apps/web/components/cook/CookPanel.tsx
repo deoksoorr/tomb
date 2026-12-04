@@ -21,7 +21,7 @@ import {
 } from "@/lib/cooking/catalog";
 import { courseChance } from "@/lib/cooking/rules";
 import type { CookResponse } from "@/lib/cooking/types";
-import { bookEntries, foundCount, josa, pct } from "@/lib/cooking/view";
+import { bookEntries, foundCount, ingredientSource, josa, pct } from "@/lib/cooking/view";
 import { cookSoundOf, playCookSound, startCookingLoop, unlockCookAudio } from "@/lib/cookChime";
 import { buffChip, descOf, eatCopy, resultCopy, type ResultCopy } from "@/lib/cooking/copy";
 import { bagSpecies, speciesById } from "@/lib/forage/catalog";
@@ -34,6 +34,7 @@ import { watchMoreBelow } from "../ui/moreBelow";
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import FoodIcon from "./FoodIcon";
+import IngLines from "./IngLines";
 import { cookStore, useCook } from "./cookStore";
 import CoursePanel from "./CoursePanel";
 import {
@@ -492,11 +493,11 @@ export default function CookPanel({ where, onClose, onCompact }: { where: CookWh
               <li key={r.recipe.id}>
                 <div className={fc.card} data-unknown="">
                   <img src={foodSilhouetteUrl(r.recipe.id, 3)} width={48} height={48} alt="" aria-hidden="true" className={fc.icon} />
-                  <b className={fc.name}>? ? ?</b>
-                  <span className={fc.chip} data-quiet="">
-                    효과는 만들면 보여요
-                  </span>
-                  <p className={fc.desc}>재료 힌트: {r.hint}</p>
+                  {/* 12/4 모르는 레시피도 이름·효과는 보이고, 재료는 등급마다 보이는 칸만 + 나오는 맵 (lib/cooking/view hintLines) */}
+                  <b className={fc.name}>{r.recipe.name}</b>
+                  <span className={fc.chip}>{buffChip(r.recipe.id)}</span>
+                  <p className={fc.desc}>{descOf(r.recipe.id)}</p>
+                  {r.hint && <IngLines lines={r.hint} className={fc.hints} />}
                   <span className={fc.foot}>
                     <span className={fc.ing}>재료 {r.recipe.ing.length}개</span>
                   </span>
@@ -522,7 +523,7 @@ export default function CookPanel({ where, onClose, onCompact }: { where: CookWh
                   <p className={fc.desc}>{descOf(r.recipe.id)}</p>
                   <span className={fc.foot}>
                     {ingChips(r.recipe, owned).map((g, i) => (
-                      <span key={i} className={fc.ing} data-miss={g.missing || undefined} title={g.name}>
+                      <span key={i} className={fc.ing} data-miss={g.missing || undefined} title={`${g.name} · ${ingredientSource(r.recipe.ing[i])}`}>
                         <ItemIcon itemId={g.icon} size={16} />
                         {g.missing ? `${g.have}/${g.need}` : `×${g.need}`}
                       </span>

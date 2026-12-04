@@ -28,7 +28,9 @@ import { clearPendingSeen, markPendingSeen, readPendingSeen } from "@/lib/storyS
 import { managerStage, managerTalk } from "@/lib/storyManager";
 import { setTideMinute } from "@/game/sea/tideClock";
 import {
+  pageTaps,
   pendingStory,
+  replayFx,
   STORY_BEAT_LABEL,
   STORY_BEATS,
   STORY_CHS,
@@ -61,6 +63,7 @@ import { cx } from "../ui/cx";
 import { InfoCard } from "../ui/InfoBlocks";
 import ui from "../ui/ui.module.css";
 import styles from "./StoryTalk.module.css";
+import StoryCine, { type CineReq } from "./StoryCine";
 
 /** 조건을 채운 뒤 대화 창을 띄우기까지 (낚시 끝 연출·앉는 동작이 먼저 보이게) */
 const SHOW_DELAY_MS = 1_200;
@@ -86,6 +89,8 @@ type Show = {
   tideBack?: true;
   /** 옛 계정 도감 읽기: 끝까지 넘기면 그 장 보상 받기 */
   claim?: StoryReadCh;
+  /** 12/4 2·3·4장은 장면(영상)으로 (components/overlay/StoryCine) — 그림을 못 불러오면 pages 대화 창으로 */
+  cine?: CineReq;
 };
 /** 보여 줄 장면 하나 (1장 = lib/story1, 2·3·4장 = lib/story) */
 type Next = { ch: 1; beat: Story1Beat } | { ch: StoryCh; beat: StoryBeat };
@@ -225,6 +230,7 @@ export default function StoryTalk({ active }: { active: boolean }) {
       setShow({
         pages: storyPages(nx.ch, nx.beat, { rec: cur.story.p }),
         replay: false,
+        cine: { ch: nx.ch, beats: [nx.beat], live: { rec: cur.story.p } },
         ...(nx.ch === 2 && nx.beat === "dig" ? { dig: true as const } : {}),
         ...(nx.ch === 2 && nx.beat === "end" ? { tideBack: true as const } : {}),
       });
@@ -266,7 +272,8 @@ export default function StoryTalk({ active }: { active: boolean }) {
         api.storyRead(ch).catch(() => {
           // 읽기 시작을 못 남기면 끝에서 못 받을 뿐이다 (다시 읽으면 된다)
         });
-      setShow({ pages: allPages(ch), replay: true, ...(claimed ? {} : { claim: ch }) });
+      const pages = allPages(ch);
+      setShow({ pages, replay: true, ...replayFx(pages), ...(claimed ? {} : { claim: ch }), ...(ch !== 1 ? { cine: { ch, beats: [...storyOrder(ch)], live: null } } : {}) });
       return;
     }
     if (ch !== 1) {
@@ -275,7 +282,8 @@ export default function StoryTalk({ active }: { active: boolean }) {
       const done = storyDone(v.p, ch);
       const beats = storyOrder(ch).filter((b) => done || storySeen(v, ch, b));
       if (!beats.length) return;
-      setShow({ pages: beats.flatMap((b) => storyPages(ch, b, null)), replay: true });
+      const pages = beats.flatMap((b) => storyPages(ch, b, null));
+      setShow({ pages, replay: true, ...replayFx(pages), cine: { ch, beats, live: null } });
       return;
     }
     const seen = cur.story1?.seen ?? 0;
@@ -400,7 +408,8 @@ export default function StoryTalk({ active }: { active: boolean }) {
   // 다른 창(모달)이 위에 뜨면 잠깐 숨었다가 닫히면 이어서 (새 이웃 꾸러미처럼 늦게 저절로 열리는 창에 가려지지 않게)
   const [covered, setCovered] = useState(false);
   useEffect(() => {
-    if (!show) return;
+    // 12/4 장면(영상)은 가려짐을 보지 않는다 (장면 겹 자체가 모달 dialog)
+    if (!show || show.cine) return;
     // 12/3 눈싸움 경기 중(선수)·준비 확인 중에도 숨었다가 끝나면 이어서 (말 상자가 키·화면을 막았다)
     const check = () => setCovered(!!document.querySelector("dialog[open]") || !!bridge.last("arena:hud")?.fighter || !!bridge.last("arena:check"));
     check();
@@ -418,7 +427,7 @@ export default function StoryTalk({ active }: { active: boolean }) {
   const cur = show?.pages[page];
   const len = cur ? cur.lines.reduce((k, l) => k + [...l].length, 0) : 0;
   useEffect(() => {
-    if (!cur || covered) return;
+    if (!cur || covered || show?.cine) return;
     startRef.current = performance.now() - (n / PRO_CPS) * 1000;
     let raf = 0;
     const tick = () => {
@@ -432,9 +441,10 @@ export default function StoryTalk({ active }: { active: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cur, len, covered]);
 
-  // 12/3 쪽 효과: 「한 시간 뒤…」 = 이 화면에서만 바닷가 물을 뺀다 (진짜 물때·서버는 그대로 — 끝 장면을 닫으면 되돌린다)
+  // 12/3 쪽 효과: 「한 시간 뒤…」 = 이 화면에서만 바닷가 물을 뺀다 (진짜 물때·서버는 그대로 — 끝 장면을 닫으면 되돌린다).
+  // 12/4 도감 다시 읽기도 똑같이 뺀다 (닫으면 되돌린다 — replayFx tideBack)
   useEffect(() => {
-    if (cur?.fx === "lowTide" && show && !show.replay) setTideMinute(LOW_TIDE_MIN);
+    if (cur?.fx === "lowTide" && show && !show.cine) setTideMinute(LOW_TIDE_MIN);
   }, [cur, show]);
 
   /** 창 닫기 (done = 끝까지 넘김 — Esc는 false) */
@@ -470,8 +480,8 @@ export default function StoryTalk({ active }: { active: boolean }) {
       setN(len);
       return;
     }
-    // 눌러서 하는 쪽 (바지락 캐기): 정해진 만큼 눌러야 다음 (다시 읽기는 그냥 넘긴다)
-    if (cur.tap && !show.replay && taps + 1 < cur.tap) {
+    // 눌러서 하는 쪽 (바지락 캐기): 정해진 만큼 눌러야 다음 (12/4 도감 다시 읽기도 처음처럼 눌러서)
+    if (taps + 1 < pageTaps(cur)) {
       setTaps(taps + 1);
       return;
     }
@@ -506,7 +516,7 @@ export default function StoryTalk({ active }: { active: boolean }) {
 
   // Enter·Space = 다음, Esc = 닫기 (떠 있을 때만 — 채팅창 Enter보다 먼저 받는다)
   useEffect(() => {
-    if (!show || covered) return;
+    if (!show || covered || show.cine) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
@@ -522,6 +532,16 @@ export default function StoryTalk({ active }: { active: boolean }) {
     return () => window.removeEventListener("keydown", onKey, { capture: true });
   });
 
+  // 12/4 2·3·4장 장면(영상): 끝나면(건너뛰기 포함) 대화 창을 끝까지 넘긴 것과 같다 (바지락·물때 되돌리기·도감 읽고 받기)
+  if (show?.cine)
+    return (
+      <StoryCine
+        key={`${show.cine.ch}:${show.cine.beats.join(",")}`}
+        req={show.cine}
+        onDone={(done) => close(done)}
+        onFail={() => setShow((sh) => (sh ? { ...sh, cine: undefined } : sh))}
+      />
+    );
   if (!show || !cur || covered) return null;
   // 자막 쪽 (검은 화면 가운데 큰 글씨 — 「한 시간 뒤…」)
   if (cur.caption)
@@ -534,7 +554,7 @@ export default function StoryTalk({ active }: { active: boolean }) {
   const face =
     cur.who === "grave" ? GRAVE_FACE : cur.who === "collector" ? npcPortraitUrl("collector", 2, currentMapConcept()) : cur.who === "manager" ? (mgrFace ?? faces.manager ?? null) : (faces[cur.who] ?? null);
   const last = page + 1 >= show.pages.length;
-  const tapping = !!cur.tap && !show.replay && n >= len;
+  const tapping = pageTaps(cur) > 0 && n >= len;
   return (
     <div className={styles.layer} data-pc={pc ? "" : undefined} data-story-talk="" onClick={onLayerClick} role="presentation">
       <section className={styles.talk} aria-label={`${SPEAKER_NAME[cur.who]}의 말`} aria-live="polite">

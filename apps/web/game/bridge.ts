@@ -374,6 +374,8 @@ export type UiEvents = {
   "story:faceReq": undefined;
   /** 12/3 광장 마을 관리인에게 말 걸었다 (WorldScene → StoryTalk가 이야기 진행에 맞는 한마디 — lib/storyManager) */
   "story:manager": undefined;
+  /** 12/4 이야기 장면(영상)이 떠 있는지 (components/overlay/StoryCine → GameShell이 화면 위 UI를 숨긴다) */
+  "story:cine": { on: boolean };
   /** 12/2 프롤로그 시작 (화면 components/overlay/Prologue → 월드 game/world/PrologueWorld). phone = 폰 구도·입자 줄이기 */
   "prologue:start": { replay: boolean; phone: boolean };
   /** 12/2 프롤로그 시각(초) — 화면이 시계를 갖고 매 프레임 보낸다 */
@@ -708,6 +710,7 @@ type Handler<K extends keyof AllEvents> = (payload: AllEvents[K]) => void;
 
 const STICKY = new Set<keyof AllEvents>([
   "story:face",
+  "story:cine",
   "firework:show",
   "net:status",
   "graves:set",

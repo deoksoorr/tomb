@@ -146,7 +146,7 @@ const C = {
   stoneHi: 0x737889,
 };
 
-function bodyCanvas(): HTMLCanvasElement {
+export function bodyCanvas(): HTMLCanvasElement {
   const { canvas, ctx } = makeCanvas(TOWER_W, TOWER_H);
   // 안테나 (오른쪽으로 비켜 선 큰 것 + 왼쪽 작은 것)
   px(ctx, 42, 2, 2, 18, C.steel);
@@ -254,7 +254,7 @@ function bodyCanvas(): HTMLCanvasElement {
 }
 
 /** 빛 층: 켜진 창·로비 유리·왕관 불빛만 (밝게) */
-function glowCanvas(): HTMLCanvasElement {
+export function glowCanvas(): HTMLCanvasElement {
   const { canvas, ctx } = makeCanvas(TOWER_W, TOWER_H);
   const flick = new Set(towerFlickers().map((w) => `${w.x},${w.y}`));
   for (const w of towerWindows()) {
@@ -273,7 +273,7 @@ function glowCanvas(): HTMLCanvasElement {
 }
 
 /** 회전문 3장 (유리 날개가 돌아간다): 16×21 */
-function doorCanvas(): HTMLCanvasElement {
+export function doorCanvas(): HTMLCanvasElement {
   const { w, h } = DOOR_BOX;
   const { canvas, ctx } = makeCanvas(w * 3, h);
   for (let f = 0; f < 3; f++) {

@@ -171,7 +171,7 @@ describe("40번 출현 계획·서버 검증 (사냥터마다)", () => {
       expect(planned).not.toContain("pending_sheet");
     }
     // 같은 판을 50레벨로: 새 사냥터는 잡은 몬스터 EXP 그대로(초월 EXP 재료), 회식 3차는 10% (예전 지옥 예외 50%는 없앴다)
-    // 11/19 50 아래는 다 깬 판 = 다음 레벨 필요 EXP의 절반 (rewards.huntRunExp)
+    // 11/19 50 아래는 다 깬 판 = 다음 레벨 필요 EXP × HUNT_LEVEL_SHARE (rewards.huntRunExp — 12/4 1, 한 판에 1업)
     const run = (id: (typeof ZONE_IDS)[number], level: number) => {
       const z = HUNT_ZONES[id];
       const p = huntPlan(5, z.difficulty, id);
@@ -183,7 +183,7 @@ describe("40번 출현 계획·서버 검증 (사냥터마다)", () => {
     };
     for (const id of ["quarter-close", "layoff-day"] as const) {
       expect(run(id, 50).exp).toBe(run(id, 50).score);
-      expect(run(id, HUNT_ZONES[id].unlockLevel).exp).toBe(Math.round(expToNext(HUNT_ZONES[id].unlockLevel) / 2));
+      expect(run(id, HUNT_ZONES[id].unlockLevel).exp).toBe(Math.round(expToNext(HUNT_ZONES[id].unlockLevel)));
     }
     expect(Math.abs(run("burnout-abyss", 50).exp - run("burnout-abyss", 50).score * 0.1)).toBeLessThanOrEqual(1);
     // 우두머리를 잡으면 우두머리 드롭 몫을 굴린다 (시드 몇 개 중엔 장비가 나온다)

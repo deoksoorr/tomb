@@ -484,6 +484,8 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
   });
   // 12/2 이야기 1장 다시 읽기 (도감 [이야기]) — 창을 닫고 대화 창만
   useBridgeEvent("story:replay", () => setPanel(null));
+  // 12/4 이야기 2·3·4장 장면(영상) 동안은 프롤로그처럼 화면 위 UI를 숨긴다 (장면 겹은 data-prologue-keep)
+  const storyCine = useBridgeValue("story:cine")?.on === true;
   const showTutorial = ready && !away && !showPrologue && (tutorialOn ?? (me ? !me.tutorialDone : false));
   // 11/26 장면이 먼저 거는 인사(캠핑장 처음 도착)는 첫 방문 안내가 닫힌 뒤로 (game/camp/CampScene)
   useEffect(() => {
@@ -891,7 +893,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
   const fireworkCount = me ? fireworkEntries(me).reduce((n, e) => n + e.count, 0) : 0;
 
   return (
-    <div className={styles.shell} data-photo={photo ? "" : undefined} data-prologue={showPrologue ? "" : undefined}>
+    <div className={styles.shell} data-photo={photo ? "" : undefined} data-prologue={showPrologue || storyCine ? "" : undefined}>
       <TopLeftProvider value={topLeft.value}>
       <GameCanvas {...options} />
       {/* 12/2 이야기 대화 창 (12/3 2·3·4장 — 마을·바닷가·캠핑장): 프롤로그·첫 방문 안내·상점·버스 창밖 연출 밖일 때 */}

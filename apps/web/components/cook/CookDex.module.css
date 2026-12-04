@@ -108,3 +108,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* 12/4 [재료]·[재료 힌트] 칸: 재료마다 한 줄 + 나오는 맵 (components/cook/IngLines) */
+.ings {
+  min-width: 0;
+}

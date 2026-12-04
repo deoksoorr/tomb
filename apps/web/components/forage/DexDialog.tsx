@@ -46,7 +46,8 @@ import {
 import { forageApi, type DexPeer } from "@/lib/forage/client";
 import type { DexEntry, PublicDex } from "@/lib/forage/types";
 import { useAmbience } from "@/lib/hooks/useAmbience";
-import { meStore } from "@/lib/hooks/useMe";
+import { meStore, useMe } from "@/lib/hooks/useMe";
+import type { StaffDexView } from "@/lib/staffDex";
 import { bridge } from "@/game/bridge";
 import { showToast } from "@/lib/hooks/useToasts";
 import { cx } from "../ui/cx";
@@ -57,6 +58,7 @@ import ui from "../ui/ui.module.css";
 import { Story1Card, StoryChapterCard } from "../overlay/StoryTalk";
 import ConstellationDex from "./ConstellationDex";
 import MonsterDex from "./MonsterDex";
+import StaffStoryView from "./StaffStoryView";
 import { OddsLink } from "../odds/OddsLayer";
 import { forageStore, useForage } from "./forageStore";
 import s from "./forage.module.css";
@@ -65,6 +67,7 @@ import s from "./forage.module.css";
 // 모르는 칸도 희귀도·잡히는 곳·시간대·날씨·계절 힌트는 보인다. 보상은 종(칸) 하나를 처음 등록할 때마다 희귀도별 포인트 (등록하는 순간 서버가 지급,
 // 예전 하루 한도·꽉 찬 지갑으로 못 받은 것은 칸마다 [도감 보상 받기]로). 칭호는 그 칸의 절반·전부를 등록하면 자동으로 (lib/forage/dexReward).
 // accountId를 주면 그 사람의 도감 구경 (보상 버튼 없이).
+// 12/4 운영자가 남의 도감을 보면 요리·이야기 칸과 도감 보상 진행까지 그 사람 것으로 (읽기만 — /api/staff/dex, 운영자인지는 서버가 본다).
 
 const stars = (n: number) => "★".repeat(n) + "☆".repeat(5 - n);
 const REWARD_RANGE = `${DEX_NEW_REWARD[1]}~${DEX_NEW_REWARD[5]}P`;
@@ -107,13 +110,18 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
   const [other, setOther] = useState<PublicDex | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cat, setCat] = useState<DexCat>("fish");
-  // 12/1 [요리] 칸 (내 도감만 — components/cook/CookDex)
+  // 12/1 [요리] 칸 (내 도감 · 12/4 운영자가 보는 남의 도감 — components/cook/CookDex)
   const [cookTab, setCookTab] = useState(false);
   // 12/2 [이야기]: 프롤로그 다시 보기
   const [storyTab, setStoryTab] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const baseId = useId();
+  // 12/4 운영자가 남의 도감을 볼 때 (화면은 탭만 정하고, 내용은 서버가 운영자인지 보고 준다)
+  const { me } = useMe();
+  const staffOn = !mine && me?.staff === true;
+  const [staff, setStaff] = useState<StaffDexView | null>(null);
+  const [staffErr, setStaffErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (mine) {
@@ -131,9 +139,25 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mine, accountId, peerKey]);
 
+  // 12/4 운영자: 그 사람의 요리·이야기·도감 보상 진행 (따로 받는다 — 실패해도 원래 도감은 그대로)
+  useEffect(() => {
+    if (!staffOn) return;
+    let alive = true;
+    forageApi
+      .staffDex(peer ? { sid: peer.sid, ...(peer.ch !== undefined ? { ch: peer.ch } : {}), ...(peer.room !== undefined ? { room: peer.room } : {}) } : { accountId: accountId! })
+      .then((d) => alive && setStaff(d))
+      .catch((e) => alive && setStaffErr(errorMessage(e)));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staffOn, accountId, peerKey]);
+
   const dex: Record<string, DexEntry> = (mine ? state?.dex : other?.dex) ?? {};
   const titles = (mine ? state?.titles : other?.titles) ?? [];
-  const reward = mine ? state?.reward : undefined;
+  const reward = mine ? state?.reward : staff?.reward;
+  // 요리·이야기 칸과 보상 줄을 보이는가 (내 도감 · 운영자가 보는 남의 도감)
+  const full = mine || staffOn;
   // 별자리·몬스터 칸은 종 목록이 없다 (ConstellationDex·MonsterDex가 따로 그린다)
   // 11/26 도감 번호는 보이는 차례대로 (마을 → 바닷가 → 캠핑장 — 카탈로그 차례는 늘린 순서라 섞여 있어요)
   const list = cat === "star" || cat === "mob" ? [] : groupsOf(speciesOf(cat)).flatMap((g) => g.list);
@@ -145,7 +169,8 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
   const entry = pick ? dex[pick.id] : undefined;
   const loaded = mine ? !!state : !!other;
   const { state: cookState } = useCook();
-  const cookFound = cookState ? foundCount(cookState.first) : 0;
+  const cookFirst = mine ? cookState?.first : staff?.cook.first;
+  const cookFound = cookFirst ? foundCount(cookFirst) : 0;
   useEffect(() => {
     if (mine) void cookStore.refresh();
   }, [mine]);
@@ -169,6 +194,7 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
     }
   }
 
+  const staffWait = <p className={staffErr ? ui.error : ui.hint}>{staffErr ?? "기록을 펼치는 중…"}</p>;
   const title = mine ? "도감" : `${other?.name ?? name ?? "이웃"}의 도감`;
   return (
     <Dialog title={title} onClose={onClose}>
@@ -185,7 +211,7 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
               ))}
             </div>
           )}
-          <MapBadges dex={dex} claims={mine ? (state?.claims ?? {}) : null} />
+          <MapBadges dex={dex} claims={mine ? (state?.claims ?? {}) : (staff?.claims ?? null)} />
           <div className={s.dexTabs} role="tablist" aria-label="도감 종류">
             {DEX_CATS.map((c) => {
               const all = dexIdsOf(c);
@@ -220,7 +246,7 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
                 </button>
               );
             })}
-            {mine && (
+            {full && (
               <button
                 type="button"
                 role="tab"
@@ -235,11 +261,11 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
               >
                 <span className={s.dexTabName}>요리</span>
                 <span className={s.dexTabCount}>
-                  {cookFound}/{cookState ? bookRecipes(cookState.first).length : RECIPES.filter((r) => !r.secret).length}
+                  {cookFound}/{cookFirst ? bookRecipes(cookFirst).length : RECIPES.filter((r) => !r.secret).length}
                 </span>
               </button>
             )}
-            {mine && (
+            {full && (
               <button
                 type="button"
                 role="tab"
@@ -256,28 +282,38 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
           </div>
           {storyTab ? (
             <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-story`}>
-              <InfoCard title="프롤로그 · 퇴근하지 못한 밤">
-                <p className={ui.hint}>이 마을에 처음 온 날의 이야기예요.</p>
-                <button
-                  type="button"
-                  className={cx(ui.button, ui.primary)}
-                  onClick={() => {
-                    onClose();
-                    bridge.emit("prologue:play", { replay: true });
-                  }}
-                >
-                  프롤로그 다시 보기
-                </button>
-              </InfoCard>
-              <Story1Card onClose={onClose} />
-              {/* 12/3 이야기 2·3·4장 (lib/story) */}
-              <StoryChapterCard ch={2} onClose={onClose} />
-              <StoryChapterCard ch={3} onClose={onClose} />
-              <StoryChapterCard ch={4} onClose={onClose} />
+              {!mine ? (
+                staff ? (
+                  <StaffStoryView story={staff.story} />
+                ) : (
+                  staffWait
+                )
+              ) : (
+                <>
+                  <InfoCard title="프롤로그 · 퇴근하지 못한 밤">
+                    <p className={ui.hint}>이 마을에 처음 온 날의 이야기예요.</p>
+                    <button
+                      type="button"
+                      className={cx(ui.button, ui.primary)}
+                      onClick={() => {
+                        onClose();
+                        bridge.emit("prologue:play", { replay: true });
+                      }}
+                    >
+                      프롤로그 다시 보기
+                    </button>
+                  </InfoCard>
+                  <Story1Card onClose={onClose} />
+                  {/* 12/3 이야기 2·3·4장 (lib/story) */}
+                  <StoryChapterCard ch={2} onClose={onClose} />
+                  <StoryChapterCard ch={3} onClose={onClose} />
+                  <StoryChapterCard ch={4} onClose={onClose} />
+                </>
+              )}
             </div>
           ) : cookTab ? (
             <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-cook`}>
-              <CookDex />
+              {mine ? <CookDex /> : staff ? <CookDex view={staff.cook} /> : staffWait}
             </div>
           ) : (
             <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-${cat}`}>
@@ -291,12 +327,18 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
                 <div className={s.track} role="meter" aria-label={`${DEX_CAT_LABEL[cat]} 도감 채움`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
                   <span style={{ width: `${pct}%` }} />
                 </div>
-                {mine && (
+                {full && (
                   <div className={s.dexReward}>
                     <p>
                       등록 {got}/총 {ids.length} · 이 분류에서 받은 도감 보상 <b>{reward?.got[cat] ?? 0}P</b>
+                      {!mine && pending > 0 && (
+                        <>
+                          {" "}
+                          · 아직 안 받은 보상 <b>{pending}P</b>
+                        </>
+                      )}
                     </p>
-                    {pending > 0 && (
+                    {mine && pending > 0 && (
                       <button type="button" className={cx(ui.button, ui.primary, s.tier)} disabled={busy} onClick={() => void payDex()}>
                         도감 보상 받기 ({pending}P)
                       </button>
@@ -306,8 +348,8 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
                       {cat === "mob"
                         ? `새 몬스터를 처음 쓰러뜨리면 ${MOB_REWARD_RANGE}를 받아요. 우두머리일수록 많이 받아요.`
                         : `새 종을 처음 올리면 ${REWARD_RANGE}를 받아요. 희귀할수록 많이 받아요.`}{" "}
-                      {cat !== "star" && cat !== "mob" && <OddsLink section="forage" label="희귀도별 확률 보기" />}
-                      {cat === "mob" && <OddsLink section="hunt" label="드롭 확률 보기" />}
+                      {mine && cat !== "star" && cat !== "mob" && <OddsLink section="forage" label="희귀도별 확률 보기" />}
+                      {mine && cat === "mob" && <OddsLink section="hunt" label="드롭 확률 보기" />}
                     </p>
                   </div>
                 )}
@@ -409,7 +451,7 @@ function groupsOf(list: readonly Species[]): { map: DexMap; list: Species[] }[] 
 
 /**
  * 11/26 맵별 도감 완성 배지 (마을·바닷가·캠핑장): 그 맵 종을 다 등록하면 배지 + 완성 보상 한 번 (서버가 등록 순간 지급 — lib/forage/dexReward payMapBadges).
- * claims = 내 도감이면 받은 기록 (남의 도감은 null — 다 채웠는지만)
+ * claims = 내 도감이면 받은 기록 (남의 도감은 null — 다 채웠는지만. 12/4 운영자가 보면 그 사람 기록)
  */
 function MapBadges({ dex, claims }: { dex: Record<string, DexEntry>; claims: Record<string, string> | null }) {
   return (
