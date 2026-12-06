@@ -21,6 +21,7 @@ import {
   SEA_SPOTS,
   SEA_BONFIRE,
 } from "@tomb/protocol";
+import { AQUA_OCTO_SPOT } from "../deep/aquaOctoSpot";
 import { inRect, SEA_BUYER, SEA_BUYER_STALL, SEA_SNACK_VEND, SEA_TREES, SEA_VEND, seaGroundKind, type SeaGround } from "./seaLayout";
 
 // 11/16 바닷가 미니맵 바탕 (순수 계산 — DOM 없이 테스트해요). 캠핑장 campMinimap과 같은 방식:
@@ -105,7 +106,7 @@ export function toSeaMinimap(x: number, y: number): { x: number; y: number } {
   return { x: x / SEA_MINIMAP_CELL, y: y / SEA_MINIMAP_CELL };
 }
 
-export type SeaLandmark = { id: string; label: string; x: number; y: number; kind: "bus" | "realty" | "kiosk" | "cottages" | "pier" | "lighthouse" | "rocks" | "seat" | "bonfire" | "seaBuyer" | "vending" | "snackVend" };
+export type SeaLandmark = { id: string; label: string; x: number; y: number; kind: "bus" | "realty" | "kiosk" | "cottages" | "pier" | "lighthouse" | "rocks" | "seat" | "bonfire" | "seaBuyer" | "vending" | "snackVend" | "aquaOcto" };
 /** 미니맵 주요 장소 (UI가 작은 표시를 그려요) */
 export const SEA_LANDMARKS: readonly SeaLandmark[] = [
   { id: "bus", label: "버스 정류장", x: SEA_BUS_STOP.x, y: SEA_BUS_STOP.y, kind: "bus" },
@@ -122,6 +123,8 @@ export const SEA_LANDMARKS: readonly SeaLandmark[] = [
   { id: "bonfire", label: "모닥불", x: SEA_BONFIRE.x, y: SEA_BONFIRE.y, kind: "bonfire" },
   // 11/20 해녀 할망 좌판 (미니맵 파라솔 그림 — 마을 보따리상처럼)
   { id: "seaBuyer", label: "해녀 할망", x: (SEA_BUYER_STALL.x + SEA_BUYER.x) / 2, y: SEA_BUYER.y - 12, kind: "seaBuyer" },
+  // 12/5 수족관 문어 (해변 가운데 — game/deep/aquaOctoSpot)
+  { id: "aquaOcto", label: "수족관 문어", x: AQUA_OCTO_SPOT.x, y: AQUA_OCTO_SPOT.y - 12, kind: "aquaOcto" },
   // 11/25 지도 이름표용: 음료 자판기(매점 오른쪽)·과자 자판기(선착장 길목) — 자리는 seaLayout 그대로
   { id: "vending", label: "자판기", x: SEA_VEND.x, y: SEA_VEND.y - 10, kind: "vending" },
   { id: "snackVend", label: "과자 자판기", x: SEA_SNACK_VEND.x, y: SEA_SNACK_VEND.y - 10, kind: "snackVend" },
@@ -138,6 +141,7 @@ export const SEA_LANDMARK_COLOR: Record<SeaLandmark["kind"], string> = {
   seat: "#f8c8a0",
   bonfire: "#ffb050",
   seaBuyer: "#7fd8c0",
+  aquaOcto: "#b48cff",
   vending: "#e05a5a",
   snackVend: "#f0c040",
 };

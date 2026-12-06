@@ -1,5 +1,6 @@
 import { derive } from "./formulas";
 import { sgCombatPower } from "./setGear";
+import { egCombatPower, type EgMap } from "../deep/engrave";
 import { packCdCut, SKILL_FX, skillMods, synergyPeak, type SkillId } from "./skillTree";
 import { tMods, type TAlloc } from "./transcendTree";
 import type { GearSlot, MonsterId, Stats } from "./catalog";
@@ -48,8 +49,10 @@ export function maxDealPerSec(
   equip: Partial<Record<GearSlot, string | null>>,
   skills: Partial<Record<SkillId, number>>,
   tSkills?: TAlloc,
+  eg?: EgMap | null,
 ): number {
-  const d = derive(level, stats, equip);
+  // 12/5 심해 각인: 공격력은 derive, 치명타 피해·우두머리 피해·물공/마공·쿨타임은 egCombatPower (늘 터진다고 넉넉하게)
+  const d = derive(level, stats, equip, eg);
   const m = skillMods(skills);
   const t = tMods(tSkills);
   const stoke = skills.em_stoke ? SKILL_FX.em_stoke(skills.em_stoke).atk : 0;
@@ -59,7 +62,7 @@ export function maxDealPerSec(
   const burst = skills.wk_charge || skills.wk_combo || skills.wk_leap || skills.wk_allnight ? WK_BURST_K : 1;
   const work = (burst * d.workPower) / (1 - packCdCut(skills, d.stats.str));
   const phys = (1 + m.basicPct + t.physPct) * (CRIT + m.physCritDmg) * (1 + t.dbl) * work;
-  const v = d.atk * aspd * sgCombatPower(equip) * (1 + t.bossPct) * SKILL_K * synergyPeak(skills) * VULN_K * (magic + phys);
+  const v = d.atk * aspd * sgCombatPower(equip) * egCombatPower(eg) * (1 + t.bossPct) * SKILL_K * synergyPeak(skills) * VULN_K * (magic + phys);
   return Math.min(DEAL_MAX, Math.max(1, Math.ceil(v)));
 }
 

@@ -20,7 +20,7 @@ export default function RaftCard() {
       live = false;
     };
   }, []);
-  const left = (until: number) => Math.max(0, Math.round((until - (r?.at ?? Date.now())) / 60_000));
+  const left = (until: number) => (r ? Math.max(0, Math.round((until - r.at) / 60_000)) : 0);
   return (
     <div className={ops.statCard}>
       <h3 className={ops.statTitle}>좌대 사용 현황</h3>

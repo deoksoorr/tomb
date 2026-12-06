@@ -90,8 +90,12 @@ export type UrgentDeliverResponse = {
   mine: number;
   /** 11/16 한 사람 상한 (없으면 상한 없음) */
   cap?: number;
+  /** 12/6 서버 전체가 낼 수 있는 수 (150%, urgentMax) */
+  max: number;
+  /** 12/6 150%까지 남은 것보다 많이 내려 해서 받지 않은 수 (가방에 그대로). 다 받았으면 없다 */
+  cut?: number;
   festUntil: number;
-  /** 가방에서 빠진 것 */
+  /** 가방에서 빠진 것 (12/6 150%까지 남은 만큼만 — 고른 것보다 적을 수 있다) */
   used: Record<string, number>;
 };
 export type UrgentClaimResponse = { claimed: UrgentClaimed; stamps: number };

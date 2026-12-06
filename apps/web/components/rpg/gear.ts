@@ -61,9 +61,9 @@ const DIFF_ROWS: readonly [keyof Omit<Derived, "stats">, string, number][] = [
 export type StatDiff = { key: string; label: string; before: number; after: number; delta: number };
 
 /** slot에 itemId(null이면 빼기)를 끼면 바뀌는 전투 능력 (바뀌는 것만) */
-export function gearDiff(c: Pick<CharacterState, "level" | "stats" | "equip">, slot: GearSlot, itemId: string | null): StatDiff[] {
-  const before = derive(c.level, c.stats, c.equip);
-  const after = derive(c.level, c.stats, { ...c.equip, [slot]: itemId });
+export function gearDiff(c: Pick<CharacterState, "level" | "stats" | "equip" | "dp">, slot: GearSlot, itemId: string | null): StatDiff[] {
+  const before = derive(c.level, c.stats, c.equip, c.dp?.eg);
+  const after = derive(c.level, c.stats, { ...c.equip, [slot]: itemId }, c.dp?.eg);
   return DIFF_ROWS.flatMap(([k, label, digits]) => {
     const b = before[k];
     const a = after[k];

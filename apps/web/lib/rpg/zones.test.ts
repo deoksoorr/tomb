@@ -1,3 +1,7 @@
+import { DS_MONSTER_IDS } from "../deep/shipMonsters";
+import { DC_MONSTER_IDS } from "../deep/coralMonsters";
+import { DV_MONSTER_IDS } from "../deep/diveMonsters";
+import { DT_MONSTER_IDS } from "../deep/trenchMonsters";
 import { describe, expect, it } from "vitest";
 import { DIFFICULTIES, DIFFS, GEAR, HUNT_ZONES, MONSTER_IDS, MONSTERS, timeLimitSec, TOWER_ZONE_IDS, ZONE_IDS, ZONES, zoneFor, zonesOf, type ZoneId } from "./catalog";
 import { expToNext, monsterStats } from "./formulas";
@@ -66,6 +70,12 @@ describe("40번 테마 사냥터 카탈로그", () => {
     }
     // 11/15 야근 빌딩 층 계획이 판 중에 불러들이는 몬스터 (구내식당 압력밥솥의 주먹밥 …)
     for (let seed = 1; seed <= 30; seed++) for (let f = 1; f <= 60; f++) for (const w of towerPlan(seed, f, 1)) for (const ad of w.adds ?? []) used.add(ad.id);
+    // 12/5 달물결 심해 침몰한 회사 유람선 몬스터 (층 웨이브·정예·보스 — lib/deep/rules)
+    for (const id of DS_MONSTER_IDS) used.add(id);
+    for (const id of DC_MONSTER_IDS) used.add(id);
+    for (const id of DV_MONSTER_IDS) used.add(id);
+    // 12/5 해구의 결재권자 (보스 자리·부하·야근 연장 결재서 — game/deep/trench)
+    for (const id of DT_MONSTER_IDS) used.add(id);
     expect(MONSTER_IDS.filter((m) => !used.has(m))).toEqual([]);
   });
 

@@ -9,6 +9,8 @@ import { GEAR6, ICONS6, raftGearBeginFrame } from "./raftGear";
 import { GEAR7, ICONS7, selectGearBeginFrame } from "./selectGear";
 import { boutiqueBeginFrame, GEAR8, setBoutiqueCtx } from "./boutiqueGear";
 import { GEAR9, ICONS9, officeWearBeginFrame } from "./officeWearGear";
+import { DP_ITEMS, DP_ICONS, deepRaceGearBeginFrame } from "./deepRaceGear";
+import { DV_ITEMS, dvBeginFrame, dvDyeId } from "./deepDiveGear";
 
 // 11/19 계절 한정 세트 중 "아바타 시트에 같이 그려지는 것" (avatar.ts drawFrame이 부른다 — 코디 기획안 시안 코드를 그대로 옮겼다).
 //  「첫눈 출근길」 귀달이 털모자 · 무릎까지 롱패딩 · 군고구마 봉투
@@ -24,6 +26,7 @@ import { GEAR9, ICONS9, officeWearBeginFrame } from "./officeWearGear";
 // 11/27 캠핑장 좌대 전용 코디 일곱 점(jw_*)은 raftGear.ts (GEAR6 — 여기서 함께 부른다).
 // 11/28 비밀 수레 「밤의 셀렉트숍」 시트 그림 열 점(ns_* — 발자국 둘은 selectFx)은 selectGear.ts (GEAR7 — 여기서 함께 부른다).
 // 11/29 잡화점 「옷」 겨울 출근룩 여섯 벌(wo_*)은 officeWearGear.ts (GEAR9 — 여기서 함께 부른다).
+// 12/5 심해 레이스 주간 1위 머리 3종(dp_*)은 deepRaceGear.ts (DP_ITEMS — 여기서 함께 부른다).
 
 type FB = string;
 type V = GearView;
@@ -32,7 +35,7 @@ type V = GearView;
 const SHEET_IDS_1 = ["sc_earflap", "sc_padding", "sc_goguma", "si_elfhat", "si_sack", "si_cookie"] as const;
 /** 시트에 그려지는 계절 한정 꾸미기 (시트 키에 들어간다) — 11/20 나머지 여섯 벌(seasonSetGear2 GEAR2)까지 */
 //  11/22 붕어빵 수레(GEAR4)까지 — 외형 덧그림 bd_*는 착용 목록에 오지 않으니 뺀다 (avatarCore drawFrame이 vendor 몸이면 붙인다)
-export const SEASON_SHEET_IDS: readonly string[] = [...SHEET_IDS_1, ...Object.keys(GEAR2), ...Object.keys(GEAR3), ...Object.keys(GEAR4).filter((id) => !id.startsWith("bd_")), ...Object.keys(GEAR5), ...Object.keys(GEAR6), ...Object.keys(GEAR7), ...Object.keys(GEAR9)]; // 11/29 GEAR8(셀렉트숍 주인 외형 덧그림 bd_*)은 착용 목록에 오지 않는다
+export const SEASON_SHEET_IDS: readonly string[] = [...SHEET_IDS_1, ...Object.keys(GEAR2), ...Object.keys(GEAR3), ...Object.keys(GEAR4).filter((id) => !id.startsWith("bd_")), ...Object.keys(GEAR5), ...Object.keys(GEAR6), ...Object.keys(GEAR7), ...Object.keys(GEAR9), ...Object.keys(DP_ITEMS)]; // 11/29 GEAR8(셀렉트숍 주인 외형 덧그림 bd_*)은 착용 목록에 오지 않는다
 
 type SsItem = {
   /** 두건 꼭지·새싹을 덮는 모자 */
@@ -660,6 +663,9 @@ const ITEMS: Readonly<Record<string, SsItem>> = {
   ...GEAR6,
   ...GEAR7,
   ...GEAR9,
+  ...DP_ITEMS,
+  // 12/5 심해 출장 패키지 잠수모·잠수복 (사냥 장비 표시 sgw.h.4?·sgw.a.4?를 seasonGearOf가 dv_*로 바꾼다 — deepDiveGear.ts)
+  ...DV_ITEMS,
   // 11/29 외형 「셀렉트숍 주인 유령」 덧그림 (avatarCore drawFrame이 boutique 몸이면 붙인다 — boutiqueGear.ts)
   ...GEAR8,
 };
@@ -679,11 +685,19 @@ const ICONS: Readonly<Record<string, () => Grid>> = {
   ...ICONS6,
   ...ICONS7,
   ...ICONS9,
+  ...DP_ICONS,
 };
 
 /** 착용 목록 → 시트에 그릴 계절 한정 꾸미기 id (부위 순서는 상관없다 — 자리마다 따로 부른다) */
 export function seasonGearOf(look: readonly string[]): string[] {
-  return SEASON_SHEET_IDS.filter((id) => look.includes(id));
+  const out = SEASON_SHEET_IDS.filter((id) => look.includes(id));
+  // 12/5 심해 출장 패키지: 입은 잠수복·잠수모 (사냥 장비 표시 — 세트 순번 4, lib/rpg/huntGear)
+  //  둘째 숫자 = 염색 번호 (lib/deep/gearDye — 잠수 장비는 늘 대리급이라 직급 자리를 쓴다)
+  for (const id of look) {
+    const m = /^sgw\.([ah])\.4([0-3])$/.exec(id);
+    if (m) out.push(dvDyeId(m[1] === "a" ? "dv_suit" : "dv_helmet", Number(m[2])));
+  }
+  return out;
 }
 const each = (ids: readonly string[]) => ids.map((id) => ITEMS[id]).filter((x): x is SsItem => !!x);
 
@@ -717,6 +731,8 @@ export function ssBeginFrame(body: string, group: string, ids: readonly string[]
   raftGearBeginFrame(body, group, ids);
   selectGearBeginFrame(body, group, ids);
   officeWearBeginFrame(body, group, ids);
+  deepRaceGearBeginFrame(body, group, ids);
+  dvBeginFrame(group);
   boutiqueBeginFrame(group);
 }
 

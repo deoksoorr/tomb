@@ -75,6 +75,7 @@ export const MAP_LABELS: Record<MapId, Readonly<Record<string, MapLabel>>> = {
   sea: {
     bus: { text: "마을행", group: "bus", pri: 0 },
     seaBuyer: { text: "해녀 할망", group: "shop", pri: 1 },
+    aquaOcto: { text: "수족관 문어", group: "shop", pri: 2 },
     realty: { text: "포구 부동산", group: "shop", pri: 1 },
     // 음료 자판기는 매점 바로 옆이라 이름표 하나로 (따로 달면 서로 바뀌어 보여요)
     kiosk: { text: "매점·자판기", group: "shop", pri: 1 },

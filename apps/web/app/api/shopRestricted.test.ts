@@ -18,7 +18,7 @@ import * as session from "./session/route";
 // 새 표시를 ItemDef에 붙이면 아래 KNOWN_KEYS에 분류해야 이 테스트가 통과한다 (분류를 빠뜨려 또 새는 일이 없게).
 
 /** 사는 길을 막아야 하는 한정 표시 */
-const RESTRICTED_KEYS = ["staff", "champ", "chair", "quest", "urgent", "ghost", "event", "invite", "stargaze", "raft", "alley", "select", "seasonSet", "petShop", "story"] as const;
+const RESTRICTED_KEYS = ["staff", "champ", "chair", "quest", "urgent", "ghost", "event", "invite", "stargaze", "raft", "alley", "select", "seasonSet", "petShop", "story", "deepRace"] as const;
 /** 한정과 상관없는 표시 (모양·값·설명) */
 const PLAIN_KEYS = ["id", "kind", "name", "desc", "price", "slot", "durationMs", "power", "dye", "grade", "unlock", "body", "noDye", "alleySet", "selectSet"] as const;
 const KNOWN_KEYS = new Set<string>([...RESTRICTED_KEYS, ...PLAIN_KEYS]);

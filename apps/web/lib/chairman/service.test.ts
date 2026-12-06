@@ -469,7 +469,9 @@ describe("11/23 2관왕 (노멀·헬 모두 1위)", () => {
 
     // a가 2관왕 한 벌을 입고 있다가, 2주차엔 노멀만 1위 (헬 1위는 b) → 2관왕 한 벌은 거두고 입던 칸은 노멀 것으로 갈아입는다. b는 헬 한 벌
     const accounts = getAccounts();
-    for (const id of [CHAIR_DUO.hat, CHAIR_DUO.aura]) expect(await accounts.wear(a.id, id, id === CHAIR_DUO.hat ? "head" : "aura", settleAt)).toBe(true);
+    expect(await accounts.wear(a.id, CHAIR_DUO.hat, "head", settleAt)).toBe(true);
+    // 12/5 독대 오라는 레이스 오라 칸 — 처음 받을 때 그 칸이 비어 있으면 바로 낀다
+    expect((await accounts.get(a.id, kstDay(settleAt), settleAt)).equipped.map((e) => e.itemId)).toContain(CHAIR_DUO.aura);
     await run(a, "normal", at(W2, 1), 0.5);
     await run(b, "hell", at(W2, 1, 14), 0.5);
     const s2 = weekEndMs(W2) + 1000;

@@ -19,7 +19,10 @@ export type ItemKind = "firework" | "cosmetic" | "decor" | "graveStyle" | "megap
 // 11/22 back(화면 「옷」) = 몸에 입는 옷(코트·패딩·니트·후드티·도포), pack(화면 「등」) = 등에 메거나 걸치는 것(배낭·가방·자루·악기·날개·연·망토·걸친 재킷·숄).
 //  11/22 운영자 결정: 망토 5종(퇴근·딸기우유·털 달린 빨간·서리꽃·채집왕)과 어깨 걸친 재킷·체크 담요 숄은 등 뒤에 걸치는 것이라 pack (롱패딩 위에 망토를 두른다)
 // 옷과 등은 같이 입는다. 예전엔 둘 다 back이라 하나만 입었다 — 저장소는 칸 이름(back)에 남은 등 꾸미기를 읽을 때 pack으로 옮긴다 (web lib/store)
-export type CosmeticSlot = "head" | "hand" | "aura" | "neck" | "back" | "pack" | "pet" | "feet" | "nameColor" | "namePlate";
+// 12/5 raceAura(화면 「레이스 오라」) = 레이스 1위 오라 칸 (이번 주 레이스·회장님 독대, 나중에 심해 레이스). 일반 오라(aura)와 따로라 둘이 겹쳐 보인다.
+//  아이템은 모두 1위 보상 대여(사거나 영구로 살 수 없다 — RACE_AURA). 예전 aura 칸에 입혀 둔 독대 오라는 저장소가 읽을 때 raceAura 칸으로 옮긴다 (web lib/store)
+// 12/5 mate(화면 「동료 물고기」) = 달물결 심해 동료 물고기 칸. 펫과 따로 하나 (머리 옆에서 헤엄친다). 꾸미기 창에 새 칩은 없고 [펫] 칩 안 아래 줄에서 끼운다 (web lib/deep/mates)
+export type CosmeticSlot = "head" | "hand" | "aura" | "raceAura" | "neck" | "back" | "pack" | "pet" | "feet" | "nameColor" | "namePlate" | "mate";
 
 export type ItemDef = {
   id: string;
@@ -41,6 +44,11 @@ export type ItemDef = {
   champ?: true;
   /** 11/20 「회장님 독대」 주간 1위 보상 꾸미기: 상점 목록에 없고 사거나 영구로 살 수 없다. 1위(보통·지옥 따로)가 되면 한 주 동안 빌려 입는다 (값 0 → 꾸미기 점수 0) */
   chair?: true;
+  /**
+   * 12/5 「달물결 심해」 심해 레이스(심해 깊이 · 결재권자 피해량) 주간 1위 보상 꾸미기: 상점 목록에 없고 사거나 영구로 살 수 없다. 1위가 한 주 빌려 입는다 (값 0 → 꾸미기 점수 0).
+   * 다른 레이스 모자와 달리 머리 셋은 기본 염색이 된다 (운영자 12/5 시안 — 천·금속 4톤만, 장식은 그대로)
+   */
+  deepRace?: true;
   /** 11/15 수집 의뢰 보상: 상점 목록에 없고 포인트로 살 수 없다. 의뢰 도장 교환소에서 받기만 한다 (꾸미기는 영구로) */
   quest?: true;
   /** 11/15 긴급 의뢰 보상 (가장 많이 낸 사람의 사이렌 모자): 상점 목록에 없고 살 수 없다. 받으면 24시간 빌려 입는다 (값 0 → 꾸미기 점수 0) */
@@ -186,6 +194,17 @@ const SEASON_GRADES: Readonly<Record<string, NonNullable<ItemDef["grade"]>>> = {
   fr_icename: "fine",
   fr_snowbun: "rare",
 };
+
+/** 12/5 동료 물고기 [종, 이름, 설명, 색 이름 4개] (web lib/deep/mates MATE_FISH와 같다 — mates.test가 본다) */
+export const MATE_FISH_ROWS: readonly (readonly [string, string, string, readonly [string, string, string, string]])[] = [
+  ["sardine", "결재 서류 정어리", "결재 올리러 가다 바다로 흘러온 서류예요. 떨어진 보상 줍는 범위 +20%.", ["기본", "산호빛", "금빛", "보랏빛"]],
+  ["jelly", "형광펜 해파리", "중요한 데만 칠하다 온몸이 형광이 됐어요. 밤에 내 주변이 은은하게 밝아져요.", ["기본", "분홍 형광", "하늘 형광", "보라 형광"]],
+  ["angler", "야근 초롱아귀", "불 끄고 퇴근하는 법을 아직 몰라요. 심해 잠수 시작 산소 +5.", ["기본", "새벽 남색", "심해 청록", "와인빛"]],
+  ["seahorse", "출근길 해마", "사원증은 목에, 지각은 0번이에요. 마을 이동 속도 +3%.", ["기본", "산호빛", "물빛", "연둣빛"]],
+  ["turtle", "정년퇴임 바다거북", "꽃다발 들고 마지막 출근 중이에요. 받는 피해 −2% (심해 구역에서만).", ["기본", "물빛", "단풍빛", "보랏빛"]],
+];
+/** 동료 물고기 아이템인지 (mf_*) */
+export const isMateFishItem = (id: unknown): boolean => typeof id === "string" && /^mf_[a-z]+(?:_c[1-3])?$/.test(id) && byId.get(id)?.slot === "mate";
 
 export const ITEMS: readonly ItemDef[] = [
   { id: "fw_small", kind: "firework", name: "작은 폭죽", desc: "밤하늘에 한 발. 채널 모두가 함께 봐요.", price: 60, power: 1 },
@@ -620,16 +639,35 @@ export const ITEMS: readonly ItemDef[] = [
     ["champ_duo_hf", "head", "홍청 쌍둥이 왕관", "붉은빛·푸른빛 두 왕관이 겹친 쌍둥이 왕관. 주간 사냥·낚시 2관왕 전용.", 0],
     ["champ_triple", "head", "삼관왕 대관", "무지개 보석이 박힌 커다란 대관. 주간 포인트·사냥·낚시 3관왕 전용.", 0],
   ]).map((it) => ({ ...it, champ: true as const })),
+  // ── 12/5 이번 주 레이스 1위 오라 (raceAura 칸, 값 0 — RACE_AURA.weekly). 예전 1위 자격(champ 비트)으로 그리던 오라를 그대로 아이템으로.
+  //    다관왕은 랭킹 오라 대신 다관왕 오라 하나 (2관왕·3관왕). 그림 web game/sprites/cosmeticFx champAura ──
+  ...cosmetics([
+    ["race_points", "raceAura", "포인트왕 금빛 오라", "발밑 금빛 고리가 돌고 금화와 반짝이가 솟아올라요. 이번 주 레이스 포인트 1위 전용.", 0],
+    ["race_kills", "raceAura", "사냥왕 불꽃 오라", "발밑 붉은 고리 둘레로 불티와 불꽃 혀가 날름거려요. 이번 주 레이스 사냥 처치 1위 전용.", 0],
+    ["race_fish", "raceAura", "낚시왕 물결 오라", "발밑 푸른 고리에서 물방울 분수와 거품이 솟아요. 이번 주 레이스 낚시 1위 전용.", 0],
+    ["race_duo", "raceAura", "2관왕 쌍둥이 고리 오라", "금빛·은빛 고리 두 겹이 발밑과 허리에서 서로 거꾸로 돌아요. 이번 주 레이스 2관왕 전용.", 0],
+    ["race_trio", "raceAura", "3관왕 무지개 오라", "무지개 고리가 발밑과 허리에서 돌고 금화·불티·물방울이 함께 솟아요. 이번 주 레이스 3관왕 전용.", 0],
+  ]).map((it) => ({ ...it, champ: true as const })),
   // ── 11/20 「회장님 독대」(판교 회장님) 주간 1위 보상 (값 0: 상점에 없고, 1위가 한 주 동안 빌려 입는다 — CHAIR_REWARD). 그림 web game/sprites/chairGear·chairFx ──
   ...cosmetics([
     ["chair_crown", "head", "황금 사원증 왕관", "회장님과의 연봉 협상을 이겨 낸 사람의 금관. 파란 목줄 끝에 회장실 사원증이 달려 있어요. 회장님 독대(보통) 주간 1위 전용.", 0],
-    ["chair_aura_gold", "aura", "연봉 인상 금박 오라", "따뜻한 금빛 속에 금박 조각과 작은 ↑ 화살표가 둥실 떠올라요. 회장님 독대(보통) 주간 1위 전용.", 0],
+    ["chair_aura_gold", "raceAura", "연봉 인상 금박 오라", "따뜻한 금빛 속에 금박 조각과 작은 ↑ 화살표가 둥실 떠올라요. 회장님 독대(보통) 주간 1위 전용.", 0],
     ["chair_band", "head", "불타는 사직서 머리띠", "이마에 질끈 묶은 빨간 머리띠. 앞에 꽂은 사직서 끝이 타닥타닥 타올라요. 회장님 독대(지옥) 주간 1위 전용.", 0],
-    ["chair_aura_ember", "aura", "사직서 불씨 오라", "주홍빛 속에 불씨와 타다 남은 사직서 조각이 피어올라요. 회장님 독대(지옥) 주간 1위 전용.", 0],
+    ["chair_aura_ember", "raceAura", "사직서 불씨 오라", "주홍빛 속에 불씨와 타다 남은 사직서 조각이 피어올라요. 회장님 독대(지옥) 주간 1위 전용.", 0],
     // 11/23 노멀·헬을 같은 사람이 모두 1위 하면 두 벌 대신 이 한 벌만 (CHAIR_REWARD.duo)
     ["chair_duo_crown", "head", "회장실 금장 명패 왕관", "회장실 책상 위 금장 명패를 이마에 두른 보랏빛 금관. 꼭대기 에메랄드가 반짝여요. 회장님 독대 노멀과 헬 2관왕 전용.", 0],
-    ["chair_aura_stamp", "aura", "결재 도장 금빛 소나기", "금빛 빗줄기 사이로 결재 도장이 살랑살랑 내려와 발밑에 꾹 찍혀요. 회장님 독대 노멀과 헬 2관왕 전용.", 0],
+    ["chair_aura_stamp", "raceAura", "결재 도장 금빛 소나기", "금빛 빗줄기 사이로 결재 도장이 살랑살랑 내려와 발밑에 꾹 찍혀요. 회장님 독대 노멀과 헬 2관왕 전용.", 0],
   ]).map((it) => ({ ...it, chair: true as const })),
+  // ── 12/5 「달물결 심해」 심해 레이스 주간 1위 보상 (값 0: 상점에 없고 1위가 한 주 빌려 입는다 — DEEP_RACE_REWARD). 그림 web game/sprites/deepRaceGear(머리)·deepRaceFx(오라) ──
+  //    2관왕(심해 깊이·결재권자 피해량 모두 1위)은 두 벌 대신 dp_duo_crown · dp_aura_duo 한 벌만
+  ...cosmetics([
+    ["dp_helmet_gold", "head", "금빛 놋쇠 잠수모", "금빛 돔 투구에 둥근 유리창과 이마 진주, 정수리엔 초롱아귀 미끼등이 청록빛으로 흔들려요. 심해 깊이 주간 1위 전용.", 0],
+    ["dp_aura_glow", "raceAura", "심해 생물발광 오라", "발밑에서 소나 물결이 퍼지고, 해파리 둘이 둥실 돌며 거품과 플랑크톤이 반짝여요. 심해 깊이 주간 1위 전용.", 0],
+    ["dp_stamp_hat", "head", "초롱 결재 도장 모자", "붉은 인주 밑단에 「반려」 인장이 찍힌 남색 도장 모자. 옆에 청사초롱이 매달려 있어요. 결재권자 피해량 주간 1위 전용.", 0],
+    ["dp_aura_ink", "raceAura", "반려 도장 잉크 오라", "큰 도장이 옆에 쾅 찍혀 「반려」 자국이 남고, 잉크 방울과 반려 서류가 팔랑 떠올라요. 결재권자 피해량 주간 1위 전용.", 0],
+    ["dp_duo_crown", "head", "심해 전결 진주관", "심연 청록 벨벳 금관에 잠수 창 셋과 큰 진주, 붉은 전결 인장 목걸이까지. 심해 깊이와 결재권자 피해량 2관왕 전용.", 0],
+    ["dp_aura_duo", "raceAura", "심해 전결 해류 오라", "청록·금 빛줄기 아래 진주를 태운 해류가 몸을 감아 오르고, 금 「전결」 도장이 발 앞에 꾹 찍혀요. 심해 레이스 2관왕 전용.", 0],
+  ]).map((it) => ({ ...it, deepRace: true as const })),
   // ── 동물원 펫 (사육사에게서 영구로만 산다 — 가격은 아래 ZOO_PETS. price는 같은 값을 적어 둔다) ──
   // 11/19 포인트 한도가 없어져 값을 올렸다: 작은 펫 2배, 타는 펫 3배 (이미 산 펫은 그대로) — 배수는 PET_PRICE_UP·PET_RIDE_PRICE_UP (꾸미기 점수는 예전 값으로 센다)
   { id: "pet_fox", kind: "cosmetic", slot: "pet", name: "달빛 여우", desc: "야근하는 밤에만 슬그머니 따라오는 여우. 꼬리가 은은하게 빛나요.", price: 2400, durationMs: COSMETIC_DURATION_MS },
@@ -748,6 +786,11 @@ export const ITEMS: readonly ItemDef[] = [
     // 11/29 2차 펫 (SELECT_WAVE2_IDS)
     { id: "ns_persian", name: "진주 목걸이 페르시안", desc: "샴페인 크림빛 긴 털에 납작한 얼굴, 구리빛 눈. 진주 목걸이를 한 도도한 페르시안 고양이예요.", price: 7000 },
   ] as const).map((it): ItemDef => ({ ...it, kind: "cosmetic", slot: "pet", grade: "legend", durationMs: COSMETIC_DURATION_MS, select: true })),
+  // 12/5 달물결 심해 동료 물고기 5종 × 색 4 (기본 + 비늘 10개로 여는 색 셋). 상점·교환소에 없고 사거나 팔 수 없다 — 심해 판에서 영구로 나온다 (web lib/deep/mateService).
+  //  값 0 (꾸미기 점수 0). 그림·따라다니기 web game/sprites/mateFish.ts
+  ...MATE_FISH_ROWS.flatMap(([sp, name, desc, colors]) =>
+    colors.map((c, i): ItemDef => ({ id: i ? `mf_${sp}_c${i}` : `mf_${sp}`, kind: "cosmetic", slot: "mate", name: i ? `${name} (${c})` : name, desc, price: 0 })),
+  ),
   // 긴급 의뢰 100% 보상 상자: 받으면 가방(소모품)에 들어가고 [열기]로 연다. 내용물은 (의뢰, 계정)으로 미리 정해진다 (web lib/forage/quests/urgent openBox)
   { id: "u_box_pocket", kind: "box", grade: "rare", name: "수집가의 뒷주머니", desc: "수집가 유령이 슬쩍 건넨 주머니. 열면 도장이나 염색권, 희귀 물고기가 나와요.", price: 0, urgent: true },
 
@@ -835,8 +878,8 @@ export function styleItemId(id: string): string | null {
 export const SHOP_KINDS: readonly ItemKind[] = ["cosmetic", "graveStyle", "dye"];
 /** 상점 목록에 나오는지. 펫은 상점에서 팔지 않는다 (동물원 사육사에게서 영구로만 — ZOO_PETS) */
 /** 11/19 계절 한정 세트(seasonSet)도 잡화점에 없다 (계절 보따리상에서만 — SEASON_SETS). 11/22 붕어빵 수레 한정(alley)도 */
-export function isShopListed(item: Pick<ItemDef, "kind"> & { slot?: CosmeticSlot; staff?: true; champ?: true; chair?: true; quest?: true; urgent?: true; ghost?: true; event?: true; invite?: true; stargaze?: true; story?: true; seasonSet?: string; alley?: true; raft?: true; select?: true }): boolean {
-  return SHOP_KINDS.includes(item.kind) && item.slot !== "pet" && !item.staff && !item.champ && !item.chair && !item.quest && !item.urgent && !item.ghost && !item.event && !item.invite && !item.stargaze && !item.story && !item.seasonSet && !item.alley && !item.raft && !item.select;
+export function isShopListed(item: Pick<ItemDef, "kind"> & { slot?: CosmeticSlot; staff?: true; champ?: true; chair?: true; deepRace?: true; quest?: true; urgent?: true; ghost?: true; event?: true; invite?: true; stargaze?: true; story?: true; seasonSet?: string; alley?: true; raft?: true; select?: true }): boolean {
+  return SHOP_KINDS.includes(item.kind) && item.slot !== "pet" && item.slot !== "mate" && !item.staff && !item.champ && !item.chair && !item.deepRace && !item.quest && !item.urgent && !item.ghost && !item.event && !item.invite && !item.stargaze && !item.story && !item.seasonSet && !item.alley && !item.raft && !item.select;
 }
 /** 12월 크리스마스 이벤트 한정인지 (상점·포인트로 살 수 없다 — 선물상자에서만) */
 export function isEventItem(id: unknown): boolean {
@@ -965,9 +1008,43 @@ export function itemName(id: string): string {
 export function isStaffItem(id: unknown): boolean {
   return typeof id === "string" && byId.get(id)?.staff === true;
 }
-/** 주간 랭킹 1위 전용 꾸미기인지 (사거나 영구로 살 수 없다) */
+/** 주간 랭킹 1위 전용 모자인지 (사거나 영구로 살 수 없다). 12/5 레이스 1위 오라(raceAura 칸)는 빼고 — 그건 isRaceAura */
 export function isChampItem(id: unknown): boolean {
-  return typeof id === "string" && byId.get(id)?.champ === true;
+  const it = typeof id === "string" ? byId.get(id) : undefined;
+  return it?.champ === true && it.slot !== "raceAura";
+}
+/** 12/5 레이스 1위 오라 칸(raceAura) 아이템인지 (모두 1위 보상 대여 — 사거나 팔 수 없다) */
+export function isRaceAura(id: unknown): boolean {
+  return typeof id === "string" && byId.get(id)?.slot === "raceAura";
+}
+/** 12/5 레이스 오라 칸 아이템 id 전부 */
+export const RACE_AURA_IDS: readonly string[] = ITEMS.filter((i) => i.slot === "raceAura").map((i) => i.id);
+/**
+ * 12/5 레이스마다 1위 오라 (raceAura 칸 대여): single = 랭킹(모드)별 1위 오라, multi = 다관왕 수 → 다관왕 오라 하나.
+ * 한 사람이 여러 랭킹 1위면 각각 대신 다관왕 오라 한 벌만 (회장님 독대 duo와 같은 규칙). 같은 레이스의 다른 오라는 새로 줄 때 거둔다
+ * (web lib/raceAura lendRaceAura). 다른 레이스 오라끼리는 함께 가지고 [레이스 오라] 칸에서 골라 낀다.
+ * 새 레이스(예: 심해 레이스 — 심해 깊이·결재권자 피해량·2관왕)는 여기에 한 줄 + 아이템(raceAura 칸) + 그림(cosmeticFx)만 더하면 된다
+ */
+export type RaceAuraSet = { readonly single: Readonly<Record<string, string>>; readonly multi: Readonly<Record<number, string>> };
+export const RACE_AURA = {
+  weekly: { single: { points: "race_points", huntKills: "race_kills", fish: "race_fish" }, multi: { 2: "race_duo", 3: "race_trio" } },
+  chair: { single: { normal: "chair_aura_gold", hell: "chair_aura_ember" }, multi: { 2: "chair_aura_stamp" } },
+  // 12/5 심해 레이스 (web lib/deep/settle): 심해 깊이 · 결재권자 피해량 · 2관왕
+  deep: { single: { depth: "dp_aura_glow", boss: "dp_aura_ink" }, multi: { 2: "dp_aura_duo" } },
+} as const satisfies Record<string, RaceAuraSet>;
+export type RaceKind = keyof typeof RACE_AURA;
+/** 그 레이스 1위 랭킹들 → 받을 오라 하나 (하나면 그 랭킹 오라, 여럿이면 다관왕 오라, 없으면 null) */
+export function raceAuraOf(race: RaceKind, boards: readonly string[]): string | null {
+  const set: RaceAuraSet = RACE_AURA[race];
+  const won = [...new Set(boards)].filter((b) => Object.hasOwn(set.single, b));
+  if (won.length === 0) return null;
+  if (won.length === 1) return set.single[won[0]];
+  return set.multi[won.length] ?? set.multi[Math.max(...Object.keys(set.multi).map(Number))] ?? null;
+}
+/** 그 레이스의 오라 id 전부 (랭킹별 + 다관왕) */
+export function raceAuraIds(race: RaceKind): string[] {
+  const set: RaceAuraSet = RACE_AURA[race];
+  return [...new Set([...Object.values(set.single), ...Object.values(set.multi)])];
 }
 /** 11/20 「회장님 독대」 주간 1위 보상 꾸미기인지 (사거나 영구로 살 수 없다) */
 export function isChairItem(id: unknown): boolean {
@@ -980,6 +1057,18 @@ export const CHAIR_REWARD = {
   normal: { title: "t_chairNormal", hat: "chair_crown", aura: "chair_aura_gold" },
   hell: { title: "t_chairHell", hat: "chair_band", aura: "chair_aura_ember" },
   duo: { title: "t_chairDuo", hat: "chair_duo_crown", aura: "chair_aura_stamp" },
+} as const satisfies Record<string, { title: TitleId; hat: string; aura: string }>;
+/** 12/5 심해 레이스 주간 1위 보상 꾸미기인지 (사거나 영구로 살 수 없다 — 머리는 염색은 된다) */
+export function isDeepRaceItem(id: unknown): boolean {
+  return typeof id === "string" && byId.get(id)?.deepRace === true;
+}
+/** 12/5 심해 레이스 주간 1위 보상 꾸미기 id 전부 */
+export const DEEP_RACE_ITEM_IDS: readonly string[] = ITEMS.filter((i) => i.deepRace).map((i) => i.id);
+/** 12/5 심해 레이스 1위 보상 (칭호 · 머리 · 오라 — 한 주 빌려 준다). duo = 두 레이스 모두 1위면 두 벌 대신 이것만 */
+export const DEEP_RACE_REWARD = {
+  depth: { title: "t_deepDepth", hat: "dp_helmet_gold", aura: "dp_aura_glow" },
+  boss: { title: "t_deepBoss", hat: "dp_stamp_hat", aura: "dp_aura_ink" },
+  duo: { title: "t_deepDuo", hat: "dp_duo_crown", aura: "dp_aura_duo" },
 } as const satisfies Record<string, { title: TitleId; hat: string; aura: string }>;
 /** 11/15 수집 의뢰 보상인지 (상점·포인트로 살 수 없다 — 도장 교환소에서 받기만) */
 export function isQuestItem(id: unknown): boolean {
@@ -1003,7 +1092,7 @@ export function questGrantKind(id: string): "permanent" | "count" | "own" | "bod
   return it.unlock === "emo" ? "own" : null;
 }
 /** 주간 랭킹 1위 전용 꾸미기 id 전부 (랭킹 모자 3종 · 쌍둥이 왕관 3종 · 삼관왕 대관) — 새 전용 모자를 줄 때 나머지를 거둔다 */
-export const CHAMP_ITEM_IDS: readonly string[] = ITEMS.filter((i) => i.champ).map((i) => i.id);
+export const CHAMP_ITEM_IDS: readonly string[] = ITEMS.filter((i) => i.champ && i.slot !== "raceAura").map((i) => i.id);
 /** 운영자 전용 꾸미기 id (상점의 운영자 칸·검증용) */
 export const STAFF_ITEM_IDS: readonly string[] = ITEMS.filter((i) => i.staff).map((i) => i.id);
 /** 운영자가 아니면 착용 목록에서 운영자 전용 꾸미기를 뺀다 (입장 토큰·실시간 서버) */
@@ -1021,8 +1110,8 @@ export const FIREWORK_SHOW_MS: Readonly<Record<string, number>> = { fw_town: 18_
 export function fireworkShowMs(id: string): number {
   return FIREWORK_SHOW_MS[id] ?? 0;
 }
-/** 착용 부위 수 = 착용 목록 최대 길이 (몸 8 + 닉네임 꾸미기 2). 11/22 옷·등 칸을 나눠 9 → 10 */
-export const LOOK_MAX_PARTS = 10;
+/** 착용 부위 수 = 착용 목록 최대 길이 (몸 9 + 닉네임 꾸미기 2). 11/22 옷·등 칸을 나눠 9 → 10, 12/5 레이스 오라 칸으로 11, 12/5 동료 물고기 칸으로 12 */
+export const LOOK_MAX_PARTS = 12;
 /** 착용 중인 꾸미기 (부위별 최대 1개, 최대 LOOK_MAX_PARTS개). 서버 브로드캐스트·렌더링용.
  * 이 빌드가 모르는 id는 버린 뒤에 센다 → 옛 실시간 서버(최대 7개)도 새 닉네임 꾸미기만 버리고 나머지는 그대로 받는다 */
 export type Look = string[];
@@ -1030,7 +1119,8 @@ export type Look = string[];
  * 11/15 사냥 장비 표시 (사냥터 방에서만 그린다 — web game/sprites/setGearWear): "sgw.{a|h|c}.{세트}{직급}" 또는 "sgw.{a|h|c}.{상점 장비 id}[+]".
  * 서버(web)가 캐릭터 저장값에서 꺼내 증서에 서명해 넣는다. 꾸미기 칸 수(LOOK_MAX_PARTS)에는 세지 않고 최대 HUNT_GEAR_MAX개
  */
-export const HUNT_GEAR_RE = /^sgw\.[ahc]\.(?:[0-3]{2}|[a-z]_[a-z_]{1,30}\+?)$/;
+// 12/5 세트 순번 4 = 달물결 심해 「심해 출장 패키지」 (옛 실시간 서버는 sgw.?.4?를 버린다 — 그 사람 화면에서만 잠수 장비가 안 보일 뿐)
+export const HUNT_GEAR_RE = /^sgw\.[ahc]\.(?:[0-4][0-3]|[a-z]_[a-z_]{1,30}\+?)$/;
 export const HUNT_GEAR_MAX = 4;
 export const isHuntGearId = (id: unknown): id is string => typeof id === "string" && HUNT_GEAR_RE.test(id);
 
@@ -1297,7 +1387,7 @@ export const TITLE_IDS = [
   // 사냥터 끝까지 깨기 (어려움·지옥)
   "t_hard",
   "t_hell",
-  // 11/15 사냥 끝판: 초월 레벨 ★60·★75·★90·★100 · 야근 빌딩 층 10·20·30·50·100 · 개척자 (끝판이 열린 뒤 14일 안, 번호는 web이 따로 저장)
+  // 11/15 사냥 끝판: 초월 레벨 ★60·★75·★90·★100 (12/6 기준 ★65·★82·★95·★100, id는 그대로) · 야근 빌딩 층 10·20·30·50·100 · 개척자 (끝판이 열린 뒤 14일 안, 번호는 web이 따로 저장)
   "t_tlv60",
   "t_tlv75",
   "t_tlv90",
@@ -1423,6 +1513,44 @@ export const TITLE_IDS = [
   "t_arenaW1",
   "t_arenaW2",
   "t_arenaW3",
+  // 12/5 칭호 개편 v2: 쉬운데 높았던 칭호 위로 한 단계 더 (등급은 내리지 않는다 — web lib/titles). 빌딩 200층 · 처치 50만 · 2.5m 대물은 전설 + 희귀 휘장
+  "t_floor200",
+  "t_kill500k",
+  "t_big250",
+  "t_look12k",
+  "t_house2500",
+  "t_fishn20k",
+  "t_gath20k",
+  // 12/5 채집 종류별 누적 (광석 · 곤충 · 약초·버섯 · 발굴품(갯벌 빼고) · 갯벌) 동·은·금 — 도감 마릿수(n)로 세서 예전 기록도 그대로 들어간다
+  "t_gOre1",
+  "t_gOre2",
+  "t_gOre3",
+  "t_gBug1",
+  "t_gBug2",
+  "t_gBug3",
+  "t_gHerb1",
+  "t_gHerb2",
+  "t_gHerb3",
+  "t_gDig1",
+  "t_gDig2",
+  "t_gDig3",
+  "t_gShell1",
+  "t_gShell2",
+  "t_gShell3",
+  // 12/5 심해 레이스 주간 1위 (심해 깊이 「지난주 심해 ○○m」 · 결재권자 피해량 · 2관왕 — 한 주 동안 빌려 준다, web lib/deep/settle · lib/titles TitleFacts.timed)
+  "t_deepDepth",
+  "t_deepBoss",
+  "t_deepDuo",
+  // 12/5 심해 평생 기록 (한 번 얻으면 남는다 — web lib/deep/feats · lib/titles): 처음 100·250·450·700m 도달 · 결재권자 첫 기록 · 체력 60% 깎기(분노) · 첫 처치
+  "t_dpM100",
+  "t_dpM250",
+  "t_dpM450",
+  "t_dpM700",
+  "t_dpBoss1",
+  "t_dpBoss60",
+  "t_dpBossKill",
+  // 12/5 운영자 전용 「서버비 내는 사람」 (운영자 계정만 얻은 것으로 — 골라 끼는 칭호, 머리 위 강제 표시 없음. web lib/titles staffOnly)
+  "t_svr",
 ] as const;
 export type TitleId = (typeof TITLE_IDS)[number];
 const titleSet = new Set<string>(TITLE_IDS);
@@ -1432,6 +1560,8 @@ export function isTitleId(id: unknown): id is TitleId {
 }
 /** 11/16 매니저 전용 칭호 id */
 export const MANAGER_TITLE_ID = "t_mgr" satisfies TitleId;
+/** 12/5 운영자 전용 칭호 id (운영자 계정만 낄 수 있다 — web lib/titlesServer) */
+export const STAFF_TITLE_ID = "t_svr" satisfies TitleId;
 /** 매니저 표시가 없으면 착용 목록에서 매니저 전용 칭호를 뺀다 (입장 토큰·실시간 서버 — 해제된 계정의 옛 착용 목록이 남아도 안 보이게) */
 export function mgrGateLook(look: Look, mgr: boolean): Look {
   return mgr || !look.includes(MANAGER_TITLE_ID) ? look : look.filter((id) => id !== MANAGER_TITLE_ID);
@@ -1446,6 +1576,7 @@ export function titleOfLook(look: readonly string[] | null | undefined): TitleId
 // 머리·목·옷·등 칸 꾸미기는 기본으로 모두 염색된다 (web game/sprites/gearDye.ts가 그 아이템이 칠한 픽셀만 다시 칠한다).
 // 한정·계절·이벤트·운영자 꾸미기도 된다. 안 되게 할 꾸미기만 카탈로그 줄에 noDye: true를 단다 (지금은 하나도 없다).
 // 레이스 1위 모자(champ·chair)·긴급 의뢰 사이렌 모자(urgent)·수집 의뢰 보상(quest)은 보상 표시라 빠진다 (isDyeableCosmetic)
+// 12/5 심해 레이스 1위 머리 셋(deepRace)은 예외로 염색된다 (운영자 시안 — 4톤만, 장식은 그대로: web game/sprites/deepRaceGear)
 // 11/22 운영자 「날개까지 염색 가능하게 되면 안 돼? 어차피 등이잖아」: 시트 밖에 따로 그리는 날개 5종(web cosmeticFx)도 날개 그림을 같은 규칙으로 다시 칠해 염색된다.
 // 연 날리는 등(q_back_kite)만 시트 밖 그림인데 다시 칠하지 않는다 (수집 의뢰 보상이라 어차피 염색 불가 — GEAR_DYE_SEPARATE)
 

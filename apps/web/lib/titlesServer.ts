@@ -2,7 +2,7 @@ import type { Redis } from "@upstash/redis";
 import { redisClient } from "./redisUsage";
 import { champBoards, isPermanentUntil, MANAGER_TITLE_ID, RAFT_SET_IDS, SELECT_VIP_TITLES, TITLE_IDS, titleOfLook, type AvatarDye, type ChampBoard } from "@tomb/protocol";
 import { env } from "./env";
-import { DEX_CATS, dexIdsOf, speciesOf } from "./forage/catalog";
+import { DEX_CATS, dexIdsOf, isShellSpecies, speciesOf } from "./forage/catalog";
 import { titlesOf } from "./forage/dexReward";
 import { getForageStore } from "./forage/store";
 import { cookStore } from "./cooking/store";
@@ -15,6 +15,8 @@ import { chairHolders } from "./chairman/settle";
 import { CHAIR_TITLE_IDS } from "./chairman/rewards";
 import { arenaHolders } from "./arena/service";
 import { ARENA_WEEK_TITLE_IDS } from "./arena/rules";
+import { deepHolders } from "./deep/raceSettle";
+import { DEEP_TITLE_IDS } from "./deep/raceRewards";
 import { getTowerStore } from "./rpg/towerStore";
 import { prevWeek } from "./gameDay";
 import { isSuperHunter, testServerEnv } from "./rpg/superHunter";
@@ -29,7 +31,7 @@ import { getTitleMarks, type TitleMarks } from "./store/titleMarks";
 import { getReferrals } from "./store/referrals";
 import { getTitleStats } from "./store/titleStats";
 import type { EquippedItem } from "./store/types";
-import { earnedTitleIds, titleDef, titlePerk, type TitleFacts, type TitleMetric, type TitlePerk } from "./titles";
+import { earnedTitleIds, titleDef, titlePerk, titleRare, TITLES, type TitleFacts, type TitleMetric, type TitlePerk } from "./titles";
 import { forgetWornTitle, recallWornTitle, rememberWornTitle } from "./wornTitle";
 
 // 칭호를 얻었는지 서버에서 확인 (가방 [칭호] 칸 목록·진행도·착용 검증·새 칭호 알림). 읽기에 실패한 갈래는 "아직 없음"으로 본다
@@ -59,6 +61,7 @@ const g = globalThis as typeof globalThis & {
   __tombTitleHall?: { at: number; hall: ChampWeek[] };
   __tombTowerTitles?: { at: number; holders: Map<string, string> };
   __tombTitleRedis?: Redis;
+  __tombTitleHolders?: { at: number; counts: Record<string, number> };
 };
 const memo = () => (g.__tombTitleFacts ??= new Map());
 
@@ -83,7 +86,7 @@ async function towerHolders(now: number): Promise<Map<string, string>> {
   const c = g.__tombTowerTitles;
   if (c && now - c.at < TOWER_TITLES_TTL_MS) return c.holders;
   const store = getTowerStore();
-  const [firsts, top, week, chair, arena] = await Promise.all([
+  const [firsts, top, week, chair, arena, deep] = await Promise.all([
     store.firsts(),
     store.topHolder(),
     store.top(1, prevWeek(kstWeek(now))),
@@ -91,8 +94,10 @@ async function towerHolders(now: number): Promise<Map<string, string>> {
     chairHolders(now).catch(() => new Map<string, string>()),
     // 12/3 눈싸움 지난주 1~3위 칭호 (lib/arena/service — 정리 기록 하나, 프로세스 캐시)
     arenaHolders(now).catch(() => new Map<string, string>()),
+    // 12/5 심해 레이스 지난주 1위 칭호 (lib/deep/raceSettle — 정리 기록 하나, 프로세스 캐시)
+    deepHolders(now).catch(() => new Map<string, string>()),
   ]);
-  const holders = new Map([...Object.entries(firsts), ...chair, ...arena]);
+  const holders = new Map([...Object.entries(firsts), ...chair, ...arena, ...deep]);
   if (top) holders.set("t_topFloor", top.accountId);
   if (week[0]) holders.set("t_weekFloor", week[0].accountId);
   g.__tombTowerTitles = { at: now, holders };
@@ -265,6 +270,12 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
     fishn: sum(speciesOf("fish").filter((s) => !s.junk).map((s) => dex[s.id]?.n ?? 0)),
     big: Math.max(0, ...speciesOf("fish").filter((s) => !s.junk).map((s) => dex[s.id]?.max ?? 0)),
     gath: sum((["bug", "herb", "ore", "dig"] as const).flatMap((c) => speciesOf(c).map((s) => dex[s.id]?.n ?? 0))),
+    // 12/5 채집 종류별 누적 (같은 도감 마릿수에서 — 명령 추가 없음, 예전 기록도 그대로 들어간다). 갯벌 = 발굴품 칸 중 갯벌에서만 나오는 것
+    gOre: sum(speciesOf("ore").map((s) => dex[s.id]?.n ?? 0)),
+    gBug: sum(speciesOf("bug").map((s) => dex[s.id]?.n ?? 0)),
+    gHerb: sum(speciesOf("herb").map((s) => dex[s.id]?.n ?? 0)),
+    gDig: sum(speciesOf("dig").filter((s) => !isShellSpecies(s)).map((s) => dex[s.id]?.n ?? 0)),
+    gShell: sum(speciesOf("dig").filter(isShellSpecies).map((s) => dex[s.id]?.n ?? 0)),
     streak: l?.streak ?? 0,
     stay: stats.stay,
     // 11/15 수집 의뢰: 끝낸 수 · 수집가 유령 외형 받음 (칭호 누적 해시에서 같이 읽는다 — 명령 추가 없음)
@@ -289,6 +300,9 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
     cookStar: cookReached.includes("t_cook3000") ? 1 : 0,
     // 12/3 눈싸움 센 승 (칭호 누적 해시에서 같이 읽는다 — 명령 추가 없음)
     arenaW: stats.arenaW ?? 0,
+    // 12/5 심해 평생 기록 (칭호 누적 해시에서 같이 읽는다 — 명령 추가 없음, lib/deep/feats)
+    deepM: stats.deepM ?? 0,
+    deepBoss: stats.deepBoss ?? 0,
   };
   for (const cat of DEX_CATS) metrics[`dex_${cat}`] = dexIdsOf(cat).filter(has).length;
   return {
@@ -306,6 +320,8 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
         ...[...holders].filter(([id, a]) => a === accountId && CHAIR_TITLE_IDS.includes(id)).map(([id]) => id),
         // 12/3 눈싸움 지난주 1~3위 칭호도 한 주 동안만
         ...[...holders].filter(([id, a]) => a === accountId && ARENA_WEEK_TITLE_IDS.includes(id)).map(([id]) => id),
+        // 12/5 심해 레이스 지난주 1위 칭호도 한 주 동안만
+        ...[...holders].filter(([id, a]) => a === accountId && DEEP_TITLE_IDS.includes(id)).map(([id]) => id),
       ],
     },
     equipped: titleOfLook((l?.equipped ?? []).map((e) => e.itemId)),
@@ -424,4 +440,29 @@ export async function wornPerk(accountId: string, now = Date.now()): Promise<Tit
 /** 단 칭호의 상점·염색 할인율 (패션 갈래 칭호만 — 읽기에 실패하면 0) */
 export async function titleDiscount(accountId: string, now = Date.now()): Promise<number> {
   return (await wornPerk(accountId, now)).discount;
+}
+
+/** 12/5 희귀 칭호 가진 사람 수를 기억하는 시간 (모든 계정이 같이 쓴다 — HGETALL 1명령을 이 시간에 한 번) */
+export const HOLDERS_TTL_MS = 45_000;
+
+/**
+ * 12/5 희귀 휘장 칭호마다 가진 사람 수 (칭호 창 「희귀 · n명」). 알림 기록에 처음 들어갈 때 센 수(lib/store/titleMarks titles:holders).
+ * 서버에 한 사람(holder)·지금 주인일 때만인 1위 칭호(회장님 독대·눈싸움 지난주)는 지금 주인이 있으면 1
+ */
+export async function titleHolderCounts(now = Date.now()): Promise<Record<string, number>> {
+  const c = g.__tombTitleHolders;
+  if (c && now - c.at < HOLDERS_TTL_MS) return c.counts;
+  const [raw, holders] = await Promise.all([getTitleMarks().holders().catch(() => ({}) as Record<string, number>), towerHolders(now).catch(() => new Map<string, string>())]);
+  const counts: Record<string, number> = {};
+  for (const t of TITLES) {
+    if (!titleRare(t)) continue;
+    counts[t.id] = t.holder || CHAIR_TITLE_IDS.includes(t.id) || ARENA_WEEK_TITLE_IDS.includes(t.id) || DEEP_TITLE_IDS.includes(t.id) ? (holders.has(t.id) ? 1 : 0) : (raw[t.id] ?? 0);
+  }
+  g.__tombTitleHolders = { at: now, counts };
+  return counts;
+}
+
+/** 시험·관리자 채우기 뒤: 가진 사람 수 기억을 지운다 */
+export function forgetTitleHolders(): void {
+  delete g.__tombTitleHolders;
 }

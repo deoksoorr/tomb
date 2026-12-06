@@ -42,7 +42,7 @@ async function summary(acct: string) {
   const lv = effectiveLevel(c.level, sup);
   const sets = activeSets(c.equip);
   const combat = sgCombat(c.equip);
-  const d = derive(lv, c.stats, c.equip);
+  const d = derive(lv, c.stats, c.equip, c.dp?.eg);
   return {
     acct,
     level: c.level,
@@ -55,7 +55,7 @@ async function summary(acct: string) {
     sets: { two: sets.two, four: sets.four, five: sets.five },
     derived: d,
     combat,
-    dealCap: maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills),
+    dealCap: maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills, c.dp?.eg),
     sgBag: (c.sg ?? []).length,
   };
 }

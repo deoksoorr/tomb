@@ -29,7 +29,7 @@ export function valueScore(value: number): number {
 /** 꾸미기 한 점의 영구 소장 기준 가치 (꾸미기가 아니거나 운영자 전용·주간 1위 전용이면 0) */
 export function itemLookValue(itemId: string): number {
   const it = itemById(itemId);
-  if (!it || it.kind !== "cosmetic" || it.staff || it.champ || it.chair || it.urgent) return 0;
+  if (!it || it.kind !== "cosmetic" || it.staff || it.champ || it.chair || it.deepRace || it.urgent) return 0;
   const pet = petPrice(itemId);
   // 11/19 펫 값을 올렸지만(작은 펫 2배·타는 펫 3배) 꾸미기 점수·랭킹은 예전 값 그대로 (이미 산 사람 점수가 갑자기 뛰지 않게)
   if (pet != null) return Math.round(pet / (isRideablePet(itemId) ? PET_RIDE_PRICE_UP : PET_PRICE_UP));
@@ -95,8 +95,8 @@ export function lookScore(input: LookScoreInput, now: number): number {
   return parts + body + dye + seasonSetBonus(input, now);
 }
 
-/** 랭킹 줄에 착용 파츠를 늘어놓는 부위 순서 (머리 → 목 → 옷(back) → 등(pack) → 손 → 오라 → 발 → 펫 → 이름 글자 → 이름표, 그 뒤에 프리미엄 외형) */
-export const LOOK_SLOT_ORDER: Readonly<Record<CosmeticSlot, number>> = { head: 0, neck: 1, back: 2, pack: 3, hand: 4, aura: 5, feet: 6, pet: 7, nameColor: 8, namePlate: 9 };
+/** 랭킹 줄에 착용 파츠를 늘어놓는 부위 순서 (머리 → 목 → 옷(back) → 등(pack) → 손 → 오라 → 레이스 오라 → 발 → 펫 → 이름 글자 → 이름표, 그 뒤에 프리미엄 외형) */
+export const LOOK_SLOT_ORDER: Readonly<Record<CosmeticSlot, number>> = { head: 0, neck: 1, back: 2, pack: 3, hand: 4, aura: 5, raceAura: 5.5, feet: 6, pet: 7, nameColor: 8, namePlate: 9, mate: 7.5 };
 /** 파츠 목록에서 프리미엄 외형을 나타내는 id 접두사 ("body:king") — 아이콘은 game/sprites/itemIcons가 몸 그림으로 그린다 */
 export const BODY_PART_PREFIX = "body:";
 

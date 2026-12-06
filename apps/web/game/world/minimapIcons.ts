@@ -88,4 +88,6 @@ export const MAP_ICONS: Readonly<Record<string, MapIcon>> = {
   bonfire: icon("#ffb050", "#fff0a0", [".#.", "#o#", "###", "o.o"]),
   /** 11/20 해녀 할망 좌판: 민트 파라솔 + 빨간 다라이 올린 판 */
   seaBuyer: icon("#7fd8c0", "#ff7a5a", [".###.", "#####", "..#..", "oo#oo", "#####"]),
+  /** 12/5 수족관 문어: 보라 문어 머리 + 다리 + 옆 어항 */
+  aquaOcto: icon("#b48cff", "#8ad8ff", [".##...", "####.o", "#.##oo", "####.o", "#.#.#."]),
 };

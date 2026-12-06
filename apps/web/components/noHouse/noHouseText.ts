@@ -2,8 +2,8 @@
 // 서버는 원래부터 집이 없으면 가구를 안 판다 (409 NO_HOUSE). 화면은 판매 창 대신 거절 대사를 먼저 보여 주고, 구경만은 열어 둔다.
 // 짧은 NPC 말투 (해요체·반말 섞임), 비하 없이 장난스럽게. 「라벨: 설명」 콜론 나열·「A · B · C」 나열 없이 — 순수 함수라 테스트한다
 
-/** stall = 가구 보따리상(목수 유령) · bori = 분양사 보리 · clerk = 11/20 총무팀 문대리 (사무실 가구 카트) */
-export type NoHouseWho = "stall" | "bori" | "clerk";
+/** stall = 가구 보따리상(목수 유령) · bori = 분양사 보리 · clerk = 11/20 총무팀 문대리 (사무실 가구 카트) · octo = 12/5 해변 수족관 문어 */
+export type NoHouseWho = "stall" | "bori" | "clerk" | "octo";
 
 /** 가구 보따리상(목수 유령). 맨 앞 줄이 대표 대사 (처음 말을 걸면 늘 이 줄) */
 export const STALL_NO_HOUSE_LINES = [
@@ -35,9 +35,18 @@ export const CLERK_NO_HOUSE_LINES = [
   "파티션을 세울 방이 없잖아요. 집부터 장만하고 다시 오세요!",
 ] as const;
 
+/** 12/5 해변 수족관 문어 (심해 수족관 가구). 뻐끔 말투, 맨 앞 줄이 대표 대사 */
+export const OCTO_NO_HOUSE_LINES = [
+  "뻐끔. 수조를 둘 집이 없잖아요! 집부터 구해 와요!",
+  "어항을 들고 다니시게요? 물 다 쏟아져요. 집부터요!",
+  "심해 친구들도 지붕 있는 데서 살고 싶대요. 뻐끔!",
+  "다리가 여덟 개라도 집 없는 분께는 못 팔아요!",
+  "수조 배달지가 비어 있어요. 분양 사무소부터 다녀와요!",
+] as const;
+
 /** 대사 고르기: 처음(prev = null)이면 대표 대사, 다음부터는 방금 한 말과 다른 줄을 무작위로 (rnd = 0 이상 1 미만) */
 export function pickNoHouseLine(who: NoHouseWho, prev: string | null, rnd: number): string {
-  const lines: readonly string[] = who === "stall" ? STALL_NO_HOUSE_LINES : who === "clerk" ? CLERK_NO_HOUSE_LINES : BORI_NO_HOUSE_LINES;
+  const lines: readonly string[] = who === "stall" ? STALL_NO_HOUSE_LINES : who === "clerk" ? CLERK_NO_HOUSE_LINES : who === "octo" ? OCTO_NO_HOUSE_LINES : BORI_NO_HOUSE_LINES;
   if (prev === null) return lines[0];
   const rest = lines.filter((l) => l !== prev);
   return rest[Math.min(rest.length - 1, Math.floor(Math.max(0, rnd) * rest.length))];
@@ -55,11 +64,11 @@ export const NO_HOUSE_OK = "알겠어요";
 export const NO_HOUSE_BROWSING = "구경만 하는 중이에요. 집이 생기면 바로 살 수 있어요.";
 /** 거절 창 제목 (NPC 이름) */
 export function noHouseTitle(who: NoHouseWho): string {
-  return who === "stall" ? "가구 보따리상" : who === "clerk" ? "총무팀 문대리" : "분양사 보리";
+  return who === "stall" ? "가구 보따리상" : who === "clerk" ? "총무팀 문대리" : who === "octo" ? "수족관 문어" : "분양사 보리";
 }
 /** 고개 젓는 모습 설명 (화면 읽기용) */
 export function noHouseShakeLabel(who: NoHouseWho): string {
-  return who === "stall" ? "목수 유령이 고개를 절레절레 저어요" : who === "clerk" ? "문대리가 결재판을 들고 고개를 저어요" : "보리가 손사래를 쳐요";
+  return who === "stall" ? "목수 유령이 고개를 절레절레 저어요" : who === "clerk" ? "문대리가 결재판을 들고 고개를 저어요" : who === "octo" ? "문어가 다리를 절레절레 저어요" : "보리가 손사래를 쳐요";
 }
 
 /** 분양 사무소까지 걷는 중 안내 (터치는 방향키 대신 조이스틱 — lib/huntWalk·shopWalk와 같은 꼴) */

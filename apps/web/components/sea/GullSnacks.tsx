@@ -51,7 +51,7 @@ export function SnackBar({ compact = false }: { compact?: boolean }) {
   if (compact && !(can && snacks[can.kind] > 0)) {
     const other: SnackKind = held === "plain" ? "spicy" : "plain";
     return (
-      <TopLeftItem kind="snack">
+      <TopLeftItem kind="snack" overlay>
         <button
           type="button"
           className={hc.chip}

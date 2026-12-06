@@ -71,6 +71,7 @@ import { activeFoodBuffs } from "../cooking/service";
 import { storyTick } from "../storyServer";
 import { autoFoodWindowAt } from "./autoFood";
 import { signForageTicket, verifyForageTicket, type ForageTicket } from "./ticket";
+import { egLifeOf } from "../deep/engraveLife";
 import type {
   AutoFishResponse,
   CastResponse,
@@ -243,8 +244,9 @@ export async function castLine(acct: string, spotId: string, now = Date.now(), i
   // 11/15 긴급 의뢰 마을 축제: 희귀 이상 조금 더 (축제가 있을 수 있는 때에만 저장소를 본다)
   // 11/16 낚시 갈래 칭호: 큰 물고기 확률 (단 칭호는 기억에서 — lib/titlesServer wornPerk)
   // 12/1 요리 버프: 직접 낚시 대물 확률 +(칭호 큰 물고기 확률에 더한다) · 입질 대기 − (lib/cooking activeFoodBuffs — 명령 1개)
-  const [fest, perk, food] = await Promise.all([festivalOn(now), wornPerk(acct, now), activeFoodBuffs(acct, now)]);
-  const bigUp = perk.bigFish + (food.fn.bigFish ?? 0);
+  // 12/6 슬롯 각인 생활 옵션: 낚시 대물 확률 + · 입질 대기 − (lib/deep/engraveLife — 캐릭터 읽기는 잠깐 기억)
+  const [fest, perk, food, eg] = await Promise.all([festivalOn(now), wornPerk(acct, now), activeFoodBuffs(acct, now), egLifeOf(acct, now)]);
+  const bigUp = perk.bigFish + (food.fn.bigFish ?? 0) + eg.bigfish;
   // 11/26 물 → 뽑는 곳 (캠핑장 물은 전용 종 + 이어진 물 — catalog WATER_WHERES)
   // 12/3 요리 버프 「희귀 획득 확률 +10%」: 희귀 이상 무게 ×1.1
   const rareUp = food.fn.rareSpawn ?? 0;
@@ -253,7 +255,7 @@ export async function castLine(acct: string, spotId: string, now = Date.now(), i
   // 11/16 바다 낚시: 만조 앞뒤엔 큰 놈 확률을 더 얹는다 (rules withHighTide — 시각만으로 계산, 저장소 명령 없음)
   const size = rollFishSize10(s, rand, water === "sea" ? withHighTide(bigUp, tideLevel(now)) : bigUp);
   const power = fishPower(s, size);
-  const bite = now + Math.round(biteDelayMs(rand(), cond) * (1 - (food.fn.biteWait ?? 0)));
+  const bite = now + Math.round(biteDelayMs(rand(), cond) * (1 - (food.fn.biteWait ?? 0) - eg.bite));
   const nonce = nanoid(16);
   const payload: FishPayload = { k: "fish", sp: s.id, sz: size };
   // 아주 드물게 물고기 대신 꾸미기 (손맛·입질은 물고기 그대로 → 미리 알 수 없다). 무엇인지는 감을 때 가진 것을 보고 고른다
@@ -551,13 +553,14 @@ export async function startGather(acct: string, nodeId: string, now = Date.now()
   }
   // 11/16 채집 갈래 칭호: 희귀 채집물 확률 (단 칭호는 기억에서 — lib/titlesServer wornPerk)
   // 12/1 요리 버프 「손 채집 1개 더」 (lib/cooking activeFoodBuffs — 명령 1개)
-  const [fest, perk, food] = await Promise.all([festivalOn(now), wornPerk(acct, now), activeFoodBuffs(acct, now)]);
+  // 12/6 슬롯 각인 생활 옵션: 희귀 채집 확률 + · 손 채집 하나 더 (lib/deep/engraveLife)
+  const [fest, perk, food, eg] = await Promise.all([festivalOn(now), wornPerk(acct, now), activeFoodBuffs(acct, now), egLifeOf(acct, now)]);
   // 11/26 캠핑장 지점은 캠핑장 숲·바위 전용 종도 (catalog nodeWheres)
   // 12/3 요리 버프 「희귀 획득 확률 +10%」: 희귀 이상 무게 ×1.1 (칭호의 「희귀에서만 뽑기」와 따로)
-  const rareUp = food.fn.rareSpawn ?? 0;
+  const rareUp = (food.fn.rareSpawn ?? 0) + eg.rare;
   const s = pickGather(candidates(NODE_CAT[n.kind], nodeWheres(n), conditionsAt(now)), rand, (x) => festWeight(x.rarity, fest) * rareSpawnMul(x, rareUp), perk.rareGather);
   if (!s) throw new HttpError(409, "NODE_EMPTY", "지금은 비어 있어요. 조금 뒤에 다시 피어나요.");
-  const items = Array.from({ length: gatherCount(n.kind, rand(), food.fn.gatherExtra ?? 0) }, () => ({ id: s.id, size: 0 }));
+  const items = Array.from({ length: gatherCount(n.kind, rand(), (food.fn.gatherExtra ?? 0) + eg.pick) }, () => ({ id: s.id, size: 0 }));
   const ms = GATHER_MS[n.kind];
   await begin({ k: "gather", items }, GATHER_TTL_SEC);
   const ticket = await signForageTicket(secret, { n: nonce, a: acct, k: "gather", x: n.id, t: now, w, m: ms });

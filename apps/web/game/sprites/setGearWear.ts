@@ -17,7 +17,7 @@ export const SGW_PREFIX = "sgw.";
 export type WearPiece = { set: SetGearSet; grade: SetGearGrade } | { shop: string; shape: string; main: Color; accent: Color; hi: boolean };
 export type SgWear = { a: WearPiece | null; h: WearPiece | null; c: WearPiece[] };
 
-const WEAR_RE = /^sgw\.([ahc])\.(?:([0-3])([0-3])|([a-z]_[a-z_]{1,30})(\+)?)$/;
+const WEAR_RE = /^sgw\.([ahc])\.(?:([0-4])([0-3])|([a-z]_[a-z_]{1,30})(\+)?)$/;
 
 /** 착용 목록 → 입은 사냥 장비 */
 export function sgWearOf(look: readonly string[]): SgWear {
@@ -44,11 +44,12 @@ const sameKind = (a: WearPiece, b: WearPiece) => ("set" in a && "set" in b ? a.s
 export function sgHeadCovers(w: SgWear): boolean {
   const h = w.h;
   if (!h) return false;
-  if ("set" in h) return h.set === "meeting" || h.set === "trip" || h.set === "overtime";
+  if ("set" in h) return h.set === "meeting" || h.set === "trip" || h.set === "overtime" || h.set === "deep";
   return h.shape === "cap" || h.shape === "helmet" || h.shape === "crown";
 }
 /** 임원급 (반짝임) */
-export const isTopWear = (p: WearPiece | null | undefined) => !!p && "set" in p && p.grade === 3;
+// 12/5 잠수 장비(deep)는 둘째 숫자가 직급이 아니라 염색 번호 (lib/deep/gearDye) — 반짝임 없음
+export const isTopWear = (p: WearPiece | null | undefined) => !!p && "set" in p && p.set !== "deep" && p.grade === 3;
 
 /** 머리를 덮는 마을 꾸미기 부위 · 갑옷과 겹치는 등 꾸미기 (망토·도포) */
 const ROBE_BACKS = new Set(["back_cape", "q_back_cape", "staff_robe"]);
@@ -57,8 +58,8 @@ const ROBE_BACKS = new Set(["back_cape", "q_back_cape", "staff_robe"]);
  * 사냥 중 착용 목록: 마을 꾸미기에 낀 사냥 장비(세트 장비·상점·주운 장비)를 얹는다. 같은 자리면 사냥 장비가 이긴다
  * (머리 장비 → 머리 꾸미기 빼기, 갑옷 → 망토·도포 빼기, 장신구 → 목 꾸미기 빼기). 오라·이름 꾸미기·펫은 그대로. 무기는 손에 따로 든다
  */
-export function huntLook(look: readonly string[], equip: Partial<Record<GearSlot, string | null>>): string[] {
-  const add = huntGearIds(equip);
+export function huntLook(look: readonly string[], equip: Partial<Record<GearSlot, string | null>>, gd?: number): string[] {
+  const add = huntGearIds(equip, gd);
   if (!add.length) return [...look];
   return huntPeerLook([...look.filter((id) => !id.startsWith(SGW_PREFIX)), ...add]);
 }
@@ -180,6 +181,8 @@ export function drawSetArmor(
   wear: [SetGearSet, SetGearGrade],
 ): [number, number] {
   const [set, grade] = wear;
+  // 12/5 심해 출장 패키지 잠수복은 계절 꾸미기 자리(seasonSetGear dv_suit — deepDiveGear 시안 그림)에서 그린다. 여기서는 자리만 차지 (목도리·망토를 덮는다)
+  if (set === "deep") return [m.cx, m.shY];
   const t = setWearPal(set, grade);
   const area = bodyArea(g, fb, m, bodyCols, lo);
   if (!area) return [m.cx, m.shY];
@@ -302,6 +305,8 @@ function dome(g: Grid, m: WearM, y0: number, y1: number, c: Color, lo: Color, ex
  */
 export function drawSetHead(g: Grid, view: View, fb: Base, m: WearM, wear: [SetGearSet, SetGearGrade]): [number, number] {
   const [set, grade] = wear;
+  // 12/5 놋쇠 잠수모도 계절 꾸미기 자리(seasonSetGear dv_helmet)에서 그린다 (머리 꾸미기를 빼는 자리만 차지)
+  if (set === "deep") return [m.cx, Math.round(m.top) - 1];
   const t = setWearPal(set, grade);
   const c = setWearPal(set, Math.max(1, grade) as SetGearGrade);
   const { cx, hy } = m;
@@ -709,6 +714,14 @@ export function drawSetAcc(g: Grid, view: View, fb: Base, m: WearM, wear: [SetGe
       const x = side ? cx - 2 : cx + 3;
       g.vline(x, y + 1, y + 3, grade === 0 ? t.pLo : t.p);
       g.set(x, y + 2, 0x8a92a4);
+      break;
+    }
+    case "deep": {
+      // 12/5 야근 수심계 (손목의 은 테 둥근 판 + 빨간 칸) — 출장용 산소통은 몸에서 몇 픽셀이라 같은 표시 하나로
+      const x = side ? cx + 2 : cx + 4;
+      g.rect(x, y - 1, 2, 2, 0xc4cad6);
+      g.set(x, y - 1, 0x1c4a6a);
+      g.set(x + 1, y, 0xff4a3a);
       break;
     }
   }

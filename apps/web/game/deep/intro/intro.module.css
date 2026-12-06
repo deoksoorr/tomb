@@ -1,0 +1,104 @@
+/* 12/6 달물결 심해 입장 연출 (DeepIntro) — 화면 가득 픽셀 아트 캔버스 + 사냥터 이름 */
+.box {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+  pointer-events: auto;
+  font-family: "Galmuri11", "Galmuri9", monospace;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.wait {
+  visibility: hidden;
+  pointer-events: none;
+}
+.cv {
+  position: absolute;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.title {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom, 0px) + 8%);
+  width: min(calc(100vw - 32px), 620px);
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  transition:
+    opacity 0.35s ease-out,
+    transform 0.35s ease-out;
+  pointer-events: none;
+}
+.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.title b {
+  display: block;
+  font-size: clamp(22px, 3.4vw, 34px);
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--tc, #fff2c8);
+  text-shadow:
+    2px 0 0 #0c1018,
+    -2px 0 0 #0c1018,
+    0 2px 0 #0c1018,
+    0 -2px 0 #0c1018,
+    2px 2px 0 #0c1018,
+    0 0 18px var(--tg, rgba(255, 220, 140, 0.45));
+}
+.title span {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #e4eef4;
+  background: rgba(6, 10, 20, 0.66);
+  box-shadow:
+    0 -2px 0 0 rgba(6, 10, 20, 0.66),
+    0 2px 0 0 rgba(6, 10, 20, 0.66);
+}
+.box[data-zone="ship"] {
+  --tc: #fff2c8;
+  --tg: rgba(255, 210, 130, 0.45);
+}
+.box[data-zone="maze"] {
+  --tc: #ffd6ec;
+  --tg: rgba(255, 130, 190, 0.5);
+}
+.box[data-zone="dive"] {
+  --tc: #d8f6ff;
+  --tg: rgba(120, 220, 255, 0.5);
+}
+.box[data-zone="boss"] {
+  --tc: #ffe0a0;
+  --tg: rgba(255, 70, 50, 0.55);
+}
+.skip {
+  position: absolute;
+  right: calc(var(--safe-right, 0px) + 14px);
+  bottom: calc(var(--safe-bottom, 0px) + 12px);
+  margin: 0;
+  font-size: 12px;
+  color: rgba(230, 240, 250, 0.72);
+  text-shadow: 1px 1px 0 #000;
+  pointer-events: none;
+}
+@media (max-width: 560px), (max-height: 520px) {
+  .title {
+    bottom: calc(var(--safe-bottom, 0px) + 10%);
+  }
+  .title span {
+    font-size: 12px;
+  }
+  .skip {
+    left: 0;
+    right: 0;
+    text-align: center;
+    bottom: calc(var(--safe-bottom, 0px) + 10px);
+  }
+}

@@ -1,4 +1,5 @@
 import type { RunFood } from "./foodRun";
+import type { DeepState } from "../deep/state";
 import type { TodoTick } from "../retain";
 import type { CardId, CardKindStyle, CardPick, StatPanel } from "./cards";
 import type { Difficulty, DropKind, GameKind, GearSlot, MonsterId, SkillId, Stats, ZoneId } from "./catalog";
@@ -57,6 +58,10 @@ export type CharacterState = {
   /** 초월 레벨 0..50 (표시 ★51..★100, 0 = 아직). 레벨 50에서 지옥 사냥 판 EXP·야근 빌딩 층 EXP만 여기로 */
   tLevel: number;
   tExp: number;
+  /** 12/6 초월 곡선 판 번호 (lib/rpg/endgame T_CURVE). 없거나 1 = 옛 곡선 값 → 저장소가 읽을 때 새 곡선으로 옮긴다 (character.migrateTCurve) */
+  tc?: number;
+  /** 12/6 곡선이 바뀌어 오른 ★ [전, 후] — 사냥터 로비 안내를 한 번 보면 지운다 (ackTCurve) */
+  tcNotice?: [number, number];
   /**
    * 하루 초월 판 기록: 게임 날짜(새벽 5시 기준)·그날 센 초월 판 수·그날 적립된 100% 판 수 ·
    * 11/15 야근 빌딩: 아직 한 판(4층)이 안 된 깬 층 수 · 오늘 연 우두머리 상자 수
@@ -108,6 +113,8 @@ export type CharacterState = {
    * 판 끝 저장(캐릭터 JSON)에 같이 싣는다 — 명령 추가 없음. 옛 저장값에는 없다 = 11/20 전 판은 안 셌음
    */
   hz?: Record<string, [number, number]>;
+  /** 12/5 달물결 심해: 진주·결재권자의 인장·보상 판 수·잡은 심해 몬스터 (lib/deep/rules — 판 끝 저장에 같이 싣는다). 옛 저장값에는 없다 */
+  dp?: DeepState;
 };
 
 export type DailyStats = { points: number; runs: number; exp: number };
@@ -241,7 +248,7 @@ export type RunReward = {
   /** 실제로 들어온 포인트 */
   points: number;
   capped: boolean;
-  /** 11/19 사냥터 포인트를 받지 않은 이유: star = ★58(초월 8)부터 일반 사냥터 전부, level = 적정 레벨(사냥터가 열리는 레벨 +10)을 넘었다 */
+  /** 11/19 사냥터 포인트를 받지 않은 이유: star = ★64(초월 14, 12/6 전 ★58)부터 일반 사냥터 전부, level = 적정 레벨(사냥터가 열리는 레벨 +10)을 넘었다 */
   overLevel?: "star" | "level";
   /** 11/19 야근 빌딩: 적정 층보다 낮아 포인트를 받지 않은 층 수와 포인트를 주는 첫 층 */
   lowFloors?: { floors: number; from: number };
@@ -320,6 +327,10 @@ export type RpgPlay = {
   hotAuto?: HotAuto;
   potions: Record<string, number>;
   equip: Record<GearSlot, string | null>;
+  /** 12/5 심해 각인 (칸마다 — 판 시작 때 캐릭터 dp.eg 그대로, game/rpg/setGearRun withEngrave). 없으면 없음 */
+  eg?: Partial<Record<"weapon" | "armor" | "head" | "acc1" | "acc2", string>>;
+  /** 12/5 잠수 장비 「심해 출장 패키지」 염색 번호 1..3 (캐릭터 dp.gd — 없으면 기본색, lib/deep/gearDye) */
+  gd?: number;
   /** 32번 곤충 채집: 벌레 잡기를 마을 수풀 그림(나비·반딧불이)으로. night면 반딧불이 */
   theme?: "meadow";
   night?: boolean;
@@ -380,6 +391,20 @@ export type RpgPlay = {
     /** 쓰러짐(또는 20분)·회색 연출이 끝났다 → 서버에 판 끝을 알리고 결과 창 (game/chairman launch) */
     ended: (r: { damage: number; durationMs: number; timeUp: boolean; potionsUsed: Record<string, number>; god?: boolean }) => void;
   };
+  /** 12/5 달물결 심해 (game/deep): 혼자 하는 심해 판 — 1단계는 침몰한 회사 유람선(zone "ship")만. 웨이브·보스·물 차오름은 game/deep/ship/ShipRun이 맡는다 */
+  deep?: {
+    zone: import("../deep/rules").DeepZoneId;
+    /** 12/5 해구의 결재권자 (zone "boss"): 보스 체력 · 판 안 주간 순위 칸 (판 시작 응답 — lib/deep/trench) */
+    trench?: import("../deep/trench").TrenchStartInfo;
+    /** 최대 초당 피해 (판 시작 응답 — 층 보스 체력을 서버와 같은 값으로, lib/deep/rules shipBossHp) */
+    dm: number;
+    /** 12/6 몬스터 세기 배율 (판 시작 응답 — 내 세기에 절반만 맞춤, lib/deep/power. 없으면 1) */
+    mm?: number;
+    /** 처음 보는 패턴 기억 키 (계정마다) */
+    acct: string;
+    /** 판 끝(깬 층·쓰러짐·시간 끝·그만두기) → 서버에 알리고 결과 창 (game/deep/DeepHostScene) */
+    ended: (r: import("../deep/rules").ShipResult & { /** 12/5 해구의 결재권자: 보스에게 넣은 피해 · 처치 */ damage?: number; killed?: boolean; /** 12/5 심해 잠수: 최대 깊이 · 통로 통과 시각 · 수면까지 올라옴 · 개발 서버 깊이 건너뛰기 */ depth?: number; gateMs?: number[]; surfaced?: boolean; devSkip?: boolean; /** 12/5 산호 미로: 대왕문어 처치 · 처치 시각 */ boss?: boolean; bossMs?: number }, end: "clear" | "died" | "time" | "quit") => void;
+  };
 };
 
 /** 곤충 채집 들판 시간대: 낮(나비) · 노을(잠자리) · 밤(반딧불이) */
@@ -420,7 +445,8 @@ export type RpgHud = {
   /** 사냥터: 몬스터가 건 상태 이상 (lib/rpg/status) — 체력바 옆에 아이콘·남은 시간 */
   statuses?: { id: StatusId; leftMs: number }[];
   /** 보스 HP 비율 (없으면 null) */
-  boss: { name: string; ratio: number } | null;
+  /** 12/6 top: 위 줄 가운데에 (해구의 결재권자 PC — 보스가 판 위 가운데에 붙박이라 셋째 줄 막대가 책상 명패를 덮었다) */
+  boss: { name: string; ratio: number; top?: boolean } | null;
   /** 쓰러졌다가 쿠키로 일어남 등 짧은 알림 */
   message?: string;
   /** 11/15 칸별 SP 비용 (모자람 표시) · 자동 스킬 상태 (칸에 있는 스킬 중 자동으로 정한 것, 전체 스위치) */
@@ -436,6 +462,8 @@ export type RpgHud = {
   /** 11/20 회장님 독대: ms = 버틴 시간(판 시간), crunch = 크런치(10분부터), practice = 연습 판 (청록 테두리) */
   /** heal = 회복 감소 알림 (11/20 「회장님 앞에서는 회복이 70% 줄어요」) */
   chair?: { title: string; practice: boolean; phase: string; sealed: number[]; warn: number[]; ms: number; crunch: boolean; heal?: string };
+  /** 12/6 달릴 수 있는 판 (심해 잠수 — 회장님 독대는 chair로) — 폰 [달리기] 단추·키 안내 Shift 줄 */
+  canRun?: true;
   /** 12/1 이 판에 효과가 있는 요리 버프 (판 시작 응답 food 그대로 — 사냥 HUD 요리 칸이 밝게 보여 준다) */
   food?: RunFood;
 };

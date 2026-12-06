@@ -1,0 +1,270 @@
+/* 12/5 산호 미로 오버레이 (시안 maze.mp4 오른쪽 위 판: 작은 지도 · 거점 · 방어 · 물살 화살표 · 남은 시간 막대) */
+
+/* 12/6 3차 운영자 「지도 창 윗쪽을 키 안내 버튼과 맞춰야」: 위 끝 = 사냥 HUD 위 줄(RunHud .hudTop top: --safe-top)과 같은 높이, 키 안내 버튼(폭 66px) 바로 왼쪽 */
+.panel {
+  position: absolute;
+  top: var(--safe-top, 16px);
+  right: calc(var(--safe-right, 0px) + 66px + 8px);
+  width: 290px;
+  padding: 8px 10px;
+  /* 일반 사냥터 HUD 칸과 같은 판 (components/rpg/rpg.module.css .hudPanel: --panel · --px-border · 12px) */
+  background: var(--panel);
+  box-shadow: var(--px-border);
+  font-size: 12px;
+  color: var(--text);
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 6px;
+}
+.head > b {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--text);
+}
+.head span {
+  color: var(--muted);
+}
+.head span b {
+  font-weight: 400;
+  color: var(--candle);
+}
+.body {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.mini {
+  display: block;
+  width: 120px;
+  height: 92px;
+  image-rendering: pixelated;
+  background: #0c2a36;
+  box-shadow: inset 0 0 0 1px #2a5a6a;
+}
+.rows {
+  margin: 0;
+  display: grid;
+  gap: 3px;
+}
+.rows > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.rows dt {
+  color: var(--muted);
+}
+.rows dd {
+  margin: 0;
+  color: var(--text);
+}
+.big {
+  font-size: 17px;
+  color: var(--candle);
+}
+.done {
+  color: #6ae0a8;
+}
+.bossName {
+  color: #ff8ac0;
+}
+.arrow {
+  font-size: 20px;
+  line-height: 1;
+  color: #48e0f0;
+}
+.arrow .warn {
+  font-size: 13px;
+  color: #ffd84a;
+  animation: coralBlink 0.5s steps(2) infinite;
+}
+.rule {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: #6ad8f0;
+}
+.bar {
+  margin: 6px 0 2px;
+  height: 7px;
+  background: #0a1a24;
+  box-shadow: 0 0 0 1px #2a4a5a;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #2ab8d8, #6af0ff);
+  transition: width 0.2s linear;
+}
+.bar.decay i {
+  background: linear-gradient(90deg, #c83a2a, #ff8a6a);
+}
+.status {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.status.hot {
+  color: #ff9a7a;
+}
+/* 원 밖 경고 (위 가운데 — 띠보다 위) */
+.out {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-top, 0px) + 74px);
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--candle);
+  background: var(--panel);
+  box-shadow: var(--px-border);
+  pointer-events: none;
+}
+.out.hot {
+  color: #ff9a7a;
+}
+.ink {
+  position: absolute;
+  right: calc(var(--safe-right, 0px) + 84px);
+  top: calc(var(--safe-top, 0px) + 230px);
+  padding: 3px 8px;
+  font-size: 12px;
+  color: #d8b8ff;
+  background: var(--panel);
+  box-shadow: var(--px-border);
+  pointer-events: none;
+}
+.caption.caption span {
+  word-break: keep-all;
+}
+/* 처음 보는 패턴 상자: 대왕문어가 판 위쪽에 있어서 PC는 아래 가운데 (시안처럼 스킬 칸 위) */
+@media (min-width: 561px) and (min-height: 521px) {
+  .caption.caption {
+    top: auto;
+    bottom: calc(var(--safe-bottom, 0px) + 96px);
+  }
+}
+@keyframes coralBlink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ── 폰: 칩 하나 (눌러서 펼치기) — 일반 사냥터 HUD 칸과 같은 판 ── */
+.chip.chip,
+.sheet.sheet {
+  color: var(--text);
+  background: var(--panel);
+  box-shadow: var(--px-border);
+}
+.chip.warnChip {
+  color: var(--candle);
+}
+.chip.hotChip {
+  color: #ff9a7a;
+}
+.phMini {
+  display: block;
+  width: auto;
+  height: min(101px, calc(25vh - 8px));
+  aspect-ratio: 132 / 101;
+  image-rendering: pixelated;
+}
+.phMapBox {
+  margin-top: 4px;
+  padding: 3px;
+  width: fit-content;
+}
+/* 대왕문어 판 (폰 세로): 칩 밑 줄에 사냥 HUD 보스 체력 막대(이름+막대 약 30px)가 있어 펼친 지도는 그 밑으로. 가로 폰은 막대가 위 가운데라 그대로 */
+@media (max-width: 560px) {
+  .phMapBox.phMapBelowBoss {
+    margin-top: 46px;
+  }
+}
+/* 12/6 3차 운영자 「폰 지도 창은 일시정지 버튼 아래에 붙여」: 칩·펼친 지도를 멈춤 버튼(HuntPhoneTop .phTop 오른쪽 위 36px) 바로 밑, 오른쪽 끝을 맞춰서 */
+.phWrap.phWrap {
+  top: calc(max(6px, env(safe-area-inset-top)) + 36px + 6px);
+  left: auto;
+  right: max(8px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+@media (max-width: 560px), (max-height: 520px) {
+  .out {
+    top: calc(var(--safe-top, 0px) + 140px);
+    font-size: 12px;
+  }
+  .ink {
+    top: auto;
+    bottom: calc(var(--safe-bottom, 0px) + 210px);
+  }
+}
+@media (max-height: 520px) and (min-width: 561px) {
+  .out {
+    top: calc(var(--safe-top, 0px) + 44px);
+  }
+  .ink {
+    bottom: calc(var(--safe-bottom, 0px) + 120px);
+  }
+}
+
+/* ── 결과 창 ── */
+.rStages {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0 4px;
+}
+.rStages span {
+  flex: 1;
+  padding: 3px 0;
+  text-align: center;
+  font-size: 11px;
+  background: #1e2a30;
+  color: #8a9a9a;
+}
+.rStages span.ok {
+  background: #2e5a42;
+  color: #d8f8c8;
+}
+.rStages span.bossOk {
+  background: #6a2a4a;
+  color: #ffd8ea;
+}
+
+/* 가운데 띠: 밝은 모래 바닥 위라 짙은 판에 담는다 (시안 「물살 바뀜 1 · 북쪽에서 몰려와요!」 판) */
+.banner.banner p {
+  display: inline-block;
+  padding: 5px 18px 3px;
+  background: rgba(8, 26, 34, 0.84);
+  box-shadow:
+    0 0 0 2px #141218,
+    inset 0 0 0 1px #48c8e0;
+}
+@media (max-width: 560px), (max-height: 520px) {
+  /* 폰: 위 처음 보는 패턴 상자와 겹치지 않게 조금 아래로 */
+  .banner.banner {
+    top: 31%;
+  }
+}
+.banner.banner small {
+  display: block;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 2px 12px 3px;
+  background: rgba(8, 26, 34, 0.84);
+  box-shadow: 0 0 0 2px #141218;
+}
+
+/* 폰 세로: 처음 보는 패턴 상자는 스킬 칸 바로 위 (위 칩을 펼쳐도 겹치지 않게) */
+@media (max-width: 560px) {
+  .caption.caption {
+    top: auto;
+    bottom: calc(var(--safe-bottom, 0px) + 206px);
+  }
+}
+

@@ -137,7 +137,11 @@ export function ViewControls({
 export function useOutfitView(initialWalking = true, facing: DirId = DIR.down) {
   const [dir, setDir] = useState<DirId>(facing);
   // 11/22 고른 꾸미기가 바뀌면 그 꾸미기가 잘 보이는 쪽으로 다시 돌린다 (등 칸 = 뒷모습)
-  useEffect(() => setDir(facing), [facing]);
+  const [dirFacing, setDirFacing] = useState(facing);
+  if (dirFacing !== facing) {
+    setDirFacing(facing);
+    setDir(facing);
+  }
   const [walking, setWalking] = useState(initialWalking);
   const rotate = (step: number) => setDir((d) => rotateView(d, step));
   return { dir, setDir, walking, setWalking, rotate };

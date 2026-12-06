@@ -236,13 +236,12 @@ export function primeChampCache(rec: ChampWeek, now = Date.now()): void {
 }
 
 /**
- * 지금 그 계정의 1위 값 (CHAMP_BOARDS 비트 + 본인이 오라를 껐으면 CHAMP_AURA_OFF, 1위가 아니면 0).
- * 자격 = 지난주(이번 주 월요일 새벽 5시에 마감한 주) 1위. 이번 주가 끝나면 저절로 다음 주 1위로 넘어간다
+ * 지금 그 계정의 1위 값 (CHAMP_BOARDS 비트, 1위가 아니면 0) — 배지·1주일 혜택 자격.
+ * 자격 = 지난주(이번 주 월요일 새벽 5시에 마감한 주) 1위. 이번 주가 끝나면 저절로 다음 주 1위로 넘어간다.
+ * 12/5 1위 오라는 레이스 오라 칸 아이템이 되어 "오라 끔"을 더 읽지 않는다 (끔 설정은 31번 운영자 오라만 — champWireFor)
  */
 export async function champBitsFor(accountId: string, now = Date.now()): Promise<number> {
-  const boards = await champBoardsFor(accountId, now);
-  if (!boards.length) return 0;
-  return champBitsOf(boards, await getChamp().auraOff(accountId));
+  return champBitsOf(await champBoardsFor(accountId, now));
 }
 
 /**
@@ -264,11 +263,10 @@ export async function champBoardsFor(accountId: string, now = Date.now()): Promi
 export const champBoardsSafe = (accountId: string, now = Date.now()): Promise<ChampBoard[]> => champBoardsFor(accountId, now).catch(() => []);
 
 /**
- * 입장 토큰·착용 증서·내 정보에 싣는 champ 값: 1위면 champBitsFor 그대로, 1위가 아닌 31번 운영자가 "운영자 오라 보이기"를 껐으면
- * CHAMP_AURA_OFF 하나만 (운영자 오라는 운영자 표시(staff)로 다른 사람 화면에서도 그려지고, 끔만 이 값으로 전한다). 그 밖에는 0
+ * 입장 토큰·착용 증서·내 정보에 싣는 champ 값: 1위 비트(배지) + 31번 운영자가 "운영자 오라 보이기"를 껐으면 CHAMP_AURA_OFF
+ * (운영자 오라는 운영자 표시(staff)로 다른 사람 화면에서도 그려지고, 끔만 이 값으로 전한다). 그 밖에는 0
  */
 export async function champWireFor(accountId: string, staff: boolean, now = Date.now()): Promise<number> {
   const bits = await champBitsFor(accountId, now);
-  if (bits) return bits;
-  return staff && (await getChamp().auraOff(accountId)) ? CHAMP_AURA_OFF : 0;
+  return staff && (await getChamp().auraOff(accountId)) ? bits | CHAMP_AURA_OFF : bits;
 }

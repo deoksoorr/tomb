@@ -1,6 +1,7 @@
 import type { GearSlot, IconArt } from "@/lib/rpg/catalog";
 import type { SgProcKind } from "@/lib/rpg/procs";
 import { equippedSg, SG_SETS, sgCombat, type SgCombat, type SgItem } from "@/lib/rpg/setGear";
+import { EG_CUT_CAP, egSum, type EgMap } from "@/lib/deep/engrave";
 
 // 11/15 세트 장비 싸움 효과 (판 하나 동안): 옵션(치명타 피해·우두머리 피해·받는 피해·물약·재사용 시간)·4세트 효과·전설 옵션.
 // 능력치에 바로 붙는 것(공격력·공속·치명·체력·SP·이속·스킬 피해 %, 2세트 효과)은 derive가 이미 넣었다 (판 시작 derived).
@@ -45,8 +46,8 @@ export class SetGearRun {
   /** 결재 완료: 30% 아래로 떨어진 걸 이미 알린 우두머리 */
   private bossLowSeen = new WeakSet<object>();
 
-  constructor(equip: Partial<Record<GearSlot, string | null>>) {
-    this.c = sgCombat(equip);
+  constructor(equip: Partial<Record<GearSlot, string | null>>, eg?: EgMap | null) {
+    this.c = withEngrave(sgCombat(equip), eg);
     this.four = new Set(this.c.four);
     this.items = equippedSg(equip);
   }
@@ -161,6 +162,25 @@ export class SetGearRun {
   killHeal(maxHp: number): number {
     return this.c.legends.includes(4) ? Math.max(1, Math.round(maxHp * SG_FX.killHeal)) : 0;
   }
+}
+
+/**
+ * 12/5 심해 각인 싸움 몫 (어디서나): 치명타 피해·우두머리 피해·물공/마공 피해는 더하고, 받는 피해·쿨타임 감소는 세트 장비 옵션과 합쳐 40% 상한 그대로.
+ * 공격력·최대 HP 각인은 판 시작 derived(서버 derive)에 이미 들어 있다
+ */
+export function withEngrave(c: SgCombat, eg: EgMap | null | undefined): SgCombat {
+  const e = egSum(eg);
+  if (!e.cdmg && !e.boss && !e.guard && !e.cd && !e.phys && !e.mag && !e.potion) return c;
+  return {
+    ...c,
+    critDmg: c.critDmg + e.cdmg,
+    bossDmg: c.bossDmg + e.boss,
+    guard: Math.min(EG_CUT_CAP, c.guard + e.guard),
+    cdCut: Math.min(EG_CUT_CAP, c.cdCut + e.cd),
+    physDmg: c.physDmg + e.phys,
+    magicDmg: c.magicDmg + e.mag,
+    potion: c.potion + e.potion,
+  };
 }
 
 /** 강화 무기 빛: +10 푸른 빛 · +13 보랏빛 · +15 금빛 (없으면 null) */

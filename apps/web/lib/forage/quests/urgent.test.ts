@@ -42,6 +42,11 @@ import {
   urgentFilled,
   urgentLastAcct,
   urgentGoal,
+  urgentClip,
+  urgentCutLine,
+  urgentMax,
+  urgentRoom,
+  urgentRoomLine,
   urgentPrize,
   urgentReward,
   urgentRewardLine,
@@ -500,7 +505,8 @@ describe("서버 흐름", () => {
     const stamps0 = (await questBoard(big, t)).stamps;
     const mine = await urgentMine(big, t);
     const row = mine.rows.find((r) => r.id === ev.id)!;
-    expect(row).toMatchObject({ done: true, goal, mine: goal - 6 + Math.ceil(goal / 2), reward: { stage: 150, stamps: 5, rank: 1, rankStamps: 5, box: true, king: true, kingCos: true, last: false }, claimed: null });
+    // 12/6 150%까지 남은 만큼만 받는다 (막대 goal + 1에서 30개를 냈어도 150%까지 남은 29개만)
+    expect(row).toMatchObject({ done: true, goal, mine: goal - 6 + (urgentMax(goal) - goal - 1), reward: { stage: 150, stamps: 5, rank: 1, rankStamps: 5, box: true, king: true, kingCos: true, last: false }, claimed: null });
     expect(row.cap).toBeUndefined();
     // 예전 규칙: 1등이 아니면 배달왕이 아니다
     expect((await urgentMine(late, t)).rows.find((r) => r.id === ev.id)!.reward).toMatchObject({ king: false, last: true });
@@ -734,12 +740,13 @@ describe("서버 흐름", () => {
     expect(await s.mark("x", "a0")).toBe(true);
     expect(await s.mark("x", "a0")).toBe(false);
     // 11/15 150%(목표 10 → 15)를 넘기면 fest·festBy가 남고, 그 뒤 납품은 done (가방도 막대도 그대로)
+    // 12/6 150%까지 13개만 남았으니 14개를 내도 13개만 받는다 (1개는 가방에 그대로)
     bag = { f_crucian: 20 };
-    expect(await s.deliver("x", "b", "비", { f_crucian: 14 }, { ...args, now: 1_500 })).toMatchObject({ status: "ok", n: 16, fest: 1_500 });
+    expect(await s.deliver("x", "b", "비", { f_crucian: 14 }, { ...args, now: 1_500 })).toMatchObject({ status: "ok", n: 15, mine: 13, fest: 1_500, used: { f_crucian: 13 } });
     expect(await s.state("x")).toMatchObject({ fest: 1_500, festBy: "b" });
     expect(await s.deliver("x", "a", "에이", { f_crucian: 1 }, { ...args, now: 1_600 })).toEqual({ status: "done" });
-    expect(bag.f_crucian).toBe(6);
-    expect((await s.state("x")).n).toBe(16);
+    expect(bag.f_crucian).toBe(7);
+    expect((await s.state("x")).n).toBe(15);
     void urgentStore;
   });
 
@@ -790,7 +797,7 @@ describe("서버 흐름", () => {
   it("11/16 Redis Lua도 같은 계약: 상한 검사는 가방을 빼기 전, 시험(free)은 안 보고, 목표를 처음 쓸 때만 상한을 쓴다 (명령 수는 그대로)", () => {
     const capAt = URGENT_DELIVER_LUA.indexOf("return {'cap'");
     expect(capAt).toBeGreaterThan(0);
-    expect(capAt).toBeLessThan(URGENT_DELIVER_LUA.indexOf("return {'bag'}"));
+    expect(capAt).toBeLessThan(URGENT_DELIVER_LUA.indexOf("bagHave(KEYS[4]"));
     // 11/22 가방 빼기는 종 단위 bagTake (store BAG_TAKE_LUA — 대물·월척 칸도 그 종, 보통부터)
     expect(capAt).toBeLessThan(URGENT_DELIVER_LUA.indexOf("bagTake(KEYS[4]"));
     expect(URGENT_DELIVER_LUA).toMatch(/if not free and cap > 0 and had \+ add > cap then/);
@@ -1155,5 +1162,125 @@ describe("11/22 순위 보상 (서버 흐름)", () => {
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toBe("no-store");
     expect(Array.isArray(((await ok.json()) as { results: unknown[] }).results)).toBe(true);
+  });
+});
+
+describe("12/6 서버 전체 150%까지만 받는다 (넘친 마지막 납품은 남은 만큼만)", () => {
+  const GOAL = 30;
+  const MAX = 45;
+  // 지난 날짜(DAY보다 30일 이상 앞)의 의뢰만 쓴다 (11/22 순위 보상 시험과 같은 까닭 — 지금 진행 중인 실제 일정 의뢰와 겹치지 않게)
+  async function open(offset: number) {
+    const ev = urgentSchedule(addDays(DAY, -offset), env.sessionSecret())[0];
+    expect((await urgentStore().setGoal(ev.id, GOAL, 0)).goal).toBe(GOAL);
+    return ev;
+  }
+  const bagSum = async (a: string, ids: readonly string[]) => {
+    const bag = (await getForageStore().snapshot(a, DAY, 0)).bag;
+    return ids.reduce((s, id) => s + (bag[id] ?? 0), 0);
+  };
+
+  it("판정: 최대 = 목표 × 1.5 올림 = 150% 단계에 닿는 최소 수, 남은 만큼만 넣은 순서대로 고른다, 안내 문구", () => {
+    for (const g of [1, 10, 25, 30, 41, 800]) {
+      expect(urgentStage(urgentMax(g), g)).toBe(150);
+      expect(urgentStage(urgentMax(g) - 1, g)).toBeLessThan(150);
+    }
+    expect(urgentMax(GOAL)).toBe(MAX);
+    expect(urgentRoom(40, GOAL)).toBe(5);
+    expect(urgentRoom(300, GOAL)).toBe(0);
+    expect(urgentClip({ a: 3, b: 4, c: 2 }, 5)).toEqual({ a: 3, b: 2 });
+    expect(urgentClip({ a: 3 }, 0)).toEqual({});
+    expect(urgentClip({ a: 3, b: 1 }, 99)).toEqual({ a: 3, b: 1 });
+    expect(urgentRoomLine("fish", 40, GOAL)).toBe("이번 의뢰는 모두 합쳐 45마리(150%)까지 받아요. 앞으로 5마리 더 낼 수 있어요.");
+    expect(urgentRoomLine("ore", 45, GOAL)).toBe("150%를 다 채웠어요. 최대로 냈어요.");
+    expect(urgentCutLine("herb", 5, 7)).toBe("150%까지 5개만 남아서 5개만 받았어요. 나머지 7개는 가방에 그대로 있어요.");
+  });
+
+  it("나눠 내기와 넘침: 여럿이 나눠 내다 남은 것보다 많이 내면 남은 만큼만 받고(가방에서도 그만큼만) 150%로 끝난다, 그 뒤는 URGENT_DONE", async () => {
+    const ev = await open(30);
+    const [a, b, c, d] = await Promise.all(["나눔1", "나눔2", "넘침", "늦음"].map((n) => newAcct(n, ev.start)));
+    // 한 사람이 여러 번 나눠 낸다
+    expect(await deliverUrgent(a, ev.id, await fill(a, ev, 10), ev.start + 1_000)).toMatchObject({ n: 10, mine: 10, max: MAX });
+    expect(await deliverUrgent(a, ev.id, await fill(a, ev, 10), ev.start + 2_000)).toMatchObject({ n: 20, mine: 20 });
+    const rb = await deliverUrgent(b, ev.id, await fill(b, ev, 20), ev.start + 3_000);
+    expect(rb).toMatchObject({ n: 40, mine: 20, max: MAX, festUntil: 0 });
+    expect(rb.cut).toBeUndefined();
+    // 5개 남았는데 12개: 5개만 받고 7개는 가방에
+    const big = await fill(c, ev, 12);
+    const rc = await deliverUrgent(c, ev.id, big, ev.start + 4_000);
+    expect(rc).toMatchObject({ n: MAX, mine: 5, max: MAX, cut: 7, festUntil: ev.start + 4_000 + FEST_MS });
+    expect(Object.values(rc.used).reduce((s, n) => s + n, 0)).toBe(5);
+    expect(await bagSum(c, Object.keys(big))).toBe(7);
+    expect(await urgentStore().state(ev.id)).toMatchObject({ n: MAX, festBy: c, fest: ev.start + 4_000 });
+    // 다 찼으니 더는 못 낸다 (가방 그대로)
+    const late = await fill(d, ev, 3);
+    await expect(deliverUrgent(d, ev.id, late, ev.start + 5_000)).rejects.toMatchObject({ code: "URGENT_DONE" });
+    expect(await bagSum(d, Object.keys(late))).toBe(3);
+    expect((await urgentPublic(ev.start + 6_000)).body.ev).toMatchObject({ n: MAX, early: true });
+  });
+
+  it("혼자 한 번에 한도 가까이(297개 — 가방 한 칸 99 × 3종)를 내도 150%까지만 받는다", async () => {
+    const ev = await open(31);
+    const a = await newAcct("한방", ev.start);
+    const bag = await fill(a, ev, 297);
+    const r = await deliverUrgent(a, ev.id, bag, ev.start + 1_000);
+    expect(r).toMatchObject({ n: MAX, mine: MAX, cut: 297 - MAX });
+    expect(await bagSum(a, Object.keys(bag))).toBe(297 - MAX);
+  });
+
+  it("동시 요청: 남은 양보다 많은 두 납품이 같이 와도 합이 150%를 넘지 않고, 가방에서도 받은 만큼만 빠진다", async () => {
+    const ev = await open(32);
+    const [a, b, c] = await Promise.all(["동시1", "동시2", "동시3"].map((n) => newAcct(n, ev.start)));
+    await deliverUrgent(c, ev.id, await fill(c, ev, 30), ev.start + 500);
+    const [ba, bb] = [await fill(a, ev, 12), await fill(b, ev, 12)];
+    const rs = await Promise.allSettled([deliverUrgent(a, ev.id, ba, ev.start + 1_000), deliverUrgent(b, ev.id, bb, ev.start + 1_000)]);
+    const ok = rs.filter((x) => x.status === "fulfilled").map((x) => (x as PromiseFulfilledResult<Awaited<ReturnType<typeof deliverUrgent>>>).value);
+    // 하나는 12개 다, 다른 하나는 남은 3개만 (또는 앞이 다 채웠으면 끝났다고 거절)
+    const took = ok.map((r) => Object.values(r.used).reduce((s, n) => s + n, 0));
+    expect(took.reduce((s, n) => s + n, 0)).toBe(15);
+    expect((await urgentStore().state(ev.id)).n).toBe(MAX);
+    expect((await bagSum(a, Object.keys(ba))) + (await bagSum(b, Object.keys(bb)))).toBe(24 - 15);
+    // 같은 사람이 동시에 두 번
+    const ev2 = await open(33);
+    const s = await newAcct("두번클릭", ev2.start);
+    const bs = await fill(s, ev2, 60);
+    const half = (k: number) => {
+      const out: Record<string, number> = {};
+      let rest = k;
+      for (const [id, n] of Object.entries(bs)) {
+        const x = Math.min(n, rest);
+        if (x > 0) out[id] = x;
+        rest -= x;
+        bs[id] -= x;
+      }
+      return out;
+    };
+    const [p1, p2] = [half(30), half(30)];
+    await Promise.allSettled([deliverUrgent(s, ev2.id, p1, ev2.start + 1_000), deliverUrgent(s, ev2.id, p2, ev2.start + 1_000)]);
+    expect(await urgentStore().state(ev2.id)).toMatchObject({ n: MAX });
+    expect((await urgentMine(s, ev2.start + 2_000)).rows.find((x) => x.id === ev2.id)).toMatchObject({ mine: MAX });
+    expect(await bagSum(s, [...new Set([...Object.keys(p1), ...Object.keys(p2)])])).toBe(60 - MAX);
+  });
+
+  it("이미 150%를 넘겨 낸 지난 기록(예전 규칙): 기록은 그대로, 더는 못 내고, 보상은 낸 수에 비례하지 않는다(단계·순위만)", async () => {
+    const ev = await open(34);
+    const [big, small, late] = await Promise.all(["옛큰손", "옛작은손", "옛늦음"].map((n) => newAcct(n, ev.start)));
+    // 예전 규칙으로 마지막 한 방에 300개가 들어간 판 흉내 (막대 302 = 목표 30의 1006%)
+    await deliverUrgent(small, ev.id, await fill(small, ev, 2), ev.start + 1_000);
+    const e = (urgentStore() as unknown as { evs: Map<string, Record<string, string>>; bys: Map<string, Map<string, number>> });
+    Object.assign(e.evs.get(ev.id)!, { n: "302", fest: String(ev.start + 2_000), festBy: big, at100: String(ev.start + 2_000) });
+    e.bys.get(ev.id)!.set(big, 300 + rankScore(0, ev.start + 2_000, ev.end));
+    const lateBag = await fill(late, ev, 3);
+    await expect(deliverUrgent(late, ev.id, lateBag, ev.start + 3_000)).rejects.toMatchObject({ code: "URGENT_DONE" });
+    // n이 넘쳤는데 축제 표시가 없는 이상한 기록이어도 더 받지 않는다
+    delete e.evs.get(ev.id)!.fest;
+    await expect(deliverUrgent(late, ev.id, lateBag, ev.start + 3_100)).rejects.toMatchObject({ code: "URGENT_DONE" });
+    e.evs.get(ev.id)!.fest = String(ev.start + 2_000);
+    expect(await urgentStore().state(ev.id)).toMatchObject({ n: 302 });
+    // 보상: 300개 낸 사람도 단계 도장 + 1등 보너스뿐 (낸 수에 비례하지 않는다)
+    const rBig = urgentReward({ id: ev.id, acct: big, n: 302, goal: GOAL, cap: 0, mine: 300, top: big, ranks: [big, small], last: null });
+    const rBig45 = urgentReward({ id: ev.id, acct: big, n: MAX, goal: GOAL, cap: 0, mine: MAX, top: big, ranks: [big, small], last: null });
+    expect(rBig).toMatchObject({ stage: 150, stamps: rBig45!.stamps, rankStamps: 5 });
+    expect((await claimUrgent(big, ev.id, ev.start + 4_000)).claimed).toMatchObject({ stage: 150, rank: 1, rankStamps: 5 });
+    expect((await claimUrgent(small, ev.id, ev.start + 4_000)).claimed).toMatchObject({ stage: 150, rank: 2, rankStamps: 3 });
   });
 });

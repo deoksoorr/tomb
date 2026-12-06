@@ -8,6 +8,7 @@ import { CAMP_STAND_IDS } from "./seasonUse";
 import { CAMP_BED_LIE_SHIFT, campBedCoverOf, type CampBedCover } from "./campFurnitureArt";
 import { CX_ACT, type CxAct } from "@/lib/housing/campExclusive";
 import { cxCoverName, type CxCover } from "./campExclusive/types";
+import { AQ_IDS } from "@/lib/deep/aquaCatalog";
 
 // 3번 집 안 가구 상호작용 규칙 (Phaser 없이 테스트한다).
 //  - 1인 자리(HouseSpot): 의자·소파·책상·피아노에 앉기, 침대에 눕기, 책장 앞에서 읽기, 욕조에 들어가기.
@@ -65,7 +66,9 @@ export type UseKind =
   | "massage"
   | "approve"
   // ── 11/27 캠핑장 전용 가구 켜기·끄기 (lib/housing/campExclusive 종류 파일 act.toggle — 값 0..steps−1, 방 상태로 저장) ──
-  | "cxToggle";
+  | "cxToggle"
+  // ── 12/5 달물결 심해 수족관: 서서 E → 들여다보기 창 (미니어처 고르기는 집주인만 — lib/deep/aquarium) ──
+  | "aquarium";
 
 /** 집 씬에서 칸 (0,0)의 왼쪽 위 월드 좌표 */
 export type Frame = { ox: number; oy: number };
@@ -182,6 +185,8 @@ const USE_OF: Readonly<Record<string, UseKind>> = {
   ...Object.fromEntries(CAMP_STAND_IDS.map((id) => [id, "season" as const])),
   // 펜션 TV는 스탠드처럼 켜기·끄기 (값 1 = 켜짐, 방 상태로 저장 — lib/housing/states)
   fx_pn_tv: "lamp",
+  // 12/5 달물결 심해 수족관 3종 → 들여다보기 창
+  ...Object.fromEntries(AQ_IDS.map((id) => [id, "aquarium" as const])),
   // 11/27 캠핑장 전용 가구: 종류 파일 act 선언대로 (켜기·끄기 → cxToggle · 서서 쓰기 → season 길 · 바닥 러그 → 러그 빈 칸에 앉기).
   // 앉기·눕기(seats)·둘레 앉기(around)는 자리 (houseSpots → cxSpots)
   ...Object.fromEntries(
@@ -247,6 +252,7 @@ export const USE_LABEL: Readonly<Record<UseKind, string>> = {
   approve: "앉아서 결재하기",
   // 실제 안내는 가구마다 종류 파일 act.toggle.label (HouseScene.labelOf)
   cxToggle: "켜기",
+  aquarium: "수조 들여다보기",
 };
 
 /** 가까이 있다고 보는 거리 (발 위치 ↔ 대상 사각형, px) */

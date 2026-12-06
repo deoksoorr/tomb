@@ -54,6 +54,7 @@ import {
 import { campFixturesForYard, designCounts, designScore, layoutCounts, validateExterior, validateLayout } from "./layout";
 import { waterWait, watered, type PlantsResponse } from "./plants";
 import { liveStates, stateTarget, type HouseStatesResponse } from "./states";
+import { isAqId } from "../deep/aquaCatalog";
 import { myBrief, refundAndThrow, rewardLike, spend, refund } from "./points";
 import { discountedPrice } from "../titles";
 import { CAMP_LOTS, caravanDesignOf, type CaravanDesign } from "@tomb/protocol";
@@ -601,6 +602,8 @@ export async function buyFurnitureMe(
   if (def.campOnly && !ghostSale) throw new HttpError(400, "INVALID_INPUT", campOnlyShopMsg(def.campOnly));
   // 11/26 캠핑장 집 기본 가구는 집에 딸려 있어 따로 팔지 않는다 (어느 판매처든)
   if (def.fixture) throw new HttpError(400, "INVALID_INPUT", "집에 딸린 기본 가구라 따로 팔지 않아요.");
+  // 12/5 심해 수족관 가구는 포인트가 아니라 진주로 해변 수족관 문어에게서만 산다 (lib/deep/aquarium — 이 길로는 어느 판매처든 못 산다)
+  if (def.pearl) throw new HttpError(400, "INVALID_INPUT", "수족관은 해변 가운데 수족관 문어에게서 진주로 사요.");
   if (def.ext && zone === "camp") throw new HttpError(400, "INVALID_INPUT", "외관은 마을 집에서만 바꿀 수 있어요.");
   await mustHave(store, accountId, zone);
   // 가구·바닥·벽지는 세 집 공용 가방 (다른 집에 놓인 것까지), 외관은 이 집 것만 센다
@@ -629,6 +632,8 @@ export async function sellFurniture(store: HouseStore, accountId: string, itemId
   if (!def) throw new HttpError(400, "INVALID_INPUT", "알 수 없는 물건이에요.");
   // 11/26 캠핑장 집 기본 가구는 집에 딸려 있어 팔거나 없앨 수 없다 (가방에도 없다)
   if (def.fixture) throw new HttpError(409, "FIXTURE", "집에 딸린 기본 가구라 팔 수 없어요. 옮기거나 돌릴 수는 있어요.");
+  // 12/5 진주로 산 수족관은 되팔 수 없다 (진주는 포인트로 바뀌지 않는다)
+  if (def.pearl) throw new HttpError(409, "PEARL_ITEM", "진주로 산 수족관은 되팔 수 없어요.");
   await mustHave(store, accountId, zone);
   const r = await store.takeItem(housePair(accountId), zone, itemId);
   if (r === "none") throw new HttpError(409, "NO_ITEM", "그 물건을 가지고 있지 않아요.");
@@ -755,6 +760,8 @@ export async function setHouseState(store: HouseStore, houseId: string, u: strin
   const h = await findVisibleHouse(store, houseId);
   const t = stateTarget(h.layout, h.tier, u);
   if (!t) throw new HttpError(404, "NO_TARGET", "그 가구를 찾을 수 없어요.");
+  // 12/5 수족관 미니어처는 집주인만, 잡은 것만 (lib/deep/aquarium aquaFill — 이 길로는 못 바꾼다)
+  if (isAqId(h.layout.items.find((p) => p.u === u)?.i ?? "")) throw new HttpError(403, "FORBIDDEN", "수조 미니어처는 집주인이 들여다보기 창에서 골라요.");
   if (!Number.isInteger(a) || a < 0 || a > t.max) throw new HttpError(400, "BAD_REQUEST", "알 수 없는 값이에요.");
   await store.setState(h.id, u, a ? { a, s: t.s } : null);
 }

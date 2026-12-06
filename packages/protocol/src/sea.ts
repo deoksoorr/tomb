@@ -328,7 +328,13 @@ export const SEA_KAYAK_DOCK = { x: 600, y: 596, w: 110, h: 32 } as const;
  * 위(백사장 쪽)로 올라가고, 옆·아래는 데크 난간이 막는다. 오른쪽은 해안 벼랑 (workZones 막는 상자)
  */
 export const SEA_QUARRY_DECK = { x: 1608, y: 488, w: 152, h: 130 } as const;
-export const SEA_DECKS: readonly Rect[] = [SEA_PIER, SEA_PIER_END, SEA_PIER_ARM, SEA_PONTOON, SEA_PONTOON_RAMP, SEA_BREAKWATER, SEA_BREAKWATER_TIP, SEA_KAYAK_WALK, SEA_KAYAK_DOCK, SEA_KAYAK_WALK_HEAD, SEA_QUARRY_DECK];
+/**
+ * 12/5 달물결 심해 잠수 정류장: 선착장 끝 데크 동쪽(오른쪽 — 왼쪽은 유령선 자리) 물 위에 뜬 발판 + 짧은 널판 다리 (기획서 「다리 x 904~920, 발판 x 920~1000 · y 732~788」).
+ * 부잔교·제트스키·낚시 자리와 안 겹치고 부표(1020, 724)와는 20px쯤 떨어진다. 그림·잠수종은 game/deep (stationArt·DiveStop)
+ */
+export const SEA_DIVE_BRIDGE = { x: 904, y: 739, w: 20, h: 14 } as const;
+export const SEA_DIVE_STOP = { x: 920, y: 732, w: 80, h: 56 } as const;
+export const SEA_DECKS: readonly Rect[] = [SEA_PIER, SEA_PIER_END, SEA_PIER_ARM, SEA_PONTOON, SEA_PONTOON_RAMP, SEA_BREAKWATER, SEA_BREAKWATER_TIP, SEA_KAYAK_WALK, SEA_KAYAK_DOCK, SEA_KAYAK_WALK_HEAD, SEA_QUARRY_DECK, SEA_DIVE_BRIDGE, SEA_DIVE_STOP];
 /** 등대 받침 가운데 (끝 데크 뒤쪽) */
 export const SEA_LIGHTHOUSE = { x: 1424, y: 664 } as const;
 export const SEA_LIGHTHOUSE_W = 36;

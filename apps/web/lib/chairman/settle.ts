@@ -1,5 +1,6 @@
-import { itemById } from "@tomb/protocol";
+import { isRaceAura, itemById } from "@tomb/protocol";
 import { findBan, notifyMe } from "../ban";
+import { lendRaceAura } from "../raceAura";
 import { prevWeek, weekEndMs } from "../gameDay";
 import { chairReviewId, getReviewStore, type ChairReview } from "../rpg/reviewStore";
 import { staffAccountId } from "../staff";
@@ -163,19 +164,20 @@ export function duoStreak(rec: Pick<ChairSettle, "ranks">): number {
 
 /**
  * 1위 한 벌 빌려 주기 (until까지). 레이스 grantChamp처럼 한 사람은 한 벌만: 그 계정의 다른 회장님 독대 꾸미기는 거두고,
- * 그걸 입고 있던 칸은 새 한 벌의 같은 칸으로 갈아입힌다 (지난주 2관왕이 이번 주 노멀만 1위면 명패 왕관 → 사원증 왕관)
+ * 그걸 입고 있던 칸은 새 한 벌의 같은 칸으로 갈아입힌다 (지난주 2관왕이 이번 주 노멀만 1위면 명패 왕관 → 사원증 왕관).
+ * 12/5 오라는 레이스 오라 칸(raceAura) — 이번 주 레이스 오라와 같은 길(lib/raceAura: 같은 레이스 오라만 거두고, 칸이 비어 있으면 처음 받을 때 바로 낀다)
  */
 async function lendSet(acct: string, ids: ChairRewardIds, until: number, now: number): Promise<void> {
   const accounts = getAccounts();
-  const mine = [ids.hat, ids.aura];
-  const others = CHAIR_ITEM_IDS.filter((x) => !mine.includes(x));
+  const others = CHAIR_ITEM_IDS.filter((x) => x !== ids.hat && !isRaceAura(x));
   const worn = new Set(
     (await accounts.get(acct, kstDay(now), now).catch(() => null))?.equipped.filter((e) => others.includes(e.itemId)).map((e) => itemById(e.itemId)?.slot) ?? [],
   );
   await accounts.revokeChamp(acct, others);
-  const rent: WalletRent[] = mine.map((itemId) => ({ itemId, slot: itemById(itemId)?.slot ?? (itemId === ids.hat ? "head" : "aura"), until }));
+  const rent: WalletRent[] = [{ itemId: ids.hat, slot: itemById(ids.hat)?.slot ?? "head", until }];
   await accounts.walletGrant(acct, 0, "earn:chair", now, rent);
   for (const r of rent) if (worn.has(r.slot)) await accounts.wear(acct, r.itemId, r.slot, now).catch(() => false);
+  await lendRaceAura(acct, "chair", ids.aura, until, now);
 }
 
 /** 관리자 인정: 1위 포인트를 지갑에 (표시로 한 번만). 실제로 들어간 포인트 */

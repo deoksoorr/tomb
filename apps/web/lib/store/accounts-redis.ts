@@ -588,6 +588,11 @@ return 1
 // KEYS look  ARGV from, to → 1 옮김 | 0
 // 11/22 옷(back) 칸에 남은 등 꾸미기를 등(pack) 칸으로. 등 칸이 이미 차 있으면 벗어 둔 꾸미기(stash)로 (남은 시간 그대로, 더 긴 쪽)
 // KEYS: look, stash  ARGV: from, to
+/** 옮기는 칸 (예전 칸 → 새 칸): 11/22 옷 → 등, 12/5 오라 → 레이스 오라 */
+const MOVED_SLOTS: readonly (readonly [string, CosmeticSlot])[] = [
+  ["back", "pack"],
+  ["aura", "raceAura"],
+];
 const SLOT_MOVE_LUA = `
 local v = redis.call('HGET', KEYS[1], ARGV[1])
 if not v then return 0 end
@@ -1074,12 +1079,16 @@ export class RedisAccounts implements AccountStore {
     });
   }
 
-  /** 11/22 칸 이름과 아이템 칸이 다른 착용(예전 back 칸의 등 꾸미기)을 제 칸으로 옮긴다 — 옮긴 게 있으면 true (부르는 쪽이 착용·stash를 다시 읽는다) */
+  /**
+   * 11/22 칸 이름과 아이템 칸이 다른 착용(예전 back 칸의 등 꾸미기)을 제 칸으로 옮긴다 — 옮긴 게 있으면 true (부르는 쪽이 착용·stash를 다시 읽는다).
+   * 12/5 예전 aura 칸에 입혀 둔 회장님 독대 오라는 레이스 오라(raceAura) 칸으로 (그 칸이 차 있으면 벗어 둔 꾸미기로). 옮길 게 없으면 Redis 명령 0
+   */
   private async fixLookSlots(id: string, look: Map<string, string>): Promise<boolean> {
     let moved = false;
     for (const [field, v] of look) {
       const slot = itemById(v.split("|")[0])?.slot;
-      if (field === "back" && slot === "pack") moved = Number(await this.redis.eval<string[], number>(SLOT_MOVE_LUA, [K.look(id), K.stash(id)], ["back", "pack"])) > 0 || moved;
+      if (slot && slot !== field && MOVED_SLOTS.some(([a, b]) => a === field && b === slot))
+        moved = Number(await this.redis.eval<string[], number>(SLOT_MOVE_LUA, [K.look(id), K.stash(id)], [field, slot])) > 0 || moved;
     }
     return moved;
   }

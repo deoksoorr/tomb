@@ -1,0 +1,200 @@
+/* 12/5 도감 [동료 물고기] 탭 — 시안 fish_cards.png (카드 5장: 그림 · 이름 · 한 줄 · 나오는 곳 · 확률 · 효과) */
+.wrap {
+  display: grid;
+  gap: 8px;
+}
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: var(--bone);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.scales {
+  color: #bcd8f0;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.scales b {
+  font-size: 14px;
+}
+
+.sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 8px 10px 10px;
+  background: rgba(24, 25, 21, 0.96);
+  box-shadow: var(--px-border);
+}
+
+.card[data-worn] {
+  box-shadow: 0 0 0 2px var(--candle);
+}
+
+.no {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.wornTag {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 1px 6px;
+  background: var(--candle);
+  color: #1a1410;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.box {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 292 / 150;
+  image-rendering: pixelated;
+  box-shadow: 0 0 0 2px #3b3e33;
+}
+
+.name {
+  margin-top: 4px;
+  color: #e0c36a;
+  font-size: 15px;
+  text-align: center;
+}
+
+.card:not([data-own]) .name {
+  color: #8d8a7c;
+}
+
+.line {
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.facts {
+  display: grid;
+  gap: 3px;
+  margin: 4px 0 0;
+  padding: 6px 4px 0;
+  border-top: 1px solid #3b3e33;
+}
+
+.facts div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  font-size: 12px;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  color: #d9d4c3;
+  font-weight: 700;
+}
+
+.facts dd.odds {
+  color: #f0d890;
+}
+
+.eff {
+  display: grid;
+  gap: 2px;
+  padding: 6px 4px 0;
+  border-top: 1px solid #3b3e33;
+  font-size: 11px;
+}
+
+.eff span {
+  color: var(--muted);
+}
+
+.eff b {
+  color: #9fe0b0;
+  font-size: 12px;
+  word-break: keep-all;
+}
+
+.card:not([data-own]) .eff b {
+  color: #5c6a5e;
+}
+
+.colors {
+  display: grid;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid #3b3e33;
+}
+
+.swatches {
+  display: flex;
+  gap: 4px;
+}
+
+.swatch {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: #141511;
+  box-shadow: 0 0 0 1px #3b3e33;
+  cursor: pointer;
+}
+
+.swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--candle);
+}
+
+.swatchCanvas {
+  width: 24px;
+  height: 20px;
+  image-rendering: pixelated;
+}
+
+.colorName {
+  color: #c8c0a8;
+  font-size: 11px;
+}
+
+.act {
+  width: 100%;
+  min-height: 36px;
+}
+
+.never {
+  margin: 0;
+  padding-top: 6px;
+  border-top: 1px solid #3b3e33;
+  color: #6b685d;
+  font-size: 12px;
+}

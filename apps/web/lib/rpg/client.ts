@@ -19,6 +19,7 @@ export type CharacterAction =
   | { type: "equip"; slot: GearSlot; itemId: string | null }
   | { type: "respec"; cost: number }
   | { type: "ackTree" }
+  | { type: "ackTCurve" }
   | { type: "resetStats"; cost: number }
   | { type: "tlearn"; node: TNodeId }
   | { type: "treset" }
@@ -35,7 +36,9 @@ export type GearAction =
   | { type: "sell"; uids: number[] }
   | { type: "inherit"; fromSg?: number; fromPiece?: number; sg?: number; shop?: string; piece?: number; cost: number }
   | { type: "equip"; slot: GearSlot; uid: number | null }
-  | { type: "egg"; set: number };
+  | { type: "egg"; set: number }
+  /** 12/5 잠수 장비 색 바꾸기 (0..3, 무료) */
+  | { type: "deepDye"; dye: number };
 
 export const rpgApi = {
   view: () => request<RpgView>("/api/rpg", { cache: "no-store" }),

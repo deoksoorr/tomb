@@ -467,10 +467,10 @@ describe("이달의 교환소", () => {
 });
 
 describe("의뢰 칭호", () => {
-  it("끝낸 수 50·300·1000·2500 (동·은·금·전설), 수집왕(금)", () => {
+  it("끝낸 수 50·300·1000·2500 (동·금·전설·전설 — 12/5 개편 v2에서 300·1000을 한 단계씩 올림), 수집왕(금)", () => {
     expect(QUEST_TITLE_STEPS).toEqual([50, 300, 1000, 2500]);
     const ids = ["t_quest50", "t_quest300", "t_quest1k", "t_quest2500"];
-    expect(ids.map((id) => titleDef(id)?.grade)).toEqual(["bronze", "silver", "gold", "legend"]);
+    expect(ids.map((id) => titleDef(id)?.grade)).toEqual(["bronze", "gold", "legend", "legend"]);
     expect(ids.map((id) => titleDef(id)?.need)).toEqual([...QUEST_TITLE_STEPS]);
     expect(titleDef("t_quest50")?.name).toBe("단골 납품업자");
     expect(titleDef("t_qking")).toMatchObject({ name: "수집왕", grade: "gold" });

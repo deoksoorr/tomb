@@ -1,3 +1,4 @@
+import { normDeep } from "../deep/state";
 import {
   GEAR,
   gearById,
@@ -13,7 +14,7 @@ import {
   type Stats,
 } from "./catalog";
 import { applyExp, baseStats, MAX_LEVEL, START_SKILL_POINTS, START_STAT_POINTS, STAT_MAX, statPointsAt } from "./formulas";
-import { applyTranscend, TBANK_MAX, TRANSCEND_MAX, transcendStatPoints } from "./endgame";
+import { applyTranscend, T_CURVE, TBANK_MAX, tCurveV1toV2, TRANSCEND_MAX, transcendStatPoints } from "./endgame";
 import { TOWER_FLOORS_PER_RUN } from "./tower";
 import { checkAllocation, checkLearn, cleanAlloc, FREE_RESET_GRANT, SKILL_TREE_VERSION, skillPointsEarned, spentPoints, type Alloc } from "./skillRules";
 import { arrangeHotbar, cleanAuto, emptySlotFor, type HotAuto } from "./hotbar";
@@ -66,6 +67,7 @@ export function newCharacter(): CharacterState {
     freeGrant: FREE_RESET_GRANT,
     tLevel: 0,
     tExp: 0,
+    tc: T_CURVE,
     tRuns: 0,
     tBank: 0,
     tFl: 0,
@@ -143,6 +145,9 @@ export function normalize(raw: unknown): CharacterState {
     // 11/19 초월 수련: 규칙에 안 맞는 배분(모르는 칸·줄·포인트 초과)은 비운다
     tSkills: normTSkills(r.tSkills, nat(r.tLevel, TRANSCEND_MAX)),
     tExp: nat(r.tExp),
+    // 12/6 초월 곡선 판 번호: 옛 저장값에는 없다 → 비워 둔다 (저장소가 읽을 때 migrateTCurve가 옮기고 T_CURVE로)
+    tc: nat(r.tc) || undefined,
+    tcNotice: Array.isArray(r.tcNotice) && r.tcNotice.length === 2 && r.tcNotice.every((v) => nat(v) > 0) ? [r.tcNotice[0], r.tcNotice[1]] : undefined,
     tRuns: nat(r.tRuns),
     tBank: nat(r.tBank, TBANK_MAX),
     // 11/15 야근 빌딩 (테스트 서버에만 있던 번아웃 단계 칸 bTries·bBest는 읽지 않는다)
@@ -158,6 +163,8 @@ export function normalize(raw: unknown): CharacterState {
     ...(r.pioneer && nat(r.pioneer.n) > 0 && Number.isFinite(r.pioneer.at) ? { pioneer: { n: r.pioneer.n, at: r.pioneer.at } } : { pioneer: undefined }),
     // 12/2 즐겨찾기 카드 (옛 저장값에는 없다 → 칸을 만들지 않는다)
     ...(r.favCards !== undefined ? { favCards: cleanFavCards(r.favCards) } : {}),
+    // 12/5 달물결 심해 진주·인장·판 수 (옛 저장값에는 없다 → 칸을 만들지 않는다)
+    ...(r.dp !== undefined ? { dp: normDeep(r.dp) } : {}),
     // 11/15 세트 장비·재료·강화 (옛 저장값에는 없다 → 빈 가방·0). 장착 칸은 가방·강화 원본에 다시 맞춘다
     ...normSg(r, { ...base.equip, ...(r.equip ?? {}) }, r.inv ?? base.inv),
   };
@@ -367,6 +374,30 @@ export function resetSkills(s: CharacterState, count = true): CharacterState {
   if (next.hotAuto) next.hotAuto = cleanAuto(next.hotAuto, next.hotbar);
   if (count) next.respecs = (next.respecs ?? 0) + 1;
   delete next.treeNotice;
+  return next;
+}
+
+/**
+ * 12/6 초월 곡선 절반(T_BASE 1만 → 5천) 소급: 옛 곡선 값(tc 없음·1)이면 지금까지 모은 초월 EXP 총량을 새 곡선으로 다시 세어
+ * 초월 레벨·EXP를 바꾸고 판 번호를 T_CURVE로 (이미 옮긴 값이면 같은 객체 — 두 번 오르지 않는다). 저장소가 캐릭터를 읽을 때 부른다 (lib/rpg/store).
+ * 늘어난 레벨만큼: 능력치 포인트(저장 카운터)를 더하고, 스킬 포인트·초월 수련 포인트는 초월 레벨에서 다시 센다. ★가 오르면 로비 안내 한 번 (tcNotice)
+ */
+export function migrateTCurve(s: CharacterState): CharacterState {
+  if (s.tc === T_CURVE) return s;
+  const r = tCurveV1toV2(s.tLevel, s.tExp);
+  const next: CharacterState = { ...s, tc: T_CURVE, tLevel: r.tLevel, tExp: r.tExp };
+  if (r.tLevel > s.tLevel) {
+    next.statPoints = s.statPoints + transcendStatPoints(r.tLevel) - transcendStatPoints(s.tLevel);
+    next.skillPoints = freePoints(next.level, next.skills, next.tLevel);
+    next.tcNotice = [s.tcNotice?.[0] ?? 50 + s.tLevel, 50 + r.tLevel];
+  }
+  return next;
+}
+
+/** 초월 곡선 바뀜 안내를 봤다 */
+export function ackTCurveNotice(s: CharacterState): CharacterState {
+  const next = clone(s);
+  delete next.tcNotice;
   return next;
 }
 

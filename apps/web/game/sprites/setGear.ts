@@ -1,5 +1,6 @@
 import { avatarFrameGrid, AV_H, AV_W } from "./avatarCore";
 import { darken, Grid, lighten, mix, type Color } from "./pixel";
+import { dvIconGrid, dvIconRaw, dvOutline, DV_WEAPON_GRIP } from "./deepDiveGear";
 
 // 초월(레벨 50+) 세트 장비 그림 — 디자인 미리보기 단계 (아직 카탈로그·상점·드롭에 연결하지 않았다).
 //  세트 4종(야근·결재·회의·출장) × 다섯 부위(무기·갑옷·머리·장신구 2) × 직급 4단계(사원·대리·과장·임원).
@@ -8,7 +9,8 @@ import { darken, Grid, lighten, mix, type Color } from "./pixel";
 //   → 임원급 = 금 테 + 보석 + 반짝임 2프레임. 모양(실루엣)은 직급마다 같고 재질·장식만 바뀐다.
 //  착용 미리보기(setGearDollGrid)는 기본 아바타(두건, 앞모습)에 갑옷·머리·장신구를 입히고 무기를 손에 쥐여 준다.
 
-export type SetGearSet = "overtime" | "approval" | "meeting" | "trip";
+/** 12/5 deep = 달물결 심해 「심해 출장 패키지」 (대리급만 — 아이콘은 deepDiveGear 시안 그림, 착용 그림은 seasonSetGear 자리) */
+export type SetGearSet = "overtime" | "approval" | "meeting" | "trip" | "deep";
 export type SetGearPiece = "weapon" | "armor" | "head" | "acc1" | "acc2";
 export type SetGearGrade = 0 | 1 | 2 | 3;
 
@@ -36,6 +38,11 @@ export const SET_GEAR_INFO: Record<SetGearSet, { name: string; styles: string; p
     name: "출장 세트",
     styles: "쏘기·연타",
     pieces: { weapon: "기내용 캐리어 대포", armor: "경량 패딩", head: "목베개 투구", acc1: "마일리지 카드", acc2: "면세점 영수증" },
+  },
+  deep: {
+    name: "심해 출장 패키지",
+    styles: "찌르기·던지기",
+    pieces: { weapon: "결재용 작살", armor: "달물결 상사 잠수복", head: "놋쇠 잠수모", acc1: "출장용 산소통", acc2: "야근 수심계" },
   },
 };
 
@@ -98,6 +105,16 @@ const PAL: Record<SetGearSet, SetPal> = {
     e: 0x8ad4ff,
     glow: 0x9ae4ff,
     gem: 0x38e0f0, gemHi: 0xe0ffff,
+  },
+  // 12/5 심해 출장 패키지: 심해 청록 잠수복 + 놋쇠 (+ 반사띠 주황 · 유리창 하늘색) — 시안 deepDiveGear DV 톤
+  deep: {
+    m: 0x2f7fa0, mHi: 0x5fb4d2, mLo: 0x22607c,
+    a: 0xd6a43c, aHi: 0xf8dc84, aLo: 0xa2721e,
+    p: 0xf4f6fa, pLo: 0xc4cad6,
+    x: 0xff8a2a, xLo: 0xc85a14,
+    e: 0x9adcf2,
+    glow: 0x7ad8f0,
+    gem: 0x38c8e0, gemHi: 0xe0ffff,
   },
 };
 
@@ -748,6 +765,14 @@ const ICON: Record<SetGearSet, Record<SetGearPiece, Painter>> = {
       return { spark: [[12, 2], [4, 13]] };
     },
   },
+  // 12/5 심해 출장 패키지: 시안 아이콘 그대로 (대리급만 — 직급 테·반짝임 없음)
+  deep: {
+    weapon: (g) => (g.draw(dvIconRaw("weapon"), 0, 0), { spark: [[13, 2], [5, 6]], grip: DV_WEAPON_GRIP }),
+    armor: (g) => (g.draw(dvIconRaw("armor"), 0, 0), { spark: [[3, 4], [12, 11]] }),
+    head: (g) => (g.draw(dvIconRaw("head"), 0, 0), { spark: [[5, 3], [12, 10]] }),
+    acc1: (g) => (g.draw(dvIconRaw("acc1"), 0, 0), { spark: [[4, 5], [11, 12]] }),
+    acc2: (g) => (g.draw(dvIconRaw("acc2"), 0, 0), { spark: [[6, 5], [11, 11]] }),
+  },
 };
 
 // ── 마무리: 외곽선 · 빛 · 반짝임 ──
@@ -804,6 +829,7 @@ function paintPiece(set: SetGearSet, piece: SetGearPiece, grade: SetGearGrade): 
 
 /** 인벤토리 아이콘 16×16 (frame 0·1 = 임원급 반짝임 두 장, 나머지 직급은 같다) */
 export function setGearIconGrid(set: SetGearSet, piece: SetGearPiece, grade: SetGearGrade, frame = 0): Grid {
+  if (set === "deep") return dvIconGrid(piece);
   const { g, art, t } = paintPiece(set, piece, grade);
   g.outline(OUT);
   finishFx(g, t, art.spark, frame);
@@ -1007,6 +1033,35 @@ const DOLL: Record<SetGearSet, DollPainter> = {
       g.vline(13, 23, 27, t.p); g.vline(14, 23, 26, t.pLo); g.set(13, 25, 0x8a92a4); g.set(13, 23, t.m);
     },
   },
+  // 12/5 심해 출장 패키지 (기본 두건 미리보기용 — 사냥 장비창 인형·사냥터는 착용 목록으로 seasonSetGear 자리에 시안 그림을 그린다)
+  deep: {
+    armor(g, t) {
+      for (let y = 19; y <= 24; y++) {
+        const hw = y < 21 ? 4 : y < 23 ? 5 : 6;
+        for (let x = 10 - hw; x < 10 + hw; x++) g.set(x, y, x === 10 - hw ? t.mHi : x >= 10 + hw - 2 ? t.mLo : t.m);
+      }
+      g.hline(4, 15, 21, t.x); g.set(4, 21, t.xLo); g.set(15, 21, t.xLo);
+      g.hline(5, 14, 23, 0x34343e); g.set(9, 23, 0xd8dce6); g.set(10, 23, 0xd8dce6);
+      g.set(12, 20, t.p); g.set(13, 20, 0xd8323c);
+    },
+    head(g, t) {
+      for (let y = 8; y <= 19; y++)
+        for (let x = 3; x <= 16; x++) {
+          const d = ((x + 0.5 - 10) / 7) ** 2 + ((y + 0.5 - 14) / 6.5) ** 2;
+          if (d > 1) continue;
+          const l = -((x + 0.5 - 10) / 7) * 0.6 - ((y + 0.5 - 14) / 6.5) * 0.8;
+          g.set(x, y, l > 0.5 ? t.aHi : l > -0.15 ? t.a : l > -0.6 ? t.aLo : 0x684412);
+        }
+      g.rect(7, 14, 6, 4, t.e); g.set(7, 14, 0xffffff);
+      g.set(9, 7, 0xe8ecf2); g.set(10, 7, 0x9aa2b0);
+      return [5, 10];
+    },
+    acc(g) {
+      // 출장용 산소통 (어깨 뒤 노란 통 끝) + 야근 수심계 (왼손목)
+      g.rect(15, 17, 2, 4, 0xf2c43a); g.set(16, 17, 0xb88a1a);
+      g.rect(4, 22, 2, 2, 0xc4cad6); g.set(4, 22, 0x1c4a6a);
+    },
+  },
 };
 
 /** 무기 쥐는 손 (아바타 좌표). 앞모습 기본 손 자리 = 몸 오른쪽 */
@@ -1143,7 +1198,8 @@ export function huntDollGrid(o: HuntDollOpts): Grid {
       pal(w);
       wt = pp.t;
       g = pp.g;
-      g.outline(OUT);
+      if (w.set === "deep") dvOutline(g);
+      else g.outline(OUT);
       grip = pp.art.grip ?? [3, 12];
       sparks.unshift([AX + HAND[0] - grip[0] + pp.art.spark[0][0], AY + HAND[1] - grip[1] + pp.art.spark[0][1]]);
     }

@@ -158,7 +158,7 @@ async function charInfo(acct: string) {
   return {
     floor,
     eligible: sup || floor >= CHAIR_MIN_FLOOR,
-    dm: maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills),
+    dm: maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills, c.dp?.eg),
     ef: Math.round(chairEff(derive(lv, c.stats, c.equip).hit) * 1e4) / 1e4,
     pool: chairSealPool(c.hotbar, c.skills, (id) => skillById(id)?.kind === "passive"),
     // 11/21 봉인 순서 = 패시브 70% 먼저, 갈래 안에서 랭크 높은 순 → 단 높은 순

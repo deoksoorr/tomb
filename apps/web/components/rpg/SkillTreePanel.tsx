@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { BRANCH_INFO, BRANCHES, HOTBAR_SIZE, SKILLS, skillById, TIERS, type BranchId, type SkillDef, type SkillId } from "@/lib/rpg/catalog";
 import type { CharacterAction } from "@/lib/rpg/client";
 import { autoBlock, cleanAuto, fitsSlot, isUltimate, SKILL_SLOTS, ULT_SLOT } from "@/lib/rpg/hotbar";
@@ -92,6 +92,22 @@ export function SkillPanel({ view, busy, onCharacter }: Props) {
   const hotbar = pending && busy && pending.base === c.hotbar ? pending.slots : c.hotbar;
   const suppressClick = useRef(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const treeRef = useRef<HTMLDivElement>(null);
+  // 12/6 「n랭크 필요」 배지가 줄 한가운데(두 칸 중심의 가운데)에 있어 위 칸 이름·아래 칸 그림에 가려졌다 → 그려진 칸을 재서 줄 위 빈자리로 옮긴다
+  useLayoutEffect(() => {
+    const tree = treeRef.current;
+    if (!tree) return;
+    let alive = true;
+    const run = () => alive && placeNeedBadges(tree, [t.icon, t.rank, t.key, t.nodeName], `.${t.band} span`);
+    run();
+    const ro = new ResizeObserver(run);
+    ro.observe(tree);
+    void document.fonts?.ready.then(run);
+    return () => {
+      alive = false;
+      ro.disconnect();
+    };
+  }, [branch, trans, hotbar, c.skills]);
 
   const rank = (id: SkillId) => c.skills[id] ?? 0;
   const stateOf = (sk: SkillDef): NodeState => {
@@ -419,7 +435,7 @@ export function SkillPanel({ view, busy, onCharacter }: Props) {
       ) : (
       <div className={t.body}>
         <section className={t.treeCol} aria-label={`${info.name} 스킬 트리`}>
-          <div className={t.tree} style={{ "--tree-ratio": `300 / ${TIERS * ROW}` } as CSSProperties}>
+          <div ref={treeRef} className={t.tree} style={{ "--tree-ratio": `300 / ${TIERS * ROW}` } as CSSProperties}>
             {Array.from({ length: TIERS }, (_, i) => {
               const tier = i + 1;
               const open = tierOpen(c.skills, branch, tier);
@@ -454,6 +470,8 @@ export function SkillPanel({ view, busy, onCharacter }: Props) {
                     key={`need-${r.id}-${sk.id}`}
                     className={t.need}
                     data-met={met || undefined}
+                    data-from={r.id}
+                    data-to={sk.id}
                     style={{ left: `${(cxOf(from) + cxOf(sk)) / 6}%`, top: `${((cyOf(from) + cyOf(sk)) / 2 / (TIERS * ROW)) * 100}%` }}
                     title={`${from.name} ${r.level}랭크 필요`}
                   >
@@ -472,6 +490,7 @@ export function SkillPanel({ view, busy, onCharacter }: Props) {
                   key={sk.id}
                   type="button"
                   className={t.node}
+                  data-skill={sk.id}
                   data-state={st}
                   data-passive={sk.kind === "passive" || undefined}
                   data-ult={(sk.kind === "active" && sk.tier === TIERS) || undefined}
@@ -753,4 +772,62 @@ export function SkillPanel({ view, busy, onCharacter }: Props) {
       )}
     </div>
   );
+}
+
+type Box = { l: number; t: number; r: number; b: number };
+
+/**
+ * 12/6 「n랭크 필요」 배지 자리 잡기: 줄(앞 스킬 → 이 스킬) 위에서 칸(그림·랭크·단축 번호·이름)·단 이름과 안 겹치는 가장 가운데 자리.
+ * 줄 위에 빈자리가 없으면(칸 사이가 좁은 낮은 창) 줄 옆으로 조금씩 비켜 본다. 위치는 CSS translate로만 옮긴다 (React가 쓰는 left·top은 그대로)
+ */
+function placeNeedBadges(tree: HTMLElement, partClasses: string[], labelSel: string) {
+  const T = tree.getBoundingClientRect();
+  if (T.width < 2 || T.height < 2) return;
+  const rel = (r: DOMRect): Box => ({ l: r.left - T.left, t: r.top - T.top, r: r.right - T.left, b: r.bottom - T.top });
+  // 칸(그림·랭크·단축 번호·이름) + 왼쪽 단 이름(「2단 · 열림」)
+  const blocks = [...tree.querySelectorAll<HTMLElement>([...partClasses.map((c) => `button .${c}`), labelSel].join(","))].map((e) => rel(e.getBoundingClientRect()));
+  const center = (id: string | undefined) => {
+    const icon = id ? tree.querySelector(`button[data-skill="${id}"] .${partClasses[0]}`) : null;
+    if (!icon) return null;
+    const r = rel(icon.getBoundingClientRect());
+    return { x: (r.l + r.r) / 2, y: (r.t + r.b) / 2 };
+  };
+  const placed: Box[] = [];
+  for (const badge of tree.querySelectorAll<HTMLElement>("[data-from][data-to]")) {
+    badge.style.translate = "";
+    const a = center(badge.dataset.from);
+    const z = center(badge.dataset.to);
+    if (!a || !z) continue;
+    const w = badge.offsetWidth;
+    const h = badge.offsetHeight;
+    const len = Math.hypot(z.x - a.x, z.y - a.y) || 1;
+    // 줄에 수직인 방향 (옆으로 비킬 때)
+    const nx = -(z.y - a.y) / len;
+    const ny = (z.x - a.x) / len;
+    const free = (x: number, y: number) => {
+      const b = { l: x - w / 2 - 1, t: y - h / 2 - 1, r: x + w / 2 + 1, b: y + h / 2 + 1 };
+      if (b.l < 0 || b.t < 0 || b.r > T.width || b.b > T.height) return false;
+      return ![...blocks, ...placed].some((o) => b.l < o.r && b.r > o.l && b.t < o.b && b.b > o.t);
+    };
+    let best: { x: number; y: number; score: number } | null = null;
+    for (let i = 0; i <= 30; i++) {
+      const f = 0.2 + (0.6 * i) / 30;
+      for (let off = 0; off <= 64; off += 2) {
+        for (const sgn of off ? [1, -1] : [1]) {
+          const x = a.x + (z.x - a.x) * f + nx * off * sgn;
+          const y = a.y + (z.y - a.y) * f + ny * off * sgn;
+          // 옆으로 비킬 땐 되도록 오른쪽으로 (배지마다 왼쪽·오른쪽이 섞이지 않게)
+          const score = Math.abs(f - 0.5) * len + off * 3 + (nx * sgn * off < 0 ? 40 : 0);
+          if ((!best || score < best.score) && free(x, y)) best = { x, y, score };
+        }
+      }
+    }
+    if (!best) continue;
+    const home = rel(badge.getBoundingClientRect());
+    // 원래 자리(퍼센트 left·top = 두 칸 기준점의 가운데)에서 고른 자리까지
+    const dx = best.x - (home.l + home.r) / 2;
+    const dy = best.y - (home.t + home.b) / 2;
+    badge.style.translate = `${dx.toFixed(1)}px ${dy.toFixed(1)}px`;
+    placed.push({ l: best.x - w / 2, t: best.y - h / 2, r: best.x + w / 2, b: best.y + h / 2 });
+  }
 }

@@ -6,6 +6,7 @@ import { currentMapConcept } from "@/lib/mapConceptClient";
 import { FACADE_H, FACADE_W, facadeGrid } from "./exterior";
 import { winterFacadeGrid } from "./winterLots";
 import { isSeaArt, SEA_DRAW, SEA_EDGE, SEA_EDGE_A, SEA_FLOORS, SEA_PAPERS, SEA_SPIN, SEA_UP, SEA_WALL_CAP } from "./seaFurnitureArt";
+import { AQ_DRAW, AQ_SPIN, AQ_UP } from "./aquariumArt";
 import { isSeasonArt, SEASON_DRAW, SEASON_EDGE, SEASON_EDGE_A, SEASON_NO_EDGE, SEASON_SPIN, SEASON_UP } from "./seasonFurnitureArt";
 import { BREED_FURN_DRAW, BREED_FURN_SPIN, BREED_FURN_UP_MAP, ghostCatBack, ghostCatSide, sleepyDogBack, sleepyDogSide } from "./breedFurnitureArt";
 import { isOfficeArt, OFFICE_AFTER_EDGE, OFFICE_DRAW, OFFICE_EDGE, OFFICE_EDGE_A, OFFICE_SPIN, OFFICE_UP } from "./officeFurnitureArt";
@@ -62,6 +63,8 @@ const UP: Record<string, number> = {
   ghost_lamp: 18, // 11/17 유령선 한정 해골 등불 (기둥 위 매단 해골)
   // 11/16 바닷가 세트 (seaFurnitureArt)
   ...SEA_UP,
+  // 12/5 달물결 심해 수족관 (aquariumArt)
+  ...AQ_UP,
   // 11/19 시즌 가구 (seasonFurnitureArt)
   ...SEASON_UP,
   // 11/19 멍냥 분양소 품종 펫 가구 (breedFurnitureArt — 앉은 귀가 칸 위로 조금)
@@ -893,6 +896,8 @@ const DRAW: Record<string, Draw> = {
   },
   // 11/16 바닷가 세트 (seaFurnitureArt)
   ...SEA_DRAW,
+  // 12/5 달물결 심해 수족관 (aquariumArt — 테는 기본 테)
+  ...AQ_DRAW,
   // 11/19 시즌 가구 (seasonFurnitureArt)
   ...SEASON_DRAW,
   // 11/19 멍냥 분양소 품종 펫 가구 (breedFurnitureArt)
@@ -1245,6 +1250,8 @@ const SPIN_ART: Record<string, SpinArt> = {
   },
   // 11/16 바닷가 세트 (seaFurnitureArt)
   ...SEA_SPIN,
+  // 12/5 달물결 심해 수족관 (aquariumArt)
+  ...AQ_SPIN,
   // 11/19 시즌 가구 (seasonFurnitureArt) — 니트 러그(바닥 물건, 90°씩 돌림) 빼고 모두
   ...SEASON_SPIN,
   // 11/19 멍냥 분양소 품종 펫 가구 (앞·옆·뒤 — 변형의 d1·d2로 고른다) · 잠자는 강아지·잠든 유령 고양이도 네 방향으로 (예전 r 0~3은 앞모습 그대로)

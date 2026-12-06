@@ -119,7 +119,7 @@ export default function MenuSheet({
     { target: "housing", icon: "house", label: "집", desc: "내 집 분양받고 꾸미기" },
     ...(canPhoto ? [{ target: "photo" as const, icon: "camera" as const, label: "촬영 모드 (K)", desc: "단추를 숨기고 사진 찍기" }] : []),
     ...(fireworkCount > 0
-      ? [{ target: "fireworks" as const, icon: "spark" as const, label: "폭죽 쏘기 (G)", desc: "채널 하늘에 불꽃 한 발", badge: countLabel(fireworkCount) }]
+      ? [{ target: "fireworks" as const, icon: "spark" as const, label: staff ? "폭죽 쏘기 (G)" : "폭죽 쏘기", desc: "채널 하늘에 불꽃 한 발", badge: countLabel(fireworkCount) }]
       : []),
     ...(staff
       ? []

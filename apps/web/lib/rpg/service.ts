@@ -11,6 +11,7 @@ import { chairPerkSafe } from "../chairman/settle";
 import { champBoardsSafe } from "../store/champ";
 import { earnBoost } from "../store/pointEvent";
 import { forgetTitles, forgetTowerTitles, wornPerk } from "../titlesServer";
+import { titleDef } from "../titles";
 import { activeFoodBuffs } from "../cooking/service";
 import { foodDealMul, runFoodOf } from "./foodRun";
 import { env } from "../env";
@@ -19,6 +20,7 @@ import { recordError } from "../errors";
 import { isStaff } from "../staff";
 import { COSMETIC_DROPS, gearById, potionById, timeLimitSec, zoneFor, type Difficulty, type GameKind, type ZoneId } from "./catalog";
 import {
+  ackTCurveNotice,
   ackTreeNotice,
   learnTranscend,
   resetTranscend,
@@ -98,6 +100,7 @@ import { signTicket, verifyTicket, type TicketClaims } from "./ticket";
 import { approveChairReview } from "../chairman/settle";
 import { firstReviewId, getReviewStore, topReviewId, towerReviewId, type ReviewItem, type TowerReview } from "./reviewStore";
 import type { CharacterState, DailyStats, Drop, RpgView, SoldInfo, RunFinishResponse, RunResult, RunReward, RunStartResponse } from "./types";
+import { egLifeOf } from "../deep/engraveLife";
 
 // 사냥터 서버 로직 (라우트는 세션 확인·입력 검증·레이트리밋만 하고 여기로 넘긴다).
 // 포인트는 백엔드 공용 함수(earnPoints/spendPoints)로만 움직인다. 사냥터 자체에는 포인트 장부가 없다.
@@ -175,7 +178,7 @@ export async function rpgView(acct: string, store: RpgStore = getRpgStore(), now
   const endgame = character.level >= MAX_LEVEL ? endgameView(stored, day, kstWeek(now), await endgameLaunch(store, now).catch(() => null), sup) : undefined;
   return {
     character,
-    derived: derive(character.level, character.stats, character.equip),
+    derived: derive(character.level, character.stats, character.equip, character.dp?.eg),
     expToNext: Number.isFinite(expToNext(character.level)) ? expToNext(character.level) : 0,
     points: summary[0]?.points ?? 0,
     today: { huntPoints: Math.min(daily.points, huntCap), cap: huntCap, runs: daily.runs, runsPerHour: RUNS_PER_HOUR - runs, runsHourMax: RUNS_PER_HOUR },
@@ -194,6 +197,7 @@ export async function characterAction(acct: string, a: z.output<typeof Character
   const sup = await isSuperHunter(acct);
   if (a.type === "respec") return paidReset(acct, "skills", a.cost, sup);
   if (a.type === "resetStats") return paidReset(acct, "stats", a.cost, sup);
+  if (a.type === "ackTCurve") return ackTCurve(acct, store, sup);
   const { state } = await http(
     store.update(acct, (s0) => {
       const s = fitAll(s0, sup);
@@ -218,6 +222,18 @@ export async function characterAction(acct: string, a: z.output<typeof Character
     }),
   );
   return rpgView(acct, store, Date.now(), state);
+}
+
+/**
+ * 12/6 초월 곡선 안내 확인: 안내를 지우고 저장 (옛 곡선 값이었다면 이 저장으로 판 번호 2가 적힌다).
+ * 곡선이 바뀌어 ★100이 됐으면 판 끝과 같은 규칙으로 서버 최초 ★100 확인 대기 줄에 세운다 (운영자·슈퍼 계정은 빼고, 이미 주인이 있으면 줄에 안 선다)
+ */
+async function ackTCurve(acct: string, store: RpgStore, sup: boolean): Promise<RpgView> {
+  const now = Date.now();
+  const { state, result: seen } = await http(store.update(acct, (s) => ({ state: ackTCurveNotice(s), result: s.tcNotice ?? null })));
+  if (seen && seen[0] < MAX_LEVEL + TRANSCEND_MAX && seen[1] >= MAX_LEVEL + TRANSCEND_MAX && !sup && !(await isStaff(acct)))
+    await queueFirstTitles(acct, [FIRST_STAR_ID], now, () => "서버 최초로 ★100에 올랐어요!");
+  return rpgView(acct, store, now, state);
 }
 
 /** 초기화 두 가지: 스킬(횟수 respecs)·능력치(횟수 statResets). 비용 공식(skillRules.respecCost)은 같고 횟수만 따로 센다 */
@@ -386,13 +402,13 @@ export async function startRun(
   const sup = await isSuperHunter(acct);
   const c = await loadChar(acct, store, sup);
   const lv = effectiveLevel(c.level, sup);
-  const d = derive(lv, c.stats, c.equip);
+  const d = derive(lv, c.stats, c.equip, c.dp?.eg);
   // 11/15 장비 힘 배율 (세트 장비·강화·옵션): 저장된 장착 칸으로 재서 티켓에 싣는다 → 센 장비로 빨리 잡은 정직한 판이 거절되지 않게
-  const gp = game === "hunt" ? gearPower(lv, c.stats, c.equip) : 1;
+  const gp = game === "hunt" ? gearPower(lv, c.stats, c.equip, c.dp?.eg) : 1;
   // 11/18 한 마리에게 넣을 수 있는 초당 최대 피해 (lib/rpg/dealCap) · 판 시작 때 가진 물약 — 판 끝 검사에 쓴다 (화면 말은 안 믿는다)
   // 12/1 요리 버프 (판 시작 때 걸린 것 — 공격력·스킬 쿨타임만큼 dm도 넉넉하게, lib/rpg/foodRun)
   const food = game === "hunt" ? runFoodOf((await activeFoodBuffs(acct, now)).fn, tower !== undefined) : null;
-  const dm0 = game === "hunt" ? maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills) : undefined;
+  const dm0 = game === "hunt" ? maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills, c.dp?.eg) : undefined;
   const dm = dm0 && food ? Math.min(DEAL_MAX, Math.ceil(dm0 * foodDealMul(food))) : dm0;
   // 처치 수 상한(lib/rpg/rewards killRateCeiling × gp · 야근 빌딩 towerKillRate × gp)도 같은 배율만큼 넉넉하게 (티켓 gp 상한 40 안)
   const gpFood = food ? Math.min(40, Math.round(gp * foodDealMul(food) * 1000) / 1000) : gp;
@@ -651,7 +667,9 @@ export async function finishRun(acct: string, token: string, result: RunResult, 
   // 11/16 사냥 갈래 칭호: 사냥 판 경험치 + (초월 EXP도 이 값에서. 별자리 잇기 판은 그대로, 포인트와는 무관 — lib/titles)
   // 11/17 사냥왕(지난주 1위): 사냥 판 경험치 +15% (칭호 %에 더한다), 초월 판은 초월 EXP +10% (일반 EXP는 레벨 50이라 버려져 +15%를 얹지 않는다 — lib/champPerks)
   // 11/24 회장님 독대 헬 1위·2관왕: 사냥 +20% · 초월 +15% — 사냥왕과 겹치면 더하지 않고 큰 쪽 하나 (lib/chairPerks perkHuntExp·perkTranscendExp)
-  const [huntExp, champ, chair] = t.g === "hunt" ? await Promise.all([wornPerk(acct, now).then((p) => p.huntExp), champBoardsSafe(acct, now), chairPerkSafe(acct, now)]) : [0, [], null];
+  // 12/6 슬롯 각인 「사냥 경험치」: 칭호 %에 더한다 (lib/deep/engraveLife)
+  const [huntExp, champ, chair] =
+    t.g === "hunt" ? await Promise.all([Promise.all([wornPerk(acct, now), egLifeOf(acct, now)]).then(([p, e]) => p.huntExp + e.hexp), champBoardsSafe(acct, now), chairPerkSafe(acct, now)]) : [0, [], null];
   const titled = huntExp > 0 ? Math.round(v.exp * (1 + huntExp)) : v.exp;
   // 12/1 요리 버프 「사냥 경험치 +10%」: 판 시작 때 티켓에 실린 값만 (칭호 %에 더한다 — 초월 EXP도 이 값에서)
   const foodRate = t.g === "hunt" ? (t.fb?.exp ?? 0) : 0;
@@ -716,7 +734,7 @@ export async function finishRun(acct: string, token: string, result: RunResult, 
   const dexReward = stars?.dex ?? mobs?.dex;
   // 11/19 사냥이 쉬워져서 적정 레벨(그 사냥터가 열리는 레벨 +10)을 넘은 사냥터에서는 포인트를 주지 않는다 (사용자). EXP 감소·랭킹 제외와 같은 기준
   const runZone = zoneFor(t.d, t.z);
-  // ★58(초월 8)부터는 일반 사냥터 전부 포인트 없음 (포인트는 야근 빌딩에서)
+  // ★64(초월 14 — 12/6 전 ★58)부터는 일반 사냥터 전부 포인트 없음 (포인트는 야근 빌딩에서)
   const overLevel = t.g === "hunt" ? huntPointBlock(t.lv, tAtStart, t.d, runZone) : null;
   const pointsRaw = overLevel ? 0 : nightBonus ? Math.round(v.points * STARRY_NIGHT_BONUS) : v.points;
   // 사냥은 사냥 한도, 곤충·별자리는 미니게임 한도 (사냥 화면의 오늘 사냥 포인트(daily.points)에는 사냥 몫만)
@@ -729,7 +747,7 @@ export async function finishRun(acct: string, token: string, result: RunResult, 
   // 11/15: 자기 레벨이 그 사냥터가 열리는 레벨(티켓의 사냥터 t.z)보다 10 넘게 높으면 랭킹에 아예 넣지 않는다 —
   // 주간 레이스뿐 아니라 전체 처치 수·최단 기록도 (사용자 요청 "다 적정 레벨만 세게"). 지나간 기록은 그대로
   // 11/16 최단 클리어는 사냥터(t.z — 없던 옛 티켓은 그 난이도 첫 사냥터)별로 남긴다
-  // 11/19 ★58(초월 8)부터는 일반 사냥터 처치·최단도 레이스·랭킹에 넣지 않는다 (포인트와 같은 기준 — 그 전 기록은 그대로, 사용자)
+  // 11/19 ★64(초월 14 — 12/6 전 ★58)부터는 일반 사냥터 처치·최단도 레이스·랭킹에 넣지 않는다 (포인트와 같은 기준 — 그 전 기록은 그대로, 사용자)
   if (v.hunt && (v.hunt.kills > 0 || v.hunt.clearMs !== null) && !staff && overLevel === null)
     await getAccounts().recordHunt(acct, runZone.id, v.hunt, kstWeek(now), true);
   return {
@@ -803,6 +821,12 @@ async function claimPioneerIf(acct: string, state: CharacterState, store: RpgSto
   const p = await store.claimPioneer(acct, now);
   const next = (await http(store.update(acct, (s) => ({ state: { ...s, pioneer: s.pioneer ?? p }, result: null })))).state;
   return [next, p.n];
+}
+
+/** 12/5 서버 최초 칭호 확성기 한 줄: 「🏆 이름님이 서버 최초로 100층에 올랐어요! 칭호 「빌딩의 전설」 획득」 */
+export function firstTitleNotice(name: string, text: string, titleId: string | undefined): string {
+  const t = titleDef(titleId);
+  return `🏆 ${name}님이 ${text}${t ? ` 칭호 「${t.name}」 획득` : ""}`;
 }
 
 /** 이름 (확성기 알림용 — 칭호를 받는 드문 판에서만 읽는다) */
@@ -1013,7 +1037,8 @@ export async function approveReview(
       forgetTitles(item.acct);
       forgetTowerTitles();
       const name = await nameOf(item.acct, now).catch(() => "누군가");
-      await pushVillageNotice(`🏆 ${name}님이 ${item.text}`, now).catch(() => undefined);
+      // 12/5 칭호 개편 v2: 서버에 한 사람 칭호를 처음 얻으면 확성기 줄 한 줄에 칭호 이름까지 (새 연출 없이 — firstTitleNotice)
+      await pushVillageNotice(firstTitleNotice(name, item.text, item.titleId), now).catch(() => undefined);
     }
     return { kind: "first", granted };
   }

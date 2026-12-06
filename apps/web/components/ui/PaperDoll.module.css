@@ -139,6 +139,8 @@
   color: var(--bone);
   font-size: 11px;
   line-height: 1.25;
+  /* 12/5 낱말 단위로 줄바꿈 (「결재용 작/살」 → 「결재용/작살」), 한 낱말이 칸보다 길면 그때만 자른다 */
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 
@@ -291,14 +293,18 @@
   height: 32px;
 }
 
+/* 12/5 긴 이름(「결재 도장 금빛 소나기」 같은 레이스 오라)이 …로 잘리지 않게 두 줄까지 (낱말 단위로 줄을 바꾼다) */
 .doll[data-compact] .slotName {
   grid-area: name;
+  display: -webkit-box;
   overflow: hidden;
   font-size: 12px;
   line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow-wrap: normal;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .doll[data-compact] .slotSub {
@@ -447,4 +453,98 @@
   .slot {
     transition: none;
   }
+}
+
+/* 12/5 칸에 붙은 표시 (사냥 장비창 심해 각인): 등급 색 테 + 오른쪽 위 꼬리표 · 빈 칸에도 남은 효과 한 줄 */
+.slot[data-mark] {
+  position: relative;
+  overflow: visible;
+  box-shadow: 0 0 0 2px var(--mark);
+}
+
+.slot[data-mark="strong"] {
+  box-shadow:
+    0 0 0 2px var(--mark),
+    0 0 0 4px #f2c64a;
+}
+
+.slot[data-mark][aria-pressed="true"] {
+  box-shadow:
+    0 0 0 2px var(--mark),
+    0 0 0 4px var(--candle);
+}
+
+.markTag {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 4px;
+  background: var(--mark-deep);
+  box-shadow: 0 0 0 1px var(--mark);
+  color: var(--mark);
+  font-family: var(--font-small);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 12px;
+  white-space: nowrap;
+}
+
+.markTag::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  background: var(--mark);
+  transform: rotate(45deg);
+}
+
+.markLine {
+  display: block;
+  max-width: 100%;
+  margin-top: 2px;
+  color: var(--mark);
+  font-family: var(--font-small);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.5px;
+  word-break: keep-all;
+}
+
+/* ── 12/6 넓은 칸 (사냥 장비창 — big): 칸 다섯이 넉넉하게, 가운데 무대는 적당히 ── */
+.doll[data-big] {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px 12px;
+  padding: 14px;
+}
+
+.doll[data-big] .slotWrap {
+  max-width: 190px;
+}
+
+.doll[data-big] .slot {
+  min-height: 112px;
+  gap: 4px;
+  padding: 8px 6px 9px;
+}
+
+.doll[data-big] .slotLabel {
+  font-size: 11px;
+}
+
+.doll[data-big] .slotName {
+  font-size: 13px;
+}
+
+.doll[data-big] .slotSub {
+  font-size: 11px;
+}
+
+.doll[data-big] .markTag {
+  font-size: 10px;
+  line-height: 13px;
 }

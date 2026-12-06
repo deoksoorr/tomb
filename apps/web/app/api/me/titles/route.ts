@@ -6,7 +6,7 @@ import { rateLimit } from "@/lib/ratelimit";
 import { requireVisitor } from "@/lib/session";
 import { getAccounts } from "@/lib/store";
 import { lookGrant, lookOf, loadMe } from "@/lib/store/accounts";
-import { earnedTitles, forgetTitles, titleStatus } from "@/lib/titlesServer";
+import { earnedTitles, forgetTitles, titleHolderCounts, titleStatus } from "@/lib/titlesServer";
 import type { TitlesResponse, WearResponse } from "@/lib/types";
 import { readBody } from "@/lib/validate";
 
@@ -25,8 +25,10 @@ const TitleSetSchema = z.object({
 export const GET = handler(async (req) => {
   const visitorId = await requireVisitor(req);
   // 계정 전체(loadMe)는 읽지 않는다: 단 칭호도 칭호 기억(lib/titlesServer — 계정마다 몇 분)에서 (Redis 명령 절약)
-  const st = await titleStatus(visitorId, Date.now());
-  return json<TitlesResponse>(st, { headers: { "Cache-Control": "private, no-store" } });
+  const now = Date.now();
+  // 12/5 희귀 칭호 가진 사람 수 (모든 계정이 같이 쓰는 45초 기억 — 읽기에 실패하면 빼고 보낸다)
+  const [st, holders] = await Promise.all([titleStatus(visitorId, now), titleHolderCounts(now).catch(() => undefined)]);
+  return json<TitlesResponse>({ ...st, ...(holders ? { holders } : {}) }, { headers: { "Cache-Control": "private, no-store" } });
 });
 
 /**

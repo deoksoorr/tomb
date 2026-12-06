@@ -190,11 +190,14 @@ function HuntStats({ view }: { view: RpgView }) {
             {sets.map((set) => {
               const info = SG_SET_INFO[set];
               const n = counts[set];
-              const steps = [
-                { at: 2, text: info.two },
-                { at: 4, text: info.four },
-                { at: SG_PIECES.length, text: eggKnown(c.sgEgg, set) ? SG_EGG[set].name : "???" },
-              ];
+              // 12/5 심해 출장 패키지: 2·3·4·5부위 효과를 처음부터 다 보여 준다 (심해 구역 안에서만)
+              const steps = info.fx
+                ? [...info.fx.map(([at, text]) => ({ at, text: `${text} (${info.only})` })), ...(info.link ?? []).map(([at, text]) => ({ at, text: `${text} (야근 빌딩·일반 사냥터)` }))]
+                : [
+                    { at: 2, text: info.two },
+                    { at: 4, text: info.four },
+                    { at: SG_PIECES.length, text: eggKnown(c.sgEgg, set) ? SG_EGG[set].name : "???" },
+                  ];
               return (
                 <li key={set} style={{ "--set": info.color } as CSSProperties}>
                   <b className={h.setName}>

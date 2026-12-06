@@ -51,6 +51,7 @@ import { noteAutoFoodWindow } from "../forage/autoFood";
 import { assertAtCookSpot } from "./spot";
 import { cookForced } from "./devForce";
 import { orderBoardOf } from "./orders";
+import { egLifeOf } from "../deep/engraveLife";
 
 // 12/1 요리 (1차 서버 핵심): 요리하기·먹기·팔기·상태, 그리고 다른 기능이 읽는 걸린 기능 버프 (activeFoodBuffs).
 // 확률·판매가·버프 시간은 모두 서버가 정한다 (화면이 보낸 건 재료와 고른 레시피·요리하는 곳뿐).
@@ -138,7 +139,9 @@ export async function cook(
   }
   if (pick && !recipeById(pick)) throw new HttpError(400, "INVALID_INPUT", "모르는 레시피예요.");
   if (!matches.length || (pick && !matches.some((r) => r.id === pick))) return cookMystery(acct, items, now, store);
-  const [snap, perk] = await Promise.all([store.snapshot(acct), cookPerk(acct, now)]);
+  // 12/6 슬롯 각인 「요리 성공률」: 칭호 성공 확률에 더한다 (lib/deep/engraveLife)
+  const [snap, perk0, eg] = await Promise.all([store.snapshot(acct), cookPerk(acct, now), egLifeOf(acct, now)]);
+  const perk = eg.cook > 0 ? { ...perk0, success: perk0.success + eg.cook } : perk0;
   const recipe = (pick && matches.find((r) => r.id === pick)) || matches.find((r) => !snap.stat.first[r.id]) || matches[0];
   const food = recipe.id;
   const burnt = burntIdOf(recipe.id);

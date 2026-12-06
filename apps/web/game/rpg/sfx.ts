@@ -62,8 +62,15 @@ const NAMES: RpgSound[] = [
 const MAX_VOICES = 8;
 /** 스킬 합성음 동시 보이스 상한 (넘으면 오래된 것부터 줄인다) */
 const MAX_SKILL_VOICES = 10;
+/**
+ * 12/6 판 끝 소리는 상한·밀어내기에서 뺀다 (운영자 「유람선 깼을 때 완료 소리 안 나옴」 — 보스를 잡는 순간엔 맞는 소리·스킬 소리가 가득 차 있어
+ * 승리 mp3는 보이스 상한(8)에 걸려 건너뛰고, 판 끝 합성음은 바로 뒤 스킬 소리 10개에 밀려 시작하자마자 꺼질 수 있었다)
+ */
+const MUST_PLAY: ReadonlySet<string> = new Set(["victory", "defeat", "levelup"]);
+/** 판 끝(clear·fail) · 유람선 층 깸(ship:drain — 밸브를 다 돌려 물이 빠짐) */
+const KEEP_SYNTH = /:(clear|fail)$|^deep:ship:drain$/;
 
-type Voice = { dry: GainNode; wet: GainNode; srcs: AudioScheduledSourceNode[]; end: number };
+type Voice = { dry: GainNode; wet: GainNode; srcs: AudioScheduledSourceNode[]; end: number; keep?: boolean };
 type SkillBus = { input: GainNode; verbIn: GainNode; nodes: AudioNode[] };
 type Bank = { noise: AudioBuffer; crackle: AudioBuffer; ir: AudioBuffer; curve: Float32Array<ArrayBuffer> };
 
@@ -211,7 +218,7 @@ export class RpgSfx extends AudioHost {
 
   play(name: RpgSound, gain = 1): void {
     const vol = this.busGain();
-    if (vol <= 0 || this.hidden || soundMissing(url(name)) || this.voices >= MAX_VOICES) return;
+    if (vol <= 0 || this.hidden || soundMissing(url(name)) || (this.voices >= MAX_VOICES && !MUST_PLAY.has(name))) return;
     const ac = this.audio();
     if (!ac) return;
     const started = playBuffer(ac, this.output, url(name), {
@@ -297,7 +304,7 @@ export class RpgSfx extends AudioHost {
       const ac = this.audio();
       if (!ac || ac.state !== "running") return;
       this.lastSkill.set(key, now);
-      this.voice(ac, layers, vol);
+      this.voice(ac, layers, vol, KEEP_SYNTH.test(key));
     } catch {
       /* 오디오를 못 쓰면 조용히 */
     }
@@ -332,13 +339,15 @@ export class RpgSfx extends AudioHost {
   }
 
   /** 소리 한 묶음(보이스)을 낸다. 보이스가 너무 많으면 가장 오래된 것부터 빠르게 줄여 끈다 */
-  private voice(ac: AudioContext, layers: Layer[], vol: number): void {
+  private voice(ac: AudioContext, layers: Layer[], vol: number, keep = false): void {
     const bus = this.skillBus(ac);
     const bk = bank(ac);
     const t0 = ac.currentTime + 0.005;
     this.voices2 = this.voices2.filter((v) => v.end > t0);
-    while (this.voices2.length >= MAX_SKILL_VOICES) {
-      const old = this.voices2.shift();
+    // 판 끝 소리(keep)는 밀어내지 않는다 — 나머지 중 가장 오래된 것부터
+    while (this.voices2.filter((v) => !v.keep).length >= MAX_SKILL_VOICES) {
+      const i = this.voices2.findIndex((v) => !v.keep);
+      const [old] = this.voices2.splice(i, 1);
       if (old) fadeVoice(old, t0);
     }
     const dry = ac.createGain();
@@ -347,7 +356,7 @@ export class RpgSfx extends AudioHost {
     const wet = ac.createGain();
     wet.gain.value = vol;
     wet.connect(bus.verbIn);
-    const v: Voice = { dry, wet, srcs: [], end: t0 };
+    const v: Voice = { dry, wet, srcs: [], end: t0, keep };
     let last: AudioScheduledSourceNode | null = null;
     for (const l of layers) {
       const src = layerNode(ac, bk, l, t0, dry, wet);
@@ -390,4 +399,40 @@ export function playRpgSoundOnce(name: RpgSound, gain = 1): void {
   void Promise.all([preloadSound(url(name)), wake]).then(() =>
     playBuffer(ac, ac.destination, url(name), { gain: Math.max(0, Math.min(1, raw * gain)) }),
   );
+}
+
+/**
+ * 12/5 달물결 심해 환경음: 합성음 한 바퀴(len초)를 OfflineAudioContext로 한 번 구워 버퍼로 (AmbientLoop make — 버퍼 루프로 돈다).
+ * len을 넘친 꼬리(잔향·늦게 끝나는 겹)는 앞으로 접어 더해 이음새가 없다. 오디오를 못 쓰면 null
+ */
+export async function bakeLayers(layers: readonly Layer[], len: number, sampleRate = 44100): Promise<AudioBuffer | null> {
+  const Off = typeof window !== "undefined" ? (window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext) : undefined;
+  if (!Off || !(len > 0)) return null;
+  const tail = 3;
+  const total = Math.ceil((len + tail) * sampleRate);
+  const ac = new Off(2, total, sampleRate);
+  const bk = bank(ac);
+  const out = ac.createGain();
+  out.gain.value = 0.9;
+  const verb = ac.createConvolver();
+  verb.normalize = false;
+  verb.buffer = bk.ir;
+  const dry = ac.createGain();
+  const wet = ac.createGain();
+  dry.connect(out);
+  wet.connect(verb).connect(out);
+  out.connect(ac.destination);
+  // OfflineAudioContext도 같은 노드를 만든다 (layerNode는 AudioContext 모양만 쓴다)
+  for (const l of layers) layerNode(ac as unknown as AudioContext, bk, l, 0, dry, wet);
+  const rendered = await ac.startRendering();
+  const n = Math.floor(len * sampleRate);
+  const buf = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate });
+  for (let ch = 0; ch < 2; ch++) {
+    const src = rendered.getChannelData(ch);
+    const dst = new Float32Array(n);
+    dst.set(src.subarray(0, n));
+    for (let i = n; i < src.length; i++) dst[(i - n) % n] += src[i];
+    buf.copyToChannel(dst, ch);
+  }
+  return buf;
 }

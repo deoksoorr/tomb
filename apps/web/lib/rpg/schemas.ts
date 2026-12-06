@@ -94,6 +94,8 @@ export const CharacterActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("respec"), cost: z.number().int().min(0).max(10_000) }),
   // 스킬 트리 바뀜 안내를 봤다
   z.object({ type: z.literal("ackTree") }),
+  // 12/6 초월 곡선이 바뀌어 ★가 오른 안내를 봤다
+  z.object({ type: z.literal("ackTCurve") }),
   // 11/19 초월 수련: 한 칸 1랭크 올리기 · 모두 되돌리기(무료)
   z.object({ type: z.literal("tlearn"), node: z.enum(T_NODE_IDS) }),
   z.object({ type: z.literal("treset") }),
@@ -149,4 +151,6 @@ export const GearActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("equip"), slot: z.enum(GEAR_SLOTS), uid: sgUidIn.nullable() }),
   // 11/19 숨겨진 5세트 효과 발견 (판에서 처음 켜졌을 때 화면이 알린다 — 서버는 지금 낀 장비로 확인한다). set = SG_SETS 순번
   z.object({ type: z.literal("egg"), set: z.number().int().min(0).max(3) }),
+  // 12/5 잠수 장비 「심해 출장 패키지」 색 바꾸기 (무료 · 다섯 부위 공통 — lib/deep/gearDye 0..3)
+  z.object({ type: z.literal("deepDye"), dye: z.number().int().min(0).max(3) }),
 ]);

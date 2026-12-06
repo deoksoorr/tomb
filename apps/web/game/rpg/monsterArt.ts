@@ -11,6 +11,12 @@ import { CF_PAINT } from "../tower/themes/cafeteriaMonsters";
 // 11/15 야근 빌딩 옥상 정원 폭풍 (rf_)·임원층 (ex_) 몬스터 그림
 import { RF_PAINT } from "../tower/themes/rooftopMonsters";
 import { EX_PAINT } from "../tower/themes/execMonsters";
+// 12/5 달물결 심해 침몰한 회사 유람선 (ds_)
+import { DS_PAINT } from "../deep/ship/shipMonsterArt";
+import { DT_PAINT } from "../deep/trench/trenchMonsterArt";
+import { DC_PAINT } from "../deep/coral/coralMonsterArt";
+// 12/5 달물결 심해 심해 잠수 (ds_ — 초롱아귀·독 해파리·철갑 심해어·유령 오징어·열수 게·심연 뱀장어·수문장·잠긴 상자)
+import { DV_PAINT } from "../deep/dive/diveMonsterArt";
 
 // 40번 몬스터 디자인: 종류마다 코드로 그린 픽셀아트 + 동작별 프레임.
 // 한 장의 시트에 12프레임 — 0·1 가만히, 2~5 걷기, 6·7 공격(준비·내지름), 8 맞음, 9~11 쓰러짐.
@@ -1086,6 +1092,13 @@ const P: Record<MonsterId, Paint> = {
   // ── 11/15 야근 빌딩 옥상 정원 폭풍·임원층 (game/tower/themes/rooftopMonsters.ts·execMonsters.ts) ──
   ...RF_PAINT,
   ...EX_PAINT,
+  // ── 12/5 달물결 심해 침몰한 회사 유람선 (game/deep/ship/shipMonsterArt.ts) ──
+  ...DS_PAINT,
+  // ── 12/5 달물결 심해 해구의 결재권자 (game/deep/trench/trenchMonsterArt.ts) ──
+  ...DT_PAINT,
+  // ── 12/5 달물결 심해 산호 미로 (game/deep/coral/coralMonsterArt.ts) ──
+  ...DC_PAINT,
+  ...DV_PAINT,
 };
 
 // ── 공통 변형 ──

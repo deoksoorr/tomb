@@ -1,0 +1,446 @@
+/* 12/5 달물결 심해 오버레이 (시안 ship.mp4 — 어두운 판 + 금빛 테, 회장님 독대 오버레이와 같은 글꼴·버튼) */
+
+.layer {
+  z-index: 41;
+}
+
+/* ── 오른쪽 위 유람선 판 ── 12/6 운영자 「모든 사냥터 UI는 기존이랑 같아야」: 사냥 HUD 왼쪽 위 판(RunHud hudPanel compact)과 같은 바탕·테·글자 */
+/* 12/6 3차: 위 끝 = 사냥 HUD 위 줄(키 안내 버튼)과 같은 높이 (산호 미로 판과 같다) */
+.panel {
+  position: absolute;
+  top: var(--safe-top, 16px);
+  right: calc(var(--safe-right, 0px) + 84px);
+  width: 248px;
+  display: grid;
+  gap: 3px;
+  padding: 6px 8px 7px;
+  background: var(--panel);
+  box-shadow: var(--px-border);
+  color: var(--text);
+  font-size: 11px;
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0;
+}
+.head > b {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--bone);
+}
+.head span {
+  color: var(--muted);
+}
+.head span b {
+  font-weight: 400;
+  color: var(--bone);
+}
+.floors {
+  display: flex;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.floors li {
+  flex: 1;
+  padding: 2px 0;
+  text-align: center;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+}
+.floors li.done {
+  color: #a8d890;
+}
+.floors li.cur {
+  background: rgba(236, 224, 189, 0.16);
+  color: var(--bone);
+}
+.goal {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.35;
+}
+.limit {
+  margin: 0;
+  color: #8ad0ff;
+}
+.limitFull {
+  color: #ff8a70;
+}
+/* 수위 막대 (오른쪽 끝 세로 — 같은 판 바탕·테) */
+.gauge {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 112px);
+  right: calc(var(--safe-right, 0px) + 12px);
+  width: 34px;
+  height: min(250px, 34vh);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  gap: 4px;
+  padding: 5px 0;
+  background: var(--panel);
+  box-shadow: var(--px-border);
+}
+.gk,
+.gv {
+  font-size: 10px;
+  color: var(--muted);
+}
+.gbar {
+  position: relative;
+  width: 12px;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.35);
+}
+.gbar i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(#6ad0f0, #1a7aa8);
+  transition: height 0.3s linear;
+}
+.gauge.full .gbar i {
+  background: linear-gradient(#ff9a7a, #c83a2a);
+}
+.gauge.full .gv {
+  color: #ff8a70;
+}
+.drunk {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 96px);
+  left: calc(var(--safe-left, 0px) + 12px);
+  margin: 0;
+  padding: 3px 8px;
+  font-size: 12px;
+  color: #1a2a08;
+  background: #c8ff7a;
+  box-shadow: 0 0 0 2px #141218;
+}
+.valve {
+  position: absolute;
+  left: 50%;
+  bottom: 30%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 13px;
+  color: #d8f6ff;
+  background: rgba(10, 30, 44, 0.86);
+  box-shadow:
+    0 0 0 2px #141218,
+    inset 0 0 0 1px #6ad0f0;
+}
+
+/* ── 폰: 칩 하나 (눌러서 펼치기) — 사냥 폰 위 판(HuntPhoneTop) 바로 밑 ── */
+.phWrap {
+  position: absolute;
+  /* 바닷가 화면 왼쪽 위 물때 칩(사냥 화면 뒤로 비친다) 밑으로 */
+  top: calc(var(--safe-top, 0px) + 106px);
+  left: calc(var(--safe-left, 0px) + 8px);
+  max-width: calc(100vw / var(--uz, 1) - 16px);
+  pointer-events: auto;
+}
+/* 12/6 운영자 3차: 유람선 폰 칩도 산호 미로(coral.module.css .phWrap)·잠수(dive.module.css .phWrap)와 같은 자리 —
+   멈춤 버튼(HuntPhoneTop 오른쪽 위 36px) 바로 밑, 오른쪽 끝을 맞춰서. 감싼 상자 빈 곳은 눌러도 아래로 */
+.phWrap.phTopRight {
+  top: calc(max(6px, env(safe-area-inset-top)) + 36px + 6px);
+  left: auto;
+  right: max(8px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.phWrap.phTopRight > * {
+  pointer-events: auto;
+}
+.phChip {
+  padding: 4px 9px;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--panel);
+  box-shadow: var(--px-border);
+  cursor: pointer;
+}
+.phChip.full {
+  color: #ffb8a0;
+}
+.phSheet {
+  margin-top: 4px;
+  padding: 6px 9px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--panel);
+  box-shadow: var(--px-border);
+}
+.sub {
+  margin: 0;
+  color: #8ad0ff;
+  font-size: 11px;
+}
+
+/* ── 가운데 띠 (층 시작·보스 등장·물이 가득) ── */
+.banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 34%;
+  text-align: center;
+  animation: deepFade 2.4s ease forwards;
+}
+.banner p {
+  margin: 0;
+  font-size: clamp(18px, 3vw, 28px);
+  color: #e8f6ff;
+  text-shadow:
+    2px 2px 0 #141218,
+    0 0 12px rgba(120, 210, 255, 0.55);
+}
+.banner small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #bfe0ec;
+  text-shadow: 1px 1px 0 #141218;
+}
+.bannerHot p {
+  color: #ffb09a;
+  text-shadow:
+    2px 2px 0 #141218,
+    0 0 14px rgba(255, 80, 50, 0.7);
+}
+@keyframes deepFade {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  12% {
+    opacity: 1;
+    transform: none;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* 처음 보는 패턴: 보스·내 캐릭터는 판 가운데를 오가므로 위 가운데 빈 띠(왼쪽 체력 판과 오른쪽 유람선 판 사이)에 */
+.caption.caption {
+  top: calc(var(--safe-top, 0px) + 12px);
+  bottom: auto;
+  width: min(360px, calc(100vw / var(--uz, 1) - 640px));
+  min-width: 240px;
+}
+/* 좁은 데스크톱·태블릿: 위 가운데 띠가 좁으면 유람선 판·처치 칸 아래로 */
+@media (max-width: 1100px) and (min-width: 561px) {
+  .caption.caption {
+    top: calc(var(--safe-top, 0px) + 176px);
+    width: 280px;
+    min-width: 0;
+  }
+}
+@media (max-width: 560px), (max-height: 520px) {
+  .caption.caption {
+    top: calc(var(--safe-top, 0px) + 140px);
+    bottom: auto;
+    width: min(340px, calc(100vw / var(--uz, 1) - 24px));
+    min-width: 0;
+  }
+  .banner {
+    top: 24%;
+  }
+}
+
+/* 가로 폰 (낮은 화면): 위 가운데 (왼쪽 판 이름 · 오른쪽 남은 시간 사이) */
+@media (max-height: 520px) and (min-width: 561px) {
+  .caption.caption {
+    top: calc(var(--safe-top, 0px) + 6px);
+    width: min(320px, calc(100vw / var(--uz, 1) - 400px));
+    min-width: 0;
+  }
+}
+
+/* ── 잠수종 타고 내려가기 ── */
+.descent {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  overflow: hidden;
+  background: linear-gradient(#1a4a6a, #03101e);
+  animation: deepDown 2s ease-in forwards;
+}
+@keyframes deepDown {
+  0% {
+    background-position: 0 0;
+    filter: brightness(1.15);
+  }
+  100% {
+    filter: brightness(0.6);
+  }
+}
+.rays {
+  position: absolute;
+  inset: -20% 0 0;
+  background: repeating-linear-gradient(105deg, rgba(190, 230, 255, 0.08) 0 40px, transparent 40px 120px);
+  animation: deepRays 2s linear forwards;
+}
+@keyframes deepRays {
+  to {
+    transform: translateY(-30%);
+    opacity: 0.4;
+  }
+}
+.bell {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  width: 72px;
+  height: 80px;
+  margin-left: -36px;
+  background: linear-gradient(90deg, #f6d488, #e0b058 45%, #c08a3a 75%, #8a5a26);
+  border-radius: 36px 36px 6px 6px;
+  box-shadow:
+    0 0 0 3px #141218,
+    0 0 60px 20px rgba(255, 220, 140, 0.25);
+  animation: deepBell 2s ease-in-out forwards;
+}
+.bell::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 2px;
+  height: 100vh;
+  margin-left: -1px;
+  background: #6a7a8a;
+}
+.bell i {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  width: 30px;
+  height: 30px;
+  margin-left: -15px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, #9adcf0, #2a5a7a 70%);
+  box-shadow: 0 0 0 3px #5a3a1a;
+}
+@keyframes deepBell {
+  0% {
+    transform: translateY(-40px);
+  }
+  100% {
+    transform: translateY(20px);
+  }
+}
+.still,
+.still .rays,
+.still .bell {
+  animation: none;
+}
+.dTitle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 12%;
+  margin: 0;
+  text-align: center;
+  font-size: clamp(22px, 4vw, 36px);
+  color: #fff2c0;
+  text-shadow:
+    3px 3px 0 #141218,
+    0 0 16px rgba(255, 220, 140, 0.4);
+}
+.dSub {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(12% + 46px);
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: #bfe0ec;
+}
+.depth {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18%;
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  color: #bfe0ec;
+}
+.depth b {
+  font-weight: 400;
+  font-size: 30px;
+  color: #fff4dc;
+}
+
+/* ── 결과 창 ── */
+.result {
+  width: min(420px, calc(100vw / var(--uz, 1) - 32px));
+  text-align: left;
+}
+.rFloors {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 10px;
+}
+.rFloors span {
+  flex: 1;
+  padding: 4px 0;
+  text-align: center;
+  font-size: 11px;
+  background: #24222c;
+  color: #9a948a;
+}
+.rFloors span.done {
+  background: #2e5a32;
+  color: #d8f8c8;
+}
+.rList {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.rList > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rList dt {
+  color: #c8c0b0;
+  flex: none;
+}
+.rList dd {
+  margin: 0;
+  text-align: right;
+  color: #fff4dc;
+}
+.rList small {
+  font-size: 11px;
+  color: #c8c0b0;
+}
+.pearl {
+  font-weight: 400;
+  color: #e8e0ff;
+}
+.drops {
+  font-size: 11px;
+  line-height: 1.4;
+}
+.pauseNote {
+  font-size: 11px;
+  color: #c8c0b0;
+}

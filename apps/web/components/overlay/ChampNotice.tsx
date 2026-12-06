@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { bridge } from "@/game/bridge";
 import { champRecheckDelay } from "@/lib/champClock";
-import { CHAMP_TITLE, champHatOf, itemName, type ChampBoard } from "@tomb/protocol";
+import { CHAMP_TITLE, champHatOf, itemName, raceAuraOf, type ChampBoard } from "@tomb/protocol";
 import { api, errorMessage } from "@/lib/api";
 import { champNamesText, champPerkLines } from "@/lib/champPerks";
 import { meStore, useMe } from "@/lib/hooks/useMe";
@@ -118,6 +118,8 @@ export default function ChampNotice({ onOpenPerks }: { onOpenPerks?: () => void 
   const title = `${notice.test ? "[시험] " : ""}${n > 1 ? `지난주 ${n}관왕!` : `지난주 ${CHAMP_TITLE[notice.boards[0]]}!`}`;
   // 다관왕은 다관왕 전용 모자 하나
   const hat = champHatOf(notice.boards);
+  /** 12/5 레이스 1위 오라 아이템 (다관왕은 다관왕 오라 하나) */
+  const aura = raceAuraOf("weekly", notice.boards);
   const tryOn = async () => {
     setPending(true);
     try {
@@ -144,16 +146,20 @@ export default function ChampNotice({ onOpenPerks }: { onOpenPerks?: () => void 
             <ItemIcon itemId={hat} size={32} />
             <span>
               <b>{itemName(hat)}</b>
-              <span className={styles.note}>다음 발표(월요일 새벽 5시)까지 써요. 가방 [레이스 보상]에 들어 있어요.</span>
+              <span className={styles.note}>다음 발표(월요일 새벽 5시)까지 써요. 가방 [꾸미기] 머리 목록 맨 위에 있어요.</span>
             </span>
           </li>
           <li>
-            <span className={styles.sparkle} aria-hidden="true">
-              ✦
-            </span>
+            {aura ? (
+              <ItemIcon itemId={aura} size={32} />
+            ) : (
+              <span className={styles.sparkle} aria-hidden="true">
+                ✦
+              </span>
+            )}
             <span>
-              <b>전용 오라 · 이름표 배지</b>
-              <span className={styles.note}>{n > 1 ? `${n}관왕 전용 오라 하나로 합쳐져요.` : "이번 주 동안 저절로 켜져요."} 오라는 가방 [레이스 보상]에서 끌 수 있어요.</span>
+              <b>{aura ? `${itemName(aura)} · 이름표 배지` : "레이스 오라 · 이름표 배지"}</b>
+              <span className={styles.note}>레이스 오라는 [꾸미기] 레이스 오라 칸에서 벗거나 다른 레이스 오라로 바꿔 껴요.</span>
             </span>
           </li>
           <li>
@@ -183,6 +189,17 @@ export default function ChampNotice({ onOpenPerks }: { onOpenPerks?: () => void 
         <div className={styles.buttons}>
           <button type="button" className={cx(ui.button, ui.primary)} onClick={() => void tryOn()} disabled={pending}>
             써 보기
+          </button>
+          {/* 12/5 보상은 가방 [꾸미기] 레이스 오라 칸으로 (예전 가방 [레이스 보상] 칸) */}
+          <button
+            type="button"
+            className={ui.button}
+            onClick={() => {
+              close();
+              bridge.emit("bag:open", { tab: "wear", slot: "raceAura" });
+            }}
+          >
+            레이스 오라 보기
           </button>
           {onOpenPerks && (
             <button

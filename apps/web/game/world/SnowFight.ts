@@ -4,6 +4,7 @@ import {
   SNOWBALL_GATHER_MS,
   SNOWBALL_RANGE,
   SNOWBALL_RANGE_MAX,
+  SNOW_WOBBLE_MS,
   STATE,
   snowballAt,
   snowFightState,
@@ -11,7 +12,7 @@ import {
   type Sid,
   type SnowballPos,
 } from "@tomb/protocol";
-import { addSnowFight, type SnowFightTally } from "@/lib/snowFight";
+import { addSnowFight, snowFightToday, type SnowFightTally } from "@/lib/snowFight";
 import { bridge } from "../bridge";
 import { DEPTH } from "../config";
 import type { Player } from "../entities/Player";
@@ -37,6 +38,9 @@ import { BALL_FRAME, ensureSnowFightTextures, MARK_VARIANTS, PUFF_FRAMES, SNOWFI
 //  - 맞았는지는 맞은 사람 화면이 판정한다: 화면에 보이는 공이 내 머리·몸 그림에 닿으면(game/world/snowHit — 이름표 높이는 아니다)
 //    바로 그 자리에 퍽·눈을 그리고 서버에 한 번(snowHit, 맞은 높이 h) → 서버가 같은 맵 모두에게 알려 다른 화면에도 같은 높이에 퍽
 //    (던진 사람 화면엔 「명중!」)
+//  - 12/5 화면이 꺼진 사람(탭 숨김·창 내림·폰 화면 끔 — 게임 루프가 멈춰 판정을 못 한다. 자동 낚시는 서버에서 계속 돌아 겉보기엔 낚시 중)은
+//    던진 사람 화면이 대신 판정한다: 내 공이 그 사람 몸에 닿으면 퍽을 그리고 서버에 한 번(snowHitFor) → 서버가 확인해 똑같이 snowHit.
+//    그 사람은 돌아왔을 때 얼굴에 눈이 묻어 있다 (휘청·퍽 없이)
 //  - 사용자 「모든 사람이 다 맞아야 함, NPC도」: 앉은 사람·탄 사람·놀이기구·해먹·그네도 맞는다 (보이는 그림 자리로 — 의자 높이·관람차 띄운 높이를 따른다).
 //    안 맞는 건 화면에 안 보이는 사람뿐 (잠수, 실내 — 장면이 live를 끈다. 11/29 캠핑장 좌대 위·좌대 자동 낚시 중도 맞는다). 앉거나 탄 사람은 휘청 없이 퍽·눈만 (자리에서 떨어뜨리지 않는다)
 //  - NPC(주민·강아지·고양이·사육사·관리소 사람)도 맞는다: 퍽 + 얼굴(머리)에 눈 + 놀람(「!」·가끔 한마디) + 걷던 NPC는 잠깐 멈칫.
@@ -157,6 +161,14 @@ export class SnowFight {
   private readonly npcList: SnowNpc[] = [];
   private readonly npcBoxes: SnowBody[] = [];
   private npcN = 0;
+  /** 12/5 이번 프레임 화면 꺼진 원격 사람과 그 몸 상자 (내 공만 대신 판정 — 풀을 다시 쓴다) */
+  private readonly dimList: RemoteAvatar[] = [];
+  private readonly dimBoxes: SnowBody[] = [];
+  private dimN = 0;
+  /** 12/5 내 화면이 대신 맞힌 사람 (sid → 시각) — 서버 알림이 와도 퍽을 두 번 그리거나 다른 공을 지우지 않는다 */
+  private readonly proxied = new Map<Sid, number>();
+  /** 12/5 화면이 꺼져 있는 동안 맞았다 (돌아오면 얼굴에 눈만 — 꺼진 동안은 장면 시계가 멈춰 바로 그리면 돌아왔을 때 이미 지나 있다) */
+  private missed: { side: number; h?: number } | null = null;
   private readonly stuck: Stuck[] = [];
   private readonly bubbles: NpcBubble[] = [];
   private readonly saidAt = new WeakMap<SnowNpc, number>();
@@ -298,14 +310,21 @@ export class SnowFight {
   onHit(sid: Sid, by: Sid, n: number, h?: number): void {
     if (!this.d.live()) return;
     const me = this.mySid;
+    // 12/5 내 화면이 대신 맞힌 것: 공은 이미 지우고 퍽도 그렸다 (아래 「명중!」만)
+    const pro = by === me && this.proxied.has(sid);
+    if (pro) this.proxied.delete(sid);
     // 아직 날아가는 그 공을 지운다 (내 공은 번호를 몰라 가장 먼저 던진 것)
-    const i = this.balls.findIndex((b) => b.sid === by && (b.n === n || (b.mine && by === me)));
+    const i = pro ? -1 : this.balls.findIndex((b) => b.sid === by && (b.n === n || (b.mine && by === me)));
     const ball = i >= 0 ? this.balls[i] : null;
     const side = ball ? (ball.tx >= ball.x0 ? 1 : -1) : 1;
     if (i >= 0) this.dropBall(i);
     if (sid === me) {
-      if (!this.seen.has(`${by}:${n}`)) this.struckMe(side, h);
-    } else {
+      // 12/5 화면이 꺼진 사이 (던진 사람 화면이 대신 판정): 돌아오면 얼굴에 눈
+      if (!this.seen.has(`${by}:${n}`) && this.d.net().screenHidden) {
+        this.missed = { side, h };
+        addSnowFight("got");
+      } else if (!this.seen.has(`${by}:${n}`)) this.struckMe(side, h);
+    } else if (!pro) {
       const r = this.d.remotes().get(sid);
       if (r) {
         r.view.snowHit(performance.now(), side, h);
@@ -328,6 +347,16 @@ export class SnowFight {
     this.struckMe(b.tx >= b.x0 ? 1 : -1, h);
     // 「맞으면 살짝 밀리는 것만」: 날아온 쪽으로 몇 px (서 있거나 걸을 때만 — Player.snowPush)
     this.d.player().snowPush(b.tx - b.x0, b.ty - b.y0, now);
+  }
+
+  /** 12/5 내 공이 화면 꺼진 r에게 맞았다 (내 화면이 대신 판정): 공을 지우고 퍽을 그리고 서버에 한 번. 「명중!」은 서버 확인(onHit) 때 */
+  private hitFor(r: RemoteAvatar, i: number, h: number, side: number): void {
+    this.dropBall(i);
+    const hh = Math.round(h);
+    if (!this.d.net().snowHitFor(r.sid, hh)) return; // 혼자 걷기: 내 화면에서만 공이 사라진다
+    this.proxied.set(r.sid, this.d.scene.time.now);
+    r.view.snowHit(performance.now(), side, hh);
+    this.puffOn(r.view, r.y, hh);
   }
 
   private struckMe(side: number, h?: number): void {
@@ -359,7 +388,15 @@ export class SnowFight {
     if (!live && this.balls.length) this.clear();
     const me = this.hittable();
     if (me) pl.view.snowBody(this.body);
+    // 12/5 화면이 꺼진 사이 맞았다: 돌아오면 얼굴에 눈만 (휘청이 끝난 시각으로 — 퍽·휘청 없이)
+    if (this.missed && me) {
+      const m = this.missed;
+      this.missed = null;
+      pl.view.snowHit(now - SNOW_WOBBLE_MS, m.side, m.h);
+      this.showTally(snowFightToday());
+    }
     this.collectNpcs(live);
+    this.collectDim(live);
     const p = this.pos;
     if (this.balls.length) this.d.occluders?.refresh(now);
     for (let i = this.balls.length - 1; i >= 0; i--) {
@@ -384,6 +421,26 @@ export class SnowFight {
     this.updateMarks(now);
     this.updateTally(now, labelScale);
     if (this.seen.size > 16) for (const [k, at] of this.seen) if (now - at > 10_000) this.seen.delete(k);
+    // 12/5 서버가 받아 주지 않은 대신 맞음은 잊는다 (늦은 확인이 와도 그냥 한 번 더 그릴 뿐)
+    if (this.proxied.size) for (const [k, at] of this.proxied) if (now - at > 5_000) this.proxied.delete(k);
+  }
+
+  /**
+   * 12/5 화면이 꺼진 원격 사람과 몸 상자를 모은다 (내 공이 날고 있을 때만 — 그 사람 대신 내 화면이 판정한다).
+   * 보이는 사람만 (실내·잠수·화면 밖으로 숨은 사람은 아니다)
+   */
+  private collectDim(on: boolean): void {
+    this.dimN = 0;
+    if (!on || !this.balls.length) return;
+    const net = this.d.net();
+    if (!net.anyScreenOff || !this.balls.some((b) => b.mine)) return;
+    for (const r of this.d.remotes().values()) {
+      if (!r.visible || r.away || r.stateId === STATE.dive || !net.screenOff(r.sid)) continue;
+      const k = this.dimN;
+      this.dimList[k] = r;
+      r.view.snowBody((this.dimBoxes[k] ??= { x: 0, y: 0, lift: 0, top: 0, half: 0 }));
+      this.dimN++;
+    }
   }
 
   /** 화면 안 NPC와 몸 상자를 모은다 (맞음 판정·겨누기 — 상자 풀은 다시 쓴다) */
@@ -413,6 +470,15 @@ export class SnowFight {
         const h = snowBodyHit(p.x, p.y, p.z, this.body);
         if (h !== null) {
           this.hitMe(b, i, h);
+          return true;
+        }
+      }
+      // 12/5 내 공이 화면 꺼진 사람 몸에 닿았다 (그 사람 대신 내 화면이 판정)
+      if (b.mine) {
+        for (let n = 0; n < this.dimN; n++) {
+          const h = snowBodyHit(p.x, p.y, p.z, this.dimBoxes[n]);
+          if (h === null) continue;
+          this.hitFor(this.dimList[n], i, h, side);
           return true;
         }
       }

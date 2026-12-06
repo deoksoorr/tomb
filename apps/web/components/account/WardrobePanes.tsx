@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { BODY_TIER_INFO, bodyLabel, DIR, isChampItem, isDyeableCosmetic, isDyeSlotCosmetic, type CosmeticSlot } from "@tomb/protocol";
+import { BODY_TIER_INFO, bodyLabel, DIR, isChampItem, isDeepRaceItem, isDyeableCosmetic, isDyeSlotCosmetic, isRaceAura, itemById, type CosmeticSlot } from "@tomb/protocol";
+import { MATE_FISH, MATE_SPECIES, mateOfItem } from "@/lib/deep/mates";
 import { dyeApi } from "@/lib/dye/client";
 import type { Me } from "@/lib/types";
 import AvatarSprite from "../entry/AvatarSprite";
@@ -16,6 +17,7 @@ import { DollSlot, PaperDoll } from "../ui/PaperDoll";
 import StyledName from "../ui/StyledName";
 import ui from "../ui/ui.module.css";
 import { applyStyle, takeOff, wearCosmetic, wearStashed } from "./actions";
+import ChampAuraToggle from "./ChampAuraToggle";
 import { BODY_GROUP_NAMES, bodyEntries, type BodyEntry, type BodyGroup } from "./bodies";
 import { remainingLabel } from "./items";
 import {
@@ -41,27 +43,37 @@ import styles from "./WardrobePanes.module.css";
 //    작은 입어 보기(지금 모습 + 고른 것, 이름 꾸미기면 이름표까지)에 보이고 거기서도 입는다
 //  - 11/30 [외형] BodyPane: 가진 몸(소장 외형·기본 6종·운영자 외형) 카드 → 입어 보기(지금 꾸미기 그대로) + [이 모습으로].
 //    상점·수레까지 가지 않고 바꾼다 (서버 /api/dye/body owned — 소장한 외형만, 기본 6종은 상점과 같은 값)
-// 주간 1위 전용 모자는 [레이스 보상] 칸에서 다룬다 (지금 모습에는 입은 그대로 보이고, 목록·칩 개수에서는 뺀다)
+// 12/5 가방 [레이스 보상] 칸을 없앴다: 레이스 1위 전용 모자는 [꾸미기] 머리 목록 맨 위에 「레이스」 표시로, 레이스 오라는 레이스 오라 칩에서,
+// 31번 운영자 오라 켜기·끄기는 오라 목록 맨 위 한 줄(운영자에게만)
 
 /**
- * 칸 배치 (낮은 칸 compact): 아바타는 가운데 다섯 줄, 칸 10개는 왼쪽 → 오른쪽으로 읽으면 SLOT_ORDER 순서
- * (머리·목 / 옷·등 / 손·오라 / 발·펫 / 이름 글자·이름표). 폰은 아바타를 위에 가득, 아래 2열×5줄 (WardrobePanes.module.css)
+ * 칸 배치 (낮은 칸 compact): 아바타는 가운데 여섯 줄, 칸 11개 (머리·목 / 옷·등 / 손·오라 / 발·레이스 오라 / 펫 / 이름 글자·이름표).
+ * 12/5 레이스 오라는 오라 바로 아래 (둘이 겹쳐 보이는 두 칸). 폰은 아바타를 위에 가득, 아래 2열×6줄 (WardrobePanes.module.css)
  */
-const DOLL_AREAS = `"head fig neck" "back fig pack" "hand fig aura" "feet fig pet" "nameColor fig namePlate"`;
+const DOLL_AREAS = `"head fig neck" "back fig pack" "hand fig aura" "feet fig raceAura" "pet fig ." "nameColor fig namePlate"`;
 
 type Act = (task: () => Promise<void>, done: string) => Promise<void>;
 type Avatar = { color: string; body: string };
 
-/** 지금 입은 것 (부위 순) */
+/** 레이스 1위 전용 모자 (주간 레이스 · 12/5 심해 레이스) — 목록 맨 위 + 「레이스」 표시 */
+const raceHat = (id: string) => isChampItem(id) || (isDeepRaceItem(id) && !isRaceAura(id));
+
+/** 지금 입은 것 (부위 순 — 12/5 동료 물고기는 칸이 없어 맨 뒤) */
 function wornLook(entries: readonly WardrobeEntry[]): string[] {
   const worn = wornBySlot(entries);
-  return SLOT_ORDER.flatMap((s) => (worn[s] ? [worn[s]!.item.id] : []));
+  return [...SLOT_ORDER, "mate" as const].flatMap((s) => (worn[s] ? [worn[s]!.item.id] : []));
 }
 
 /** 입기·벗기 (기존 규칙 그대로: 새것은 쓰는 순간 24시간 시작, 벗어 둔 것은 남은 시간 그대로, 같은 부위는 바꿔 끼운다) */
 function runWear(entries: readonly WardrobeEntry[], e: WardrobeEntry, act: Act): Promise<void> {
   const a = wearAction(e);
   const name = e.item.name;
+  // 12/5 동료 물고기: 끼우기·빼기 (영구라 남은 시간 말이 없다)
+  if (e.slot === "mate") {
+    if (a.kind === "unequip") return act(() => takeOff("mate"), `${name}을(를) 뺐어요.`);
+    const old = displaced(entries, e);
+    return act(() => wearStashed(e.item.id), `${name}을(를) 끼웠어요.${old ? ` ${old.name}은(는) 쉬어요.` : ""}`);
+  }
   if (a.kind === "unequip") return act(() => takeOff(e.slot), `${name}을(를) 벗어 두었어요. 남은 시간은 계속 흘러요.`);
   const old = displaced(entries, e);
   const swap = old ? ` ${old.name}은(는) 벗어 두었어요.` : "";
@@ -145,7 +157,8 @@ export function LookPane({
       </PaperDoll>
       <ViewControls dir={view.dir} walking={view.walking} onDir={view.setDir} onWalking={view.setWalking} className={styles.viewControls} />
       <p className={styles.summary}>
-        착용 <b>{wornCount}</b>/{SLOT_ORDER.length} · 내 꾸미기 점수 <b>{score}점</b> · 랭킹 [꾸미기]에 올라가요
+        착용 <b>{wornCount}</b>/{SLOT_ORDER.length} · 내 꾸미기 점수 <b>{score}점</b>
+        <span className={styles.summaryRank}> · 랭킹 [꾸미기]에 올라가요</span>
       </p>
       <p className={styles.hint}>칸을 누르면 [꾸미기]에서 그 부위 목록이 열려요. 벗어 둔 꾸미기도 남은 시간은 계속 흘러요.</p>
     </div>
@@ -184,10 +197,19 @@ export function PickPane({
   const [picked, setPicked] = useState<string | null>(null);
   /** 11/22 연 아이템 페이지 (아이템 id — 입기·벗기로 상태가 바뀌어도 그대로 따라간다) */
   const [page, setPage] = useState<string | null>(null);
-  const listed = entries.filter((e) => !isChampItem(e.item.id));
-  const counts = slotCounts(listed);
-  const shown = listed.filter((e) => matchesSlot(e.slot, filter));
-  const sel = shown.find((e) => entryKey(e) === picked) ?? null;
+  // 12/5 레이스 1위 전용 모자도 같은 목록에 (머리 목록 맨 위 — 아래 정렬)
+  const listed = entries;
+  // 12/6 마지막 확인: 동료 물고기는 [펫](·전체) 칩 안에 보이는데 칩 숫자에는 안 세서 「펫 0」으로 흐리게 떴다 → 같이 센다
+  const mateCount = listed.filter((e) => e.slot === "mate").length;
+  const counts0 = slotCounts(listed);
+  const counts = { ...counts0, all: counts0.all + mateCount, pet: counts0.pet + mateCount };
+  /** 31번 운영자 오라 켜기·끄기 줄 (오라 목록 맨 위 — 오라 꾸미기가 없어도 운영자면 칸을 연다) */
+  const staffRow = me?.staff === true && (filter === "all" || filter === "aura");
+  // 12/5 동료 물고기는 칩이 없다: [펫](·전체) 칩 화면 아래 「동료 물고기」 줄에만 (MateRows)
+  const shown = listed.filter((e) => e.slot !== "mate" && matchesSlot(e.slot, filter));
+  const mates = filter === "pet" || filter === "all" ? listed.filter((e) => e.slot === "mate") : [];
+  const sel = [...shown, ...mates].find((e) => entryKey(e) === picked) ?? null;
+  const wornMate = worn0(entries, "mate");
   // 11/22 운영자: 등 칸 꾸미기(날개·배낭·망토)는 뒷모습으로 미리 본다 (고른 게 없어도 등 목록이면 뒷모습)
   const fit = fittingLook(wornLook(entries), sel && sel.state !== "worn" ? sel.item.id : null);
   const worn = wornBySlot(entries);
@@ -216,6 +238,8 @@ export function PickPane({
               {sel ? entryStatus(sel, now) : "카드를 누르면 여기서 입어 볼 수 있어요."}
               {selOld && ` · 입으면 ${selOld.name}은(는) 벗어 둬요`}
             </p>
+            {/* 12/5 끼운 동료 물고기 (펫과 따로 — 시안 fish_mate_ui) */}
+            {(sel?.slot === "mate" ? sel : wornMate) && <p className={styles.mateNote}>동료 물고기 · {mateBaseName((sel?.slot === "mate" ? sel : wornMate)!.item.id)}</p>}
             {sel && (
               <button
                 type="button"
@@ -236,20 +260,23 @@ export function PickPane({
         </section>
 
         <div className={styles.listCol}>
-          {shown.length === 0 ? (
+          {shown.length === 0 && !staffRow && mates.length > 0 ? null : shown.length === 0 && !staffRow ? (
             <p className={styles.empty}>
               {filter === "all" ? "가진 꾸미기가 없어요." : `${SLOT_NAMES[filter]}에 입을 꾸미기가 없어요.`} 상점 캐릭터 꾸미기에서 살 수 있어요.
             </p>
           ) : (
-            SLOT_ORDER.filter((slot) => shown.some((e) => e.slot === slot)).map((slot) => (
+            SLOT_ORDER.filter((slot) => shown.some((e) => e.slot === slot) || (slot === "aura" && staffRow)).map((slot) => (
               <div key={slot} className={styles.group}>
                 <h3 className={styles.heading}>
                   {SLOT_NAMES[slot]}
                   {!worn[slot] && <span className={styles.meta}> · 비어 있어요</span>}
                 </h3>
+                {slot === "aura" && staffRow && <ChampAuraToggle />}
                 <ul className={styles.cards}>
                   {shown
                     .filter((e) => e.slot === slot)
+                    // 레이스 1위 전용 모자는 맨 위 (안정 정렬 — 나머지 순서는 그대로)
+                    .sort((a, b) => Number(raceHat(b.item.id)) - Number(raceHat(a.item.id)))
                     .map((e) => {
                       const a = wearAction(e);
                       const k = entryKey(e);
@@ -261,6 +288,7 @@ export function PickPane({
                               <span className={styles.cardName}>{e.item.name}</span>
                               <LookScoreBadge itemId={e.item.id} short />
                               <span className={styles.status} data-state={e.state}>
+                                {raceHat(e.item.id) && <span className={styles.raceTag}>레이스</span>}
                                 {entryStatus(e, now)}
                               </span>
                             </span>
@@ -283,6 +311,7 @@ export function PickPane({
               </div>
             ))
           )}
+          {mates.length > 0 && <MateRows entries={mates} picked={picked} pending={pending} onPick={(k) => setPicked(picked === k ? null : k)} onWear={(e) => void runWear(entries, e, act)} />}
         </div>
       </div>
       {pageEntry && me && onNotice && (
@@ -299,6 +328,67 @@ export function PickPane({
           onNotice={onNotice}
         />
       )}
+    </div>
+  );
+}
+
+// ── 12/5 동료 물고기 줄 ([펫] 칩 안 아래 — 시안 fish_mate_ui 그대로: 한 번에 한 마리, 끼운 것 「끼운 중」+[빼기], 나머지 「쉬는 중」+[끼우기]) ──
+
+const worn0 = (entries: readonly WardrobeEntry[], slot: CosmeticSlot) => entries.find((e) => e.slot === slot && e.state === "worn") ?? null;
+/** 색 이름을 뺀 종 이름 */
+const mateBaseName = (id: string) => {
+  const m = mateOfItem(id);
+  return m ? MATE_FISH[m.species].name : (itemById(id)?.name ?? id);
+};
+
+function MateRows({ entries, picked, pending, onPick, onWear }: { entries: WardrobeEntry[]; picked: string | null; pending: boolean; onPick: (key: string) => void; onWear: (e: WardrobeEntry) => void }) {
+  // 종마다 한 줄 (색이 여럿이면 끼운 색 — 없으면 기본색 — 을 보여 주고, 옆 작은 칸으로 다른 색을 바로 끼운다)
+  const rows = MATE_SPECIES.flatMap((sp) => {
+    const mine = entries.filter((e) => mateOfItem(e.item.id)?.species === sp).sort((a, b) => mateOfItem(a.item.id)!.color - mateOfItem(b.item.id)!.color);
+    if (!mine.length) return [];
+    return [{ sp, main: mine.find((e) => e.state === "worn") ?? mine[0], all: mine }];
+  });
+  return (
+    <div className={styles.group}>
+      <h3 className={styles.heading}>
+        동료 물고기<span className={styles.meta}> · 한 번에 한 마리 · 펫과 함께 낄 수 있어요</span>
+      </h3>
+      <ul className={styles.cards}>
+        {rows.map(({ sp, main, all }) => {
+          const on = main.state === "worn";
+          const k = entryKey(main);
+          return (
+            <li key={sp} className={styles.card} data-state={on ? "worn" : "stash"} data-picked={picked === k || undefined}>
+              <button type="button" className={styles.cardPick} aria-pressed={picked === k} title={main.item.desc} onClick={() => onPick(k)}>
+                <ItemIcon itemId={main.item.id} size={32} />
+                <span className={styles.cardMain}>
+                  <span className={styles.cardName}>{MATE_FISH[sp].name}</span>
+                  <span className={styles.status} data-state={on ? "worn" : "stash"}>
+                    {on ? "끼운 중" : "쉬는 중"}
+                  </span>
+                  <span className={styles.mateEff}>{MATE_FISH[sp].eff}</span>
+                </span>
+              </button>
+              {all.length > 1 && (
+                <span className={styles.mateColors} role="group" aria-label={`${MATE_FISH[sp].name} 색`}>
+                  {all.map((e) => {
+                    const c = mateOfItem(e.item.id)!.color;
+                    const cur = e.state === "worn";
+                    return (
+                      <button key={e.item.id} type="button" className={styles.mateColor} aria-pressed={cur} disabled={pending || cur} title={MATE_FISH[sp].colors[c]} aria-label={`${MATE_FISH[sp].colors[c]} 끼우기`} onClick={() => onWear(e)}>
+                        <ItemIcon itemId={e.item.id} size={32} />
+                      </button>
+                    );
+                  })}
+                </span>
+              )}
+              <button type="button" className={cx(ui.button, !on && ui.primary, styles.wearBtn)} disabled={pending} aria-label={`${MATE_FISH[sp].name} ${on ? "빼기" : "끼우기"}`} onClick={() => onWear(main)}>
+                {on ? "빼기" : "끼우기"}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

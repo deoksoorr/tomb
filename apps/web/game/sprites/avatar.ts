@@ -9,6 +9,7 @@ import { drawSsBack, drawSsGlow, drawSsHand, drawSsHead, drawSsNeck, SEASON_SHEE
 import { setRaftGearWarm } from "./raftGear";
 import { setSelectGearWarm } from "./selectGear";
 import { setOfficeWearWarm } from "./officeWearGear";
+import { setDeepRaceGearWarm } from "./deepRaceGear";
 
 registerSeasonArt({ SEASON_SHEET_IDS, seasonGearOf, ssCovers, ssHeadWorn, drawSsBack, drawSsNeck, drawSsHead, drawSsHand, drawSsGlow, ssFrameCtx, ssBeginFrame, ssHidesEars });
 // 11/27 좌대 코디: 처음 그 몸으로 그릴 때 앞·옆·뒤 × 모든 열을 그 꾸미기 하나로 한 번 그려 줄임 단계를 정한다 (raftGear — 걷는 동안 크기가 깜빡이지 않게)
@@ -19,6 +20,7 @@ const warmAll = (body: string, id: string) => {
 setRaftGearWarm(warmAll);
 setSelectGearWarm(warmAll);
 setOfficeWearWarm(warmAll);
+setDeepRaceGearWarm(warmAll);
 
 export * from "./avatarCore";
 

@@ -41,13 +41,13 @@ describe("우두머리 상자 (게임 ↔ 서버)", () => {
   });
 
   it("11/27 경계: 포인트 시작 층 바로 아래는 상자 없음, 그 층이 상자 층이면 상자를 연다 · 낮은 초월 레벨은 그대로", () => {
-    // ★85 (t 35): 적정 70층 → 60층부터 포인트 = 60층이 상자 층
-    expect(towerPointFrom(35)).toBe(60);
-    expect([55, 59, 60, 65].map((f) => towerGivesChest(f, 35))).toEqual([false, false, true, true]);
-    // ★83 (t 33): 56층부터 포인트 → 상자는 60층부터
-    expect(towerPointFrom(33)).toBe(56);
-    expect([55, 56, 60].map((f) => towerGivesChest(f, 33))).toEqual([false, false, true]);
-    expect(towerChestFrom(33)).toBe(56);
+    // ★93 (t 43): 적정 70층 → 60층부터 포인트 = 60층이 상자 층 (12/6 곡선)
+    expect(towerPointFrom(43)).toBe(60);
+    expect([55, 59, 60, 65].map((f) => towerGivesChest(f, 43))).toEqual([false, false, true, true]);
+    // ★92 (t 42): 54층부터 포인트 → 상자는 55층부터
+    expect(towerPointFrom(42)).toBe(54);
+    expect([50, 54, 55].map((f) => towerGivesChest(f, 42))).toEqual([false, false, true]);
+    expect(towerChestFrom(42)).toBe(54);
     for (let t = 0; t <= 100; t++)
       for (let f = 1; f <= 260; f++) expect(towerGivesChest(f, t)).toBe(isChestFloor(f) && f >= towerPointFrom(t));
     // 포인트 시작 층이 원래 상자 층(51층) 아래인 초월 레벨은 상자가 예전과 같다
@@ -57,7 +57,7 @@ describe("우두머리 상자 (게임 ↔ 서버)", () => {
     const st = towerSettle({ ...base, tDay: DAY }, { day: DAY, week: WEEK, start: 51, floors: 30, floorMs: 30 * 50_000 });
     expect(st.chests).toEqual([55, 60, 65, 70, 75, 80]);
     // 초월 EXP·기록은 상자와 상관없이 그대로
-    const hi = towerSettle({ ...base, tDay: DAY }, { day: DAY, week: WEEK, start: 51, floors: 30, floorMs: 30 * 50_000, tLevel: 40 });
+    const hi = towerSettle({ ...base, tDay: DAY }, { day: DAY, week: WEEK, start: 51, floors: 30, floorMs: 30 * 50_000, tLevel: 45 });
     expect(hi.chests).toEqual([70, 75, 80]);
     expect([hi.tExp, hi.best, hi.patch.fBest]).toEqual([st.tExp, st.best, st.patch.fBest]);
   });
@@ -67,8 +67,8 @@ describe("우두머리 상자 (게임 ↔ 서버)", () => {
     expect(towerNoPointLoss(51, 59)).toBe("포인트와 우두머리 상자");
     expect(towerNoPointLoss(1, 49)).toBe("포인트");
     expect(towerNoPointLoss(51, 54)).toBe("포인트");
-    expect(towerPointFromText(33)).toBe("56층부터 포인트와 우두머리 상자를 받아요");
-    expect(towerPointFromText(20)).toBe("30층부터 포인트를 받아요");
+    expect(towerPointFromText(42)).toBe("54층부터 포인트와 우두머리 상자를 받아요");
+    expect(towerPointFromText(35)).toBe("30층부터 포인트를 받아요");
   });
 
   it("상자 드롭은 판 시드 + 층으로 정해진다 (게임이 떨군 것 = 서버가 준 것)", () => {

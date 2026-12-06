@@ -90,7 +90,7 @@ export function StartPanel({
   // 11/15: 사냥은 그 사냥터가 열리는 레벨, 미니게임은 난이도 권장 레벨보다 10 넘게 높으면 EXP가 깎이고(10%·20 넘으면 2%), 사냥은 주간 레이스(사냥 처치·주간 최단)에도 안 들어간다 (lib/rpg/service)
   const expCut = levelPenalty(c.level, diff, game === "hunt" ? zone : null);
   const noRace = game === "hunt" && !countsForRace(c.level, diff, zone);
-  // 11/19 ★58(초월 8)부터는 일반 사냥터 전부 포인트 없음
+  // 11/19 ★64(초월 14 — 12/6 전 ★58)부터는 일반 사냥터 전부 포인트 없음
   const starBlock = game === "hunt" && huntPointBlock(c.level, c.tLevel, diff, zone) === "star";
   const zoneLocked = game === "hunt" && !zoneOpen(zone, c.level, zoneUnlockAll());
   const monsters = [...new Set([...zone.pool])].map((id) => MONSTERS[id].name);
@@ -232,7 +232,7 @@ export function CharacterPanel({ view, busy, onCharacter }: Common) {
   const [plan, setPlan] = useState<Partial<Stats>>({});
   const used = STAT_KEYS.reduce((n, k) => n + (plan[k] ?? 0), 0);
   const left = c.statPoints - used;
-  const preview = used ? derive(c.level, Object.fromEntries(STAT_KEYS.map((k) => [k, c.stats[k] + (plan[k] ?? 0)])) as Stats, c.equip) : view.derived;
+  const preview = used ? derive(c.level, Object.fromEntries(STAT_KEYS.map((k) => [k, c.stats[k] + (plan[k] ?? 0)])) as Stats, c.equip, c.dp?.eg) : view.derived;
   // 11/19 꾹 누르면 되풀이돼서(useHoldRepeat) 남은 포인트·상한은 바뀐 계획(p)에서 다시 센다
   const bump = (k: keyof Stats, d: number) =>
     setPlan((p) => {

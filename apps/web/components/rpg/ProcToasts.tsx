@@ -20,6 +20,42 @@ const MAX = 4;
 
 type Live = ProcView & { until: number; n: number };
 
+/**
+ * 12/6 폰 심해 판: 판 안내 띠(「20m 몬스터 떼 처치」 등)가 위쪽 가운데에 뜨는 동안은 그 자리를 띠에게 비운다 (세트 알림이 띠 위에 겹쳤다).
+ * 「발견!」처럼 오래 보여 줄 알림(ms 있는 것)은 띠가 사라진 뒤 다시 띄우고, 잠깐 뜨는 「발동!」은 이번엔 건너뛴다 (늦게 뜨면 언제 터졌는지 헷갈린다)
+ */
+let holdUntil = 0;
+const PHONE_STACK = "(pointer: coarse), (max-width: 560px)";
+const holdSubs = new Set<() => void>();
+export function holdProcToasts(ms: number): void {
+  if (typeof window === "undefined" || !window.matchMedia?.(PHONE_STACK).matches) return;
+  holdUntil = Math.max(holdUntil, performance.now() + ms);
+  for (const f of holdSubs) f();
+}
+/** 띠가 지나간 뒤 다시 띄울 만한 알림 (세트 효과 발견처럼 한 번뿐이라 오래 보여 주는 것) */
+const keepWhileHeld = (p: ProcView) => p.ms !== undefined && !p.big;
+/** 띠 뒤로 미룬 알림 · 띠가 끝나면 넘겨줄 곳 (떠 있는 ProcToasts) */
+/** 띠가 다 사라지고 조금 뒤에 (띠 끝 흐려짐과 알림 들어오기가 겹치지 않게) */
+const HOLD_GAP_MS = 250;
+let held: ProcView[] = [];
+let heldTimer: ReturnType<typeof setTimeout> | null = null;
+let deliver: ((p: ProcView) => void) | null = null;
+function flushHeld(): void {
+  heldTimer = null;
+  const wait = holdUntil - performance.now();
+  if (wait > 0) {
+    heldTimer = setTimeout(flushHeld, wait + HOLD_GAP_MS);
+    return;
+  }
+  const q = held;
+  held = [];
+  for (const p of q) deliver?.(p);
+}
+function holdProc(p: ProcView): void {
+  held = [...held.filter((x) => x.key !== p.key), p].slice(-MAX);
+  heldTimer ??= setTimeout(flushHeld, Math.max(0, holdUntil - performance.now()) + HOLD_GAP_MS);
+}
+
 /** 그림은 크게 구워 정수배로 줄여 보인다 (카드 24칸 ×6, 장비 16칸 ×8 — 72·48·144px 어디서나 칸이 고르게) */
 function Art({ p }: { p: ProcView }) {
   const card = "card" in p.art;
@@ -32,7 +68,7 @@ export default function ProcToasts() {
   const [now, setNow] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useBridgeEvent("rpg:proc", (p) => {
+  const show = (p: ProcView) => {
     const t = performance.now();
     setNow(t);
     setList((old) => {
@@ -42,6 +78,36 @@ export default function ProcToasts() {
       if (same) return live.map((x) => (x === same ? { ...p, until: t + (p.ms ?? PROC_SHOW_MS), n: x.n + 1 } : x));
       return [...live, { ...p, until: t + (p.ms ?? PROC_SHOW_MS), n: 0 }].slice(-MAX);
     });
+  };
+
+  // 띠가 뜨는 순간: 떠 있던 장은 비킨다 (오래 보여 줄 것은 띠 뒤에 다시) · 띠가 끝나면 미룬 것을 여기로
+  useEffect(() => {
+    const onHold = () => {
+      const t = performance.now();
+      setList((old) => {
+        const live = old.filter((x) => x.until > t);
+        const keep = live.filter((x) => x.big);
+        if (keep.length === live.length) return old;
+        for (const x of live) if (keepWhileHeld(x)) holdProc(x);
+        return keep;
+      });
+    };
+    holdSubs.add(onHold);
+    deliver = show;
+    return () => {
+      holdSubs.delete(onHold);
+      if (deliver === show) deliver = null;
+    };
+    // show는 상태 setter만 쓴다 (처음 것 그대로 써도 같다)
+  }, []);
+
+  useBridgeEvent("rpg:proc", (p) => {
+    // 부활(크게)은 미루지 않는다 — 그 순간 알려야 한다
+    if (holdUntil > performance.now() && !p.big) {
+      if (keepWhileHeld(p)) holdProc(p);
+      return;
+    }
+    show(p);
   });
 
   // 다음으로 끝나는 장에 맞춰 다시 그린다 (빠져나가기 시작 · 사라짐)

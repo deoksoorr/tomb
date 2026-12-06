@@ -12,11 +12,14 @@ import { env } from "../env";
 //                         11/15 urgKing·urgLast → 긴급 의뢰 칭호(「긴급 배달왕」·「아슬아슬 마감」)가 끝나는 시각 ms. 긴급 의뢰 받기 Lua(lib/forage/quests/urgentStore)가 쓴다
 //                         11/27 rafts·raftMin → 좌대 입장권을 산(연장 포함) 수 · 산 좌대 시간 합(분). 좌대 사기·연장 Lua(lib/raft/store)가 쓴다
 //                         12/3 arenaW → 눈싸움 센 승 (같은 상대 하루 한도 안의 승 — 승수 칭호). 경기 결과 Lua(lib/arena/store)가 쓴다
+//                         12/5 deepM·deepBoss → 심해 잠수 가장 깊은 곳(m) · 결재권자 한 판 최고 피해(만 단위, 처치 5,000). 판 끝(lib/deep/feats)이 더 클 때만 쓴다 (MAX_LUA)
 
 const key = (id: string) => `titles:stats:${id}`;
 export const titleStatsKey = key;
 
-export type TitleStats = { stay: number; quests: number; qking: number; urgKing: number; urgLast: number; /** 11/27 좌대 입장권 산 수·산 시간(분) */ rafts?: number; raftMin?: number; /** 12/3 눈싸움 센 승 */ arenaW?: number };
+export type TitleStats = { stay: number; quests: number; qking: number; urgKing: number; urgLast: number; /** 11/27 좌대 입장권 산 수·산 시간(분) */ rafts?: number; raftMin?: number; /** 12/3 눈싸움 센 승 */ arenaW?: number; /** 12/5 심해 평생 기록 */ deepM?: number; deepBoss?: number };
+/** 12/5 더 클 때만 바꾸는 칸 (평생 최고 기록) */
+export type TitleMaxField = "deepM" | "deepBoss";
 
 export interface TitleStatStore {
   get(accountId: string): Promise<TitleStats>;
@@ -25,13 +28,23 @@ export interface TitleStatStore {
    * Redis 2명령 (HSETNX + HINCRBY). 새 누적 값을 돌려준다
    */
   addStay(accountId: string, by: number, todayTotal: number): Promise<number>;
+  /** 12/5 평생 최고 기록: 지금보다 클 때만 바꾼다 (왕복 1). 바꿨으면 true */
+  raiseMax(accountId: string, field: TitleMaxField, value: number): Promise<boolean>;
 }
 
 export class MemoryTitleStats implements TitleStatStore {
   private rows = new Map<string, TitleStats>();
   async get(accountId: string): Promise<TitleStats> {
     const r = this.rows.get(accountId);
-    return { stay: r?.stay ?? 0, quests: r?.quests ?? 0, qking: r?.qking ?? 0, urgKing: r?.urgKing ?? 0, urgLast: r?.urgLast ?? 0, rafts: r?.rafts ?? 0, raftMin: r?.raftMin ?? 0, arenaW: r?.arenaW ?? 0 };
+    return { stay: r?.stay ?? 0, quests: r?.quests ?? 0, qking: r?.qking ?? 0, urgKing: r?.urgKing ?? 0, urgLast: r?.urgLast ?? 0, rafts: r?.rafts ?? 0, raftMin: r?.raftMin ?? 0, arenaW: r?.arenaW ?? 0, deepM: r?.deepM ?? 0, deepBoss: r?.deepBoss ?? 0 };
+  }
+  async raiseMax(accountId: string, field: TitleMaxField, value: number): Promise<boolean> {
+    const r = this.rows.get(accountId) ?? { stay: 0, quests: 0, qking: 0, urgKing: 0, urgLast: 0 };
+    const v = Math.floor(value);
+    if (!(v > (r[field] ?? 0))) return false;
+    r[field] = v;
+    this.rows.set(accountId, r);
+    return true;
   }
   /** 11/27 좌대 입장권 한 장(연장 포함) · 그 분 (좌대 메모리 저장소가 사기·연장과 한 번에 부른다 — 동기) */
   bumpRaft(accountId: string, min: number): void {
@@ -75,10 +88,14 @@ export class RedisTitleStats implements TitleStatStore {
     this.redis = redisClient(conn, "titleStats");
   }
   async get(accountId: string): Promise<TitleStats> {
-    const r = (await this.redis.hmget(key(accountId), "stay", "quests", "qking", "urgKing", "urgLast", "rafts", "raftMin", "arenaW")) as unknown;
+    const r = (await this.redis.hmget(key(accountId), "stay", "quests", "qking", "urgKing", "urgLast", "rafts", "raftMin", "arenaW", "deepM", "deepBoss")) as unknown;
     const o = (r ?? {}) as Record<string, unknown>;
-    const v = Array.isArray(r) ? r : [o.stay, o.quests, o.qking, o.urgKing, o.urgLast, o.rafts, o.raftMin, o.arenaW];
-    return { stay: Number(v[0]) || 0, quests: Number(v[1]) || 0, qking: Number(v[2]) || 0, urgKing: Number(v[3]) || 0, urgLast: Number(v[4]) || 0, rafts: Number(v[5]) || 0, raftMin: Number(v[6]) || 0, arenaW: Number(v[7]) || 0 };
+    const v = Array.isArray(r) ? r : [o.stay, o.quests, o.qking, o.urgKing, o.urgLast, o.rafts, o.raftMin, o.arenaW, o.deepM, o.deepBoss];
+    return { stay: Number(v[0]) || 0, quests: Number(v[1]) || 0, qking: Number(v[2]) || 0, urgKing: Number(v[3]) || 0, urgLast: Number(v[4]) || 0, rafts: Number(v[5]) || 0, raftMin: Number(v[6]) || 0, arenaW: Number(v[7]) || 0, deepM: Number(v[8]) || 0, deepBoss: Number(v[9]) || 0 };
+  }
+  async raiseMax(accountId: string, field: TitleMaxField, value: number): Promise<boolean> {
+    const lua = "local c = tonumber(redis.call('HGET', KEYS[1], ARGV[1]) or '0') if tonumber(ARGV[2]) > c then redis.call('HSET', KEYS[1], ARGV[1], ARGV[2]) return 1 end return 0";
+    return Number(await this.redis.eval<string[], number>(lua, [key(accountId)], [field, String(Math.floor(value))])) === 1;
   }
   async addStay(accountId: string, by: number, todayTotal: number): Promise<number> {
     if (this.seeded.has(accountId)) return Number(await this.redis.hincrby(key(accountId), "stay", by)) || 0;

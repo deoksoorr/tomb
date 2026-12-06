@@ -298,6 +298,8 @@ export type TitlesResponse = {
   progress: Record<string, number>;
   /** 운영자 계정: 모든 칭호를 쓸 수 있다 (진행도 대신 "운영자") */
   staff?: true;
+  /** 12/5 희귀 휘장 칭호 id → 가진 사람 수 (칭호 창 「희귀 · n명」 — lib/titlesServer titleHolderCounts) */
+  holders?: Record<string, number>;
 };
 
 /** POST /api/me/attend → 출석 처리 (입장할 때 호출, 하루 1번만 지급) */

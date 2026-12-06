@@ -39,6 +39,7 @@ import { errorMessage } from "@/lib/api";
 import { meStore } from "@/lib/hooks/useMe";
 import { useMediaQuery } from "@/lib/hooks/useMedia";
 import { josa } from "@/lib/rpg/skillText";
+import { DEEP_GEAR_DYES, deepDyeHex } from "@/lib/deep/gearDye";
 import { cx } from "../ui/cx";
 import { DollSlot, PaperDoll } from "../ui/PaperDoll";
 import ui from "../ui/ui.module.css";
@@ -63,6 +64,8 @@ import {
 } from "./gear";
 import EnhanceDialog, { type EnhanceTab } from "./EnhanceDialog";
 import HuntDoll from "./HuntDoll";
+import EngravePanel from "../deep/EngravePanel";
+import { decodeEg, EG_NAME, EG_TIER_COLORS, EG_TIER_NAMES, egText } from "@/lib/deep/engrave";
 import RpgIcon from "./RpgIcon";
 import { ExchangeDialog } from "./SetGearBag";
 import { GradeTag, SetTag } from "./SgTags";
@@ -122,6 +125,9 @@ export function GearPanel({ view, busy, onCharacter, onSell, onSellAll, onView, 
   const [qty, setQty] = useState<Record<string, number>>({});
   const [msg, setMsg] = useState<string | null>(null);
   const [gBusy, setGBusy] = useState(false);
+  /** 12/5 슬롯 각인 패널을 연 칸 (PC는 가방 자리, 폰은 세트 칩 아래) */
+  const [egSlot, setEgSlot] = useState<GearSlot | null>(null);
+  const narrow = useMediaQuery("(max-width: 640px)");
   const working = busy || gBusy;
   const mats = { doc: 0, seal: 0, prot: 0, ...c.mats };
   const { sets, shop } = bagEntries(c, level, tab === "mats" || tab === "potions" || tab === "slots" ? "all" : tab);
@@ -131,7 +137,7 @@ export function GearPanel({ view, busy, onCharacter, onSell, onSellAll, onView, 
   const sgTotal = c.sg?.length ?? 0;
   const shopTotal = Object.values(c.inv).reduce((a, b) => a + b, 0) + (c.si?.length ?? 0);
   // 11/15 전투 능력 중 강화로 붙은 몫 (강화를 뺀 장착 칸과 비교)
-  const plain = derive(c.level, c.stats, unenhanced(c.equip));
+  const plain = derive(c.level, c.stats, unenhanced(c.equip), c.dp?.eg);
   const enhPart = (k: keyof Derived) => Math.round(((view.derived[k] as number) - (plain[k] as number)) * 100) / 100;
 
   /** 이 장비가 들어갈 칸: 칸을 먼저 골랐고 맞으면 그 칸, 아니면 빈 칸 먼저 */
@@ -160,6 +166,10 @@ export function GearPanel({ view, busy, onCharacter, onSell, onSellAll, onView, 
       setGBusy(false);
     }
   }
+
+  /** 12/5 잠수 장비 색 바꾸기 (무료 · 다섯 부위 공통 — lib/deep/gearDye) */
+  const deepDye = (set: SgSet) =>
+    set === "deep" && onView ? { cur: c.dp?.gd ?? 0, busy: working, onPick: (n: number) => void gear({ type: "deepDye", dye: n }, `잠수 장비를 「${DEEP_GEAR_DYES[n].name}」(으)로 칠했어요.`) } : undefined;
 
   function pickSlot(slot: GearSlot) {
     // 11/26 부위별 칸에서는 그 칸으로 내려가 테두리만 (가방 거르기는 그대로)
@@ -275,6 +285,7 @@ export function GearPanel({ view, busy, onCharacter, onSell, onSellAll, onView, 
           set={sgSetOf(x.it)}
           count={counts[sgSetOf(x.it)]}
           egg={eggKnown(c.sgEgg, sgSetOf(x.it))}
+          dye={deepDye(sgSetOf(x.it))}
           diff={diff}
           target={slot}
           cur={c.equip[slot]}
@@ -362,11 +373,7 @@ export function GearPanel({ view, busy, onCharacter, onSell, onSellAll, onView, 
                       diff={diff}
                       higher={higher}
                       onToggle={() => setOpen(open === k ? null : k)}
-                      equip={
-                        x.low || (!onView && (x.type === "sg" || !!x.piece))
-                          ? undefined
-                          : { busy: working, onClick: () => equipEntry(x, slot) }
-                      }
+                      equip={x.low || (!onView && (x.type === "sg" || !!x.piece)) ? undefined : { busy: working, onClick: () => equipEntry(x, slot) }}
                     >
                       {slotDetail(x, slot, false)}
                     </SlotRow>
@@ -391,12 +398,28 @@ export function GearPanel({ view, busy, onCharacter, onSell, onSellAll, onView, 
     </div>
   );
 
+  /** 12/5 칸에 붙은 슬롯 각인 표시 (테두리·꼬리표). 효과 한 줄은 칸 아래 [슬롯 각인] 버튼 밑에 (12/6 늘 보이게) */
+  const egMark = (slot: GearSlot) => {
+    const e = decodeEg(c.dp?.eg?.[slot]);
+    if (!e) return null;
+    const t = EG_TIER_COLORS[e.tier];
+    return { color: t.line, deep: t.deep, label: EG_TIER_NAMES[e.tier], strong: e.tier >= 2 };
+  };
+  const egLine = (slot: GearSlot) => {
+    const e = decodeEg(c.dp?.eg?.[slot]);
+    return e ? `${EG_TIER_NAMES[e.tier]} · ${egText(e)}` : null;
+  };
+  const egTone = (slot: GearSlot): CSSProperties | undefined => {
+    const e = decodeEg(c.dp?.eg?.[slot]);
+    return e ? { color: EG_TIER_COLORS[e.tier].line } : undefined;
+  };
   // ── 왼쪽: 인형 ──
   const doll = (
     <PaperDoll
       areas={GEAR_AREAS}
+      big
       label="사냥 장비 칸"
-      figure={<HuntDoll equip={c.equip} color={figure.color} body={figure.body} look={figure.look} label="지금 낀 사냥 장비를 입은 내 캐릭터" />}
+      figure={<HuntDoll equip={c.equip} color={figure.color} body={figure.body} look={figure.look} gd={c.dp?.gd} label="지금 낀 사냥 장비를 입은 내 캐릭터" />}
     >
       {GEAR_SLOTS.map((slot) => {
         const id = c.equip[slot];
@@ -428,6 +451,27 @@ export function GearPanel({ view, busy, onCharacter, onSell, onSellAll, onView, 
             highlight={!!openEntry && !wornSlot(openEntry) && targetOf(openEntry.gear) === slot}
             ariaLabel={`${SLOT_LABELS[slot]} 칸, ${def ? `${plusName(def.name, e)} 끼는 중` : "비어 있음"}. 누르면 이 칸 장비만 보기`}
             onClick={() => pickSlot(slot)}
+            mark={egMark(slot)}
+            after={
+              // 12/6 운영자: 칸을 누를 때만이 아니라 늘 보이게 — [슬롯 각인] 버튼 + 그 칸 각인 한 줄
+              onView ? (
+                <span className={g.egUnder}>
+                  <button
+                    type="button"
+                    className={cx(ui.button, g.egBtn)}
+                    aria-pressed={egSlot === slot}
+                    aria-label={`${SLOT_LABELS[slot]} 칸 ${EG_NAME}${egLine(slot) ? ` — ${egLine(slot)}` : " — 비어 있음"}`}
+                    onClick={() => setEgSlot(egSlot === slot ? null : slot)}
+                  >
+                    <span className={g.egDia} aria-hidden="true" />
+                    {EG_NAME}
+                  </button>
+                  <span className={g.egSum} style={egTone(slot)}>
+                    {egLine(slot) ?? "아직 없음"}
+                  </span>
+                </span>
+              ) : null
+            }
           />
         );
       })}
@@ -446,10 +490,14 @@ export function GearPanel({ view, busy, onCharacter, onSell, onSellAll, onView, 
                 className={g.setChip}
                 data-on={counts[set] >= 2 || undefined}
                 style={{ "--set": SG_SET_INFO[set].color } as CSSProperties}
-                title={`2개 끼면 ${SG_SET_INFO[set].two}, 4개 끼면 ${SG_SET_INFO[set].four}, 5개 끼면 ${eggKnown(c.sgEgg, set) ? SG_EGG[set].name : "???"}`}
+                title={
+                  SG_SET_INFO[set].fx
+                    ? `${SG_SET_INFO[set].only}: ${SG_SET_INFO[set].fx!.map(([n, t]) => `${n}개 ${t}`).join(", ")}${SG_SET_INFO[set].link ? ` · 야근 빌딩·일반 사냥터 연계: ${SG_SET_INFO[set].link!.map(([n, t]) => `${n}개 ${t}`).join(", ")}` : ""}`
+                    : `2개 끼면 ${SG_SET_INFO[set].two}, 4개 끼면 ${SG_SET_INFO[set].four}, 5개 끼면 ${eggKnown(c.sgEgg, set) ? SG_EGG[set].name : "???"}`
+                }
               >
-                {/* 11/19 4개를 넘으면 /5 — 숨겨진 5세트 효과가 있다는 귀띔 */}
-                <b>{SG_SET_INFO[set].short}</b> {counts[set]}/{counts[set] >= 4 ? 5 : 4}
+                {/* 11/19 4개를 넘으면 /5 — 숨겨진 5세트 효과가 있다는 귀띔. 12/5 심해 출장 패키지는 5부위 효과가 처음부터 보여 늘 /5 */}
+                <b>{SG_SET_INFO[set].short}</b> {counts[set]}/{counts[set] >= 4 || SG_SET_INFO[set].fx ? 5 : 4}
               </span>
             ))}
           </div>
@@ -481,245 +529,256 @@ export function GearPanel({ view, busy, onCharacter, onSell, onSellAll, onView, 
         </div>
 
         <div className={g.right}>
-          <div className={g.tabs} role="tablist" aria-label="가방 칸">
-            {TABS.map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                role="tab"
-                aria-selected={tab === k}
-                className={cx(ui.button, s.small)}
-                onClick={() => {
-                  setTab(k);
-                  setSlotSel(null);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className={g.mats} aria-label="강화 재료">
-            {MAT_IDS.map((id) => (
-              <span key={id} className={g.mat} title={MAT_INFO[id].desc}>
-                <RpgIcon art={MAT_INFO[id].art} size={16} />
-                {MAT_INFO[id].name} <b>{mats[MAT_KEY[id]].toLocaleString("ko-KR")}</b>
-              </span>
-            ))}
-          </div>
-          {msg && (
-            <p className={g.note} role="status">
-              {msg}
-            </p>
-          )}
-
-          {tab === "mats" ? (
-            <ul className={g.list}>
-              {MAT_IDS.map((id) => (
-                <li key={id} className={g.row}>
-                  <div className={g.pick}>
-                    <span className={g.icon}>
-                      <RpgIcon art={MAT_INFO[id].art} size={32} />
-                    </span>
-                    <span className={g.info}>
-                      <span className={g.name}>{MAT_INFO[id].name}</span>
-                      <span className={g.sub}>{MAT_INFO[id].desc}</span>
-                    </span>
-                    <span className={g.tag}>{mats[MAT_KEY[id]].toLocaleString("ko-KR")}</span>
-                  </div>
-                </li>
-              ))}
-              <li className={g.note}>재료는 거래할 수 없어요. 쓰지 않는 세트 장비를 분해해도 얻을 수 있어요.</li>
-            </ul>
-          ) : tab === "potions" ? (
-            <PotionList view={view} busy={working} qty={qty} setQty={setQty} onSell={onSell} onSellAll={onSellAll} />
-          ) : tab === "slots" ? (
-            slotBoard()
+          {egSlot && onView ? (
+            <EngravePanel key={egSlot} view={view} slot={egSlot} phone={narrow} onClose={() => setEgSlot(null)} onView={onView} />
           ) : (
             <>
-              <div className={g.groupHead}>
-                <span>
-                  세트 장비{" "}
-                  <small>
-                    {sgTotal}/{SG_INV_MAX}
-                  </small>
-                </span>
-                {onView && sgTotal >= 3 && (
-                  <button type="button" className={cx(ui.button, s.small)} onClick={() => setDlg({ kind: "exchange" })}>
-                    바꾸기
+              <div className={g.tabs} role="tablist" aria-label="가방 칸">
+                {TABS.map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === k}
+                    className={cx(ui.button, s.small)}
+                    onClick={() => {
+                      setTab(k);
+                      setSlotSel(null);
+                    }}
+                  >
+                    {label}
                   </button>
-                )}
+                ))}
               </div>
-              {sets.length === 0 && (
-                <p className={g.note}>{sgTotal ? "이 부위 세트 장비가 없어요." : "야근 빌딩 우두머리 상자에서 나와요. 레벨 50부터 낄 수 있어요."}</p>
+              <div className={g.mats} aria-label="강화 재료">
+                {MAT_IDS.map((id) => (
+                  <span key={id} className={g.mat} title={MAT_INFO[id].desc}>
+                    <RpgIcon art={MAT_INFO[id].art} size={16} />
+                    {MAT_INFO[id].name} <b>{mats[MAT_KEY[id]].toLocaleString("ko-KR")}</b>
+                  </span>
+                ))}
+              </div>
+              {msg && (
+                <p className={g.note} role="status">
+                  {msg}
+                </p>
               )}
-              {sets.map(({ set, items }) => (
-                <div key={set} className={g.list}>
+
+              {tab === "mats" ? (
+                <ul className={g.list}>
+                  {MAT_IDS.map((id) => (
+                    <li key={id} className={g.row}>
+                      <div className={g.pick}>
+                        <span className={g.icon}>
+                          <RpgIcon art={MAT_INFO[id].art} size={32} />
+                        </span>
+                        <span className={g.info}>
+                          <span className={g.name}>{MAT_INFO[id].name}</span>
+                          <span className={g.sub}>{MAT_INFO[id].desc}</span>
+                        </span>
+                        <span className={g.tag}>{mats[MAT_KEY[id]].toLocaleString("ko-KR")}</span>
+                      </div>
+                    </li>
+                  ))}
+                  <li className={g.note}>재료는 거래할 수 없어요. 쓰지 않는 세트 장비를 분해해도 얻을 수 있어요.</li>
+                </ul>
+              ) : tab === "potions" ? (
+                <PotionList view={view} busy={working} qty={qty} setQty={setQty} onSell={onSell} onSellAll={onSellAll} />
+              ) : tab === "slots" ? (
+                slotBoard()
+              ) : (
+                <>
                   <div className={g.groupHead}>
-                    <span style={{ color: SG_SET_INFO[set].color }}>
-                      {SG_SET_INFO[set].name}{" "}
+                    <span>
+                      세트 장비{" "}
                       <small>
-                        {counts[set]}/{counts[set] >= 4 ? 5 : 4} · {SG_SET_INFO[set].styles}
+                        {sgTotal}/{SG_INV_MAX}
+                      </small>
+                    </span>
+                    {onView && sgTotal >= 3 && (
+                      <button type="button" className={cx(ui.button, s.small)} onClick={() => setDlg({ kind: "exchange" })}>
+                        바꾸기
+                      </button>
+                    )}
+                  </div>
+                  {sets.length === 0 && (
+                    <p className={g.note}>{sgTotal ? "이 부위 세트 장비가 없어요." : "야근 빌딩 우두머리 상자에서 나와요. 레벨 50부터 낄 수 있어요."}</p>
+                  )}
+                  {sets.map(({ set, items }) => (
+                    <div key={set} className={g.list}>
+                      <div className={g.groupHead}>
+                        <span style={{ color: SG_SET_INFO[set].color }}>
+                          {SG_SET_INFO[set].name}{" "}
+                          <small>
+                            {counts[set]}/{counts[set] >= 4 ? 5 : 4} · {SG_SET_INFO[set].styles}
+                          </small>
+                        </span>
+                      </div>
+                      <ul className={g.list}>
+                        {items.map((x) => (
+                          <Row key={x.key} x={x} open={open === x.key} onToggle={() => setOpen(open === x.key ? null : x.key)}>
+                            <SgDetail
+                              x={x}
+                              set={set}
+                              count={counts[set]}
+                              egg={eggKnown(c.sgEgg, set)}
+                              dye={deepDye(set)}
+                              diff={diffOf(x)}
+                              target={targetOf(x.gear)}
+                              cur={c.equip[targetOf(x.gear)]}
+                              busy={working}
+                              canGear={!!onView}
+                              confirming={sgConfirm(x)}
+                              onSell={() => sellSgEntry(x)}
+                              onEquip={() => equipEntry(x)}
+                              onUnequip={() => x.slot && unequip(x.slot)}
+                              onEnhance={(t) => setDlg({ kind: "enhance", sg: x.it.u, tab: t })}
+                              onDisassemble={() => {
+                                if (confirm !== `dis:${x.key}`) return setConfirm(`dis:${x.key}`);
+                                setConfirm(null);
+                                setOpen(null);
+                                const got = DISASSEMBLE[x.it.g];
+                                void gear(
+                                  { type: "disassemble", uids: [x.it.u] },
+                                  `분해해서 결재 서류 ${got.doc}장${got.seal ? `, 인감 도장 ${got.seal}개` : ""}를 받았어요.`,
+                                );
+                              }}
+                              onCancel={() => setConfirm(null)}
+                            />
+                          </Row>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+
+                  <div className={g.groupHead}>
+                    <span>
+                      상점·주운 장비{" "}
+                      <small>
+                        {shopTotal}/{GEAR_INV_MAX}
                       </small>
                     </span>
                   </div>
-                  <ul className={g.list}>
-                    {items.map((x) => (
-                      <Row key={x.key} x={x} open={open === x.key} onToggle={() => setOpen(open === x.key ? null : x.key)}>
-                        <SgDetail
-                          x={x}
-                          set={set}
-                          count={counts[set]}
-                          egg={eggKnown(c.sgEgg, set)}
-                          diff={diffOf(x)}
-                          target={targetOf(x.gear)}
-                          cur={c.equip[targetOf(x.gear)]}
-                          busy={working}
-                          canGear={!!onView}
-                          confirming={sgConfirm(x)}
-                          onSell={() => sellSgEntry(x)}
-                          onEquip={() => equipEntry(x)}
-                          onUnequip={() => x.slot && unequip(x.slot)}
-                          onEnhance={(t) => setDlg({ kind: "enhance", sg: x.it.u, tab: t })}
-                          onDisassemble={() => {
-                            if (confirm !== `dis:${x.key}`) return setConfirm(`dis:${x.key}`);
-                            setConfirm(null);
-                            setOpen(null);
-                            const got = DISASSEMBLE[x.it.g];
-                            void gear(
-                              { type: "disassemble", uids: [x.it.u] },
-                              `분해해서 결재 서류 ${got.doc}장${got.seal ? `, 인감 도장 ${got.seal}개` : ""}를 받았어요.`,
-                            );
-                          }}
-                          onCancel={() => setConfirm(null)}
-                        />
-                      </Row>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-
-              <div className={g.groupHead}>
-                <span>
-                  상점·주운 장비{" "}
-                  <small>
-                    {shopTotal}/{GEAR_INV_MAX}
-                  </small>
-                </span>
-              </div>
-              {shop.length === 0 && <p className={g.note}>{shopTotal ? "이 부위 장비가 없어요." : "상점에서 사거나 사냥터에서 주워요."}</p>}
-              {/* 11/20 운영자: 상점·주운 장비는 세로 카드 격자 (위 아이콘 → 이름 → 레벨 → 값 → 수량·팔기).
+                  {shop.length === 0 && <p className={g.note}>{shopTotal ? "이 부위 장비가 없어요." : "상점에서 사거나 사냥터에서 주워요."}</p>}
+                  {/* 11/20 운영자: 상점·주운 장비는 세로 카드 격자 (위 아이콘 → 이름 → 레벨 → 값 → 수량·팔기).
                   카드를 누르면 다음 줄 전체에 자세히(비교·장착·강화·팔기 확인)가 펼쳐진다 (dense라 같은 줄 뒤 카드는 제자리) */}
-              <ul className={g.cards}>
-                {shop.map((x) => {
-                  const free = x.count - x.equipped;
-                  const n = free > 1 ? Math.min(qty[x.key] ?? 0, free) : 1;
-                  const isOpen = open === x.key;
-                  const confirming = confirm === `sell:${x.key}`;
-                  const split = free > 0 ? saleSplit(x, free) : null;
-                  return (
-                    <Fragment key={x.key}>
-                      <GearCard
-                        x={x}
-                        open={isOpen}
-                        onToggle={() => {
-                          setOpen(isOpen ? null : x.key);
-                          if (confirming) setConfirm(null);
-                        }}
-                      >
-                        {free < 1 ? (
-                          <p className={g.cardLock}>빼야 팔 수 있어요.</p>
-                        ) : (
-                          <>
-                            <CardPrice one={saleValue(x, 1)} n={free > 1 ? n : 0} total={saleValue(x, n)} />
-                            {free > 1 ? (
-                              <SellQty
-                                name={x.gear.name}
-                                max={free}
-                                valueOf={(k) => saleValue(x, k)}
-                                value={n}
-                                busy={working || confirming}
-                                onChange={(v) =>
-                                  setQty((q) => ({
-                                    ...q,
-                                    [x.key]: Math.max(0, v),
-                                  }))
-                                }
-                                onSell={() => sell(x, n)}
-                              />
+                  <ul className={g.cards}>
+                    {shop.map((x) => {
+                      const free = x.count - x.equipped;
+                      const n = free > 1 ? Math.min(qty[x.key] ?? 0, free) : 1;
+                      const isOpen = open === x.key;
+                      const confirming = confirm === `sell:${x.key}`;
+                      const split = free > 0 ? saleSplit(x, free) : null;
+                      return (
+                        <Fragment key={x.key}>
+                          <GearCard
+                            x={x}
+                            open={isOpen}
+                            onToggle={() => {
+                              setOpen(isOpen ? null : x.key);
+                              if (confirming) setConfirm(null);
+                            }}
+                          >
+                            {free < 1 ? (
+                              <p className={g.cardLock}>빼야 팔 수 있어요.</p>
                             ) : (
-                              <button
-                                type="button"
-                                className={cx(ui.button, s.sellBtn, g.cardSell)}
-                                disabled={working || confirming}
-                                onClick={() => sell(x, 1)}
-                                aria-label={`${plusName(x.gear.name, x.enh)} 팔기, ${pts(saleValue(x, 1))}`}
-                              >
-                                팔기
-                              </button>
+                              <>
+                                <CardPrice one={saleValue(x, 1)} n={free > 1 ? n : 0} total={saleValue(x, n)} />
+                                {free > 1 ? (
+                                  <SellQty
+                                    name={x.gear.name}
+                                    max={free}
+                                    valueOf={(k) => saleValue(x, k)}
+                                    value={n}
+                                    busy={working || confirming}
+                                    onChange={(v) =>
+                                      setQty((q) => ({
+                                        ...q,
+                                        [x.key]: Math.max(0, v),
+                                      }))
+                                    }
+                                    onSell={() => sell(x, n)}
+                                  />
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className={cx(ui.button, s.sellBtn, g.cardSell)}
+                                    disabled={working || confirming}
+                                    onClick={() => sell(x, 1)}
+                                    aria-label={`${plusName(x.gear.name, x.enh)} 팔기, ${pts(saleValue(x, 1))}`}
+                                  >
+                                    팔기
+                                  </button>
+                                )}
+                              </>
                             )}
-                          </>
-                        )}
-                      </GearCard>
-                      {isOpen && (
-                        <li className={g.cardDetail}>
-                          <div className={g.detail}>
-                            {confirming && (
-                              <div className={g.confirm} role="alert">
-                                <p>{sellWarning(c, x.gear, n)}</p>
+                          </GearCard>
+                          {isOpen && (
+                            <li className={g.cardDetail}>
+                              <div className={g.detail}>
+                                {confirming && (
+                                  <div className={g.confirm} role="alert">
+                                    <p>{sellWarning(c, x.gear, n)}</p>
+                                    <div className={g.actions}>
+                                      <button type="button" className={cx(ui.button, s.sellBtn)} disabled={working} onClick={() => sell(x, n)}>
+                                        {n > 1 ? `${n}개 ` : ""}
+                                        {pts(saleValue(x, n))}에 팔기
+                                      </button>
+                                      <button type="button" className={ui.button} onClick={() => setConfirm(null)}>
+                                        그만두기
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                                <p className={g.opts}>
+                                  <EnhStats id={x.piece?.code ?? x.gear.id} />
+                                </p>
+                                <Compare diff={diffOf(x)} target={targetOf(x.gear)} cur={c.equip[targetOf(x.gear)]} worn={free < 1} />
+                                <p className={g.note}>
+                                  {x.gear.desc}
+                                  {x.gear.kind === "weapon" ? ` · ${weaponStyleText(x.gear)}` : ""}
+                                </p>
                                 <div className={g.actions}>
-                                  <button type="button" className={cx(ui.button, s.sellBtn)} disabled={working} onClick={() => sell(x, n)}>
-                                    {n > 1 ? `${n}개 ` : ""}
-                                    {pts(saleValue(x, n))}에 팔기
-                                  </button>
-                                  <button type="button" className={ui.button} onClick={() => setConfirm(null)}>
-                                    그만두기
-                                  </button>
+                                  {free < 1 ? (
+                                    <button type="button" className={ui.button} disabled={working} onClick={() => unequip(wornSlot(x)!)}>
+                                      빼기
+                                    </button>
+                                  ) : (
+                                    <button type="button" className={cx(ui.button, ui.primary)} disabled={working || x.low} onClick={() => equipEntry(x)}>
+                                      장착
+                                    </button>
+                                  )}
+                                  {onView && (
+                                    <button
+                                      type="button"
+                                      className={ui.button}
+                                      disabled={working || x.enh >= SHOP_ENH_MAX}
+                                      onClick={() =>
+                                        setDlg(
+                                          x.piece
+                                            ? { kind: "enhance", piece: x.piece.u, tab: "enhance" }
+                                            : { kind: "enhance", shop: x.gear.id, tab: "enhance" },
+                                        )
+                                      }
+                                    >
+                                      {x.enh >= SHOP_ENH_MAX ? `강화 끝 +${SHOP_ENH_MAX}` : "강화"}
+                                    </button>
+                                  )}
                                 </div>
+                                {!x.piece && x.count > 1 && <p className={g.note}>강화하면 한 개만 떼어 따로 올려요.</p>}
+                                {split && <SaleNote split={split} />}
                               </div>
-                            )}
-                            <p className={g.opts}>
-                              <EnhStats id={x.piece?.code ?? x.gear.id} />
-                            </p>
-                            <Compare diff={diffOf(x)} target={targetOf(x.gear)} cur={c.equip[targetOf(x.gear)]} worn={free < 1} />
-                            <p className={g.note}>
-                              {x.gear.desc}
-                              {x.gear.kind === "weapon" ? ` · ${weaponStyleText(x.gear)}` : ""}
-                            </p>
-                            <div className={g.actions}>
-                              {free < 1 ? (
-                                <button type="button" className={ui.button} disabled={working} onClick={() => unequip(wornSlot(x)!)}>
-                                  빼기
-                                </button>
-                              ) : (
-                                <button type="button" className={cx(ui.button, ui.primary)} disabled={working || x.low} onClick={() => equipEntry(x)}>
-                                  장착
-                                </button>
-                              )}
-                              {onView && (
-                                <button
-                                  type="button"
-                                  className={ui.button}
-                                  disabled={working || x.enh >= SHOP_ENH_MAX}
-                                  onClick={() =>
-                                    setDlg(x.piece ? { kind: "enhance", piece: x.piece.u, tab: "enhance" } : { kind: "enhance", shop: x.gear.id, tab: "enhance" })
-                                  }
-                                >
-                                  {x.enh >= SHOP_ENH_MAX ? `강화 끝 +${SHOP_ENH_MAX}` : "강화"}
-                                </button>
-                              )}
-                            </div>
-                            {!x.piece && x.count > 1 && <p className={g.note}>강화하면 한 개만 떼어 따로 올려요.</p>}
-                            {split && <SaleNote split={split} />}
-                          </div>
-                        </li>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </ul>
-              <p className={g.note}>
-                되팔면 산 장비는 구매가의 {pct(SELL_RATE)}, 드롭 장비는 상점가의 {pct(DROP_SELL_RATE)}를 받아요.
-              </p>
+                            </li>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </ul>
+                  <p className={g.note}>
+                    되팔면 산 장비는 구매가의 {pct(SELL_RATE)}, 드롭 장비는 상점가의 {pct(DROP_SELL_RATE)}를 받아요.
+                  </p>
+                </>
+              )}
             </>
           )}
         </div>
@@ -1030,6 +1089,7 @@ function SgDetail({
   onDisassemble,
   onSell,
   onCancel,
+  dye,
 }: {
   x: Extract<BagEntry, { type: "sg" }>;
   set: SgSet;
@@ -1049,6 +1109,8 @@ function SgDetail({
   onDisassemble: () => void;
   onSell: () => void;
   onCancel: () => void;
+  /** 12/5 잠수 장비 색 바꾸기 (심해 출장 패키지만) */
+  dye?: { cur: number; busy: boolean; onPick: (n: number) => void };
 }) {
   const info = SG_SET_INFO[set];
   const got = DISASSEMBLE[x.it.g];
@@ -1076,21 +1138,63 @@ function SgDetail({
       <div className={g.setFx}>
         <span>
           {/* 11/19 4개를 넘으면 /5 (숨겨진 5세트 효과) */}
-          {info.name} {x.slot ? `${count}/${count >= 4 ? 5 : 4}` : `${count}/${count >= 4 ? 5 : 4}, 끼면 ${Math.min(5, after)}/${after >= 4 ? 5 : 4}`}
+          {info.name}{" "}
+          {x.slot
+            ? `${count}/${count >= 4 || info.fx ? 5 : 4}`
+            : `${count}/${count >= 4 || info.fx ? 5 : 4}, 끼면 ${Math.min(5, after)}/${after >= 4 || info.fx ? 5 : 4}`}
         </span>
-        <span data-on={count >= 2 || undefined}>2개 끼면 {info.two}</span>
-        <span data-on={count >= 4 || undefined}>4개 끼면 {info.four}</span>
+        {/* 12/5 심해 출장 패키지: 2·3·4·5개 효과 (심해 구역 안에서만) */}
+        {info.fx?.map(([n, t]) => (
+          <span key={n} data-on={count >= n || undefined}>
+            {n}개 끼면 {t}
+          </span>
+        ))}
+        {info.fx && <span className={g.note}>위 세트 효과는 「{info.only}」 켜져요.</span>}
+        {/* 12/6 연계 효과 (야근 빌딩·일반 사냥터) */}
+        {info.link?.map(([n, t]) => (
+          <span key={`l${n}`} data-on={count >= n || undefined}>
+            연계 {n}개 · {t}
+          </span>
+        ))}
+        {info.link && <span className={g.note}>연계 효과는 야근 빌딩·일반 사냥터에서 켜져요 (우두머리 피해는 심해에서도).</span>}
+        {dye && (
+          <span className={g.deepDye} role="group" aria-label="잠수 장비 색 바꾸기">
+            <b>색 바꾸기</b>
+            {DEEP_GEAR_DYES.map((d, n) => {
+              const [suit, brass] = deepDyeHex(n);
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  className={g.deepDyeChip}
+                  aria-pressed={dye.cur === n}
+                  disabled={dye.busy || dye.cur === n}
+                  title={`${d.name} (무료 · 다섯 부위 같이)`}
+                  aria-label={`${d.name}${dye.cur === n ? ", 지금 색" : ""}`}
+                  onClick={() => dye.onPick(n)}
+                >
+                  <i style={{ background: `linear-gradient(135deg, ${brass} 0 50%, ${suit} 50% 100%)` }} />
+                  {d.name}
+                </button>
+              );
+            })}
+          </span>
+        )}
+        {!info.fx && <span data-on={count >= 2 || undefined}>2개 끼면 {info.two}</span>}
+        {!info.fx && <span data-on={count >= 4 || undefined}>4개 끼면 {info.four}</span>}
         {/* 11/19 숨겨진 5세트 효과: 판에서 처음 켜지기 전까지는 「???」 */}
-        <span data-on={count >= 5 || undefined} data-egg={egg ? "known" : "hidden"}>
-          5개 끼면{" "}
-          {egg ? (
-            <>
-              <b>{SG_EGG[set].name}</b> · {SG_EGG[set].desc}
-            </>
-          ) : (
-            "???"
-          )}
-        </span>
+        {!info.fx && (
+          <span data-on={count >= 5 || undefined} data-egg={egg ? "known" : "hidden"}>
+            5개 끼면{" "}
+            {egg ? (
+              <>
+                <b>{SG_EGG[set].name}</b> · {SG_EGG[set].desc}
+              </>
+            ) : (
+              "???"
+            )}
+          </span>
+        )}
       </div>
       <p className={g.note}>
         {x.gear.desc}
@@ -1099,7 +1203,9 @@ function SgDetail({
       {canGear && <p className={g.note}>판매 가격 {pts(price)}</p>}
       {confirming === "sell" ? (
         <div className={g.confirm} role="alert">
-          <p>{josa(sgLabel(x), "을", "를")} {pts(price)}에 팔아요. 강화와 옵션은 판매 가격에 들어가지 않아요.</p>
+          <p>
+            {josa(sgLabel(x), "을", "를")} {pts(price)}에 팔아요. 강화와 옵션은 판매 가격에 들어가지 않아요.
+          </p>
           {precious && <p className={s.warn}>{precious}</p>}
           <div className={g.actions}>
             <button type="button" className={cx(ui.button, s.sellBtn)} disabled={busy} onClick={onSell}>
@@ -1262,7 +1368,13 @@ function PotionList({
                     onSell={() => sell(n)}
                   />
                 ) : (
-                  <button type="button" className={cx(ui.button, s.sellBtn, g.cardSell)} disabled={busy} onClick={() => sell(1)} aria-label={`${p.name} 팔기, ${pts(price)}`}>
+                  <button
+                    type="button"
+                    className={cx(ui.button, s.sellBtn, g.cardSell)}
+                    disabled={busy}
+                    onClick={() => sell(1)}
+                    aria-label={`${p.name} 팔기, ${pts(price)}`}
+                  >
                     팔기
                   </button>
                 )}

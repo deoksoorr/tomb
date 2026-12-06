@@ -59,6 +59,14 @@ describe("snowfight", () => {
     expect(parseC2S(JSON.stringify({ t: "snowHit", by: 3, n: 7, h: "x" }))).toEqual({ t: "snowHit", by: 3, n: 7 });
     expect(parseC2S(JSON.stringify({ t: "snowHit", by: 3, n: 0 }))).toBeNull();
     expect(parseC2S(JSON.stringify({ t: "snowHit", by: -1, n: 2 }))).toBeNull();
+    // 12/5 화면 꺼짐·대신 맞음
+    expect(parseC2S(encodeEvent({ t: "dim", on: true }))).toEqual({ t: "dim", on: true });
+    expect(parseC2S(JSON.stringify({ t: "dim", on: 1 }))).toBeNull();
+    expect(parseC2S(encodeEvent({ t: "snowHitFor", sid: 4, h: 12.4 }))).toEqual({ t: "snowHitFor", sid: 4, h: 12 });
+    expect(parseC2S(JSON.stringify({ t: "snowHitFor", sid: 4, h: 999 }))).toEqual({ t: "snowHitFor", sid: 4, h: 64 });
+    expect(parseC2S(JSON.stringify({ t: "snowHitFor", sid: 4 }))).toEqual({ t: "snowHitFor", sid: 4 });
+    expect(parseC2S(JSON.stringify({ t: "snowHitFor", sid: -1 }))).toBeNull();
+    expect(parseC2S(JSON.stringify({ t: "snowHitFor", sid: "4" }))).toBeNull();
     expect(parseC2S(JSON.stringify({ t: "snowHit", by: 1.5, n: 2 }))).toBeNull();
   });
 

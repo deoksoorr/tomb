@@ -56,6 +56,8 @@ import { NO_POTION_FROM, TOWER_CHEST_FROM, towerChestFrom, towerFitFloor, towerN
 import { FINISH_GRACE_SEC, PAUSE_ALLOW_MS } from "@/lib/rpg/rewards";
 import { useRideStopGate } from "../overlay/RideStopDialog";
 import { usePageZoomLock } from "@/lib/hooks/usePageZoomLock";
+import { DeepPicker } from "../deep/DeepSelect";
+import { deepLinkFx } from "@/lib/rpg/setGear";
 
 // 사냥터 입구 창 (월드의 사냥터 입구에서 portal:open {kind:"hunt"} → UI가 이 컴포넌트를 띄운다).
 // 11/15 mode="tower": 마을의 야근 빌딩 (portal:open {kind:"tower"}) — 첫 탭이 엘리베이터 버튼판(TowerEntrance), 판·결과 흐름은 같다.
@@ -120,11 +122,13 @@ export default function HuntLobby({
 }: {
   onClose: () => void;
   avatar?: { color: string; body?: string };
-  mode?: "hunt" | "tower";
+  /** 12/6 "deep" = 달물결 심해 잠수 정류장 (출발 탭 자리에 심해 행선지 카드 — 나머지 탭은 사냥터와 같다) */
+  mode?: "hunt" | "tower" | "deep";
   /** 야근 빌딩: 레벨이 모자라 못 들어갈 때 (경비원 한마디) */
   onTaunt?: () => void;
 }) {
   const tower = mode === "tower";
+  const deep = mode === "deep";
   // 11/22 사냥터 창이 떠 있는 동안(판·결과 포함) 연타·두 손가락으로 페이지가 확대되지 않게
   usePageZoomLock();
   const [view, setView] = useState<RpgView | null>(null);
@@ -383,6 +387,10 @@ export default function HuntLobby({
         ...(c.hotAuto ? { hotAuto: c.hotAuto } : {}),
         potions: c.potions,
         equip: c.equip,
+        // 12/5 심해 각인 (칸에 붙은 추가 옵션 — 어디서나)
+        ...(c.dp?.eg ? { eg: c.dp.eg } : {}),
+        // 12/5 잠수 장비 염색 번호 (착용 그림 — lib/deep/gearDye)
+        ...(c.dp?.gd ? { gd: c.dp.gd } : {}),
         // 12/1 판 시작 때 걸려 있던 요리 버프 (서버가 티켓에 실은 값 — 공격력·HP·치명·물약·쿨타임)
         ...(res.food ? { food: res.food } : {}),
         // 11/19 이미 발견한 숨겨진 5세트 효과 (처음 켜질 때만 「발견!」)
@@ -401,7 +409,8 @@ export default function HuntLobby({
                 ...(boost && res.view.superHunter && towerBoostAllowed() ? { boost: true } : {}),
                 // 11/16 야근 빌딩 갈래 칭호: 층마다 제한 시간 + (lib/titles towerSec)
                 // 12/1 요리 버프 「야근 빌딩 층 제한 시간 +10초」 (판 시작 응답 food.tower — 칭호와 더한다)
-                ...(towerSec + (res.food?.tower ?? 0) > 0 ? { bonusSec: towerSec + (res.food?.tower ?? 0) } : {}),
+                // 12/6 심해 출장 패키지 2부위 연계: 층 제한 시간 +3초 (lib/rpg/setGear deepLinkFx)
+                ...(towerSec + (res.food?.tower ?? 0) + deepLinkFx(c.equip).towerSec > 0 ? { bonusSec: towerSec + (res.food?.tower ?? 0) + deepLinkFx(c.equip).towerSec } : {}),
                 // 11/24 회장님 독대 헬 1위·2관왕: 상자 세트 장비 20% (서버 정산과 같은 굴림으로 미리 보여 준다)
                 ...(res.view.chair ? { sgChance: chairChestChance(res.view.chair) } : {}),
                 // 11/26 엘리베이터 판 시작 판 레벨 (티켓과 같은 값)
@@ -577,7 +586,8 @@ export default function HuntLobby({
   // 야근 빌딩: 캐릭터를 읽기 전엔 창을 띄우지 않는다 (레벨이 모자라면 경비원 한마디만 — 아래 효과)
   if (tower && !loadError && !view?.endgame) return null;
   return (
-    <Dialog className={s.huntDialog} fitHeight title={tower ? "야근 빌딩" : "사냥터"} onClose={onClose}>
+    // 12/6 운영자: 탭·사냥터(사냥터·야근 빌딩·심해)마다 가로가 달랐다 → PC는 가로 1180px 하나로, 세로는 내용만큼 (rpg.module.css .huntDialog)
+    <Dialog className={s.huntDialog} fitHeight title={tower ? "야근 빌딩" : deep ? "달물결 심해 · 잠수 정류장" : "사냥터"} onClose={onClose}>
       <div className={cx(s.lobby, s.lobbyFill)}>
         {view && c ? (
           <>
@@ -631,6 +641,15 @@ export default function HuntLobby({
                 </button>
               </p>
             )}
+            {c.tcNotice && (
+              <p className={s.meta} role="status">
+                초월 레벨 곡선이 바뀌어 ★{c.tcNotice[0]} → ★{c.tcNotice[1]}
+                {/[2459]$/.test(String(c.tcNotice[1])) ? "가" : "이"} 됐어요. 늘어난 레벨만큼 능력치·스킬·초월 수련 포인트도 받았어요.{" "}
+                <button type="button" className={cx(ui.button, ui.quiet)} disabled={busy} onClick={() => onCharacter({ type: "ackTCurve" })}>
+                  알겠어요
+                </button>
+              </p>
+            )}
             <div className={s.tabs} role="tablist" aria-label="사냥터 메뉴">
               {TABS.map(([k, label]) => (
                 <button
@@ -646,7 +665,7 @@ export default function HuntLobby({
                     setNotice(null);
                   }}
                 >
-                  {tower && k === "start" ? "엘리베이터" : label}
+                  {tower && k === "start" ? "엘리베이터" : deep && k === "start" ? "행선지" : label}
                   {k === "character" && c.statPoints > 0 && <span className={s.dot}>{c.statPoints}</span>}
                   {k === "skills" && c.skillPoints > 0 && <span className={s.dot}>{c.skillPoints}</span>}
                 </button>
@@ -660,7 +679,9 @@ export default function HuntLobby({
                   onGuide={() => setGuide(true)}
                   onFavCards={(ids) => void act(() => rpgApi.character({ type: "favCards", ids }))}
                 />}
-              {tab === "start" && !tower && (
+              {/* 12/6 심해 행선지 카드 4장 (잠수 시작 → 창을 닫고 잠수종으로) */}
+              {tab === "start" && deep && <DeepPicker onGo={onClose} />}
+              {tab === "start" && !tower && !deep && (
                 <StartPanel
                   view={view}
                   game={pick.game}

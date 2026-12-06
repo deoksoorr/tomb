@@ -1,0 +1,117 @@
+/* 12/5 레이스 창 [심해 레이스] 탭 (DeepRaceRank) — 회장님 독대 탭 CSS(chairman/ChairRank.module.css)를 그대로 쓰고,
+   「심해 깊이」 칸·보상 카드만 청록으로, 2관왕 카드는 청록·금으로 덧칠한다 (결재권자 피해량은 헬과 같은 붉은 강조색).
+   덧칠은 [data-*]를 붙여 한 단계 세게 (CSS 읽는 차례와 상관없이 이긴다) */
+
+.dive[data-mode] {
+  --acc: #7fe8de;
+  --acc-soft: rgba(60, 200, 200, 0.14);
+  --acc-line: #2fa8a8;
+  box-shadow:
+    0 0 0 2px var(--acc-line),
+    0 0 14px rgba(60, 200, 200, 0.16);
+}
+
+.dive[data-mode] > header {
+  background: linear-gradient(160deg, #133038, #10212a);
+}
+
+.dive[data-mode] .art {
+  background: radial-gradient(circle at 50% 40%, #1d4a56, #0c1c22);
+  box-shadow: 0 0 0 2px #24606a;
+}
+
+.art {
+  display: grid;
+  place-items: center;
+}
+
+/* 보상 카드: 깊이 1위 청록 · 2관왕 청록+금 */
+.dive[data-kind] {
+  --acc: #7fe8de;
+  background: linear-gradient(180deg, rgba(60, 200, 200, 0.12), transparent 60%), var(--bg-deep);
+  box-shadow: inset 0 0 0 1px rgba(90, 210, 210, 0.55);
+}
+
+.dive[data-kind] > span:first-child {
+  background: linear-gradient(90deg, #3ab8b8, #1d7a80);
+  color: #04161a;
+}
+
+.duo[data-kind][class] {
+  --acc: #ffe08a;
+  background: linear-gradient(160deg, rgba(60, 200, 200, 0.16), rgba(224, 195, 106, 0.08) 60%, transparent), var(--bg-deep);
+  box-shadow: inset 0 0 0 1px rgba(110, 216, 204, 0.6);
+}
+
+.duo[data-kind][class] > span:first-child {
+  background: linear-gradient(90deg, #3ab8b8, #f2c94a);
+  color: #04161a;
+}
+
+.duo[data-kind] .duoBadge.duoBadge {
+  border-color: #6fd8cc;
+}
+
+.cardNone {
+  min-height: 0;
+}
+
+/* 레이스마다 순위 보상: 위 「1위 1,000P」 · 아래 「진주 120 · 인장 2」 */
+.pts li {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding-block: 4px;
+}
+
+.ptsTop {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ptsSub {
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 명예의 전당 줄: 버틴 시간 칸이 없다 (주 · 갈래 · 이름 · 기록) */
+.hallRow[data-mode] {
+  grid-template-columns: 92px auto minmax(0, 1fr) auto;
+}
+
+.hallRow[data-mode="dive"] {
+  --hc: #9ff0e6;
+}
+
+.hallRow[data-mode="dive"] > span:nth-child(2) {
+  border-color: #3ab8b8;
+  color: #9ff0e6;
+}
+
+.hallRow[data-mode="duo"] > span:nth-child(2) {
+  border-color: #6fd8cc;
+  background: linear-gradient(90deg, rgba(60, 200, 200, 0.22), rgba(242, 201, 74, 0.22));
+}
+
+@container (max-width: 560px) {
+  .hallRow[data-mode] {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "badge name dmg"
+      "week week week";
+  }
+}
+
+/* 12/6 폰(좁은 창): 시상대 기록이 9자리 넘는 피해량(「피해 230,026,438」)이면 1위 칸(글자 12px)에서 말줄임으로 잘렸다 —
+   「깊이」·「피해」 글자를 숫자 위 한 줄로 올려 숫자 칸을 넓힌다 (데스크톱은 그대로 한 줄) */
+@container (max-width: 560px) {
+  .stepDmg {
+    text-align: center;
+  }
+
+  .stepDmg small {
+    display: block;
+  }
+}

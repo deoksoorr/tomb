@@ -1,6 +1,7 @@
 import { nanoid } from "nanoid";
-import { CHAMP_BOARDS, CHAMP_ITEM_IDS, CHAMP_TITLE, champBitsOf, champBoards, champHatOf, itemById, type AvatarDye, type ChampBoard } from "@tomb/protocol";
+import { CHAMP_BOARDS, CHAMP_ITEM_IDS, CHAMP_TITLE, champBitsOf, champBoards, champHatOf, itemById, raceAuraIds, raceAuraOf, type AvatarDye, type ChampBoard } from "@tomb/protocol";
 import { runAfter } from "./analyticsService";
+import { lendRaceAura } from "./raceAura";
 import { notifyMe, sayAll } from "./ban";
 import { speciesById } from "./forage/catalog";
 import { getFishRank } from "./forage/fishRank";
@@ -19,10 +20,11 @@ import { getStyleStore } from "./store/style";
 // 매주 월요일 새벽 5시(한국 시간, lib/gameDay) 마감. 크론 없이 "지난주 결과를 처음 읽는 요청"(입장·랭킹 창·내 정보)이 정리한다 (lib/rankFill과 같은 게으른 방식):
 //  1) 그 주 1위를 한 번 정해 저장한다 (처음 정한 것만 — 다시 계산해도 바뀌지 않는다)
 //  2) 1위마다 보상: 1위 전용 꾸미기 대여(다음 주 1위가 정해질 때까지 + 여유) + 1,000P — 계정 저장소 grantChamp가 주·랭킹마다 한 번만 준다.
-//     다관왕은 랭킹 모자 대신 다관왕 전용 모자 하나 (protocol champHatOf)
+//     다관왕은 랭킹 모자 대신 다관왕 전용 모자 하나 (protocol champHatOf).
+//     12/5 레이스 1위 오라도 같은 기간 아이템 대여 (레이스 오라 칸 — protocol RACE_AURA.weekly, 다관왕은 2관왕·3관왕 오라 하나, lib/raceAura)
 //  3) 처음 준 보상만 본인 소식(알림)·마을 확성기 줄(전체)에 한 번 알린다
-// 1위 오라·배지는 아이템이 아니라 "지난주 1위 자격"에 붙는다 (lib/store/champ.ts champBitsFor → 입장 토큰·착용 증서·내 정보).
-// 한 사람이 2~3개를 차지하면 보상은 개수만큼, 배지는 "지난주 2관왕/3관왕", 오라는 하나로 섞어 그린다.
+// 배지(·이동 속도 같은 1주일 혜택)는 아이템이 아니라 "지난주 1위 자격"에 붙는다 (lib/store/champ.ts champBitsFor → 입장 토큰·착용 증서·내 정보).
+// 한 사람이 2~3개를 차지하면 보상은 개수만큼, 배지는 "지난주 2관왕/3관왕". 12/5부터 오라는 자격이 아니라 위 대여 아이템으로만 그린다.
 
 /** 처음 1위를 정하는 주 (이 기능을 연 주 — 그 전 주는 정리하지 않는다) */
 export const CHAMP_FIRST_WEEK = "20261109";
@@ -137,13 +139,41 @@ export async function settleChamps(week: string, now = Date.now(), opts: { minWe
       // 다관왕이면 랭킹 모자 여러 개 대신 다관왕 전용 모자 하나 (랭킹마다 같은 모자·같은 기간이라 겹쳐 줘도 한 벌). 포인트는 랭킹마다
       const hat = champHatOf(rec.winners.filter((x) => x.accountId === w.accountId).map((x) => x.board));
       const slot = itemById(hat)?.slot ?? "head";
-      if (await accounts.grantChamp(w.accountId, `${week}:${w.board}`, hat, slot, champUntil(week), CHAMP_POINTS, now)) paidNow.push(w.board);
+      if (await accounts.grantChamp(w.accountId, `${week}:${w.board}`, hat, slot, champUntil(week), CHAMP_POINTS, now)) {
+        paidNow.push(w.board);
+        await lendChampAura(w.accountId, rec.winners.filter((x) => x.accountId === w.accountId).map((x) => x.board), champUntil(week), now);
+      }
     }
     await announce(rec, paidNow, now).catch((e) => console.warn("[champ] 1위 알림 실패", e));
     return { rec, paidNow, paid: await paidBoards(rec) };
   } finally {
     await store.unlock(week);
   }
+}
+
+/** 12/5 레이스 1위 오라 대여 (다관왕이면 다관왕 오라 하나). 실패해도 모자·포인트 지급은 그대로 — 관리자 백필로 다시 줄 수 있다 */
+async function lendChampAura(accountId: string, boards: readonly ChampBoard[], until: number, now: number): Promise<void> {
+  const aura = raceAuraOf("weekly", boards);
+  if (aura) await lendRaceAura(accountId, "weekly", aura, until, now).catch((e) => console.warn("[champ] 레이스 오라 대여 실패", e));
+}
+
+/**
+ * 12/5 배포 때 한 번: 지금 지난주 1위(자격이 남은 사람)에게 레이스 1위 오라를 남은 기간(그 주 대여 끝 champUntil)만큼 빌려 준다.
+ * 예전엔 오라가 자격만으로 그려져 아이템이 없었다. 여러 번 불러도 기간만 맞춘다 (이미 가졌으면 입은 칸은 그대로 — lib/raceAura)
+ */
+export async function backfillChampAuras(now = Date.now()): Promise<{ week: string; granted: { accountId: string; aura: string }[] }> {
+  const week = prevWeek(kstWeek(now));
+  const rec = await getChamp().get(week);
+  const by = new Map<string, ChampBoard[]>();
+  for (const w of rec?.winners ?? []) by.set(w.accountId, [...(by.get(w.accountId) ?? []), w.board]);
+  const granted: { accountId: string; aura: string }[] = [];
+  for (const [accountId, boards] of by) {
+    const aura = raceAuraOf("weekly", boards);
+    if (!aura) continue;
+    await lendRaceAura(accountId, "weekly", aura, champUntil(week), now);
+    granted.push({ accountId, aura });
+  }
+  return { week, granted };
 }
 
 /** 지급이 끝난 랭킹 */
@@ -165,7 +195,7 @@ async function announce(rec: ChampWeek, paidNow: readonly ChampBoard[], now: num
     const what = ws.map((w) => `${CHAMP_BOARD_LABEL[w.board]} ${champValueText(w)}`).join(" · ");
     await pushVillageNotice(`👑 지난주 ${title}은 ${ws[0].name}님! (${what})`, now);
   }
-  // 접속 중인 1위 화면에 "내 정보 새로 받기" 신호 → 그 자리에서 알림 창·모자·배지·전용 오라 (실시간 서버 /internal/me, 실패해도 화면이 몇 분 안에 스스로 확인한다)
+  // 접속 중인 1위 화면에 "내 정보 새로 받기" 신호 → 그 자리에서 알림 창·모자·배지·레이스 오라 (실시간 서버 /internal/me, 실패해도 화면이 몇 분 안에 스스로 확인한다)
   await notifyMe([...byAccount.keys()]).catch(() => null);
 }
 
@@ -213,7 +243,7 @@ export async function grantChampTest(accountId: string, boards: readonly ChampBo
   if (!boards.length) {
     // 시험 해제: 전용 꾸미기를 모두 거둔다 — 예전 시험에서 남은 모자(하나만 규칙 전 것)·시험 자격이 이미 끝난 뒤 남은 모자까지.
     // 운영자는 랭킹에서 빠지니 진짜 1위 모자와 겹치지 않는다
-    await getAccounts().revokeChamp(accountId, CHAMP_ITEM_IDS);
+    await getAccounts().revokeChamp(accountId, [...CHAMP_ITEM_IDS, ...raceAuraIds("weekly")]);
     await store.setTest(accountId, null);
     await notifyMe([accountId]).catch(() => null);
     return { bits: 0, until: 0 };
@@ -223,6 +253,8 @@ export async function grantChampTest(accountId: string, boards: readonly ChampBo
   // 여러 개면 다관왕 전용 모자 하나 (실제 지급과 같은 규칙)
   const hat = champHatOf(boards);
   for (const b of boards) await accounts.grantChamp(accountId, `${id}:${b}`, hat, itemById(hat)?.slot ?? "head", now + CHAMP_TEST_HAT_MS, CHAMP_POINTS, now);
+  // 12/5 레이스 1위 오라도 실제와 같은 길이로 (다관왕은 다관왕 오라 하나)
+  await lendChampAura(accountId, boards, now + CHAMP_TEST_HAT_MS, now);
   const t = { id, bits: champBitsOf([...boards]), until: now + CHAMP_TEST_MS };
   await store.setTest(accountId, t);
   const title = boards.length > 1 ? `${boards.length}관왕(${champTitles(boards)})` : champTitles(boards);

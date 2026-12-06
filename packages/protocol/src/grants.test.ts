@@ -5,8 +5,8 @@ describe("items", () => {
   it("ids are unique and prices positive", () => {
     expect(new Set(ITEMS.map((i) => i.id)).size).toBe(ITEMS.length);
     // 31번 운영자 전용·주간 1위 전용 꾸미기·11/15 긴급 의뢰 사이렌 모자·11/15 수집 의뢰 보상(이모티콘 묶음·외형·확정 염색권)만 값 0 (운영자만 영구로 받는다 / 1위만 빌려 입는다 / 도장 교환소에서만)
-    // 12월 크리스마스 선물상자(event 상자)도 값 0 — 관리자 선물로만
-    expect(ITEMS.every((i) => i.price > 0 || i.staff || i.champ || i.chair || i.urgent || i.quest || (i.event && i.kind === "box"))).toBe(true);
+    // 12월 크리스마스 선물상자(event 상자)도 값 0 — 관리자 선물로만. 12/5 동료 물고기(mate)도 값 0 — 심해 판에서만 나온다
+    expect(ITEMS.every((i) => i.price > 0 || i.staff || i.champ || i.chair || i.deepRace || i.urgent || i.quest || (i.event && i.kind === "box") || i.slot === "mate")).toBe(true);
   });
   it("11/20 회장님 독대 1위 보상: 꾸미기 · 상점에 없음 · 값 0, 칭호 id는 칭호 목록에", async () => {
     const { CHAIR_REWARD, CHAIR_ITEM_IDS, isChairItem, isChampItem, isShopListed, isTitleId, itemById } = await import("./index");
@@ -15,7 +15,8 @@ describe("items", () => {
     for (const r of Object.values(CHAIR_REWARD)) {
       expect(isTitleId(r.title)).toBe(true);
       expect(itemById(r.hat)).toMatchObject({ kind: "cosmetic", slot: "head", price: 0, chair: true });
-      expect(itemById(r.aura)).toMatchObject({ kind: "cosmetic", slot: "aura", price: 0, chair: true });
+      // 12/5 독대 오라는 레이스 오라 칸 (일반 오라와 따로 — 겹쳐 보인다)
+      expect(itemById(r.aura)).toMatchObject({ kind: "cosmetic", slot: "raceAura", price: 0, chair: true });
     }
     for (const id of CHAIR_ITEM_IDS) {
       expect(isChairItem(id) && !isChampItem(id)).toBe(true);

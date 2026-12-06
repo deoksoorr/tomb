@@ -920,8 +920,30 @@ button.hotSlot:disabled {
   text-align: center;
 }
 
+/* 12/6 해구의 결재권자 PC: 같은 막대를 위 줄 가운데에 (왼쪽 위 판·오른쪽 위 단추 사이 — 보스 그림 위) */
+.boss.bossTop {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 2 * 300px));
+}
+
 .boss .bar > span {
   background: #a83c3c;
+}
+
+/* 12/6 보스 이름: 밝은 바닥(산호 미로 모래 등)에서도 읽히게 어두운 외곽선만 (자리·크기·색은 그대로) */
+.boss > span {
+  text-shadow:
+    1px 0 0 #141218,
+    -1px 0 0 #141218,
+    0 1px 0 #141218,
+    0 -1px 0 #141218,
+    1px 1px 0 #141218,
+    -1px 1px 0 #141218,
+    1px -1px 0 #141218,
+    -1px -1px 0 #141218;
 }
 
 .buffs {
@@ -1275,6 +1297,13 @@ button.hotSlot:disabled {
 .keyHelp small {
   color: var(--muted);
   font-size: 10px;
+}
+
+/* 12/6 단축 칸 위까지만 — 넘치면 안에서 스크롤 (휠이 닿게 이 판만 포인터를 받는다) */
+.keyHelp[data-fit] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2177,13 +2206,35 @@ button.hotSlot:disabled {
   align-content: start;
 }
 
-/* ── 11/19 사냥터·야근 빌딩 창(결과 창은 11/21부터 내용만큼 — .huntResult)은 데스크톱에서 세로로 길게: 화면 높이 − 64px (큰 화면은 980px까지).
-   폰(560px 이하)은 공용 창 규칙 그대로 화면 전체. dialog.를 붙여 공용 .dialog 높이보다 앞서게 */
+/* ── 12/6 운영자 「다 달물결 심해 사이즈에 맞춰」: 사냥터 로비 창(사냥터·야근 빌딩·심해 정류장 — 탭 다섯 개 모두)은 PC에서 가로를 한 크기로 고정
+   (장비 탭이 넓혀 쓰던 1180px). 세로는 그 탭 내용만큼(Dialog fitHeight — 11/24 「창도 내용만큼」), 최대 화면 높이 − 64px(980px까지), 넘치면 창 안 스크롤.
+   12/6 운영자 「빈칸 채우려고 세로로 늘리지 말고 사이즈에 맞춰 줄여」: 세로 고정·내용 늘리기는 되돌렸다.
+   사냥 안내서는 쪽마다 길이가 달라 넘길 때 창이 들썩이지 않게 세로도 최대 높이로 고정 (쪽 칸 안 스크롤).
+   화면이 작으면(1024×700 등) 화면에 맞게 줄어든다. 결과 창(.huntResult)은 11/21 결정대로 내용만큼. 폰(560px 이하)은 공용 창 규칙 그대로 화면 전체.
+   --dialog-max-h를 같이 넣어 안쪽 .frame(공용 창 바탕 — max-height: var(--dialog-max-h))도 같은 값을 쓴다
+   (예전엔 창 상자만 980px로 줄고 바탕은 화면 높이까지 늘어, 2560×1300에서 창 아래가 화면 밖으로 넘쳤다).
+   dialog.·[data-kind]로 공용 .dialog[data-kind="window"] 크기보다 앞서게 */
 @media (min-width: 561px) {
-  /* 11/24 운영자: 창도 내용만큼 (최대는 예전 높이). 높이는 Dialog fitHeight(fit-content) — auto는 모달 inset 0 때문에 max-height까지 늘어났다.
-     스킬 탭은 아래 min-height로 트리 자리를 지킨다 */
-  dialog.huntDialog {
-    max-height: min(980px, calc(100dvh / var(--uz) - 64px), var(--dialog-max-h));
+  dialog:is(.huntDialog, .huntGuide)[data-kind="window"] {
+    --dialog-max-h: min(980px, calc(100dvh / var(--uz) - 64px), calc(100dvh / var(--uz) - var(--safe-top) - var(--safe-bottom)));
+    width: min(1180px, calc(var(--dialog-max-w) - 32px));
+    max-height: var(--dialog-max-h);
+  }
+
+  dialog.huntGuide[data-kind="window"] {
+    height: var(--dialog-max-h);
+  }
+}
+
+/* 12/6 가로 1180px 사냥터 창의 캐릭터 탭: 능력치 칸이 150px로 7칸이 되며 「장비 +60」이 세 줄로 접혔다 → 칸을 넓게 (높이는 한 줄 그대로).
+   전투 능력도 8칸 한 줄로 길게 늘어서지 않게 4칸쯤으로 (폰은 그대로) */
+@media (min-width: 561px) {
+  .huntDialog .statGrid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+
+  .huntDialog .derived {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   }
 }
 

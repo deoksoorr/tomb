@@ -84,6 +84,10 @@ export const GEAR_DYE_REGIONS: Readonly<Record<string, DyeRegion>> = {
   wo_chester: { colors: [0xb6b2aa, 0x8c8880, 0x68645e, 0x46433f], main: 0x8c8880 },
   wo_turtle: { colors: [0x9a9aa6, 0x50505a, 0x3c3c46, 0x28282e], main: 0x50505a },
   wo_ceo: { colors: [0xf2d4a2, 0xd4a870, 0xa87c48, 0x72502c], main: 0xd4a870 },
+  // 12/5 심해 레이스 1위 머리 3종: 4톤만 (deepRaceGear DEEP_RACE_TONES와 같아야 한다 — 창 유리·진주·미끼등·인주·상아·청사초롱·금 띠·금관은 그대로)
+  dp_helmet_gold: { colors: [0xfff2a8, 0xf4c63c, 0xc98e1c, 0x84540e], main: 0xf4c63c },
+  dp_stamp_hat: { colors: [0x7e90e6, 0x4a5cb6, 0x35438e, 0x222b62], main: 0x4a5cb6 },
+  dp_duo_crown: { colors: [0x6fd8cc, 0x2a9a9c, 0x1d6e7a, 0x134652], main: 0x2a9a9c },
   // 11/22 날개 5종 (시트 밖 그림 — wingDye.ts가 날개 그림·아이콘을 이 묶음으로 다시 칠한다. 외곽선·흰 반짝 점·아이콘 가운데 등은 그대로)
   // 작은 날개: 깃 세 톤 + 아이콘 깃 세 톤. 기준은 가운데 톤 → 윗깃이 밝은 빛으로 남아 흰 천도 칠하면 명암이 산다
   back_wings: { colors: [0xf4f1ff, 0xe2ddf6, 0xb9b2dc, 0xf4f8ff, 0xc8d8f0, 0xa8bcdc], main: 0xe2ddf6 },

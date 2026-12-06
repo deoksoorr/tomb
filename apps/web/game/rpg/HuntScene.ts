@@ -1,7 +1,7 @@
 import * as Phaser from "phaser";
 import { MONSTERS, potionById, POTION_COOLDOWN_MS, SKILL_FX, skillById, skillMods, zoneFor, type BranchId, type MonsterId, type SkillId, type SkillMods, type ZoneDef } from "@/lib/rpg/catalog";
 import { foodCdMul, foodPotionMul, withFood } from "@/lib/rpg/foodRun";
-import { attackArea, damage, hitChance, huntSpRegen, inAttackArea, monsterStats, workPowerOf, type AttackArea, type Derived, type MonsterStats } from "@/lib/rpg/formulas";
+import { attackArea, damage, defFactor, hitChance, huntSpRegen, inAttackArea, monsterStats, workPowerOf, type AttackArea, type Derived, type MonsterStats } from "@/lib/rpg/formulas";
 import { bossPhaseIndex, bossPhaseList, monsterPatterns, type PatternId } from "@/lib/rpg/patterns";
 import { attackCooldownMs, CHAIN_GRACE_MS, FINISHER_EVERY, WEAPON_STYLES, weaponStyleOf, type WeaponStyle, type WeaponStyleId } from "@/lib/rpg/weapons";
 import { gearById } from "@/lib/rpg/catalog";
@@ -41,6 +41,10 @@ import { monsterFrame, monsterOrigin, playMonsterDeath } from "./monsterArt";
 import { huntBossDrop, huntDropsFor, MIN_RUN_MS, type DropTicket } from "@/lib/rpg/rewards";
 import { dropRevealMs } from "@/lib/rpg/reveal";
 import { LootLayer } from "./loot";
+import { mateDeepGuard, mateDiveO2, mateFxOf } from "@/lib/deep/mates";
+import { deepSetFx } from "@/lib/deep/diveGear";
+import { diveHitCap } from "@/lib/deep/diveRules";
+import { deepScaleMon, deepTrenchHitK } from "@/lib/deep/power";
 import { autoBlock, cleanAuto, SKILL_SLOTS, startAuto, ULT_SLOT, type HotAuto } from "@/lib/rpg/hotbar";
 import { AUTO_GAP_MS, autoSpOk, ultReserve, wantsCast, type AutoCtx } from "@/lib/rpg/autoSkill";
 import { bridge } from "../bridge";
@@ -68,7 +72,7 @@ import { cardProc, cookieProc, sgProc } from "@/lib/rpg/procs";
 import { hpLost, hpShown } from "./hurtTally";
 import { CARD_SND } from "./cards/cardFx";
 import { stealHeal } from "@/lib/rpg/lifesteal";
-import { enhOfId, SG_EGG_FX, SG_SETS } from "@/lib/rpg/setGear";
+import { enhOfId, SG_EGG_FX, SG_SETS, deepLinkFx } from "@/lib/rpg/setGear";
 import { eggProc } from "@/lib/rpg/procs";
 import { nextPity } from "@/lib/rpg/setGearRoll";
 import { towerSound } from "../tower/towerSound";
@@ -82,6 +86,25 @@ import { EXT_B as CHAIR_EXT_B, EXT_T as CHAIR_EXT_T } from "../chairman/art";
 import { ChairmanFight, type ChairHost } from "../chairman/fight";
 import { CHAIR_GUARD_KEEP, CHAIR_HEAL_CAP_PER_SEC, CHAIR_HEAL_MUL, CHAIR_RUN, chairQuit, liveSkills, WH as CHAIR_H, WW as CHAIR_W } from "../chairman/rules";
 import { chairBossStats } from "@/lib/chairman/rules";
+// 12/5 달물결 심해 침몰한 회사 유람선 (game/deep/ship — 층·물 차오름·밸브·보스 패턴)
+import { ShipArena } from "../deep/ship/ShipArena";
+import { ShipRun, type ShipMon } from "../deep/ship/ShipRun";
+import { SHIP_H, SHIP_W } from "../deep/ship/shipArt";
+// 12/5 달물결 심해 산호 미로 (game/deep/coral — 거점 지키기·물살·소용돌이·무너지는 통로·대왕문어)
+import { CoralArena } from "../deep/coral/CoralArena";
+import { CoralRun, type CoralMon } from "../deep/coral/CoralRun";
+import { CORAL_H, CORAL_W } from "../deep/coral/coralMap";
+// 12/5 달물결 심해 해구의 결재권자 (game/deep/trench — 혼자 5분 보스·패턴 8개·피해 구간 상자)
+import { TrenchArena, trenchCamPad } from "../deep/trench/TrenchArena";
+import { TrenchRun, type TrenchMon } from "../deep/trench/TrenchRun";
+import { ART_W as TRENCH_ART_W, ART_X0 as TRENCH_ART_X0, TRENCH_H, TRENCH_W } from "../deep/trench/trenchArt";
+import { KYUL_DMG } from "@/lib/deep/trenchRules";
+// 12/5 달물결 심해 심해 잠수 (game/deep/dive — 끝없는 깊이·산소·수압·20m 통로·수문장·구간 기믹)
+import { DiveArena } from "../deep/dive/DiveArena";
+import { DiveRun, type DiveMon } from "../deep/dive/DiveRun";
+import { DIVE_H, DIVE_W } from "../deep/dive/diveArt";
+import { setBubbleGuard } from "../entities/SpeechBubble";
+import { HudBlocks } from "./hudBlocks";
 
 // 사냥터: 위에서 내려다보는 실시간 전투. 웨이브는 서버가 준 시드의 계획(huntPlan)대로 나온다.
 //  - 웨이브 i는 앞 웨이브를 다 잡았고 i×8초가 지났을 때, 또는 앞 웨이브 뒤 35초가 지나면 나온다
@@ -93,6 +116,10 @@ import { chairBossStats } from "@/lib/chairman/rules";
 
 // 11/20 회장님 독대는 넓은 판(960×540) — 판을 시작할 때 정한다 (씬은 하나)
 let W = 448;
+/** 12/6 심해 카메라 (네 곳 모두 결재권자 기준): 화면 높이에 판 이만큼(월드 px)은 들어오게 — 배율 상한 (결재권자 보스와 내가 한 화면) */
+const DEEP_TRENCH_VIEW_H = 300;
+/** 사냥터·야근 빌딩·회장님 독대·심해 공통 배율 (화면 짧은 변 ÷ 220, 2~4) — 12/6 운영자 「심해도 야근 빌딩 시점 크기로」 */
+const huntZoom = (w: number, h: number) => Phaser.Math.Clamp(Math.floor(Math.min(w, h) / 220), 2, 4);
 let H = 288;
 
 /** 11/21 회장님 독대 폰: 화면 위·아래를 HUD가 가리는 높이 (CSS px — 게임 크기 = CSS 크기). 넓고 높은 화면은 [0, 0] */
@@ -102,6 +129,8 @@ export function chairCamPad(w: number, h: number): [number, number] {
   if (h <= 520) return [64, Math.round(h * 0.1)];
   return [0, 0];
 }
+/** 12/6 사냥 판 말풍선 깊이: 피해 숫자(1e6)·머리 위 막대(1e6+1000)·보스 대사(1e6+50)보다 위 */
+const BUBBLE_DEPTH = 1e6 + 2000;
 /** 11/21 폰 HUD 머리 위 체력·SP 막대 높이 (화면 px — 테두리 포함) */
 const CHAIR_BAR_H = 12;
 /** 내 이름표 원래 깊이 (AvatarView: labels + 1) */
@@ -151,6 +180,12 @@ type Mon = {
   vuln: number;
   slowUntil: number;
   hidden: boolean;
+  /**
+   * 12/6 둘러싸기 (운영자 「사방에서 나와도 다 모여 1자로 온다 · 평지에서도 일렬」): 이 몬스터가 다가갈 내 둘레 각도(라디안 — 처음 쫓을 때
+   * 제자리 쪽 ±15~70°)와 걸음 빠르기 배수(0.92~1.08, 평균 1). 같은 자리에서 나와도 부채꼴로 벌어져 옆·뒤로 감싼다
+   */
+  slot?: number;
+  spdK?: number;
   /** 넉백 속도 (px/s, 매 프레임 줄어든다) */
   kbx: number;
   kby: number;
@@ -257,6 +292,20 @@ export class HuntScene extends RpgScene {
   private obstacles: Obstacle[] = [];
   /** 40번 사냥터 지도 (장애물·지형 기믹·길찾기) */
   private arena!: ArenaLike;
+  // ── 12/5 달물결 심해 (play.deep) ──
+  private deep: ShipRun | null = null;
+  /** 판 끝을 game/deep에 알렸다 (결과 창 — 그 뒤 rpg:quit에만 닫힌다) */
+  private deepDone = false;
+  /** 3층 보스를 쓰러뜨렸다 */
+  private deepWon = false;
+  private deepHudN = 0;
+  /** 12/5 산호 미로 판 (야근 빌딩 테마 실행부 자리에도 끼운다 — 물살 이동·탄 휨·독 장판·대왕문어 고정) */
+  private coral: CoralRun | null = null;
+  /** 12/5 해구의 결재권자 (play.deep.zone "boss") */
+  private trench: TrenchRun | null = null;
+  /** 12/5 심해 잠수 (play.deep.zone "dive") · 판 끝 모양 (수면 도착 · 구조선) */
+  private dive: DiveRun | null = null;
+  private diveEnd: "surface" | "rescue" | null = null;
   // ── 11/20 회장님 독대 (play.chairman) ──
   private chair: ChairmanFight | null = null;
   private chairBoss: Mon | null = null;
@@ -416,6 +465,8 @@ export class HuntScene extends RpgScene {
   private turret: { sprite: Phaser.GameObjects.Image; until: number; nextAtk: number; atkPct: number; everyMs: number; range: number; group: DmgGroup | null } | null = null;
   /** 서리 방패 보호막 남은 양 (buffs.fr_ward가 끝나면 사라진다) */
   private shield = 0;
+  /** 12/6 심해 출장 패키지 5부위 연계: 야근 빌딩 층마다 「심해 수압」 보호막 (최대 HP 10% — 층이 바뀌면 다시 찬다) */
+  private deepWard = 0;
   /** 11/12 줄지어 돌격(stream) 웨이브에서 아직 안 나온 몬스터 수 (다 나오기 전엔 웨이브가 끝난 게 아니다) */
   private pendingSpawns = 0;
   /** 11/12 같은 방 다른 사람: 반투명 + "사냥 중" 표시를 붙인 아바타 */
@@ -484,16 +535,20 @@ export class HuntScene extends RpgScene {
   create(): void {
     this.setupCommon();
     const play = this.play;
-    W = play.chairman ? CHAIR_W : 448;
-    H = play.chairman ? CHAIR_H : 288;
+    // 12/6 말풍선(내 것·같은 방 사람): 피해 숫자·머리 위 막대보다 위에 그리고, 머리 위 자리가 위 HUD(DOM 체력 판·시간·안내 띠)에 걸리면 캐릭터 옆으로
+    // (운영자 「모바일에서 사냥 중 내 말풍선이 체력바에 가려져 안 나온다」)
+    const hud = new HudBlocks(() => this.game.canvas ?? null, () => ({ w: this.scale.width, h: this.scale.height }));
+    setBubbleGuard(this, { blocks: () => hud.get(performance.now()), depth: BUBBLE_DEPTH });
+    W = play.chairman ? CHAIR_W : play.deep?.zone === "dive" ? DIVE_W : play.deep?.zone === "boss" ? TRENCH_W : play.deep?.zone === "maze" ? CORAL_W : play.deep ? SHIP_W : 448;
+    H = play.chairman ? CHAIR_H : play.deep?.zone === "dive" ? DIVE_H : play.deep?.zone === "boss" ? TRENCH_H : play.deep?.zone === "maze" ? CORAL_H : play.deep ? SHIP_H : 288;
     // 11/15 층마다 테마는 판 시드로 정해진다 (lib/rpg/tower towerBlock)
     const zone = play.tower ? towerZone(play.seed, play.tower.start, play.tower.start) : zoneFor(play.difficulty, play.zone);
     this.zone = zone;
     ensureRpgTextures(this);
     // 11/15 사냥 중에는 낀 세트 장비를 입는다 (같은 자리 마을 꾸미기보다 먼저 — game/sprites/setGearWear huntLook)
-    const look = huntLook(this.data0.look, play.equip);
+    const look = huntLook(this.data0.look, play.equip, play.gd);
     makePlayer(this, this.data0.color, look, this.data0.body);
-    this.plan = play.chairman ? [] : play.tower ? towerPlan(play.seed, play.tower.start, play.tower.start) : huntPlan(play.seed, play.difficulty, zone.id);
+    this.plan = play.chairman || play.deep ? [] : play.tower ? towerPlan(play.seed, play.tower.start, play.tower.start) : huntPlan(play.seed, play.difficulty, zone.id);
     this.mons = [];
     this.shots = [];
     this.nextWave = 0;
@@ -524,6 +579,7 @@ export class HuntScene extends RpgScene {
     this.helper = null;
     this.turret = null;
     this.shield = 0;
+    this.deepWard = 0;
     this.pendingSpawns = 0;
     this.ghosted = new WeakMap();
     // 스킬 트리 패시브 (공격력·치명타·방어·최대 HP …)는 판 시작 때 한 번 더해 둔다
@@ -532,13 +588,16 @@ export class HuntScene extends RpgScene {
     this.syn = {};
     for (const id of Object.keys(SYNERGY) as SkillId[]) this.syn[id] = synergyMul(id, play.skills);
     // 야근 빌딩에서만 (일반 사냥터·지옥 사냥은 난이도 그대로 — 사용자 결정 11/19. 나중에 레이스 던전이 생기면 거기에도)
-    this.synGuard = play.tower ? synergyGuard(play.skills) : 0;
+    // 12/5 달물결 심해에도 붙인다 (기획서 「연계 생존을 심해 4곳에도」)
+    this.synGuard = play.tower || play.deep ? synergyGuard(play.skills) : 0;
+    // 12/5 동료 물고기 「정년퇴임 바다거북」 받는 피해 −2% — 심해 구역 판 전부(유람선·미로·잠수·결재권자), 밖에서는 없음 (lib/deep/mates)
+    if (play.deep) this.synGuard = 1 - (1 - this.synGuard) * (1 - mateDeepGuard(this.data0.look));
     this.tm = tMods(play.tSkills);
     this.basicN = 0;
     this.handoverLeft = 0;
     this.whirl = null;
     this.leap = null;
-    this.sg = new SetGearRun(play.equip);
+    this.sg = new SetGearRun(play.equip, play.eg);
     this.egg = new SetEggRun(play.equip, play.sgEgg ?? 0);
     this.eggMove = 1;
     this.sgPity = play.tower?.pity ?? 0;
@@ -550,6 +609,7 @@ export class HuntScene extends RpgScene {
     // 12/1 요리 버프 (판 시작 응답 food — 공격력·최대 HP·치명, lib/rpg/foodRun)
     this.dv = withFood(withPassives(play.derived, this.mods, this.tm), play.food);
     this.dvBase = this.dv;
+    this.refillDeepWard();
     this.fields = [];
     this.slowMoUntil = 0;
     this.ghostAt = 0;
@@ -579,7 +639,15 @@ export class HuntScene extends RpgScene {
     this.obstacles = [];
     this.arena = play.chairman
       ? new ChairArena(this, () => this.chair?.covers ?? [])
-      : new Arena(this, zone.id, play.tower ? floorSeed(play.seed, this.floor) : play.seed, (this.arenaHooks = {
+      : play.deep?.zone === "dive"
+        ? new DiveArena(this, this.data0.reduced)
+        : play.deep?.zone === "boss"
+        ? new TrenchArena(this, this.data0.reduced)
+        : play.deep?.zone === "maze"
+        ? new CoralArena(this, this.data0.reduced, play.seed)
+        : play.deep
+        ? new ShipArena(this, this.data0.reduced)
+        : new Arena(this, zone.id, play.tower ? floorSeed(play.seed, this.floor) : play.seed, (this.arenaHooks = {
       hurtPlayer: (dmg) => this.hurtPlayer(dmg),
       healPlayer: (n0) => {
         if (this.died || this.hp >= this.dv.maxHp) return;
@@ -617,12 +685,12 @@ export class HuntScene extends RpgScene {
       const room = `hunt:${play.tower ? "tower" : zone.slug}:${play.difficulty}`;
       this.peers = 0;
       // 11/20 회장님 독대는 혼자 (같은 방 사람 없음)
-      this.presence = play.chairman ? null : new RoomPresence(this, {
+      this.presence = play.chairman || play.deep ? null : new RoomPresence(this, {
         atlas,
         room,
         me: this.me,
         // 11/15 다른 사람의 사냥 장비(서버 서명)도 입혀 보이고, 꾸미기를 바꿔도 내 사냥 장비는 그대로
-        huntGear: { me: (l) => huntLook(l, play.equip) },
+        huntGear: { me: (l) => huntLook(l, play.equip, play.gd) },
         getPose: () => ({ x: Math.round(this.px), y: Math.round(this.py), state: this.movingNow ? STATE.walk : STATE.idle, dir: this.dirRow as DirId }),
         onStatus: (st) => (this.peers = st.mode === "online" ? st.count : 0),
         // 11/13 같은 사냥터 사람의 공격·스킬 동작 (보여 주기만)
@@ -707,6 +775,8 @@ export class HuntScene extends RpgScene {
         synth: (key, layers) => this.sfx.synth(key, layers),
         shake: (ms, k) => this.fx.shake(ms, k),
         float: (x, y, text, color) => this.floatText(x, y, text, color, 10),
+        // 12/5 동료 물고기 「결재 서류 정어리」: 줍는 범위 +20% (lib/deep/mates)
+        pickMul: mateFxOf(this.data0.look).pickupMul,
       },
       this.skfx,
       this.data0.reduced,
@@ -734,8 +804,8 @@ export class HuntScene extends RpgScene {
     const cam = this.cameras.main;
     cam.setRoundPixels(true);
     this.applyZoom();
-    cam.startFollow(this.player, true, 0.15, 0.15);
-    if (!play.chairman)
+    cam.startFollow(this.player, true, play.deep ? 0.35 : 0.15, play.deep ? 0.35 : 0.15);
+    if (!play.chairman && !play.deep)
       this.flash(
       play.tower
         ? `야근 빌딩 ${this.floor}층 · ${zone.name}`
@@ -767,7 +837,24 @@ export class HuntScene extends RpgScene {
     this.sealed = new Set();
     this.chairDone = false;
     if (play.chairman) this.startChair();
+    // 12/5 달물결 심해
+    this.deep?.destroy();
+    this.deep = null;
+    this.deepDone = this.deepWon = false;
+    this.coral = null;
+    this.trench?.destroy();
+    this.trench = null;
+    this.dive?.destroy();
+    this.dive = null;
+    this.diveEnd = null;
+    if (play.deep) this.startDeep();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.dive?.destroy();
+      this.dive = null;
+      this.deep?.destroy();
+      this.deep = null;
+      this.trench?.destroy();
+      this.trench = null;
       this.chair?.destroy();
       this.chair = null;
       this.theme?.destroy();
@@ -850,8 +937,15 @@ export class HuntScene extends RpgScene {
 
   private applyZoom(): void {
     const cam = this.cameras.main;
+    // 12/6 운영자: 심해 4곳(유람선·산호 미로·심해 잠수·결재권자)은 따로 — 캐릭터를 강제 확대해 화면 가운데에 두고 따라간다
+    if (this.play.deep) {
+      this.deepCamera(cam);
+      return;
+    }
     // 11/20 회장님 독대도 사냥·야근 빌딩과 같은 배율로 나를 따라간다 (사용자 「캐릭터가 너무 작아져 긴장감이 없다」 — 예전엔 PC에서 판 전체를 한 화면에)
-    const z = Phaser.Math.Clamp(Math.floor(Math.min(cam.width, cam.height) / 220), 2, 4);
+    // 12/5 해구의 결재권자는 사냥·회장님과 같은 배율 (보스가 화면 위쪽 약 40% — 시안 boss.mp4)
+    // 12/6 유람선도 사냥과 같은 배율 (판에 맞춘 배율은 큰 화면에서 판이 작은 상자로 보였다 — 판을 키우고 카메라가 따라간다)
+    const z = huntZoom(cam.width, cam.height);
     cam.setZoom(z);
     this.skfx?.resetZoom(z);
     const vw = cam.width / z;
@@ -866,9 +960,47 @@ export class HuntScene extends RpgScene {
     const h0 = H + t + b;
     cam.setBounds(vw > W ? (W - vw) / 2 : 0, vh > h0 ? y0 + (h0 - vh) / 2 : y0, Math.max(W, vw), Math.max(h0, vh));
     cam.setFollowOffset(0, (t - b) / 2);
+    // 12/5 해구의 결재권자: 보스 벽판이 위 HUD 바로 밑에 오게, 걷는 곳 아래 끝은 화면 아래 HUD 위까지 (TrenchArena.fitCamera)
+    if (this.arena instanceof TrenchArena) this.arena.fitCamera(cam, z, ...trenchCamPad(cam.width, cam.height));
     this.chairSlim = this.play.chairman ? pt > 0 || pb > 0 : this.play.game === "hunt" && (cam.width <= 560 || cam.height <= 520);
     // 11/21 폰 HUD B(회장님·빌딩·사냥터): 피해 숫자가 캐릭터·이름을 덮었다 → 작게·비켜서·빨리, 합계는 내 이름 칸을 피해서 (PC 그대로)
     this.dmg?.setCompact(this.chairSlim, () => ({ x: this.px, y: this.py }), () => this.meNameBox(), pt);
+  }
+
+  /**
+   * 12/6 심해 4곳 공통 카메라 (운영자 「캐릭터를 확대해서 가운데에 두고 따라가게」):
+   *  - 배율: 12/6 운영자 2차 테스트 「사냥터 해상도는 결재권자 크기로 · 유람선은 야근 빌딩 시점 크기로 — 나머지는 너무 확대」
+   *    → 네 곳 모두 결재권자와 같은 배율: 사냥터 배율(huntZoom: 짧은 변 ÷ 220, 2~4)에 화면 높이 300(월드 px) 상한, 0.5 단위
+   *      (1920×930 3 · 1512×862 2.5 · 2560×1300 4 · 폰 2). 예전엔 사냥터보다 15% 크게(1920×930 5)였다
+   *  - 나를 가운데에 두고 따라가되, 판 가장자리에서는 판 안에서 멈춘다 (12/6 마지막 확인: 판 경계에 안 막히게 했더니 유람선·산호 미로 귀퉁이에서
+   *    화면의 40~60%가 판 밖 빈 배경(거의 검정)이었다 — 운영자 「맵 꽉 참」). 판이 화면보다 좁은 쪽만 가운데에 둔다. 심해 잠수는 바위 그림이 판 밖까지 이어져 그대로
+   *  - 결재권자: 높이 300 상한은 보스(판 위쪽)와 내가 같이 보이게 하려고 둔 것. 판 위쪽 고정은 TrenchArena.fitCamera 그대로 (가로는 바닥 그림 범위 ART_X0~ART_W 안에서)
+   *  - 산호 미로 시야(어둠) 크기는 이 배율로 보이는 판 크기에 맞춘다 (CoralArena.setView — 스킬 순간 확대에 시야가 같이 출렁이지 않게)
+   */
+  private deepCamera(cam: Phaser.Cameras.Scene2D.Camera): void {
+    const z = Math.max(2, Math.min(huntZoom(cam.width, cam.height), Math.floor((cam.height / DEEP_TRENCH_VIEW_H) * 2) / 2));
+    cam.setZoom(z);
+    this.skfx?.resetZoom(z);
+    if (this.arena instanceof CoralArena) this.arena.setView(cam.width / z, cam.height / z);
+    if (this.arena instanceof TrenchArena) {
+      this.arena.fitCamera(cam, z, ...trenchCamPad(cam.width, cam.height));
+      const b = cam.getBounds();
+      const vw = cam.width / z;
+      cam.setBounds(vw > TRENCH_ART_W ? TRENCH_ART_X0 + (TRENCH_ART_W - vw) / 2 : TRENCH_ART_X0, b.y, Math.max(TRENCH_ART_W, vw), b.height);
+    } else if (this.play.deep?.zone === "dive") {
+      // 양옆 바위 벽 그림은 판 밖으로 900px 넘게 이어져 가로는 막지 않는다. 위는 하늘 그림 위 끝(y 0)에서 멈춘다
+      // (12/6 3차: 배율이 낮아져 큰 화면에서 하늘 위로 판 밖 빈 배경 띠가 최대 210px 보였다)
+      cam.setBounds(-1000, 0, DIVE_W + 2000, DIVE_H + 1000);
+      cam.setFollowOffset(0, 0);
+    } else {
+      const vw = cam.width / z;
+      const vh = cam.height / z;
+      cam.setBounds(vw > W ? (W - vw) / 2 : 0, vh > H ? (H - vh) / 2 : 0, Math.max(W, vw), Math.max(H, vh));
+      cam.setFollowOffset(0, 0);
+    }
+    cam.setLerp(0.35, 0.35);
+    this.chairSlim = this.play.game === "hunt" && (cam.width <= 560 || cam.height <= 520);
+    this.dmg?.setCompact(this.chairSlim, () => ({ x: this.px, y: this.py }), () => this.meNameBox(), 0);
   }
 
   protected onResize(): void {
@@ -893,7 +1025,7 @@ export class HuntScene extends RpgScene {
     else if (/^Digit[1-5]$/.test(code)) {
       const slot = Number(code.slice(5)) - 1;
       // 11/21 회장님 독대는 Shift가 달리기 → 달리며 숫자를 눌러도 스킬을 쓴다 (예전엔 자동이 꺼져 「자동이 풀린다」)
-      if (!this.chair && (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight"))) this.toggleAuto(slot);
+      if (!this.canRun() && (this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") || this.shiftHeld)) this.toggleAuto(slot);
       else this.useSkill(slot);
     } else if (code === "KeyF") this.useSkill(ULT_SLOT);
     else if (code === "KeyX") this.toggleAuto("all");
@@ -1427,6 +1559,8 @@ export class HuntScene extends RpgScene {
     m.hp -= dmg;
     // 11/20 회장님 독대: 넣은 피해가 그 판 기록 (회장님은 쓰러지지 않는다)
     if (m.chair) this.chair?.dealt(dmg);
+    // 12/5 해구의 결재권자: 보스 자리에 넣은 피해가 그 판 점수 (체력은 TrenchRun이 센다)
+    if (m.chair && this.trench) this.trench.dealt(m as unknown as TrenchMon, dmg);
     const def = MONSTERS[m.id];
     const sk = opts.skill ? PALETTES[opts.skill] : null;
     const w = opts.weight ?? (opts.heavy ? 2 : 0);
@@ -2718,6 +2852,17 @@ export class HuntScene extends RpgScene {
       dmg = this.cards.incoming(dmg, this.movingNow);
       if (dmg <= 0) return false;
     }
+    // 12/6 심해 잠수: 한 방 피해는 그 판 최대 HP의 45%까지 (lib/deep/diveRules DIVE_HIT_CAP — 떼·수문장·그림자·기믹 모두)
+    if (this.dive) dmg = diveHitCap(dmg, this.dv.maxHp);
+    // 12/6 심해 출장 패키지 5부위: 「심해 수압」 보호막이 먼저 받는다 (야근 빌딩 층마다 한 번)
+    if (this.deepWard > 0) {
+      const take = Math.min(this.deepWard, dmg);
+      this.deepWard -= take;
+      dmg -= take;
+      this.dmg.taken("block", this.px - 6, this.py - 46, take);
+      if (this.deepWard <= 0) this.floatText(this.px, this.py - 42, "수압 보호막 깨짐", "#7fd8e8", 10);
+      if (dmg <= 0) return false;
+    }
     // 서리 방패: 보호막이 먼저 받는다. 11/17 막은 몫은 파란 「−N 막음」 (깎인 체력 숫자와 따로)
     if (this.shield > 0 && this.buff("fr_ward")) {
       const take = Math.min(this.shield, dmg);
@@ -2735,6 +2880,8 @@ export class HuntScene extends RpgScene {
     // 11/17 떠오르는 빨간 숫자 = HUD 체력이 실제로 줄어든 양 (0 아래로 넘친 몫은 빼고, 연차로 버티면 1까지만 — 아래 showHurt)
     const before = this.hp;
     this.hp -= dmg;
+    // 12/5 심해 잠수: 맞으면 산소 −5
+    this.dive?.onHurt();
     this.passiveSnd("fr_collar", 300);
     this.player.setTintFill(0xff6a6a);
     // 번쩍임이 끝나면 drawStatus가 상태 색(없으면 원래 색)으로 되돌린다
@@ -3073,9 +3220,11 @@ export class HuntScene extends RpgScene {
     // 11/15 야근 빌딩: 기본 세기 하나(TOWER_POWER) × 층 배율 (11/19 100층까지 완만·그 위로 가파르게 — lib/rpg/tower towerScale)
     const base = this.play.tower ? monsterStats(id, "hell", TOWER_POWER, towerScale(this.floor)) : monsterStats(id, this.play.difficulty, this.zone.power);
     // 11/12 정예: 더 크고 질기다. EXP는 서버가 그 웨이브를 깼을 때 보너스로 더한다 (plan.eliteBonusExp)
-    const st = elite
+    const st0 = elite
       ? { ...base, maxHp: Math.round(base.maxHp * ELITE.hp), atk: Math.round(base.atk * ELITE.atk), def: Math.round(base.def * ELITE.def), exp: Math.round(base.exp * ELITE.exp) }
       : base;
+    // 12/6 달물결 심해: 몬스터 세기 배율 (내 세기에 절반만 — lib/deep/power). 결재권자는 보스·방어 고정이라 빼고 맞는 피해만 (startTrench maxHp)
+    const st = this.play.deep && this.play.deep.zone !== "boss" ? deepScaleMon(st0, this.play.deep.mm ?? 1) : st0;
     const size = MONSTERS[id].size;
     // 40번: 장애물 위에 나오지 않게 가까운 빈자리로
     const at = this.arena.place(x, y, size / 2);
@@ -3361,14 +3510,42 @@ export class HuntScene extends RpgScene {
       case "boss":
         if (dist < 22) spd = 0;
         break;
-      default:
+      default: {
         // chase·dash·split·explode·blink: 쫓아온다 (돌진·자폭·기습은 패턴이 한다)
+        // 12/6 곧장 내 자리로 오지 않고 저마다 내 둘레 다른 쪽(slot)을 향해 부채꼴로 다가온다 — 가까워질수록 내 자리로 모인다
+        const f = this.flankDir(m, dx, dy, dist);
+        mx = f.x;
+        my = f.y;
+        spd *= m.spdK ?? 1;
         break;
+      }
     }
     if (touch) spd = 0;
     // 40번: 곧장 못 가면 장애물을 돌아간다 (흐름장). 충돌은 moveMon이 맡는다
-    const sv = spd > 0 ? this.arena.steer(m.x, m.y, mx, my, this.px, this.py) : { x: mx, y: my };
+    // 12/6 산호 미로는 몬스터마다 다른 길(내 둘레 다른 입구)로 (CoralArena.steerMon)
+    const sv = spd > 0 ? (this.arena instanceof CoralArena ? this.arena.steerMon(m, m.x, m.y, mx, my, this.px, this.py) : this.arena.steer(m.x, m.y, mx, my, this.px, this.py)) : { x: mx, y: my };
     this.moveMon(m, sv.x * spd * dt, sv.y * spd * dt);
+  }
+
+  /**
+   * 12/6 둘러싸기: 내 둘레 이 몬스터 몫의 각도(slot) 쪽 점을 향한 방향. 그 점은 남은 거리의 60%(최대 52px)만큼 내 옆으로 비켜 있어
+   * 멀리서는 옆으로 벌어지고 가까워질수록(30px 안은 곧장) 내 자리로 모인다. 우두머리는 곧장. 빠르기는 몬스터마다 ±8% (평균 그대로). 심해 판만
+   */
+  private flankDir(m: Mon, dx: number, dy: number, dist: number): { x: number; y: number } {
+    // 심해 판만 (일반 사냥터·야근 빌딩은 그대로 — 12/6 재 보니 일반 사냥터는 이미 사방에서 오고(내 둘레 160px 안 평균 5.5방향) 한 줄로 서지 않았는데,
+    // 둘러싸기를 켜면 같은 75초에 받은 피해가 3,553 → 4,996으로 늘었다 — 난이도를 바꾸지 않으려고 뺐다)
+    if (!this.play.deep) {
+      m.spdK = 1;
+      return { x: dx / dist, y: dy / dist };
+    }
+    if (m.spdK === undefined) m.spdK = 0.92 + Math.random() * 0.16;
+    if (m.boss || dist < 30) return { x: dx / dist, y: dy / dist };
+    if (m.slot === undefined) m.slot = Math.atan2(-dy, -dx) + (Math.random() < 0.5 ? -1 : 1) * (0.26 + Math.random() * 0.96);
+    const r = Math.min(dist * 0.6, 52);
+    const tx = this.px + Math.cos(m.slot) * r - m.x;
+    const ty = this.py + Math.sin(m.slot) * r - m.y;
+    const d = Math.hypot(tx, ty) || 1;
+    return { x: tx / d, y: ty / d };
   }
 
   private ringFxAt(x: number, y: number, color: number, radius: number): void {
@@ -3485,8 +3662,8 @@ export class HuntScene extends RpgScene {
 
     // 웨이브
     const aliveAll = this.pendingSpawns > 0 || this.mons.some((m) => m.alive);
-    if (this.chair) {
-      // 11/20 회장님 독대: 웨이브·승리 없음 (내가 쓰러질 때까지)
+    if (this.chair || this.deep || this.coral || this.trench || this.dive) {
+      // 11/20 회장님 독대: 웨이브·승리 없음 (내가 쓰러질 때까지) · 12/5 달물결 심해: 층·웨이브·보스는 game/deep이 낸다
     } else if (this.nextWave < this.plan.length) {
       const w = this.plan[this.nextWave];
       const prevDone = !aliveAll;
@@ -3544,13 +3721,14 @@ export class HuntScene extends RpgScene {
       // 상태 이상: 빙결은 제자리, 혼란은 방향이 거꾸로, 둔화는 느리게
       const frozen = this.status.has("freeze", now);
       const a0 = this.axis();
-      const a = this.status.has("confuse", now) ? { x: -a0.x, y: -a0.y } : a0;
+      // 12/5 회식 부장 「끝까지 마셔」 취기 장판도 방향이 거꾸로 (3초)
+      const a = this.status.has("confuse", now) || this.deep?.drunk(now) ? { x: -a0.x, y: -a0.y } : a0;
       // 11/17 낙법으로 구르는 동안은 걷기 입력·지형 밀림 없이 구르는 쪽으로만
       const rolled = this.rollStep(now);
       const moving = !rolled && Math.hypot(a.x, a.y) > 0.15 && now >= this.rootUntil && !frozen;
       // 40번 지형: 늪·덩굴은 느리게, 웅덩이는 미끄럽게, 컨베이어·문·바람은 밀어낸다
       // 11/20 회장님 독대만 달린다 (Shift는 숫자와 같이 누르면 자동 켜기·끄기 — 혼자 누르면 달리기)
-      const run = moving && this.canRun() && (this.runTouch || this.keys.has("ShiftLeft") || this.keys.has("ShiftRight"));
+      const run = moving && this.canRun() && (this.runTouch || this.shiftHeld || this.keys.has("ShiftLeft") || this.keys.has("ShiftRight"));
       const spd = moving ? this.moveSpd(now, run) : 0;
       const v0 = rolled ? { x: 0, y: 0 } : this.arena.playerVelocity(a.x * spd, a.y * spd, this.px, this.py, dt, now);
       // 11/15 냉각수 웅덩이: 미끄러진다
@@ -3676,6 +3854,17 @@ export class HuntScene extends RpgScene {
     this.arena.update(now, dt, { x: this.px, y: this.py }, this.mons, this.face);
     this.theme?.update(now, dt);
     this.chair?.update(dt);
+    if (this.deep && !this.endSnap) {
+      this.deep.update(dt);
+      if (++this.deepHudN % 8 === 0) bridge.emit("deep:hud", this.deepHud());
+    }
+    // 12/5 심해 잠수 (HUD는 DiveRun이 deep:dive로 직접)
+    if (this.dive && !this.endSnap) this.dive.update(dt);
+    // 12/5 해구의 결재권자 (판이 끝난 뒤에도 마지막 글자·연출은 돈다)
+    if (this.trench) {
+      this.trench.update(dt);
+      if (++this.deepHudN % 8 === 0 && !this.deepDone) bridge.emit("trench:hud", this.trench.hud(this.cameras.main));
+    }
     // 2번 바닥 경고 · 40번 내 투사체 · 16번 콤보
     this.tele.update(now);
     this.updatePShots(dt);
@@ -3767,6 +3956,13 @@ export class HuntScene extends RpgScene {
       stats: statPanel(this.dvBase, this.dv, this.wstyle.cdMul, this.cards?.stats ?? null, this.cards?.spare),
       // 11/20 회장님 독대: 체력 막대·웨이브 대신 단계 이름 · 반려 도장
       ...(this.chair ? { chair: this.chair.hudChair(), boss: null, wave: undefined } : {}),
+      // 12/5 달물결 심해: 웨이브 대신 층 보스 막대 (층·물·할 일은 deep:hud)
+      ...(this.deep ? { boss: this.deep.bossBar(), wave: undefined } : {}),
+      ...(this.coral ? { boss: this.coral.bossBar(), wave: undefined } : {}),
+      // 12/5 해구의 결재권자: 일반 사냥터 우두머리 막대 그대로 (이름 자리에 단계·남은 % · 야근 모드)
+      ...(this.trench ? { boss: this.trench.bossBar(), wave: undefined } : {}),
+      // 12/5 심해 잠수: 수문장 막대 · 「남은 시간」 = 산소가 다 떨어지기까지
+      ...(this.dive ? { boss: this.dive.bossBar(), wave: undefined, leftMs: this.dive.o2LeftMs() } : {}),
       // 12/1 판에 실린 요리 버프 (HUD 요리 칸이 이 판에 효과가 있는 것을 밝게)
       ...(this.play.food ? { food: this.play.food } : {}),
     };
@@ -3779,7 +3975,7 @@ export class HuntScene extends RpgScene {
     return this.sealed.size ? liveSkills(this.play.skills, this.sealed) : this.play.skills;
   }
 
-  /** 달릴 수 있는 판 (회장님 독대만 — 다른 사냥 밸런스는 그대로) */
+  /** 달릴 수 있는 판 (회장님 독대만 — 12/6 운영자 3차 「잠수 달리기 그냥 없애」로 심해 잠수는 뺐다). Shift를 누른 채 숫자는 자동 켜기 대신 스킬 */
   private canRun(): boolean {
     return !!this.chair;
   }
@@ -3787,7 +3983,414 @@ export class HuntScene extends RpgScene {
   /** 이동 속도 (px/s): 능력치 × 버프·상태·지형·휘두르기·이스터에그 × 달리기 */
   private moveSpd(now: number, run: boolean): number {
     const d = this.dv;
-    return d.move * (1 + this.buff("so_swift")) * this.status.moveMul(now) * this.arena.speedMul(this.px, this.py) * (this.whirl ? SKILL_FX.wk_whirl(this.whirl.lv).moveMul : 1) * this.eggMove * (run ? CHAIR_RUN : 1);
+    return d.move * (1 + this.buff("so_swift")) * this.status.moveMul(now) * this.arena.speedMul(this.px, this.py) * (this.whirl ? SKILL_FX.wk_whirl(this.whirl.lv).moveMul : 1) * this.eggMove * (run ? CHAIR_RUN : 1) * (this.deep?.moveMul() ?? 1) * (this.trench?.moveMul() ?? 1);
+  }
+
+  // ── 12/5 달물결 심해 침몰한 회사 유람선 (game/deep/ship/ShipRun) ──
+
+  private startDeep(): void {
+    const d = this.play.deep!;
+    if (d.zone === "maze") return this.startCoral();
+    if (d.zone === "boss") return this.startTrench();
+    if (d.zone === "dive") return this.startDive();
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- 게터 안에서 씬을 가리킨다
+    const sc = this;
+    const mobs = () => sc.mons as unknown as ShipMon[];
+    this.deep = new ShipRun({
+      scene: this,
+      arena: this.arena as ShipArena,
+      reduced: this.data0.reduced,
+      acct: d.acct,
+      seed: this.play.seed,
+      dm: d.dm,
+      mm: d.mm ?? 1,
+      now: () => sc.now,
+      player: () => ({ x: sc.px, y: sc.py }),
+      rolling: () => rolling(sc.dodge, sc.now),
+      hit: (atk, mult) => sc.hurtPlayer(damage(atk, mult, sc.dv.def, Math.random(), false)),
+      drain: (pct) => {
+        if (sc.died || sc.down || sc.endSnap || sc.buff("invuln")) return;
+        const n = Math.max(1, Math.round(sc.dv.maxHp * pct));
+        if (sc.hp - n > 0) {
+          const before = sc.hp;
+          sc.hp -= n;
+          sc.showHurt(before, "dot");
+          return;
+        }
+        // 산소가 다 떨어졌다: 맞아서 쓰러지는 길 그대로 (세트 연차·부활 쿠키도 그대로)
+        sc.hurtUntil = 0;
+        sc.hurtPlayer(sc.hp * 1e6 + 1);
+      },
+      dead: () => sc.died,
+      spawn: (id, x, y, elite) => {
+        const n = sc.mons.length;
+        sc.spawn(id, x, y, 0, elite);
+        return (sc.mons[n] as unknown as ShipMon) ?? null;
+      },
+      mons: mobs,
+      float: (x, y, text, color) => sc.floatText(x, y, text, color, 10),
+      sfx: (name, gain) => sc.sfx.play(name, gain),
+      synth: (key, layers, gap) => sc.sfx.synth(key, layers, gap),
+      shake: (ms, k) => sc.fx.shake(ms, k),
+      stun: (ms) => {
+        sc.rootUntil = Math.max(sc.rootUntil, sc.now + ms);
+        sc.atkBuffered = false;
+      },
+      teleport: (x, y) => {
+        sc.px = x;
+        sc.py = y;
+      },
+      clearMobs: () => {
+        for (const m of sc.mons) {
+          if (!m.alive) continue;
+          m.alive = false;
+          m.sprite.destroy();
+          m.shadow.destroy();
+          m.bar.destroy();
+          m.barBg.destroy();
+        }
+      },
+      zoom: () => sc.cameras.main.zoom,
+      // 12/5 「성과급 보관실」 상자: 체력·SP 가득
+      refill: () => {
+        if (sc.died) return;
+        const n = Math.max(0, Math.round(sc.dv.maxHp - sc.hp));
+        sc.hp = sc.dv.maxHp;
+        sc.sp = sc.dv.maxSp;
+        if (n > 0) sc.dmg.heal(sc.px, sc.py - 20, n);
+      },
+      victory: () => {
+        if (sc.endSnap || sc.died) return;
+        sc.deepWon = true;
+        sc.sfx.play("victory");
+        sc.endRun({ ...sc.result(), durationMs: Math.round(sc.now) }, false, 1800);
+      },
+    });
+    this.deep.start();
+  }
+
+  /** 심해 HUD (오버레이 — 층·물·할 일·남은 시간) */
+  private deepHud(): import("../deep/types").DeepHud {
+    const r = this.deep!;
+    const now = this.now;
+    const cam = this.cameras.main;
+    const z = cam.zoom;
+    const sx = (this.px - cam.worldView.x) * z;
+    const sy = (this.py - cam.worldView.y) * z;
+    return {
+      zone: "ship",
+      floor: r.floor,
+      cleared: r.cleared,
+      leftMs: Math.max(0, this.limitMs - now),
+      water: r.waterLevel,
+      floodLeftMs: r.floodLeftMs(now),
+      goal: r.goal,
+      kills: this.killCount,
+      valve: r.valveProgress,
+      drunkMs: r.drunkLeft(now),
+      me: [sx - 14 * z, sy - 30 * z, sx + 14 * z, sy + 2 * z],
+    };
+  }
+
+  /** 판 끝을 game/deep에 알린다 (한 번) */
+  private deepReport(quit: boolean): void {
+    this.deepDone = true;
+    const r = this.deep!;
+    if (quit && !this.died) {
+      this.endSnap = this.result();
+      this.over = true;
+    }
+    const end = this.deepWon ? "clear" : this.died ? "died" : quit ? "quit" : "time";
+    bridge.emit("deep:hud", this.deepHud());
+    this.play.deep!.ended(
+      {
+        floors: r.cleared,
+        floorMs: [...r.floorMs],
+        durationMs: Math.round(Math.min(this.now, this.limitMs)),
+        kills: { ...this.kills },
+        died: this.died,
+        ...(quit ? { quit: true } : {}),
+        potionsUsed: { ...this.potionsUsed },
+        ...(r.vaultFloors.length ? { vaults: [...r.vaultFloors] } : {}),
+        ...(r.idFloors.length ? { idFloors: [...r.idFloors] } : {}),
+      },
+      end,
+    );
+  }
+
+  // ── 12/5 달물결 심해 산호 미로 (game/deep/coral/CoralRun — 테마 실행부 자리에 끼워 이동·탄·몬스터 죽음을 받는다) ──
+
+  // ── 12/5 달물결 심해 심해 잠수 (game/deep/dive/DiveRun) ──
+
+  private startDive(): void {
+    const d = this.play.deep!;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- 게터 안에서 씬을 가리킨다
+    const sc = this;
+    this.dive = new DiveRun({
+      scene: this,
+      arena: this.arena as DiveArena,
+      reduced: this.data0.reduced,
+      acct: d.acct,
+      seed: this.play.seed,
+      dm: d.dm,
+      mm: d.mm ?? 1,
+      // 잠수 장비 「심해 출장 패키지」 세트 효과 · 동료 물고기 초롱아귀 (lib/deep/diveGear · lib/deep/mates)
+      o2Bonus: deepSetFx(this.play.equip).o2Start + mateDiveO2(this.data0.look),
+      pressureMul: deepSetFx(this.play.equip).pressureMul,
+      ascendSec: deepSetFx(this.play.equip).ascendSec,
+      now: () => sc.now,
+      player: () => ({ x: sc.px, y: sc.py }),
+      rolling: () => rolling(sc.dodge, sc.now),
+      hit: (atk, mult) => sc.hurtPlayer(damage(atk, mult, sc.dv.def, Math.random(), false)),
+      dead: () => sc.died,
+      spawn: (id, x, y, elite) => {
+        const n = sc.mons.length;
+        sc.spawn(id, x, y, 0, elite);
+        return (sc.mons[n] as unknown as DiveMon) ?? null;
+      },
+      mons: () => sc.mons as unknown as DiveMon[],
+      kills: () => sc.kills,
+      float: (x, y, text, color) => sc.floatText(x, y, text, color, 10),
+      sfx: (name, gain) => sc.sfx.play(name, gain),
+      synth: (key, layers, gap) => sc.sfx.synth(key, layers, gap),
+      shake: (ms, k) => sc.fx.shake(ms, k),
+      teleport: (x, y) => {
+        sc.px = x;
+        sc.py = y;
+      },
+      clearMobs: () => {
+        for (const m of sc.mons) {
+          if (!m.alive) continue;
+          m.alive = false;
+          m.sprite.destroy();
+          m.shadow.destroy();
+          m.bar.destroy();
+          m.barBg.destroy();
+        }
+      },
+      zoom: () => sc.cameras.main.zoom,
+      avatar: () => sc.me,
+      running: () => sc.runningNow,
+      body: () => sc.data0.body,
+      facing: () => (["down", "left", "right", "up"] as const)[sc.dirRow] ?? "down",
+      end: (kind) => {
+        if (sc.endSnap || sc.died) return;
+        sc.diveEnd = kind;
+        if (kind === "surface") sc.sfx.play("victory");
+        sc.endRun({ ...sc.result(), durationMs: Math.round(sc.now) }, true, kind === "rescue" ? 1600 : 900);
+      },
+    });
+    this.dive.start();
+  }
+
+  /** 잠수 판 끝을 game/deep에 알린다 (한 번) — 쓰러짐·그만두기는 구조선과 같다 */
+  private diveReport(quit: boolean): void {
+    this.deepDone = true;
+    const r = this.dive!;
+    if (quit && !this.died) {
+      this.endSnap = this.result();
+      this.over = true;
+    }
+    const surfaced = this.diveEnd === "surface" && !this.died && !quit;
+    const end = surfaced ? "clear" : this.died ? "died" : quit ? "quit" : "died";
+    this.play.deep!.ended(
+      {
+        floors: 0,
+        floorMs: [],
+        durationMs: Math.round(Math.min(this.now, this.limitMs)),
+        kills: { ...this.kills },
+        died: this.died,
+        ...(quit ? { quit: true } : {}),
+        potionsUsed: { ...this.potionsUsed },
+        depth: Math.floor(r.maxDepth * 100) / 100,
+        gateMs: [...r.gateMs],
+        surfaced,
+        ...(r.devSkip ? { devSkip: true } : {}),
+      },
+      end,
+    );
+  }
+
+  private startCoral(): void {
+    const d = this.play.deep!;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- 게터 안에서 씬을 가리킨다
+    const sc = this;
+    this.coral = new CoralRun({
+      scene: this,
+      arena: this.arena as CoralArena,
+      reduced: this.data0.reduced,
+      acct: d.acct,
+      seed: this.play.seed,
+      dm: d.dm,
+      mm: d.mm ?? 1,
+      // 잠수 장비 3부위: 물살에 밀리는 힘 −50% (lib/deep/diveGear deepSetFx)
+      pushMul: deepSetFx(this.play.equip).currentPush,
+      now: () => sc.now,
+      leftMs: () => Math.max(0, sc.limitMs - sc.now),
+      player: () => ({ x: sc.px, y: sc.py }),
+      rolling: () => rolling(sc.dodge, sc.now),
+      hit: (atk, mult) => sc.hurtPlayer(damage(atk, mult, sc.dv.def, Math.random(), false)),
+      dead: () => sc.died,
+      over: () => !!sc.endSnap || sc.deepDone,
+      spawn: (id, x, y, elite) => {
+        if (sc.endSnap) return null;
+        const n = sc.mons.length;
+        sc.spawn(id, x, y, 0, elite);
+        return (sc.mons[n] as unknown as CoralMon) ?? null;
+      },
+      mons: () => sc.mons as unknown as CoralMon[],
+      kills: () => sc.killCount,
+      float: (x, y, text, color) => sc.floatText(x, y, text, color, 10),
+      sfx: (name, gain) => sc.sfx.play(name, gain),
+      synth: (key, layers, gap) => sc.sfx.synth(key, layers, gap),
+      shake: (ms, k) => sc.fx.shake(ms, k),
+      stun: (ms) => {
+        sc.rootUntil = Math.max(sc.rootUntil, sc.now + ms);
+        sc.atkBuffered = false;
+      },
+      teleport: (x, y) => {
+        sc.px = x;
+        sc.py = y;
+      },
+      zoom: () => sc.cameras.main.zoom,
+      victory: () => {
+        if (sc.endSnap || sc.died) return;
+        sc.deepWon = true;
+        sc.sfx.play("victory");
+        sc.endRun({ ...sc.result(), durationMs: Math.round(sc.now) }, false, 1800);
+      },
+    });
+    // 테마 실행부 자리 (이동·탄 휨·몬스터 죽음·매 프레임) — 판이 끝나면 씬 종료에서 같이 치운다
+    this.theme?.destroy();
+    this.theme = this.coral;
+    this.coral.start();
+  }
+
+  /** 12/5 해구의 결재권자 (game/deep/trench/TrenchRun — 보스 자리 몬스터 하나 + 패턴·부하·상자) */
+  private startTrench(): void {
+    const d = this.play.deep!;
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- 게터 안에서 씬을 가리킨다
+    const sc = this;
+    const kill = (m: TrenchMon) => {
+      const mm = m as unknown as Mon;
+      if (!mm.alive) return;
+      mm.alive = false;
+      mm.sprite.destroy();
+      mm.shadow.destroy();
+      mm.bar.destroy();
+      mm.barBg.destroy();
+    };
+    this.trench = new TrenchRun({
+      scene: this,
+      arena: this.arena as TrenchArena,
+      skfx: this.skfx,
+      reduced: this.data0.reduced,
+      acct: d.acct,
+      dm: d.dm,
+      hp: Math.max(1, d.trench?.hp ?? 1),
+      // 잠수 장비 4부위: 「압박 면담」 수압 피해 −20% (lib/deep/diveGear deepSetFx)
+      pressMul: deepSetFx(this.play.equip).pressureMul,
+      now: () => sc.now,
+      limitMs: () => sc.limitMs,
+      player: () => ({ x: sc.px, y: sc.py }),
+      rolling: () => rolling(sc.dodge, sc.now),
+      hitRaw: (dmg) => sc.hurtPlayer(Math.max(1, Math.round(dmg * (0.9 + 0.2 * Math.random())))),
+      // 12/6 패턴 피해는 「내 최대 HP의 %」 — 몬스터 세기 배율로 절반만 맞춘다 (버티기가 기준보다 세면 덜 아프고 약하면 더 — lib/deep/power deepTrenchHitK, 보스 체력·방어는 고정)
+      maxHp: () => sc.dv.maxHp * deepTrenchHitK(d.mm ?? 1, sc.dv.maxHp, sc.dv.def),
+      ghostAtk: () => Math.max(1, Math.round((sc.dv.maxHp * deepTrenchHitK(d.mm ?? 1, sc.dv.maxHp, sc.dv.def) * KYUL_DMG.ghostBite) / defFactor(sc.dv.def))),
+      drain: (pct) => {
+        if (sc.died || sc.down || sc.endSnap || sc.buff("invuln")) return;
+        const n = Math.max(1, Math.round(sc.dv.maxHp * pct));
+        if (sc.hp - n > 0) {
+          const before = sc.hp;
+          sc.hp -= n;
+          sc.showHurt(before, "dot");
+          return;
+        }
+        // 다 깎였다: 맞아서 쓰러지는 길 그대로 (세트 연차·부활 쿠키도 그대로)
+        sc.hurtUntil = 0;
+        sc.hurtPlayer(sc.hp * 1e6 + 1);
+      },
+      dead: () => sc.died,
+      spawn: (id, x, y) => {
+        const n = sc.mons.length;
+        sc.spawn(id, x, y, 0);
+        return (sc.mons[n] as unknown as TrenchMon) ?? null;
+      },
+      mons: () => sc.mons as unknown as TrenchMon[],
+      removeMob: kill,
+      pull: (dx, dy) => {
+        if (sc.died || rolling(sc.dodge, sc.now)) return;
+        const p = { x: sc.px + dx, y: sc.py + dy };
+        sc.arena.collide(p, PLAYER_R);
+        sc.px = p.x;
+        sc.py = p.y;
+      },
+      float: (x, y, text, color) => sc.floatText(x, y, text, color, 10),
+      sfx: (name, gain) => sc.sfx.play(name, gain),
+      synth: (key, layers, gap) => sc.sfx.synth(key, layers, gap),
+      shake: (ms, k) => sc.fx.shake(ms, k),
+      zoom: () => sc.cameras.main.zoom,
+      victory: () => {
+        if (sc.endSnap || sc.died) return;
+        sc.deepWon = true;
+        sc.sfx.play("victory");
+        sc.endRun({ ...sc.result(), durationMs: Math.round(sc.now) }, false, 2200);
+      },
+    });
+    this.trench.start();
+  }
+
+  /** 해구의 결재권자 판 끝을 game/deep에 알린다 (한 번) — 보스에게 넣은 피해 · 처치 (floors 0) */
+  private trenchReport(quit: boolean): void {
+    this.deepDone = true;
+    const r = this.trench!;
+    if (quit && !this.died) {
+      this.endSnap = this.result();
+      this.over = true;
+    }
+    const end = r.killed ? "clear" : this.died ? "died" : quit ? "quit" : "time";
+    bridge.emit("trench:hud", r.hud(this.cameras.main));
+    r.end();
+    this.play.deep!.ended(
+      {
+        floors: 0,
+        floorMs: [],
+        // 12/6 쓰러진 판은 쓰러진 순간까지 (쓰러진 뒤 결과까지 흐른 시간으로 「3분 버팀」 인장을 받지 않게)
+        durationMs: Math.round(Math.min(this.died && r.deadAt !== null ? r.deadAt : this.now, this.limitMs)),
+        kills: Object.fromEntries(Object.entries(this.kills).filter(([id]) => id !== "ds_kyul")),
+        died: this.died,
+        ...(quit ? { quit: true } : {}),
+        potionsUsed: { ...this.potionsUsed },
+        damage: Math.round(r.damage),
+        killed: r.killed,
+      },
+      end,
+    );
+  }
+
+  /** 산호 미로 판 끝을 game/deep에 알린다 (한 번) — floors·floorMs = 지킨 거점 수·점령 시각 */
+  private coralReport(quit: boolean): void {
+    this.deepDone = true;
+    const r = this.coral!;
+    if (quit && !this.died) {
+      this.endSnap = this.result();
+      this.over = true;
+    }
+    const end = this.deepWon ? "clear" : this.died ? "died" : quit ? "quit" : "time";
+    this.play.deep!.ended(
+      {
+        floors: r.held,
+        floorMs: [...r.floorMs],
+        durationMs: Math.round(Math.min(this.now, this.limitMs)),
+        kills: { ...this.kills },
+        died: this.died,
+        ...(quit ? { quit: true } : {}),
+        potionsUsed: { ...this.potionsUsed },
+        ...(this.deepWon && r.bossMs > 0 ? { boss: true, bossMs: r.bossMs } : {}),
+      },
+      end,
+    );
   }
 
   /** 회장님(쓰러지지 않는 자리) + 싸움 실행부 */
@@ -3976,6 +4579,24 @@ export class HuntScene extends RpgScene {
 
   /** 드롭만 줍던 중에 나가도 판은 이미 끝났으니 정상 종료로 */
   protected finish(aborted = false): void {
+    // 12/5 달물결 심해: 판 끝(다 깸·쓰러짐·시간 끝·그만두기)을 game/deep에 한 번 알리고 결과 창을 기다린다. 결과 창 [바닷가로](rpg:quit)에서만 닫는다
+    if (this.coral && !this.deepDone) {
+      this.coralReport(aborted && !this.endSnap);
+      return;
+    }
+    if (this.trench && !this.deepDone) {
+      this.trenchReport(aborted && !this.endSnap);
+      return;
+    }
+    if (this.dive && !this.deepDone) {
+      this.diveReport(aborted && !this.endSnap);
+      return;
+    }
+    if (this.deep && !this.deepDone) {
+      this.deepReport(aborted && !this.endSnap);
+      return;
+    }
+    if (this.play.deep && !aborted) return;
     // 11/20 회장님 독대: 싸우는 중 그만두기 = 그 자리에서 쓰러진 것 (기록을 낸다). 결과 창에서 나갈 때만 진짜로 닫는다
     // 11/22 업무 브리핑 중(시작 전)이면 기록 없이 바로 닫는다 (예전엔 쓰러진 채 브리핑이 걷힐 때까지 기다렸다)
     if (this.chair) {
@@ -4186,12 +4807,19 @@ export class HuntScene extends RpgScene {
    * 11/15 엘리베이터 (game/tower/elevator): 문이 지금 방을 덮으며 닫히고 → 층 표시가 오르며 웅·살짝 흔들림 → 띵 → 새 층 방에서 열린다 (약 2.2초).
    * 문이 닫혀 있는 동안 새 층(층 시드의 지도·계획·저주·테마)으로 바꾼다. 우두머리 층은 표시가 붉게 깜빡이고 낮은 종소리
    */
+  /** 12/6 심해 출장 패키지 5부위 연계: 야근 빌딩 층마다 「심해 수압」 보호막 (최대 HP 10%) */
+  private refillDeepWard(): void {
+    const pct = this.play.tower ? deepLinkFx(this.play.equip).wardPct : 0;
+    this.deepWard = pct > 0 ? Math.max(1, Math.round(this.dv.maxHp * pct)) : 0;
+  }
+
   private liftTo(f: number): void {
     if (this.endSnap || this.ended) return;
     this.rootUntil = Number.MAX_SAFE_INTEGER;
     const swap = () => {
       if (this.endSnap || this.ended) return;
       this.floor = f;
+      this.refillDeepWard();
       this.zone = towerZone(this.play.seed, this.play.tower!.start, f);
       this.curse = towerCurseFx(f);
       this.plan = towerPlan(this.play.seed, f, this.play.tower!.start);

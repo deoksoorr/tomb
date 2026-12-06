@@ -134,8 +134,12 @@ export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onCl
   const [kind, setKind] = useState<DyeSpecial>("s");
   /** 예전 색 확정 화면의 [돌려 보기] */
   const [dirIdx, setDirIdx] = useState(() => TURN.indexOf(facingOf(part)));
-  // 칠할 곳을 바꾸면 그쪽이 잘 보이는 방향부터
-  useEffect(() => setDirIdx(TURN.indexOf(facingOf(part))), [part]);
+  // 칠할 곳을 바꾸면 그쪽이 잘 보이는 방향부터 (렌더 중에 맞춘다 — effect 안 setState 금지)
+  const [dirPart, setDirPart] = useState(part);
+  if (dirPart !== part) {
+    setDirPart(part);
+    setDirIdx(TURN.indexOf(facingOf(part)));
+  }
 
   const mode = ticket?.mode ?? "random";
   const allowed = (p: DyeTarget) => ticket?.mode !== "fixed" || fixedAllows(ticket.parts, p);

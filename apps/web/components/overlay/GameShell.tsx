@@ -87,7 +87,7 @@ import { hopChannel } from "@/components/housing/channelHop";
 import { houseChannelFullMsg } from "@/game/net/switchPolicy";
 import { graveChannelFor } from "@/game/world/graveChannel";
 import type { PublicHouse } from "@/lib/housing/types";
-import { isRideablePet, type CampHomeKind, type MapId } from "@tomb/protocol";
+import { isRideablePet, type CampHomeKind, type CosmeticSlot, type MapId } from "@tomb/protocol";
 import HuntLobby from "@/components/rpg/HuntLobby";
 import { towerTaunt } from "@/lib/rpg/tower";
 import ForageLayer from "@/components/forage/ForageLayer";
@@ -101,6 +101,9 @@ import PlayGauges from "./PlayGauge";
 import { markPresence } from "@/lib/presenceClock";
 import SeaViewHud from "@/components/sea/SeaViewHud";
 import GhostLayer, { GhostStaffButton } from "@/components/sea/GhostLayer";
+// 12/5 달물결 심해 행선지 창 (바닷가 잠수 정류장 E)
+import DeepLayer from "@/components/deep/DeepLayer";
+import AquaLayer from "@/components/deep/AquaLayer";
 import SeasonShopDialog from "@/components/seasonShop/SeasonShopDialog";
 import BungeoCalls from "../bungeo/BungeoCalls";
 import BungeoCartDialog from "../bungeo/BungeoCartDialog";
@@ -334,10 +337,12 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
   const [openGraveId, setOpenGraveId] = useState<string | null>(null);
   const [bury, setBury] = useState<BuryMode | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
-  /** 12/1 가방을 열 때 처음 볼 칸 (요리 창 [요리 칸 보기] → bag:open { tab: "cook" }) */
-  const [bagTab, setBagTab] = useState<"cook" | undefined>(undefined);
-  useBridgeEvent("bag:open", ({ tab }) => {
+  /** 12/1 가방을 열 때 처음 볼 칸 (요리 창 [요리 칸 보기] → bag:open { tab: "cook" }). 12/5 [꾸미기]의 부위 칩도 (1위 알림 → 레이스 오라) */
+  const [bagTab, setBagTab] = useState<"cook" | "wear" | undefined>(undefined);
+  const [bagSlot, setBagSlot] = useState<CosmeticSlot | undefined>(undefined);
+  useBridgeEvent("bag:open", ({ tab, slot }) => {
     setBagTab(tab);
+    setBagSlot(slot);
     setPanel("bag");
   });
   // 가방이 닫히면 다음엔 처음 칸으로 (렌더 중에 맞춘다 — React 「이전 값으로 state 맞추기」)
@@ -345,6 +350,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
   if (bagSeen !== panel) {
     setBagSeen(panel);
     if (panel !== "bag" && bagTab) setBagTab(undefined);
+    if (panel !== "bag" && bagSlot) setBagSlot(undefined);
   }
   /** 오른쪽 접이식 랭킹 (L 키로도 열고 닫는다) */
   const [rankOpen, setRankOpen] = useState(false);
@@ -360,6 +366,10 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
   /** 11/29 셀렉트숍 주인에게 말을 건 맵·자리 (구매 때 서버로) */
   const [selectAt, setSelectAt] = useState<{ map: MapId; x: number; y: number } | null>(null);
   const coarse = useMediaQuery("(pointer: coarse)");
+  // 12/6 폰 [달리기](켜고 끄기)를 켠 채 PC 화면으로 바뀌면 단추가 사라져 늘 달렸다 — 끄고 PC는 Shift 누르고 있기로 (MobileControls는 다시 꺼진 채로 뜬다)
+  useEffect(() => {
+    if (!coarse) bridge.emit("input:runToggle", { on: false });
+  }, [coarse]);
   // 11/22 큰 데스크톱 화면(27인치 등): HTML HUD·창 전체를 화면 크기만큼 키운다 (html[data-uiz] + zoom — lib/uiScale, 터치는 그대로)
   useUiScale(coarse);
   // 11/19 폰 새 이웃(가입 이틀 안·첫 걸음 선물 전): 위쪽을 단순하게 — 긴급 의뢰·고정 공지 칩을 숨긴다 (RetainHud isNewbie).
@@ -521,6 +531,8 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
   // 마을·집 안(panel "housing" — 위쪽 HUD만 떠 있다)에서도 T·U는 된다
   const quiet = panel === null && openGraveId === null && bury === null && !sayOpen;
   const roomQuiet = panel === "housing" && scene === "house" && openGraveId === null && bury === null && !sayOpen;
+  /** 사냥·심해·미니게임 판이 떠 있다 (RpgHostScene scene:changed) */
+  const inRun = scene === "hunt" || scene === "minigame";
   useEffect(() => {
     if (!ready || (!quiet && !roomQuiet)) return;
     const onKey = (e: KeyboardEvent) => {
@@ -528,6 +540,8 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
       const panelKey = e.code in PANEL_KEYS || e.code === RANK_KEY;
       if ((e.code !== "KeyT" && e.code !== "KeyI" && e.code !== "KeyY" && !enter && !panelKey) || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       if (roomQuiet && (e.code === "KeyI" || panelKey)) return;
+      // 12/6 사냥·심해·미니게임 판 안에서는 G(폭죽)를 받지 않는다 — 심해 잠수 G [올라가기]가 운영자 폭죽 창까지 열었다. 다른 창 단축키는 예전 그대로
+      if (inRun && e.code === "KeyG") return;
       const el = document.activeElement;
       if (el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable]")) return;
       // 하우징 안의 방명록·분양 사무소 같은 창이 떠 있으면 그 창 몫
@@ -552,6 +566,8 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
       // 운영자 계정은 출석 달력 버튼이 없다 → 단축키도 없다 (11/20 친구 창은 운영자에게 「접속 중인 사람」 순간이동으로 연다)
       const target = PANEL_KEYS[e.code];
       if (target === "calendar" && iAmStaff) return;
+      // 12/5 운영자 「일반 유저는 G키 막고 폭죽 단추로만 쏘게」 → G 폭죽 창은 운영자만 (손님은 보상 폭죽을 바로 가기 폭죽 단추로)
+      if (target === "fireworks" && !iAmStaff) return;
       e.preventDefault();
       setRadial(false);
       if (e.code === RANK_KEY) setRankOpen((v) => !v);
@@ -563,7 +579,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [ready, quiet, roomQuiet, canRadial, chatOpen, coarse, iAmStaff]);
+  }, [ready, quiet, roomQuiet, canRadial, chatOpen, coarse, iAmStaff, inRun]);
 
   // 11/18 PC: 화면 위 단추(채팅 [배경]·[−][+]·위쪽 줄·바로 가기 등)를 마우스로 누르면 누른 뒤 포커스를 놓는다.
   // 남아 있으면 Enter(채팅)·Space(점프)가 그 단추를 또 눌렀다. 창(dialog) 안 단추는 그대로 (창 안 키보드 이동)
@@ -822,7 +838,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
     setPanel(null);
   }
 
-  /** 11/17 [혜택 보기] (가방 [레이스 보상] · 1위 알림 창): 11/24 내 정보 한 화면 맨 위에 혜택이 있어 내 정보를 그대로 연다 */
+  /** 11/17 [혜택 보기] (1위 알림 창): 11/24 내 정보 한 화면 맨 위에 혜택이 있어 내 정보를 그대로 연다 */
   function openPerks() {
     setPanel("me");
   }
@@ -938,6 +954,9 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
       {/* 11/16 바닷가: 앉아 있을 때 「바다 보기」 (V) */}
       {ready && <SeaViewHud />}
       {ready && <GhostLayer avatar={{ color: options.color, body: options.body }} />}
+      {ready && <DeepLayer />}
+      {/* 12/5 심해 수족관: 해변 수족관 문어 판매 창 · 집 안 수조 들여다보기 */}
+      {ready && <AquaLayer />}
       {/* 11/18 확률 안내 (어느 창의 [확률 보기]에서든 그 위에 겹쳐 뜬다) */}
       {ready && <OddsLayer />}
       {/* 11/17 r2 선착장 길목 과자 자판기 창 */}
@@ -1254,7 +1273,7 @@ export default function GameShell({ options, ready, onLeave, onLoggedOut }: Prop
         </Dialog>
       )}
       {panel === "bag" && (
-        <BagDialog key={bagTab ?? "look"} initialTab={bagTab} cache={graves.cache} myGraves={myGraves.entries} onClose={closePanel} avatar={{ color: options.color, body: options.body }} onOpenRace={() => setPanel("race")} onOpenPerks={openPerks} />
+        <BagDialog key={`${bagTab ?? "look"}:${bagSlot ?? ""}`} initialTab={bagTab} initialSlot={bagSlot} cache={graves.cache} myGraves={myGraves.entries} onClose={closePanel} avatar={{ color: options.color, body: options.body }} />
       )}
       {panel === "activity" && (
         <ActivityDialog

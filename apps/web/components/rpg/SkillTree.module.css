@@ -1470,7 +1470,10 @@
 /* ── 11/19 넓은 데스크톱: 사냥터 창(세로로 길어진 창, rpg.module.css .huntDialog)의 남는 높이를 꽉 채운다.
    위(포인트·갈래 탭)와 아래(단축 줄)는 제 높이, 가운데 트리·설명이 나머지를 쓴다. 트리 칸 크기는 트리 높이(cqh)에 맞춰 줄고 는다 ── */
 @media (min-width: 721px) {
-  .wrap {
+  /* 12/6 [role=tabpanel] >: .wrap에 같이 붙은 rpg.module.css .lobby(display: grid)가 이 규칙을 덮어 트리가 남는 높이를 못 채웠다
+     (창이 내용 높이일 땐 티가 안 났고, 사냥터 창이 고정 크기가 되며 스킬 탭 아래가 130px쯤 비었다) */
+  .wrap,
+  [role="tabpanel"] > .wrap {
     display: flex;
     flex-direction: column;
   }
@@ -1500,8 +1503,15 @@
   .treeCol > .tree {
     flex: 1 1 0;
     min-height: 0;
+    /* 12/6 사냥터 창이 1180px로 넓어져 트리 칸(약 850px) 가운데 440px만 쓰고 양옆이 비었다 → 넓게 */
+    max-width: 640px;
     aspect-ratio: auto;
     container-type: size;
+  }
+
+  /* 초월 수련 열 이름도 트리와 같은 너비 */
+  .treeCol > .tCols {
+    max-width: 640px;
   }
 
   .detail {

@@ -1,4 +1,4 @@
-import { CHAMP_BOARDS, CHAMP_HAT, itemById, PERMANENT_UNTIL, type ChampBoard } from "@tomb/protocol";
+import { CHAMP_BOARDS, CHAMP_HAT, itemById, PERMANENT_UNTIL, RACE_AURA, raceAuraIds, RACE_AURA_IDS, type ChampBoard, type RaceKind } from "@tomb/protocol";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { env } from "@/lib/env";
@@ -10,6 +10,7 @@ import { kstDay, kstWeek, weekOfDay } from "@/lib/store/accounts";
 import { weekStartMs } from "@/lib/store/champ";
 import { readBody } from "@/lib/validate";
 import { prevWeek, settleChamps } from "@/lib/weeklyChamp";
+import { lendRaceAura } from "@/lib/raceAura";
 
 const DevSchema = z.discriminatedUnion("action", [
   // 그 주 랭킹에 기록 남기기 (기본: 나). value = 포인트 P · 처치 수 · 크기 cm×10
@@ -24,6 +25,8 @@ const DevSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("bot"), name: z.string().min(1).max(12), color: z.string(), body: z.string().optional(), look: z.array(z.string()).max(7).default([]) }),
   // 지난 주 1위 정리·지급 (weeksAgo = 몇 주 전, 기능을 연 주보다 이른 개발 날짜에서도)
   z.object({ action: z.literal("settle"), weeksAgo: z.number().int().min(1).max(4).default(1) }),
+  // 12/5 나에게 레이스 오라 하나 빌려 주기 (ms 뒤 끝 — 대여가 끝나면 칸이 비는지 보려고). 실제 지급과 같은 길 (lib/raceAura)
+  z.object({ action: z.literal("lend"), itemId: z.string().refine((id) => RACE_AURA_IDS.includes(id), "레이스 오라가 아니에요."), ms: z.number().int().min(5_000).max(14 * 86_400_000) }),
 ]);
 
 /**
@@ -40,6 +43,11 @@ export const POST = handler(async (req) => {
     let week = kstWeek(now);
     for (let i = 0; i < body.weeksAgo; i++) week = prevWeek(week);
     return json(await settleChamps(week, now, { minWeek: "0" }));
+  }
+  if (body.action === "lend") {
+    const race = (Object.keys(RACE_AURA) as RaceKind[]).find((r) => raceAuraIds(r).includes(body.itemId))!;
+    await lendRaceAura(visitorId, race, body.itemId, now + body.ms, now);
+    return json({ ok: true, race, until: now + body.ms });
   }
   if (body.action === "bot") {
     const id = nanoid(21);

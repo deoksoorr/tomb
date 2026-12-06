@@ -191,6 +191,26 @@
   color: var(--tone);
 }
 
+/* 12/5 레이스 1위 자격 한 줄 (혜택 칸 맨 위): 배지 + 끝나는 때 */
+.champLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-family: var(--font-small);
+  font-size: 11px;
+}
+
+.champBadge {
+  padding: 1px 6px;
+  border: 1px solid #ffd36a;
+  color: #ffe27a;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .perksEmpty {
   color: var(--faint);
   font-family: var(--font-small);

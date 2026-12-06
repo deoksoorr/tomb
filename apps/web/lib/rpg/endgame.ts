@@ -14,13 +14,21 @@ const DAY_MS = 86_400_000;
 export const TRANSCEND_MAX = 50;
 // 11/15: 하루 판 수 제한을 없애면서 곡선을 리니지처럼 가파르게 (사용자 요청 "레벨업을 리니지급으로").
 // 처음 잡은 2만 시작은 너무 길어 절반으로: 하루 4시간쯤(초월 EXP 약 5만) 하는 사람 기준 ★60 약 3일 · ★75 약 4주 · ★90 약 5달 · ★100 약 1년 3달
-const T_BASE = 10_000;
-const T_GROWTH = 1.12;
+// 12/6 운영자 확정: ★51~★90(t < 40)은 5천 × 1.07^t로 완만하게, ★91~★100(t ≥ 40)은 예전 곡선(1만 × 1.12^t) 그대로 빡세게.
+// 누적: ★60 약 6.9만 · ★70 약 20만 · ★80 약 47만 · ★90 약 100만 · ★95 약 691만 · ★100 약 1,733만 (예전 ★90 약 767만 · ★100 약 2,400만)
+const T_BASE = 5_000;
+const T_GROWTH = 1.07;
+/** ★91(t = 40)부터는 예전 곡선 그대로 (12/6) */
+export const T_STEEP_FROM = 40;
+const T_BASE_V1 = 10_000;
+const T_GROWTH_V1 = 1.12;
+const tStepV1 = (t: number) => Math.round(T_BASE_V1 * T_GROWTH_V1 ** t);
 
-/** 초월 t → t+1에 필요한 초월 EXP. ★51(0→1): 10,000 · ★100(49→50): 약 258만 · 합계 약 2,400만 (최대면 Infinity) */
+/** 초월 t → t+1에 필요한 초월 EXP. ★51(0→1): 5,000 · ★90(39→40): 약 7만 · ★91(40→41): 약 93만 · ★100(49→50): 약 258만 (최대면 Infinity) */
 export function tExpToNext(t: number): number {
   if (t >= TRANSCEND_MAX) return Infinity;
-  return Math.round(T_BASE * T_GROWTH ** Math.max(0, Math.floor(t)));
+  const i = Math.max(0, Math.floor(t));
+  return i >= T_STEEP_FROM ? tStepV1(i) : Math.round(T_BASE * T_GROWTH ** i);
 }
 
 /**
@@ -45,6 +53,40 @@ export function applyTranscend(t: number, tExp: number, gained: number): { tLeve
   if (lv >= TRANSCEND_MAX) e = 0;
   return { tLevel: lv, tExp: e, levelsGained: lv - t, statPoints: transcendStatPoints(lv) - transcendStatPoints(t) };
 }
+
+/** 12/6 초월 곡선 판 번호 (2 = ★90까지 5천 × 1.07^t). 저장값에 없거나 1이면 옛 곡선(1만 × 1.12^t)으로 모은 값 → 읽을 때 한 번 새 곡선으로 옮긴다 (character.migrateTCurve) */
+export const T_CURVE = 2;
+
+/** 옛 곡선(1판, T_BASE 1만)으로 tLevel·tExp까지 모은 초월 EXP 총량 */
+export function tExpTotalV1(t: number, tExp: number): number {
+  let sum = Math.max(0, Math.floor(tExp));
+  for (let i = 0; i < Math.min(TRANSCEND_MAX, Math.max(0, Math.floor(t))); i++) sum += tStepV1(i);
+  return sum;
+}
+
+/** 옛 곡선 tLevel·tExp → 같은 총량의 새 곡선 tLevel·tExp (최대 ★100, 새 레벨은 옛 레벨보다 낮아지지 않는다) */
+export function tCurveV1toV2(t: number, tExp: number): { tLevel: number; tExp: number } {
+  const r = applyTranscend(0, 0, tExpTotalV1(t, tExp));
+  return { tLevel: r.tLevel, tExp: r.tExp };
+}
+
+/**
+ * 12/6 새 곡선 초월 레벨 t(EXP 0)가 옛 곡선으로 치면 몇 레벨인가 (소수 — 같은 초월 EXP 총량 기준). 옛 레벨로 정한 기준(야근 빌딩 적정 층)을
+ * 같은 사람이 같은 대접을 받게 옮길 때 쓴다. 예) 새 ★73 ≈ 옛 ★62.66 · 새 ★90 ≈ 옛 ★72.6 · 새 ★100 ≈ 옛 ★97.1
+ */
+const T_V1_EQUIV: readonly number[] = (() => {
+  const out: number[] = [];
+  let total = 0;
+  for (let t = 0; t <= TRANSCEND_MAX; t++) {
+    let x = total;
+    let lv = 0;
+    while (lv < TRANSCEND_MAX && x >= tStepV1(lv)) x -= tStepV1(lv++);
+    out.push(lv >= TRANSCEND_MAX ? TRANSCEND_MAX : lv + x / tStepV1(lv));
+    if (t < TRANSCEND_MAX) total += tExpToNext(t);
+  }
+  return out;
+})();
+export const tLevelV1Equiv = (t: number) => T_V1_EQUIV[Math.max(0, Math.min(TRANSCEND_MAX, Math.floor(t)))];
 
 /** ★표시 (t = 1 → ★51). 초월 전이면 "" */
 export const starLabel = (t: number) => (t > 0 ? `★${50 + t}` : "");

@@ -9,8 +9,15 @@ import type { WeaponStyleId } from "./weapons";
 // 상점 장비 강화(+1~+5)는 장착 칸에 "w_stamp+3"처럼 붙는다 (원본은 캐릭터 enh).
 // 이 파일은 catalog를 타입으로만 본다 (catalog.gearById가 이 파일을 부른다 — 순환 없이).
 
-export const SG_SETS = ["overtime", "approval", "meeting", "trip"] as const;
+// 12/5 달물결 심해 2단계: 5번째 「심해 출장 패키지」(deep, 순번 4) — 심해 잠수·결재권자에서만 대리급으로 나온다 (lib/deep/diveGear).
+//  세트 효과는 심해 구역 안에서만 (lib/deep/diveGear deepSetFx) — 야근 빌딩·일반 사냥터의 2·4·5세트 효과(activeSets)에는 들어가지 않는다.
+//  기본 능력치·랜덤 옵션·강화·승계·옵션 다시 굴리기·분해는 다른 세트와 같다. 야근 빌딩 상자·바꾸기로 받는 세트는 SG_TOWER_SETS 넷뿐
+export const SG_SETS = ["overtime", "approval", "meeting", "trip", "deep"] as const;
 export type SgSet = (typeof SG_SETS)[number];
+/** 야근 빌딩 상자·바꾸기(교환)·2·4·5세트 효과가 있는 세트 (심해 출장 패키지 빼고) */
+export const SG_TOWER_SETS = ["overtime", "approval", "meeting", "trip"] as const;
+export type SgTowerSet = (typeof SG_TOWER_SETS)[number];
+export const isTowerSet = (s: SgSet): s is SgTowerSet => s !== "deep";
 export const SG_PIECES = ["weapon", "armor", "head", "acc1", "acc2"] as const;
 export type SgPiece = (typeof SG_PIECES)[number];
 export type SgGrade = 0 | 1 | 2 | 3;
@@ -52,6 +59,12 @@ export type SgSetInfo = {
   desc: Record<SgPiece, string>;
   two: string;
   four: string;
+  /** 12/5 부위 수마다 효과 (심해 출장 패키지 — 2·3·4·5부위, 심해 구역 안에서만). 있으면 two·four 대신 이것을 보여 준다 */
+  fx?: readonly (readonly [number, string])[];
+  /** 효과가 켜지는 곳 (심해 출장 패키지 「심해 구역 안에서만」) */
+  only?: string;
+  /** 12/6 연계 효과 (심해 출장 패키지 — 야근 빌딩·일반 사냥터에서 켜진다, 숫자는 DEEP_LINK) */
+  link?: readonly (readonly [number, string])[];
 };
 
 export const SG_SET_INFO: Record<SgSet, SgSetInfo> = {
@@ -147,7 +160,54 @@ export const SG_SET_INFO: Record<SgSet, SgSetInfo> = {
     two: "이동 속도 +8%",
     four: "3초 동안 피해를 받지 않으면 다음 기본 공격 피해 +40%",
   },
+  // 12/5 달물결 심해 잠수 장비 (시안 gear_icons·gear_setcard 문구 그대로). 효과 숫자는 lib/deep/diveGear DEEP_SET_FX
+  deep: {
+    name: "심해 출장 패키지",
+    short: "심해",
+    style: "thrust",
+    styles: "찌르기·던지기",
+    color: "#3aa8b8",
+    pieces: {
+      weapon: "결재용 작살",
+      armor: "달물결 상사 잠수복",
+      head: "놋쇠 잠수모",
+      acc1: "출장용 산소통",
+      acc2: "야근 수심계",
+    },
+    desc: {
+      weapon: "「이 건, 오늘 안에 꽂아 주세요.」",
+      armor: "가슴에 회사 로고. 퇴사해도 반납 안 함.",
+      head: "창이 둥글어서 상사 얼굴이 안 보여요.",
+      acc1: "출장비 영수증이 붙어 있어요.",
+      acc2: "바늘이 늘 빨간 칸(야근)을 가리켜요.",
+    },
+    two: "시작 산소 +15 (심해 구역 안에서만)",
+    four: "수압 피해 −20% (심해 구역 안에서만)",
+    fx: [
+      [2, "시작 산소 +15"],
+      [3, "산호 미로 물살에 밀리는 힘 −50%"],
+      [4, "수압 피해 −20%"],
+      [5, "심해 잠수 [올라가기] 10초 → 6초, 산소 0일 때 가방 70% 남김"],
+    ],
+    only: "심해 구역 안에서만",
+    // 12/6 운영자 「야근 빌딩·일반 사냥터에서 켜지는 연계 효과」
+    link: [
+      [2, "야근 빌딩 층 제한 시간 +3초"],
+      [4, "우두머리 피해 +5%"],
+      [5, "야근 빌딩 층마다 「심해 수압」 보호막 한 번 (최대 HP 10%)"],
+    ],
+  },
 };
+
+/**
+ * 12/6 심해 출장 패키지 연계 효과 (야근 빌딩·일반 사냥터 — 심해 안 효과 lib/deep/diveGear deepSetFx와 따로, 같이 켜진다):
+ *  2부위 야근 빌딩 층 제한 시간 +3초 · 4부위 우두머리 피해 +5% (sgCombat bossDmg — 어디서나) · 5부위 야근 빌딩 층마다 보호막 한 번 (최대 HP 10%)
+ */
+export const DEEP_LINK = { towerSec: 3, bossDmg: 0.05, wardPct: 0.1 } as const;
+export function deepLinkFx(equip: Partial<Record<GearSlot, string | null>>): { towerSec: number; bossDmg: number; wardPct: number } {
+  const n = activeSets(equip).counts.deep;
+  return { towerSec: n >= 2 ? DEEP_LINK.towerSec : 0, bossDmg: n >= 4 ? DEEP_LINK.bossDmg : 0, wardPct: n >= 5 ? DEEP_LINK.wardPct : 0 };
+}
 
 /**
  * 기본 능력치 (직급 배율 전) = 지금 상점 최고 장비 그대로 (lib/rpg/setGear.test.ts가 catalog와 맞는지 본다).
@@ -158,6 +218,7 @@ const BASE_WEAPON: Record<SgSet, Bonus> = {
   approval: { atk: 118, dex: 4, crit: 4 },
   meeting: { atk: 118, int: 4, sp: 40 },
   trip: { atk: 118, hit: 12, crit: 4 },
+  deep: { atk: 118, dex: 4, crit: 4 },
 };
 /** 마감 주간 방호복 · 연차 쓴 날의 후광 · 성과급 봉투 */
 export const SG_BASE: Record<Exclude<GearKind, "weapon">, Bonus> = {
@@ -296,8 +357,8 @@ export type SgItem = {
   f: number;
 };
 
-const CODE_RE = /^s([0-3])([0-4])([0-3])\.([0-9a-z]{1,7})\.(\d{1,2})\.((?:[a-z]\d{1,2}){0,4})(?:!([1-4]))?\.(\d{1,3})\.(\d{1,2})$/;
-const SPEC_RE = /^s([0-3])([0-4])([0-3])\.((?:[a-z]\d{1,2}){0,4})(?:!([1-4]))?$/;
+const CODE_RE = /^s([0-4])([0-4])([0-3])\.([0-9a-z]{1,7})\.(\d{1,2})\.((?:[a-z]\d{1,2}){0,4})(?:!([1-4]))?\.(\d{1,3})\.(\d{1,2})$/;
+const SPEC_RE = /^s([0-4])([0-4])([0-3])\.((?:[a-z]\d{1,2}){0,4})(?:!([1-4]))?$/;
 const OPT_RE = /([a-z])(\d{1,2})/g;
 
 /** 세트 장비 코드처럼 생겼나 (상점 장비 id는 "w_…"처럼 둘째 글자가 _) */
@@ -378,7 +439,7 @@ export const sgArt = (s: number, p: number, g: number): IconArt => ({
 });
 /** 아이콘 shape → [세트, 부위, 직급] (세트 장비가 아니면 null) */
 export function sgArtOf(shape: string): [SgSet, SgPiece, SgGrade] | null {
-  const m = /^sg:([0-3])([0-4])([0-3])$/.exec(shape);
+  const m = /^sg:([0-4])([0-4])([0-3])$/.exec(shape);
   return m ? [SG_SETS[Number(m[1])], SG_PIECES[Number(m[2])], Number(m[3]) as SgGrade] : null;
 }
 
@@ -493,7 +554,7 @@ export function equippedSg(equip: Equip): SgItem[] {
 
 /** 세트마다 낀 부위 수 (같은 부위를 두 개 껴도 하나 — 장신구 두 칸은 서로 다른 장신구여야 4세트가 된다) */
 export function setCounts(items: readonly SgItem[]): Record<SgSet, number> {
-  const out = { overtime: 0, approval: 0, meeting: 0, trip: 0 } as Record<SgSet, number>;
+  const out = { overtime: 0, approval: 0, meeting: 0, trip: 0, deep: 0 } as Record<SgSet, number>;
   const seen = new Set<string>();
   for (const it of items) {
     const k = `${it.s}${it.p}`;
@@ -504,18 +565,19 @@ export function setCounts(items: readonly SgItem[]): Record<SgSet, number> {
   return out;
 }
 
-/** 2세트·4세트가 붙은 세트 · 11/19 다섯 부위를 다 낀 세트 (숨겨진 5세트 효과 — SG_EGG) */
+/** 2세트·4세트가 붙은 세트 · 11/19 다섯 부위를 다 낀 세트 (숨겨진 5세트 효과 — SG_EGG).
+ * 12/5 심해 출장 패키지는 세는 것(counts)만 — 효과는 심해 구역 안에서만이라 여기 two·four·five에는 넣지 않는다 (lib/deep/diveGear deepSetFx) */
 export function activeSets(equip: Equip): {
-  two: SgSet[];
-  four: SgSet[];
-  five: SgSet[];
+  two: SgTowerSet[];
+  four: SgTowerSet[];
+  five: SgTowerSet[];
   counts: Record<SgSet, number>;
 } {
   const counts = setCounts(equippedSg(equip));
   return {
-    two: SG_SETS.filter((s) => counts[s] >= 2),
-    four: SG_SETS.filter((s) => counts[s] >= 4),
-    five: SG_SETS.filter((s) => counts[s] >= SG_PIECES.length),
+    two: SG_TOWER_SETS.filter((s) => counts[s] >= 2),
+    four: SG_TOWER_SETS.filter((s) => counts[s] >= 4),
+    five: SG_TOWER_SETS.filter((s) => counts[s] >= SG_PIECES.length),
     counts,
   };
 }
@@ -525,7 +587,7 @@ export function activeSets(equip: Equip): {
 // 발견(캐릭터 sgEgg 비트 — 서버가 지금 낀 장비로 확인해 저장)하면 그 뒤로 이름·설명이 보인다. 게임 쪽은 game/rpg/setEggRun
 
 /** 발견 비트 (야근 1 · 결재 2 · 회의 4 · 출장 8 — sgDone과 같은 순서) */
-export const SG_EGG_BIT: Record<SgSet, number> = { overtime: 1, approval: 2, meeting: 4, trip: 8 };
+export const SG_EGG_BIT: Record<SgSet, number> = { overtime: 1, approval: 2, meeting: 4, trip: 8, deep: 0 };
 export const SG_EGG_ALL = 15;
 export type SgEggInfo = {
   name: string;
@@ -534,6 +596,7 @@ export type SgEggInfo = {
   /** 발견 알림 한 줄 */
   line: string;
 };
+// 12/5 심해 출장 패키지는 숨겨진 효과가 없다 (5부위 효과는 처음부터 보이는 심해 구역 효과 — SG_SET_INFO.deep.fx). 비트 0이라 발견되지 않는다
 export const SG_EGG: Record<SgSet, SgEggInfo> = {
   overtime: {
     name: "칼퇴 본능",
@@ -555,6 +618,11 @@ export const SG_EGG: Record<SgSet, SgEggInfo> = {
     desc: "걸은 거리가 발밑 마일리지로 쌓이고, 가득 차면 다음 기본 공격 피해 +30% 한 번",
     line: "마일리지가 가득 찼어요, 다음 공격 +30%",
   },
+  deep: {
+    name: "심해 5부위",
+    desc: "심해 잠수 [올라가기] 10초 → 6초, 산소 0일 때 가방 70% 남김 (심해 구역 안에서만)",
+    line: "",
+  },
 };
 /** 5세트 숫자 (게임 setEggRun · 서버 sgCombatPower가 같은 값을 쓴다) */
 export const SG_EGG_FX = {
@@ -575,11 +643,11 @@ export const SG_EGG_FX = {
   tripHit: 0.3,
 } as const;
 /** 발견했나 */
-export const eggKnown = (bits: number | undefined, set: SgSet): boolean => ((bits ?? 0) & SG_EGG_BIT[set]) !== 0;
+export const eggKnown = (bits: number | undefined, set: SgSet): boolean => SG_EGG_BIT[set] !== 0 && ((bits ?? 0) & SG_EGG_BIT[set]) !== 0;
 /** 발견 저장 (서버): 지금 그 세트 다섯 부위를 다 끼고 있을 때만 비트를 켠다. 아니면 그대로 */
 export function discoverEgg(bits: number | undefined, set: SgSet, equip: Equip): number {
   const b = (bits ?? 0) & SG_EGG_ALL;
-  return activeSets(equip).five.includes(set) ? b | SG_EGG_BIT[set] : b;
+  return isTowerSet(set) && activeSets(equip).five.includes(set) ? b | SG_EGG_BIT[set] : b;
 }
 
 /** 능력치에 바로 붙는 것 (derive가 쓴다): 비율은 0.1 = 10% */
@@ -652,7 +720,8 @@ export function sgCombat(equip: Equip): SgCombat {
   const sets = activeSets(equip);
   return {
     critDmg: o.d / 100,
-    bossDmg: o.b / 100,
+    // 12/6 심해 출장 패키지 4부위 연계: 우두머리 피해 +5%
+    bossDmg: o.b / 100 + (sets.counts.deep >= 4 ? DEEP_LINK.bossDmg : 0),
     guard: Math.min(0.4, o.r / 100),
     potion: o.p / 100,
     cdCut: Math.min(0.4, o.k / 100),

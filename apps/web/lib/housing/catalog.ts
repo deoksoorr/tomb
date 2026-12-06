@@ -16,6 +16,7 @@ import {
   type CaravanGrade,
 } from "@tomb/protocol";
 import { CAMP_EXCLUSIVE_DEFS, CX_SELLER } from "./campExclusive";
+import { AQ_DEFS, AQ_IDS, AQ_USE } from "../deep/aquaCatalog";
 
 // 하우징(개인 집) 카탈로그와 밸런스 값. 서버(검증·가격)와 클라이언트(상점·게임 그림)가 같이 쓴다.
 // 가격·점수를 바꾸면 상점 화면과 서버 검증이 함께 바뀐다. 이미 놓인 물건의 점수는 다음 저장 때 다시 계산된다.
@@ -137,11 +138,18 @@ export type FurnitureDef = {
    * 공용 가방에 남아 다른 집으로 옮기지는 못해도 되팔 수는 있다. 그림 game/housing/campExclusive/<종류>Art.ts
    */
   campOnly?: CampHomeKind;
+  /**
+   * 12/5 달물결 심해 수족관 가구 (lib/deep/aquaCatalog): 포인트가 아니라 심해 진주로 해변 「수족관 문어」에게서만 산다 (lib/deep/aquarium).
+   * 가구점 목록·일반 구매에서 빠지고, 진주로 산 것이라 되팔 수 없다 (진주는 포인트로 바뀌지 않는다). 값 = 진주 개수 (price는 0)
+   */
+  pearl?: number;
 };
 
 /** 11/20 사용자 「가구 값을 두 배 정도로 올려, 문대리도. 특별이니까」: 시즌 가구·문대리 사무실 가구 값만 표의 2배 (꾸미기 점수는 표 그대로) */
 export const SPECIAL_FURNITURE_PRICE_MUL = 2;
 
+/** 12/5 수족관 가구 집 점수 (진주 처음 값 80·200·500 ÷ 20 — 12/6 진주 값을 올려도 그대로) */
+const AQ_SCORE: Record<(typeof AQ_IDS)[number], number> = { aq_bowl: 4, aq_wall: 10, aq_big: 25 };
 export const FURNITURE: readonly FurnitureDef[] = [
   // ── 가구 ──
   { id: "desk", name: "책상", desc: "끝내지 못한 기획서가 올려져 있다. 앉으면 타닥타닥 자판 소리.", category: "furniture", price: 120, score: 6, w: 2, h: 1, turn: true, use: "앉아서 일하기" },
@@ -244,6 +252,11 @@ export const FURNITURE: readonly FurnitureDef[] = [
   { id: "life_ring", name: "구명 튜브", desc: "말뚝에 걸어 둔 빨강·하양 구명 튜브.", category: "sea", price: 120, score: 6, w: 1, h: 1, spin: true, use: "구명 튜브 끼기" },
   { id: "sea_lantern", name: "뱃등", desc: "고깃배에서 쓰던 놋쇠 등. 밤바다처럼 은은하다.", category: "sea", price: 200, score: 10, w: 1, h: 1, spin: true, light: { color: 0xffd08a, r: 28 }, use: "불 켜기·끄기" },
   { id: "ship_wheel", name: "조타륜", desc: "낡은 배에서 떼어 온 나무 키. 돌리면 어디든 갈 것 같다.", category: "sea", price: 260, score: 13, w: 1, h: 1, spin: true, use: "키 돌리기" },
+  // 12/5 달물결 심해 수족관 가구 3종 (해변 「수족관 문어」에게 진주로만 — pearl). 집 점수는 처음 값(진주 80·200·500 ÷ 20) 그대로 — 12/6 진주 값만 올렸다. 그림 game/housing/aquariumArt.ts, 네 방향, 안에서 미니어처가 헤엄친다
+  ...AQ_IDS.map((id): FurnitureDef => {
+    const a = AQ_DEFS[id];
+    return { id, name: a.name, desc: a.desc, category: "sea", price: 0, score: AQ_SCORE[id], w: a.w, h: a.h, spin: true, use: AQ_USE, pearl: a.pearls, light: { color: 0x4ab8e0, r: 14 + a.minis * 4 } };
+  }),
   // ── 11/19 시즌 가구 (가구 보따리상 한정 — seasonWeek). 그림 game/housing/seasonFurnitureArt.ts, 러그만 빼고 모두 네 방향 ──
   ...season("w1", [
     ["winter_stove", "무쇠 난로", "연통 달린 까만 난로예요. 위에서 주전자가 보글보글 끓어요.", 360, 18, 1, 1, "불 켜기·끄기", { color: 0xffa050, r: 30 }],
@@ -419,8 +432,8 @@ export const skinName = (id: string): string =>
  * 11/20 판매처가 따로 있는 전용·기간 한정 가구인지: 유령선 한정(ghost)·가구 보따리상 시즌 가구(seasonWeek)·
  * 분양사 보리 품종 가구(petShop)·보리만 파는 강아지·고양이 가구(boriOnly)·총무팀 문대리 사무실 가구(officeShop). 유령선 주간 할인 후보 등 「아무 가구나」 고르는 곳에서 뺀다
  */
-export const isExclusiveFurniture = (f: Pick<FurnitureDef, "ghost" | "seasonWeek" | "petShop" | "boriOnly" | "officeShop" | "fixture" | "campOnly">): boolean =>
-  !!(f.ghost || f.seasonWeek || f.petShop || f.boriOnly || f.officeShop || f.fixture || f.campOnly);
+export const isExclusiveFurniture = (f: Pick<FurnitureDef, "ghost" | "seasonWeek" | "petShop" | "boriOnly" | "officeShop" | "fixture" | "campOnly" | "pearl">): boolean =>
+  !!(f.ghost || f.seasonWeek || f.petShop || f.boriOnly || f.officeShop || f.fixture || f.campOnly || f.pearl);
 
 /** 11/27 그 종류 집 전용 물건 ids (판매 창 순서: 가구 → 바닥 → 벽지) */
 export const CAMP_ONLY_IDS: Record<CampHomeKind, readonly string[]> = {
@@ -512,6 +525,8 @@ export const HOUSE_TITLES: readonly HouseTitle[] = [
   { min: 150, name: "정갈한 정원", desc: "손길이 닿은 티가 나는 곳" },
   { min: 400, name: "소문난 별장", desc: "지나가던 유령도 들르는 곳" },
   { min: 900, name: "전설의 명당", desc: "마을 사람들이 입을 모아 말하는 곳" },
+  // 12/5 칭호 개편 v2: 900점 위 한 단계 (칭호 t_house2500 — 전설)
+  { min: 2500, name: "동네 랜드마크 집주인", desc: "길을 물으면 다들 이 집을 기준으로 알려 주는 곳" },
 ];
 
 export function houseTitle(score: number): HouseTitle {

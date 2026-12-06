@@ -135,7 +135,7 @@ async function preview(s: RunStartResponse, chests: number[], pity: number, sup 
 describe("우두머리 상자: 세트 장비·재료·꾸미기", () => {
   it("11/27 적정 층보다 10층 넘게 낮은 층(포인트 없는 층)은 상자도 없다 — 서버 정산 = 게임이 여는 층 (판 시작 때 초월 레벨)", async () => {
     const st = cpFrom(TOWER_CHEST_FROM);
-    const t = 40; // ★90 → 70층부터 포인트·상자
+    const t = 45; // ★95 → 69층부터 포인트·상자 (12/6 곡선)
     const v = await newVisitor({ level: 50, fBest: st + 40, tLevel: t });
     const s = await begin(v, st);
     const r = await end(v, s, 30);

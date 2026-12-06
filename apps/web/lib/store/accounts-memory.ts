@@ -230,11 +230,14 @@ export class MemoryAccounts implements AccountStore {
    * pack 칸이 이미 차 있으면 벗어 둔 꾸미기(stash)로 — 남은 시간은 그대로, 등 칸에 입은 것은 건드리지 않는다
    */
   private fixSlots(a: Acct): void {
-    const back = a.look.get("back");
-    if (!back || itemById(back.itemId)?.slot !== "pack") return;
-    a.look.delete("back");
-    if (!a.look.has("pack")) a.look.set("pack", back);
-    else this.stashOf(a).set(back.itemId, Math.max(back.until, this.stashOf(a).get(back.itemId) ?? 0));
+    // 12/5 예전 aura 칸에 입혀 둔 회장님 독대 오라 → 레이스 오라(raceAura) 칸 (accounts-redis.ts MOVED_SLOTS와 같은 규칙)
+    for (const [from, to] of [["back", "pack"], ["aura", "raceAura"]] as const) {
+      const old = a.look.get(from);
+      if (!old || itemById(old.itemId)?.slot !== to) continue;
+      a.look.delete(from);
+      if (!a.look.has(to)) a.look.set(to, old);
+      else this.stashOf(a).set(old.itemId, Math.max(old.until, this.stashOf(a).get(old.itemId) ?? 0));
+    }
   }
 
   /** 만료된 착용품·벗어 둔 꾸미기를 지운다 (옷·등 칸 옮기기도) */

@@ -23,6 +23,10 @@ export class GlyphAtlas {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly scratch: CanvasRenderingContext2D;
   private readonly chars: Record<number, CharData> = {};
+  /** 12/5 글자마다 잉크(외곽선 포함) 위·아래 줄 (글자 칸 기준) */
+  private readonly inkRows: Record<number, readonly [number, number]> = {};
+  /** 12/5 글자마다 픽셀 무늬 (0 빈칸 · 1 외곽선 · 2 글자) — 칭호 판 v2가 판 텍스처에 글자를 같이 굽는다 (lib/titlePlate drawTextLayer) */
+  private readonly masks: Record<number, { mask: Uint8Array; w: number; h: number; adv: number }> = {};
   private readonly font: string;
   private readonly ascent: number;
   private readonly cellH: number;
@@ -31,6 +35,38 @@ export class GlyphAtlas {
    * 이름표 위에 칭호·배지를 쌓을 때 "보이는 글자" 사이 간격을 맞추는 데 쓴다
    */
   readonly inkPad: { top: number; bottom: number };
+  /**
+   * 12/5 이 줄 글자 잉크(외곽선 포함)의 위·아래 줄 (BitmapText 윗변 기준 px, 배율 1 — 화면에서 잰 값과 같다: 글자 칸 줄 그대로).
+   * 칭호 판(TitleView v2)의 가운데를 시안처럼 (i0 + i1) // 2 줄에 맞춘다. 그릴 잉크가 없으면 inkPad로 어림
+   */
+  /**
+   * 12/5 글자들의 픽셀 무늬 (칭호 판에 글자를 같이 굽는다). penX = 무늬 안에서 글자를 그리기 시작한 x (진행 폭은 adv).
+   * 띄어쓰기처럼 그림이 없는 글자는 빈 무늬
+   */
+  glyphMasks(text: string): { mask: Uint8Array; w: number; h: number; adv: number; penX: number }[] {
+    this.ensure(text);
+    const out: { mask: Uint8Array; w: number; h: number; adv: number; penX: number }[] = [];
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      const m = this.masks[code];
+      if (m) out.push({ ...m, penX: PAD + 1 });
+      else out.push({ mask: new Uint8Array(0), w: 0, h: 0, adv: this.chars[code]?.xAdvance ?? 0, penX: 0 });
+    }
+    return out;
+  }
+
+  inkSpan(text: string): readonly [number, number] {
+    this.ensure(text);
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (let i = 0; i < text.length; i++) {
+      const r = this.inkRows[text.charCodeAt(i)];
+      if (!r) continue;
+      if (r[0] < top) top = r[0];
+      if (r[1] > bottom) bottom = r[1];
+    }
+    return top <= bottom ? [top, bottom] : [this.inkPad.top, this.cellH - 1 - this.inkPad.bottom];
+  }
   private cx = 0;
   private cy = 0;
   private full = false;
@@ -145,6 +181,19 @@ export class GlyphAtlas {
       }
     }
     this.ctx.putImageData(out, this.cx, this.cy);
+    let i0 = -1;
+    let i1 = -1;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        if (d[(y * w + x) * 4 + 3] > 0) {
+          if (i0 < 0) i0 = y;
+          i1 = y;
+          break;
+        }
+    if (i0 >= 0) this.inkRows[code] = [i0, i1];
+    const mask = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) mask[i] = d[i * 4 + 3] === 255 ? 2 : d[i * 4 + 3] > 0 ? 1 : 0;
+    this.masks[code] = { mask, w, h, adv };
     this.chars[code] = this.charData(this.cx, this.cy, w, h, adv);
     this.cx += w + 1;
     return true;

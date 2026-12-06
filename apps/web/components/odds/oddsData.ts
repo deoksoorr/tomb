@@ -10,7 +10,7 @@ import { DIFFICULTIES, DIFFS, POTIONS } from "@/lib/rpg/catalog";
 import { ampNeed, ENH_AMP_MUL, ENHANCE_TABLE, enhanceRate, inheritTo, pityOf } from "@/lib/rpg/enhance";
 import { HUNT_DROP_ROLLS, KILLS_PER_DROP_ROLL } from "@/lib/rpg/rewards";
 import { METEOR_DAY_ROLLS, METEOR_LEGEND_P, METEOR_P, METEOR_PITY } from "@/lib/rpg/meteorDrop";
-import { SG_GRADE_NAMES, SG_LEGEND_CHANCE, SG_PIECE_LABEL, SG_PIECES, SG_SETS } from "@/lib/rpg/setGear";
+import { SG_GRADE_NAMES, SG_LEGEND_CHANCE, SG_PIECE_LABEL, SG_PIECES, SG_TOWER_SETS } from "@/lib/rpg/setGear";
 import { CHEST_COSMETIC_CHANCE, chestDocs, chestSeals, COS_DAYS, COS_TIER_NAMES, cosTierWeights, SG_CHEST_CHANCE, SG_GRADE_ODDS, SG_PIECE_WEIGHTS, sgGradeBands, type SgGradeWeights } from "@/lib/rpg/setGearRoll";
 import { isChestFloor, NO_POTION_FROM, TOWER_BOSS_EVERY, TOWER_CHEST_FROM } from "@/lib/rpg/tower";
 import { FEATHER_CHANCE, RED_FEATHER_SHARE } from "@/lib/sea/gull";
@@ -126,7 +126,7 @@ export function pieceRows(): string[][] {
   for (const p of SG_PIECES) by.set(SG_PIECE_LABEL[p], (by.get(SG_PIECE_LABEL[p]) ?? 0) + SG_PIECE_WEIGHTS[p]);
   return [...by].map(([name, w]) => [name, pct(w / total)]);
 }
-export const setShare = () => pct(1 / SG_SETS.length);
+export const setShare = () => pct(1 / SG_TOWER_SETS.length);
 export const legendOption = () => ({ grade: SG_GRADE_NAMES[3], chance: pct(SG_LEGEND_CHANCE) });
 
 /** 꾸미기 등급 비율 (층 구간마다 바뀌는 곳에서 끊는다 — 11/27 직급 표처럼 실제 상자 층으로: 55~100층 …) */

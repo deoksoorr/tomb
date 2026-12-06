@@ -56,6 +56,8 @@ export type LootHost = {
   shake(ms: number, k: number): void;
   /** 주웠을 때 떠오르는 글자 */
   float(x: number, y: number, text: string, color: string): void;
+  /** 12/5 줍는 반경 배율 (동료 물고기 「결재 서류 정어리」 1.2 — lib/deep/mates). 없으면 1 */
+  pickMul?: number;
 };
 
 type Slot = {
@@ -287,7 +289,7 @@ export class LootLayer {
       if (it.state === "ground") {
         this.idle(it, now);
         const shown = now - it.landedAt >= SHOW_MS + it.look.tier * SHOW_PER_TIER_MS;
-        const near = shown && Math.hypot(tgt.x - it.x, tgt.y + 6 - it.y) < PICK_R;
+        const near = shown && Math.hypot(tgt.x - it.x, tgt.y + 6 - it.y) < PICK_R * (this.host.pickMul ?? 1);
         const wait = it.rush ? 0 : this.frozen ? AUTO_FROZEN_MS : AUTO_MS;
         if (near || now - it.landedAt >= wait) {
           it.state = "pull";

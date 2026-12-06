@@ -226,8 +226,10 @@ const MAP_RETRIES = 2;
  * 두 번째 요청이 1초 안에 가 서버가 버리고 4초 뒤 다시 보낼 때까지 맵이 어긋났다 → 그만큼 기다렸다 보낸다 (그동안 위치도 보내지 않는다)
  */
 const MAP_GAP_MS = 1_100;
+/** 12/5 화면 꺼짐·켜짐(dim) 알림 최소 간격 (서버 DIM_INTERVAL_MS 0.5초 + 여유) */
+const DIM_GAP_MS = 1_000;
 /** 맵을 옮기는 중에 버리는 옛 맵 소식 (사람·자리·몸짓·말풍선). 11/19 goblinCaught, 11/26 goblin·goblinMap·goblinGone은 채널 모두에게 오는 소식이라 버리지 않는다 */
-const OLD_MAP_EVENTS = new Set(["join", "leave", "seat", "emote", "graveEvent", "look", "act", "say", "emo", "chat", "mood", "ride", "rod", "away", "firework", "peers", "chatLog", "bbq", "cook", "snowman", "snowmanGone", "snowHold", "snowStack", "snowStackGone", "snowball", "snowHit", "tpFx", "raftOut", "rafts"]);
+const OLD_MAP_EVENTS = new Set(["join", "leave", "seat", "emote", "graveEvent", "look", "act", "say", "emo", "chat", "mood", "ride", "rod", "away", "firework", "peers", "chatLog", "bbq", "cook", "snowman", "snowmanGone", "snowHold", "snowStack", "snowStackGone", "snowball", "snowHit", "dim", "tpFx", "raftOut", "rafts"]);
 
 /** 11/26 끝난 황금 고블린: caught = 누가 잡았다 (mine = 나), 아니면 아무도 못 잡고 사라졌다 */
 export type GoblinEnd = { id: string; caught: boolean; name?: string; points?: number; mine?: boolean };
@@ -317,6 +319,12 @@ export class RealtimeClient {
   private hidden = false;
   /** 휴식 중 (다른 창을 보는 중이라 게임 루프를 재움 — game/backgroundLoop). 탭 숨김과 똑같이 다룬다 */
   private resting = false;
+  /** 12/5 서버가 아는 내 화면 꺼짐 (null = 모름 — 유예 안에 자리를 되찾았다) · 마지막으로 보낸 시각 · 간격 때문에 미룬 알림 */
+  private dimSent: boolean | null = false;
+  private dimAt = -Infinity;
+  private dimTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 12/5 같은 맵에서 화면이 꺼진 사람 (눈싸움 맞음을 내 화면이 대신 판정한다 — PeerInfo.dim·dim 소식) */
+  private readonly dimSids = new Set<Sid>();
   /** tp = 11/20 운영자 순간이동 (warp 대신 tp로 보낸다 — 서버가 운영자 연결만 받는다) */
   private pendingWarp: { x: number; y: number; tp?: { sid: number; m: MapId } } | null = null;
   private readonly joinLimiter = new JoinLimiter();
@@ -726,6 +734,55 @@ export class RealtimeClient {
     return true;
   }
 
+  /** 12/5 내 공이 화면 꺼진 sid의 몸에 닿았다 (내 화면이 대신 판정 — 서버가 확인해 모두에게 snowHit). 옛 서버는 모르는 t라 버린다 */
+  snowHitFor(sid: Sid, h: number): boolean {
+    if (!this.online) return false;
+    this.send({ t: "snowHitFor", sid, h });
+    return true;
+  }
+
+  /** 12/5 같은 맵의 sid가 화면을 꺼 두었다 (탭 숨김·폰 화면 끔 — 그 사람 화면은 맞음을 판정하지 못한다) */
+  screenOff(sid: Sid): boolean {
+    return this.dimSids.size > 0 && this.dimSids.has(sid) && this.peers.has(sid);
+  }
+
+  /** 12/5 화면 꺼진 사람이 있나 (눈싸움이 매 프레임 몸 상자를 모을지) */
+  get anyScreenOff(): boolean {
+    return this.dimSids.size > 0;
+  }
+
+  /** 12/5 내 화면이 꺼져 있다 (탭 숨김·휴식 — 게임 루프가 멈춘다) */
+  get screenHidden(): boolean {
+    return this.hidden;
+  }
+
+  /** 접속자 목록에서 화면 꺼진 사람을 다시 맞춘다 */
+  private setDims(list: readonly PeerInfo[]): void {
+    this.dimSids.clear();
+    for (const p of list) if (p.dim === true && p.sid !== this.mySid) this.dimSids.add(p.sid);
+  }
+
+  /**
+   * 12/5 내 화면 꺼짐·켜짐을 서버에 알린다 (바뀌었을 때만, DIM_GAP_MS에 한 번까지 — 그 안에 또 바뀌면 간격이 지난 뒤 마지막 상태를 보낸다).
+   * 꺼진 동안은 던진 사람 화면이 내 맞음을 대신 판정한다
+   */
+  private syncDim(): void {
+    if (!this.online || this.dimTimer) return;
+    const want = this.hidden;
+    if (this.dimSent === want) return;
+    const wait = this.dimAt + DIM_GAP_MS - performance.now();
+    if (wait > 0) {
+      this.dimTimer = setTimeout(() => {
+        this.dimTimer = null;
+        this.syncDim();
+      }, wait);
+      return;
+    }
+    this.dimAt = performance.now();
+    this.dimSent = want;
+    this.send({ t: "dim", on: want });
+  }
+
   // ── 12/3 눈싸움 배틀존 (판정은 서버 — 보내는 것은 줄 서기·준비·던진 방향뿐. 접속 중이 아니면 false) ──
 
   /** 줄 서기 (게시판 둘레에서 — 서버가 내 위치를 보니 위치를 먼저 보낸다). tm = 2대2 고른 팀 (없으면 아무 팀) */
@@ -1128,11 +1185,14 @@ export class RealtimeClient {
         case "join":
           if (m.sid === this.mySid) break;
           this.peers.add(m.sid);
+          if (m.dim === true) this.dimSids.add(m.sid);
+          else this.dimSids.delete(m.sid);
           this.h.onJoin(m);
           this.emitStatus();
           break;
         case "leave":
           this.peers.delete(m.sid);
+          this.dimSids.delete(m.sid);
           this.h.onLeave(m.sid);
           this.emitStatus();
           break;
@@ -1159,6 +1219,12 @@ export class RealtimeClient {
         case "snowHit":
           if (typeof m.sid === "number" && typeof m.by === "number" && typeof m.n === "number")
             this.h.onSnowHit?.(m.sid, m.by, m.n, typeof m.h === "number" && Number.isFinite(m.h) ? Math.max(0, Math.min(SNOWBALL_HIT_H_MAX, m.h)) : undefined);
+          break;
+        case "dim":
+          if (typeof m.sid === "number" && m.sid !== this.mySid && typeof m.on === "boolean") {
+            if (m.on) this.dimSids.add(m.sid);
+            else this.dimSids.delete(m.sid);
+          }
           break;
         case "act":
           if (m.sid !== this.mySid && (ACT_KINDS as readonly string[]).includes(m.kind) && Number.isFinite(m.x) && Number.isFinite(m.y))
@@ -1293,6 +1359,7 @@ export class RealtimeClient {
           this.peers.clear();
           this.syncPolicy.mark(performance.now());
           for (const p of m.peers) if (p.sid !== this.mySid) this.peers.add(p.sid);
+          this.setDims(m.peers);
           // 내 항목도 넘긴다 (받는 쪽이 내 벤치 상태를 서버 기억에 맞추고, 원격 목록에서는 건너뛴다)
           this.h.onPeers(
             m.peers,
@@ -1329,6 +1396,7 @@ export class RealtimeClient {
     this.map = mapOf(map);
     this.peers.clear();
     for (const p of peers) if (p.sid !== this.mySid) this.peers.add(p.sid);
+    this.setDims(peers);
     this.syncPolicy.mark(performance.now());
     this.h.onMapped?.(this.map, peers.filter((p) => p.sid !== this.mySid), seats);
     this.emitStatus();
@@ -1351,6 +1419,10 @@ export class RealtimeClient {
     this.cap = m.cap;
     this.peers.clear();
     for (const p of m.peers) if (p.sid !== m.sid) this.peers.add(p.sid);
+    this.setDims(m.peers);
+    // 12/5 새 연결은 서버가 화면 켜짐으로 안다. 유예 안에 자리를 되찾았으면 옛 값을 들고 있을 수 있다 → 지금 상태를 알린다
+    this.dimSent = m.resumed ? null : false;
+    this.dimAt = -Infinity;
     if (this.admittedTo !== null) this.toast(`자리가 나서 ${m.channel}채널로 들어왔어요`);
     else if (this.redirected) this.toast(`채널이 가득 차서 ${m.channel}채널로 들어왔어요`);
     this.redirected = false;
@@ -1378,6 +1450,8 @@ export class RealtimeClient {
     this.h.onWelcome({ ...m, peers: m.peers.filter((p) => p.sid !== m.sid) });
     // 실내 표시: 들어가 있으면 새 연결에 다시 알린다. 유예 안에 자리를 되찾았으면 서버가 옛 값을 들고 있을 수 있어 나와 있어도 알린다
     if (this.away || m.resumed) this.send(this.awayMsg());
+    // 12/5 화면이 꺼진 채 다시 붙었으면(폰 화면을 끈 사이 끊겼다 붙음) 알린다
+    this.syncDim();
     // 새 연결: 서버 간격이 처음부터라 지금 착용 증서를 바로 보낸다 (기다리던 것도 함께 정리)
     // 11/22 lk: 1 = 서버가 look을 줄 세운다 → 이후 바꿈도 기다리지 않고 바로 (옛 서버면 10.5초 간격)
     this.lookPacer.reconnected(this.lookGrant, m.lk === 1);
@@ -1617,6 +1691,8 @@ export class RealtimeClient {
     this.stopSync();
     if (this.hiddenIdleTimer) clearTimeout(this.hiddenIdleTimer);
     this.hiddenIdleTimer = null;
+    if (this.dimTimer) clearTimeout(this.dimTimer);
+    this.dimTimer = null;
     this.stopSpectatorPoll();
     this.stopPing();
     if (this.welcomeTimer) clearTimeout(this.welcomeTimer);
@@ -1720,8 +1796,11 @@ export class RealtimeClient {
       if (retrySoonOnVisible(this.retryDueAt, Date.now())) this.scheduleReconnect(backoffDelay(0));
       // 숨어 있는 동안 놓친 입장·퇴장을 서버 기준으로 다시 맞춘다 (1회, 최소 간격 유지)
       this.requestSync();
+      this.syncDim();
       return;
     }
+    // 12/5 화면 꺼짐: 눈싸움 맞음을 던진 사람 화면이 대신 판정하도록 알린다
+    this.syncDim();
     // 걷던 중에 탭이 숨으면 게임 루프가 멈춘다 → 다른 사람 화면에서 계속 걷지 않도록 멈춤(idle)을 1회 알리고 쉰다
     if (this.online && this.throttle.lastWasMoving) {
       const wait = this.throttle.waitMs(performance.now());

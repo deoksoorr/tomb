@@ -30,11 +30,14 @@ describe("가치 비례 점수 (영구 소장 기준 가치 ÷ 5, 1점 단위)",
     expect(itemLookScore("champ_fishhat")).toBe(0);
     // 11/20 회장님 독대 1위 보상도 0
     for (const id of ["chair_crown", "chair_aura_gold", "chair_band", "chair_aura_ember", "chair_duo_crown", "chair_aura_stamp"]) expect(itemLookScore(id)).toBe(0);
+    // 12/5 심해 레이스 1위 보상도 0
+    for (const id of ["dp_helmet_gold", "dp_aura_glow", "dp_stamp_hat", "dp_aura_ink", "dp_duo_crown", "dp_aura_duo"]) expect(itemLookScore(id)).toBe(0);
     expect(itemLookScore("fw_small")).toBe(0);
     expect(itemLookScore("nope")).toBe(0);
     // 운영자 전용이 아닌 모든 코디는 1점 이상, 공식 그대로
     for (const it of ITEMS)
-      if (it.kind === "cosmetic" && !it.staff && !it.champ && !it.chair && !it.urgent) {
+      // 12/5 동료 물고기(mate)는 심해 판 보상이라 값 0 → 0점
+      if (it.kind === "cosmetic" && !it.staff && !it.champ && !it.chair && !it.deepRace && !it.urgent && it.slot !== "mate") {
         expect(itemLookScore(it.id)).toBeGreaterThan(0);
         expect(itemLookScore(it.id)).toBe(Math.round(itemLookValue(it.id) / LOOK_SCORE_DIVISOR));
       }

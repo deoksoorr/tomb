@@ -33,5 +33,5 @@ export const HUNT_TOUCH: readonly (readonly [string, string])[] = [
 ];
 
 /** 11/20 회장님 독대만 달리기 (H 안내에 걷기 바로 아래로 들어간다) */
-export const CHAIR_RUN_KEY = ["Shift", "누르고 있으면 달려요 (회장님 독대만)"] as const;
+export const CHAIR_RUN_KEY = ["Shift", "누르고 있으면 달려요 (회장님 독대·심해 잠수)"] as const;
 export const CHAIR_RUN_TOUCH = ["[달리기] (구르기 위)", "눌러서 켜면 달려요. 다시 누르면 걸어요"] as const;

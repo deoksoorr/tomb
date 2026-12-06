@@ -10,6 +10,7 @@ import { showToast } from "@/lib/hooks/useToasts";
 import { playTitleChime } from "@/lib/titleChime";
 import { perkText, TITLE_GRADE_NAMES, titleDef, type TitleDef } from "@/lib/titles";
 import { wearTitle } from "../account/actions";
+import { DEPTH_TITLE_ID, ensureDepthTitleName } from "../deep/deepRaceData";
 import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
 import ui from "../ui/ui.module.css";
@@ -57,6 +58,8 @@ export default function TitleNotice() {
         if (r.first && !r.fresh.length) void api.titleMarks({ announced: [] }).catch(() => undefined);
         const fresh = r.fresh.filter((id) => !shown.current.has(id));
         const defs = fresh.map((id) => titleDef(id)).filter((t): t is TitleDef => !!t);
+        // 12/5 「지난주 심해 ○○m」: 이름의 기록을 먼저 채운다
+        if (fresh.includes(DEPTH_TITLE_ID)) await ensureDepthTitleName();
         if (defs.length) {
           for (const id of fresh) shown.current.add(id);
           setNotice((cur) => (cur ? { titles: [...cur.titles, ...defs], first: cur.first && r.first } : { titles: defs, first: r.first }));

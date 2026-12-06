@@ -228,6 +228,7 @@ export const ShopBuySchema = z.object({
     .refine((id) => !itemById(id)?.staff, "운영자 전용 꾸미기는 살 수 없어요.")
     .refine((id) => !itemById(id)?.champ, "주간 1위 전용 꾸미기는 살 수 없어요.")
     .refine((id) => !itemById(id)?.chair, "회장님 독대 1위 전용 꾸미기는 살 수 없어요.")
+    .refine((id) => !itemById(id)?.deepRace, "심해 레이스 1위 전용 꾸미기는 살 수 없어요.")
     .refine((id) => !itemById(id)?.quest, "수집 의뢰 보상은 도장 교환소에서만 받을 수 있어요.")
     .refine((id) => !itemById(id)?.urgent, "긴급 의뢰 보상은 살 수 없어요.")
     .refine((id) => !itemById(id)?.ghost, "유령선 한정은 토요일 밤 유령선 장터에서만 팔아요.")
@@ -258,7 +259,7 @@ export const ShopUseSchema = z.object({
 });
 
 /** 캐릭터 꾸미기 부위 (빠진 부위가 있으면 타입 오류가 난다) */
-const COSMETIC_SLOTS: Record<CosmeticSlot, true> = { head: true, hand: true, aura: true, neck: true, back: true, pack: true, pet: true, feet: true, nameColor: true, namePlate: true };
+const COSMETIC_SLOTS: Record<CosmeticSlot, true> = { head: true, hand: true, aura: true, raceAura: true, neck: true, back: true, pack: true, pet: true, feet: true, nameColor: true, namePlate: true, mate: true };
 const cosmeticItem = z.string().refine((id) => itemById(id)?.kind === "cosmetic", "캐릭터 꾸미기 아이템이 아니에요.");
 /** POST /api/me/wear: 벗어 둔 꾸미기 다시 입기 */
 export const WearSchema = z.object({ itemId: cosmeticItem });

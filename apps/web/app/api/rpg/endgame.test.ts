@@ -348,12 +348,12 @@ describe("11/26 엘리베이터 판 시작 판 레벨", () => {
 });
 
 describe("11/19 적정 레벨·적정 층 포인트", () => {
-  it("야근 빌딩: ★80(초월 30)은 50층부터 포인트 — 1층에서 10층을 깨면 포인트 0, 초월 EXP는 그대로", async () => {
-    const v = await newVisitor({ level: 50, tLevel: 30 });
+  it("야근 빌딩: ★93(초월 43)은 60층부터 포인트 (12/6 곡선) — 1층에서 10층을 깨면 포인트 0, 초월 EXP는 그대로", async () => {
+    const v = await newVisitor({ level: 50, tLevel: 43 });
     const s = await begin(v, 1);
     const r = await end(v, s, climbed(s, 10), climbMs(10));
     expect(r.reward.points).toBe(0);
-    expect(r.reward.lowFloors).toEqual({ floors: 10, from: 50 });
+    expect(r.reward.lowFloors).toEqual({ floors: 10, from: 60 });
     expect(r.reward.transcend!.exp).toBeGreaterThan(0);
   });
   it("사냥터: Lv.50이 지옥 「회식 3차」(Lv.30)에 가면 포인트 0, 「구조조정 발표 날」(Lv.48)은 그대로", async () => {
@@ -365,11 +365,11 @@ describe("11/19 적정 레벨·적정 층 포인트", () => {
     expect(fit.reward.points).toBeGreaterThan(0);
     expect(fit.reward.overLevel).toBeUndefined();
   });
-  it("★58(초월 8)부터는 일반 사냥터 전부 포인트 0·레이스·랭킹 제외 (★57까지는 적정 사냥터에서 받고 센다)", async () => {
+  it("12/6 ★64(초월 14 — 전 ★58)부터는 일반 사냥터 전부 포인트 0·레이스·랭킹 제외 (★63까지는 적정 사냥터에서 받고 센다)", async () => {
     const rec = vi.spyOn(getAccounts(), "recordHunt");
-    const v7 = await newVisitor({ level: 50, tLevel: 7 });
+    const v7 = await newVisitor({ level: 50, tLevel: 13 });
     expect((await end(v7, await begin(v7, undefined, "layoff-day"))).reward.points).toBeGreaterThan(0);
-    const v8 = await newVisitor({ level: 50, tLevel: 8 });
+    const v8 = await newVisitor({ level: 50, tLevel: 14 });
     const r = await end(v8, await begin(v8, undefined, "layoff-day"));
     expect(r.reward.points).toBe(0);
     expect(r.reward.overLevel).toBe("star");
@@ -525,7 +525,7 @@ describe("서버 최초 · 꼭대기 층 주인 · 개척자 (운영자 제외)"
     const sa3 = await begin(a, 1);
     expect((await end(a, sa3, climbed(sa3, 5), climbMs(5))).reward.pioneer).toBeUndefined();
     // ★51 (지옥 사냥 초월 EXP로)
-    const b = await newVisitor({ level: 50, tExp: 14_900 });
+    const b = await newVisitor({ level: 50, tExp: 4_900 }); // 12/6 초월 곡선 절반 (★51 = 5,000)
     const rb = await end(b, await begin(b, undefined, "layoff-day"));
     expect(rb.view.character.tLevel).toBe(1);
     expect(rb.reward.pioneer).toBe(n + 1);

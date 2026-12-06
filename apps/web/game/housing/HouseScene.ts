@@ -77,6 +77,8 @@ import {
 import { SEASON_FX, SEASON_LIGHTS, seasonLightLabel, type SeasonFx } from "./seasonUse";
 import { BREED_PET_P1_MS, BREED_PET_P2_MS, isBreedFurniture, isCatFurniture } from "./breedFurnitureArt";
 import { CAMP_GLINT, CAMP_WINDOW_STYLE } from "./campFurnitureArt";
+import { AQ_FRAME_MS, AQ_FRAMES } from "./aquariumArt";
+import { isAqId } from "@/lib/deep/aquaCatalog";
 
 // 개인 집(하우징) 씬 — 3번 집 안 개편. 방문자끼리 같은 방(room "house:{id}")으로 서로 보이고 들린다.
 //  - 집 안: 안쪽 벽(벽지·몰딩·걸레받이·창문·벽등) + 옆벽 + 앞벽(현관문) + 바닥 스킨. 넓은 터·대저택은 칸막이 벽으로 방이 나뉜다(lib/housing/rooms.ts).
@@ -219,6 +221,9 @@ export class HouseScene extends Phaser.Scene {
   /** 연못 잔물결 장면 (동작 줄이기면 0에 멈춘다) */
   private pondAt = 0;
   private pondFrame = 0;
+  /** 12/5 심해 수족관 헤엄 장면 (AQ_FRAMES장을 AQ_FRAME_MS마다) */
+  private aqAt = 0;
+  private aqFrame = 0;
   /** 잠자는 강아지 숨 장면·가끔 떠오르는 z (동작 줄이기면 멈춘다) */
   private dogAt = 0;
   private dogFrame = 0;
@@ -396,6 +401,13 @@ export class HouseScene extends Phaser.Scene {
     this.unsubs.push(
       bridge.on("house:edit", ({ on, revert }) => this.setEditing(on, !!revert)),
       bridge.on("house:tool", (t2) => this.tool(t2)),
+      // 12/5 들여다보기 창에서 미니어처를 바꿨다 → 내 화면을 바로 바꾸고 같은 방 사람에게 알린다 (그 사람들은 상태를 다시 읽는다)
+      bridge.on("deep:aqua:filled", ({ u, value }) => {
+        if (!this.views.has(u)) return;
+        this.toggles.set(u, value);
+        this.refreshVariant(u);
+        this.emitUse(u, 1);
+      }),
     );
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       // 방을 나가도 마지막으로 바꾼 상태는 저장한다
@@ -744,6 +756,8 @@ export class HouseScene extends Phaser.Scene {
         // 11/27 캠핑장 전용 가구 켜기·끄기: 켜짐 "on" · 값 "s{a}" (+ 켤 때 잠깐 바뀌는 그림)
         if (furnitureById(p.i)?.campOnly) return this.cxVariant(p);
         if (f && f.until > this.time.now) return f.v;
+        // 12/5 심해 수족관: 안에 든 미니어처(상태 비트) + 헤엄 장면 (동작 줄이기면 멈춘 한 장면)
+        if (isAqId(p.i)) return [`m${(this.toggles.get(p.u) ?? 0).toString(36)}`, this.data0.reduced ? "" : `f${this.aqFrame}`].filter(Boolean).join("-");
         // 11/26 자개장: 연못 잔물결과 같은 박자로 자개가 반짝인다 (동작 줄이기면 멈춤)
         if (CAMP_GLINT.has(p.i)) return this.data0.reduced ? "" : `g${this.pondFrame}`;
         // 11/19 품종 펫 가구: 잠자는 강아지와 같은 박자로 숨 장면(눈 깜빡 + 꼬리 끝 살랑)
@@ -1017,6 +1031,11 @@ export class HouseScene extends Phaser.Scene {
     if (t.stand) this.standAt(t.stand);
     else this.player.faceTo((t.rect.x0 + t.rect.x1) / 2, (t.rect.y0 + t.rect.y1) / 2, now);
     switch (t.use) {
+      case "aquarium":
+        // 12/5 심해 수족관 들여다보기 창 (components/deep/AquaLayer — 집주인이면 미니어처 고르기)
+        bridge.emit("deep:aqua:tank", { house: this.data0.house.id, u: t.u, item: t.item, mine: this.data0.mine });
+        this.sfx.play("surf", 0.4);
+        return;
       case "radio": {
         const ch = ((this.toggles.get(t.u) ?? 0) + 1) % (RADIO_CHANNELS + 1);
         this.toggles.set(t.u, ch);
@@ -1682,6 +1701,12 @@ export class HouseScene extends Phaser.Scene {
         let lit = false;
         for (const [u, a] of Object.entries(r.states)) {
           const use = this.useByU.get(u);
+          // 12/5 수족관 미니어처(aquarium)도 — 들여다보기 창에서 바꾼 뒤 다시 읽을 때는 stateTouched를 보지 않는다
+          if (use === "aquarium") {
+            this.toggles.set(u, a);
+            this.refreshVariant(u);
+            continue;
+          }
           if (this.stateTouched.has(u) || (use !== "radio" && use !== "fire" && use !== "lamp" && use !== "window" && use !== "light" && use !== "cxToggle")) continue;
           this.toggles.set(u, a);
           if (use === "window") win = true;
@@ -2283,6 +2308,10 @@ export class HouseScene extends Phaser.Scene {
       if (sf) return this.playFx(u, sf, a, gain, r?.view);
     }
     switch (use) {
+      case "aquarium":
+        // 12/5 집주인이 수조 미니어처를 바꿨다 → 저장된 상태를 다시 읽는다
+        this.loadStates();
+        return;
       case "piano":
         this.sfx.note(a, gain);
         return;
@@ -2529,6 +2558,12 @@ export class HouseScene extends Phaser.Scene {
       this.pondAt = time + 420;
       this.pondFrame = (this.pondFrame + 1) % animFrames("pond");
       for (const it of this.work.items) if ((it.i === "pond" || CAMP_GLINT.has(it.i)) && this.drag?.u !== it.u) this.refreshVariant(it.u);
+    }
+    // 12/5 심해 수족관: 미니어처가 헤엄친다 (동작 줄이기면 멈춤). 끌고 있는 수조는 건너뛴다
+    if (!this.data0.reduced && time >= this.aqAt) {
+      this.aqAt = time + AQ_FRAME_MS;
+      this.aqFrame = (this.aqFrame + 1) % AQ_FRAMES;
+      for (const it of this.work.items) if (isAqId(it.i) && this.drag?.u !== it.u) this.refreshVariant(it.u);
     }
     // 잠자는 강아지: 들숨(짧게)·날숨(길게)으로 등이 1px 오르내리고, 날숨 때 가끔 z 하나 (동작 줄이기면 멈춤)
     if (!this.data0.reduced && time >= this.dogAt) {

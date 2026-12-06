@@ -5,7 +5,7 @@ import { K } from "../../store/keys";
 import { titleStatsKey } from "../../store/titleStats";
 import { BAG_TAKE_LUA, lk } from "../store";
 import { questKey } from "./store";
-import { countOf, URGENT_TTL_SEC, type UrgentKind } from "./urgent";
+import { countOf, URGENT_TTL_SEC, urgentClip, urgentRoom, type UrgentKind } from "./urgent";
 
 // 11/15: 긴급 의뢰 저장소. 언제·무엇은 저장하지 않는다(lib/forage/quests/urgent 시드). 목표·막대·순위·받은 표시만.
 // 바뀌는 연산은 하나씩 원자적이다 (Redis는 Lua 한 번, 메모리는 await 없는 구간). urgent.test.ts가 메모리 구현에 계약을 돌린다.
@@ -61,8 +61,9 @@ export type DeliverArgs = {
   /** 테스트 서버 시험(막대 +%): 가방을 보지 않고 낸 것으로만 센다 (순위·참여·보상에 들어간다). 11/16 한 사람 상한도 보지 않는다 */
   free?: boolean;
 };
-/** done = 이미 150%를 채워 끝난 의뢰, cap = 11/16 한 사람 상한을 넘는다 (left = 앞으로 더 낼 수 있는 수). 둘 다 아무것도 바뀌지 않는다 */
-export type UrgentDeliverResult = { status: "ok"; n: number; mine: number; fest: number } | { status: "bag" | "done" } | { status: "cap"; left: number };
+/** done = 이미 150%를 채워 끝난 의뢰, cap = 11/16 한 사람 상한을 넘는다 (left = 앞으로 더 낼 수 있는 수). 둘 다 아무것도 바뀌지 않는다.
+ *  ok의 used = 12/6 실제로 받은 것 (150%까지 남은 만큼만 — 넘친 것은 가방에 그대로) */
+export type UrgentDeliverResult = { status: "ok"; n: number; mine: number; fest: number; used: Record<string, number> } | { status: "bag" | "done" } | { status: "cap"; left: number };
 
 /** 받기: 단계 도장 + 상자(가방에 넣기만 — 여는 건 openPocket) + 칭호·모자를 한 번에 */
 export type ClaimPlan = {
@@ -115,6 +116,7 @@ export interface UrgentStore {
    * 납품 (원자적): 가방에 모자라면 bag (아무것도 바뀌지 않는다). 아니면 가방에서 빼고 막대 +낸 수, 순위 +낸 수, 이름 기억.
    * 150%를 처음 넘기면 fest = now·festBy = 이 계정, 마지막 1분에 100%를 처음 넘기면 last = 이 계정.
    * 이미 150%를 넘겨 끝난 의뢰면 done, 11/16 내 수 + 이번 납품이 한 사람 상한(a.cap)을 넘으면 cap (둘 다 가방도 막대도 그대로)
+   * 12/6 서버 전체 150%(urgentMax)까지 남은 만큼만 받는다 — 넘치면 넣은 순서대로 남은 만큼만 가방에서 빼고(used) 나머지는 그대로
    */
   deliver(id: string, acct: string, name: string, items: Record<string, number>, a: DeliverArgs): Promise<UrgentDeliverResult>;
   /** 많이 낸 순 k명 (명령 2개) */
@@ -213,10 +215,15 @@ export class MemoryUrgentStore implements UrgentStore {
   }
   async deliver(id: string, acct: string, name: string, items: Record<string, number>, a: DeliverArgs): Promise<UrgentDeliverResult> {
     if (num(this.evs.get(id)?.fest) > 0) return { status: "done" };
-    const add = Object.values(items).reduce((s, n) => s + n, 0);
+    // 12/6 서버 전체 150%까지 남은 만큼만 (Lua와 같은 순서)
+    const room = urgentRoom(num(this.evs.get(id)?.n), a.goal);
+    if (room <= 0) return { status: "done" };
+    const used = urgentClip(items, room);
+    const add = Object.values(used).reduce((s, n) => s + n, 0);
+    if (add <= 0) return { status: "bag" };
     const had = countOf(this.bys.get(id)?.get(acct) ?? 0);
     if (!a.free && a.cap > 0 && had + add > a.cap) return { status: "cap", left: Math.max(0, a.cap - had) };
-    if (!a.free && !this.deps().takeBag(acct, items)) return { status: "bag" };
+    if (!a.free && !this.deps().takeBag(acct, used)) return { status: "bag" };
     const e = this.ev(id);
     const before = num(e.n);
     const n = before + add;
@@ -231,7 +238,7 @@ export class MemoryUrgentStore implements UrgentStore {
     }
     if (!e.last && before < a.goal && n >= a.goal && a.now >= a.lastFrom) e.last = acct;
     if (!e.at100 && before < a.goal && n >= a.goal) e.at100 = String(a.now);
-    return { status: "ok", n, mine, fest: num(e.fest) };
+    return { status: "ok", n, mine, fest: num(e.fest), used };
   }
   async top(id: string, k: number) {
     const by = [...(this.bys.get(id) ?? new Map<string, number>())].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? 1 : -1)).slice(0, k);
@@ -316,24 +323,38 @@ return redis.call('HMGET', KEYS[1], 'goal', 'cap')
 `;
 
 // KEYS: ev, by, nm, bag  ARGV: 계정, 이름, 목표, 지금, 순위 소수부, 마지막 1분 시작, ttl, 'bag'|'free'(시험: 가방·상한 안 봄), 한 사람 상한(0 = 없음), (id, 개수)...
-// → {'ok', 막대, 내 수, fest} | {'bag'} | {'done'} (11/15 이미 150%를 넘겨 끝난 의뢰 — 아무것도 바꾸지 않는다)
+// → {'ok', 막대, 내 수, fest, (id, 받은 개수)...} | {'bag'} | {'done'} (11/15 이미 150%를 넘겨 끝난 의뢰 — 아무것도 바꾸지 않는다)
 //   | {'cap', 더 낼 수 있는 수} (11/16 내 수 + 이번 납품이 상한을 넘는다 — 아무것도 바꾸지 않는다. ZSCORE를 앞으로 옮겨 명령 수는 그대로)
 // 11/22 가방은 종 단위로 본다 (대물·월척 칸도 그 종 — 보통부터 낸다, store BAG_TAKE_LUA)
+// 12/6 서버 전체 150%(urgentMax = 목표 × 3 / 2 올림)까지만 받는다: 넣은 순서대로 남은 만큼만 고르고(urgentClip과 같다) 그만큼만 가방에서 뺀다.
+//      fest·n을 HMGET 한 번으로 읽어 명령 수는 그대로
 export const URGENT_DELIVER_LUA = `${BAG_TAKE_LUA}
-if tonumber(redis.call('HGET', KEYS[1], 'fest') or '0') > 0 then return {'done'} end
+local st = redis.call('HMGET', KEYS[1], 'fest', 'n')
+if tonumber(st[1] or '0') > 0 then return {'done'} end
+local goal, now = tonumber(ARGV[3]), tonumber(ARGV[4])
+local room = math.ceil(goal * 3 / 2) - tonumber(st[2] or '0')
+if room <= 0 then return {'done'} end
 local free = ARGV[8] == 'free'
+local take = {}
 local add = 0
-for i = 10, #ARGV, 2 do add = add + tonumber(ARGV[i + 1]) end
+for i = 10, #ARGV, 2 do
+  local k = math.min(tonumber(ARGV[i + 1]), room - add)
+  if k > 0 then
+    take[#take + 1] = ARGV[i]
+    take[#take + 1] = k
+    add = add + k
+  end
+end
+if add <= 0 then return {'bag'} end
 local had = math.floor(tonumber(redis.call('ZSCORE', KEYS[2], ARGV[1]) or '0') + 1e-9)
 local cap = tonumber(ARGV[9])
 if not free and cap > 0 and had + add > cap then return {'cap', math.max(0, cap - had)} end
 if not free then
-  for i = 10, #ARGV, 2 do
-    if bagHave(KEYS[4], ARGV[i]) < tonumber(ARGV[i + 1]) then return {'bag'} end
+  for j = 1, #take, 2 do
+    if bagHave(KEYS[4], take[j]) < take[j + 1] then return {'bag'} end
   end
-  for i = 10, #ARGV, 2 do bagTake(KEYS[4], ARGV[i], tonumber(ARGV[i + 1])) end
+  for j = 1, #take, 2 do bagTake(KEYS[4], take[j], take[j + 1]) end
 end
-local goal, now = tonumber(ARGV[3]), tonumber(ARGV[4])
 local n = redis.call('HINCRBY', KEYS[1], 'n', add)
 local before = n - add
 local mine = had + add
@@ -350,7 +371,9 @@ if mine == add then
   redis.call('EXPIRE', KEYS[2], ARGV[7])
   redis.call('EXPIRE', KEYS[3], ARGV[7])
 end
-return {'ok', n, mine, redis.call('HGET', KEYS[1], 'fest') or '0'}
+local out = {'ok', n, mine, redis.call('HGET', KEYS[1], 'fest') or '0'}
+for j = 1, #take do out[#out + 1] = take[j] end
+return out
 `;
 
 // KEYS: got, quest, inv, look, stash, tstats, acct, urgbox
@@ -473,7 +496,9 @@ export class RedisUrgentStore implements UrgentStore {
     if (String(r?.[0]) === "done") return { status: "done" };
     if (String(r?.[0]) === "cap") return { status: "cap", left: num(r[1]) };
     if (String(r?.[0]) !== "ok") return { status: "bag" };
-    return { status: "ok", n: num(r[1]), mine: num(r[2]), fest: num(r[3]) };
+    const used: Record<string, number> = {};
+    for (let i = 4; i + 1 < r.length; i += 2) used[String(r[i])] = num(r[i + 1]);
+    return { status: "ok", n: num(r[1]), mine: num(r[2]), fest: num(r[3]), used };
   }
   async top(id: string, k: number) {
     const z = ((await this.redis.zrange(uk.by(id), 0, k - 1, { rev: true, withScores: true })) as unknown[]) ?? [];

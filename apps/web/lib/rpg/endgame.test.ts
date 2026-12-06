@@ -22,18 +22,20 @@ import type { HuntResult } from "./types";
 const DAY = 86_400_000;
 
 describe("초월 레벨 곡선 (★51~★100)", () => {
-  it("★51은 10,000, ★100은 약 258만, 합계 약 2,400만 (11/15 가파르게)", () => {
-    expect(tExpToNext(0)).toBe(10000);
-    expect(tExpToNext(1)).toBe(11200);
+  it("12/6 ★51은 5,000, ★90까지 × 1.07 (★90 바로 앞 69,974), ★91부터 예전 곡선 그대로 (930,510 … ★100 바로 앞 2,580,377), 합계 17,327,446", () => {
+    expect(tExpToNext(0)).toBe(5000);
+    expect(tExpToNext(1)).toBe(5350);
+    expect(tExpToNext(39)).toBe(69974);
+    expect(tExpToNext(40)).toBe(930510);
     expect(tExpToNext(49)).toBe(2580377);
     expect(tExpToNext(50)).toBe(Infinity);
     let sum = 0;
     for (let t = 0; t < 50; t++) sum += tExpToNext(t);
-    expect(sum).toBe(24000181);
+    expect(sum).toBe(17327446);
   });
 
   it("초월 EXP를 더하면 여러 레벨이 한 번에 오르고, 11/19 레벨마다 능력치 1포인트 (최대면 EXP 0)", () => {
-    expect(applyTranscend(0, 0, 9_999)).toEqual({ tLevel: 0, tExp: 9_999, levelsGained: 0, statPoints: 0 });
+    expect(applyTranscend(0, 0, 4_999)).toEqual({ tLevel: 0, tExp: 4_999, levelsGained: 0, statPoints: 0 });
     const r = applyTranscend(4, 0, tExpToNext(4) + tExpToNext(5) + 10);
     expect(r).toEqual({ tLevel: 6, tExp: 10, levelsGained: 2, statPoints: 2 });
     expect(applyTranscend(49, 0, 10_000_000)).toEqual({ tLevel: 50, tExp: 0, levelsGained: 1, statPoints: 1 });
@@ -181,8 +183,10 @@ describe("개척자 (끝판이 열린 뒤 14일)", () => {
 });
 
 describe("끝판 칭호", () => {
-  it("★60·★75·★90·★100 · 야근 빌딩 10·20·30·50·100층 · 개척자 (등급·진행 표시)", () => {
-    const got = earnedTitleIds({ dexTitleNames: [], champBoards: [], metrics: { tlv: 25, floor: 30, pioneer: 3 } });
+  it("12/6 ★65·★82·★95·★100 (전 ★60·★75·★90) · 야근 빌딩 10·20·30·50·100층 · 개척자 (등급·진행 표시)", () => {
+    const tlv = (t: number) => earnedTitleIds({ dexTitleNames: [], champBoards: [], metrics: { tlv: t } }).filter((id) => id.startsWith("t_tlv"));
+    expect([14, 15, 31, 32, 44, 45, 49, 50].map((t) => tlv(t).length)).toEqual([0, 1, 1, 2, 2, 3, 3, 4]);
+    const got = earnedTitleIds({ dexTitleNames: [], champBoards: [], metrics: { tlv: 32, floor: 30, pioneer: 3 } });
     expect(got.filter((id) => /^t_(tlv|floor|pioneer)/.test(id))).toEqual(["t_tlv60", "t_tlv75", "t_floor10", "t_floor20", "t_floor30", "t_pioneer"]);
     expect(earnedTitleIds({ dexTitleNames: [], champBoards: [], metrics: { floor: 9 } }).some((id) => id.startsWith("t_floor"))).toBe(false);
     expect(earnedTitleIds({ dexTitleNames: [], champBoards: [], metrics: { floor: 100 } }).filter((id) => id.startsWith("t_floor"))).toHaveLength(5);
@@ -203,8 +207,9 @@ describe("끝판 칭호", () => {
       "사무실이 집",
     ]);
     expect(titleDef("t_tlv90")?.name).toBe("상무님");
-    expect(progressText(titleDef("t_tlv75")!, 3)).toBe("★53 / ★75");
-    expect(progressText(titleDef("t_tlv60")!, 0)).toBe("초월 전 / ★60");
+    expect(progressText(titleDef("t_tlv75")!, 3)).toBe("★53 / ★82");
+    expect(progressText(titleDef("t_tlv60")!, 0)).toBe("초월 전 / ★65");
+    expect(["t_tlv60", "t_tlv75", "t_tlv90", "t_tlv100"].map((id) => titleDef(id)?.how)).toEqual(["초월 레벨 ★65 (레벨 50에서 지옥 사냥으로)", "초월 레벨 ★82", "초월 레벨 ★95", "초월 레벨 ★100 (최고)"]);
     expect(progressText(titleDef("t_floor50")!, 23)).toBe("23층 / 50층");
     expect(pioneerText(7, Date.UTC(2026, 10, 20, 3))).toBe("#7 · 2026.11.20 달성");
   });

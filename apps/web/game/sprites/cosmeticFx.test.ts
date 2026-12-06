@@ -24,7 +24,8 @@ describe("F8 catalog", () => {
       expect(SPRITE_COSMETICS as readonly string[]).toContain(it.id);
       expect(hasItemIcon(it.id), it.id).toBe(true);
       if (it.slot === "pet") continue; // 펫은 동물원 사육사가 영구로만 판다 (값은 ZOO_PETS, zoo.test.ts)
-      if (it.staff || it.champ || it.chair || it.urgent) continue; // 31번 운영자 전용·주간 1위 전용은 값 0 (운영자만 영구로 받는다 / 1위만 빌려 입는다)
+      if (it.slot === "mate") continue; // 12/5 동료 물고기는 심해 판에서만 나온다 (값 0 — lib/deep/mates)
+      if (it.staff || it.champ || it.chair || it.deepRace || it.urgent) continue; // 12/5 심해 레이스 1위(deepRace)도 · 31번 운영자 전용·주간 1위 전용은 값 0 (운영자만 영구로 받는다 / 1위만 빌려 입는다)
       if (it.seasonSet) continue; // 11/19 계절 한정 세트는 코디 기획안 값 사다리(하루권 120~2,600)를 따른다 (seasonSet.test.ts)
       if (it.alley) continue; // 11/22 골목 붕어빵 수레 한정은 수레 값(영구 값 ÷ 4)을 따른다 (lib/bungeo)
       if (it.select) continue; // 11/28 비밀 수레 「밤의 셀렉트숍」 한정은 영구 값 ÷ 4 (selectPrice — selectGear.test.ts)
@@ -327,7 +328,8 @@ describe("F8 effects (CosmeticFxSim)", () => {
       if (id === "back_wings") continue; // 11/22 작은 날개는 연출만 이쪽으로 옮겼고 아이콘은 예전 그대로 (itemIcons backWings)
       const g = fxIconGrid(id)!;
       expect(g, id).not.toBeNull();
-      expect([g.w, g.h]).toEqual([16, 16]);
+      // 12/5 동료 물고기(mf_*)는 32칸 (itemIconBase)
+      expect([g.w, g.h]).toEqual(id.startsWith("mf_") ? [32, 32] : [16, 16]);
       let n = 0;
       for (let i = 0; i < g.px.length; i++) if (g.px[i] & 255) n++;
       expect(n, id).toBeGreaterThan(12);

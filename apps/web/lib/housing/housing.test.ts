@@ -63,7 +63,12 @@ describe("카탈로그", () => {
     for (const f of FURNITURE) {
       // 11/26 캠핑장 집 기본 가구(fixture)는 집에 딸려 값·점수 0
       if (f.fixture) expect([f.price, f.score]).toEqual([0, 0]);
-      else {
+      // 12/5 심해 수족관은 포인트 값 0, 진주 값(pearl)으로 판다
+      else if (f.pearl) {
+        expect(f.price).toBe(0);
+        expect(f.pearl).toBeGreaterThan(0);
+        expect(f.score).toBeGreaterThan(0);
+      } else {
         expect(f.price).toBeGreaterThan(0);
         expect(f.score).toBeGreaterThan(0);
       }
@@ -136,9 +141,12 @@ describe("점수·호칭", () => {
     expect(houseTitle(0).name).toBe(HOUSE_TITLES[0].name);
     expect(houseTitle(49).name).toBe("쓸쓸한 터");
     expect(houseTitle(50).name).toBe("아늑한 보금자리");
-    expect(houseTitle(10_000).name).toBe("전설의 명당");
+    expect(houseTitle(2_499).name).toBe("전설의 명당");
+    // 12/5 칭호 개편 v2: 2,500점 위 한 단계 (칭호 「동네 랜드마크 집주인」)
+    expect(houseTitle(10_000).name).toBe("동네 랜드마크 집주인");
     expect(nextTitle(160)?.name).toBe("소문난 별장");
-    expect(nextTitle(900)).toBeNull();
+    expect(nextTitle(900)?.name).toBe("동네 랜드마크 집주인");
+    expect(nextTitle(2500)).toBeNull();
   });
   it("11/22 터 크기 점수: 넓은 터 +30, 대저택 +80 (확장 값 30P당 1점의 10%), 호칭 구간에도 들어간다", () => {
     expect(TIER_SCORE_BONUS).toEqual({ small: 0, wide: 30, manor: 80 });

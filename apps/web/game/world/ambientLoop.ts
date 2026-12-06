@@ -12,6 +12,8 @@ export type LoopOptions = {
   filter?: boolean;
   /** 13번: 따를 소리 갈래 (없으면 호스트의 기본 버스) */
   bus?: SoundBus;
+  /** 12/5 mp3 대신 버퍼를 만들어 쓴다 (달물결 심해 합성 환경음 — game/rpg/sfx bakeLayers). 있으면 url은 이름표로만 */
+  make?: (ac: AudioContext) => Promise<AudioBuffer | null>;
 };
 
 /** 크기가 이만큼 넘게 바뀔 때만 램프를 다시 건다 (걸어가며 매 프레임 조금씩 바뀌어도 초당 몇 번만) */
@@ -165,11 +167,14 @@ export class AmbientLoop {
   }
 
   private load(ac: AudioContext): void {
-    if (this.loading || this.failed || typeof fetch === "undefined") return;
+    if (this.loading || this.failed || (!this.opts.make && typeof fetch === "undefined")) return;
     this.loading = true;
-    fetch(this.url)
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-      .then((b) => ac.decodeAudioData(b))
+    const made = this.opts.make
+      ? this.opts.make(ac).then((b) => b ?? Promise.reject(new Error("bake")))
+      : fetch(this.url)
+          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+          .then((b) => ac.decodeAudioData(b));
+    made
       .then((buf) => {
         this.buf = buf;
         this.loading = false;

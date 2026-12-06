@@ -14,6 +14,7 @@ import {
   runTier,
   TDAY_FULL,
   tExpToNext,
+  tLevelV1Equiv,
   type RunTier,
   type TDayState,
 } from "./endgame";
@@ -573,11 +574,13 @@ export const towerFloorPointsText = () =>
  * 11/19 초월 레벨마다 적정 층 (저층에서 포인트 쓸어 가기 막기 — 사용자): ★(50+t)의 적정 층은 t × TOWER_FIT_PER_T층.
  * 사냥터와 같이 적정보다 TOWER_POINT_GRACE층 넘게 낮은 층은 포인트를 주지 않는다 (초월 EXP·기록은 그대로).
  * 11/27 운영자 「고렙은 저층에서 포인트 못 받으니 상자도 막아야지」: 그 층들은 우두머리 상자도 열리지 않는다 (towerGivesChest).
- * ★60 → 20층(10층부터 포인트) · ★80 → 60층(50층부터) · ★100 → 100층(90층부터)
+ * 12/6 초월 곡선이 바뀌어(★90까지 완만) 초월 레벨을 옛 곡선 레벨로 바꿔 센다 (같은 초월 EXP 총량 = 같은 적정 층, 소수는 올림 — endgame tLevelV1Equiv).
+ * 그래서 곡선이 바뀌어 ★가 오른 사람도 예전과 같은 층부터 포인트를 받는다 (옛 ★63 → 새 ★73: 16층부터 그대로).
+ * ★64 → 16층(6층부터 포인트) · ★73 → 26층(16층부터) · ★85 → 40층(30층부터) · ★90 → 46층(36층부터) · ★95 → 79층(69층부터) · ★100 → 95층(85층부터)
  */
 export const TOWER_FIT_PER_T = 2;
 export const TOWER_POINT_GRACE = 10;
-export const towerFitFloor = (tLevel: number) => Math.max(1, Math.floor(Math.max(0, tLevel)) * TOWER_FIT_PER_T);
+export const towerFitFloor = (tLevel: number) => Math.max(1, Math.ceil(tLevelV1Equiv(tLevel) * TOWER_FIT_PER_T - 1e-9));
 /** 이 층부터 포인트를 준다 */
 export const towerPointFrom = (tLevel: number) => Math.max(1, towerFitFloor(tLevel) - TOWER_POINT_GRACE);
 /** 11/24 포인트 없는 lo~hi층에서 받는 것 — 「… 받아요」 앞에 붙인다. 11/27 그 층들은 우두머리 상자도 없어서 늘 「초월 EXP만」 */

@@ -1,4 +1,4 @@
-import { bodyTier, champAuraOn, CHAMP_AURA_OFF, champBoards, CHAMP_BOARDS, DIR, dyeSpecialOf, isDyeableCosmetic, itemById, type DirId } from "@tomb/protocol";
+import { bodyTier, CHAMP_AURA_OFF, DIR, dyeSpecialOf, isDyeableCosmetic, isRaceAura, itemById, type DirId } from "@tomb/protocol";
 import { foxSheet, MOUNT_FRAMES, MOUNT_GLIDE, MOUNT_H, MOUNT_SIDE_SHIFT, MOUNT_W, mountArtDef, mountLift, mountSheet, mountSideOver, type MountKind } from "./mountArt";
 import { padArt } from "./artPad";
 import { kstHour, parseAmbienceOverride, timePhase } from "@/lib/ambience";
@@ -13,8 +13,11 @@ import { raftSetWorn, seasonSetsOfLook } from "@tomb/protocol";
 import { RAFT_FX_ART, RAFT_SET_FX, raftSetAura } from "./raftSetFx";
 import { LOUNGE_LABEL_UP, SELECT_FX, SELECT_FX_ART, SELECT_SET_FX, selectAuraItem, selectFxIconGrid, SelectSetSim } from "./selectFx";
 import { SELECT_PET_ART, SELECT_PET_FX, selectPetIconGrid } from "./selectPets";
+import { MATE_FX, MATE_FX_ART, mateGlowColor, mateIconGrid, mateLightAt, MATE_NF } from "./mateFish";
+import type { MateSpecies } from "@/lib/deep/mates";
 import { METEOR_FX, METEOR_FX_ART, meteorAura, meteorIcon } from "./meteorFx";
 import { CHAIR_CROWN_UP, CHAIR_DUO_UP, CHAIR_FLAME_UP, CHAIR_FX, CHAIR_FX_ART, CHAIR_GEAR_FX, chairAura, chairIcon, type ChairMotion } from "./chairFx";
+import { DEEP_FX, DEEP_FX_ART, deepRaceAura, deepRaceIcon, type DeepMotion } from "./deepRaceFx";
 import { Grid, parseHex, type Color } from "./pixel";
 import { avatarWingsGrid } from "./fx";
 import { dyeFxAt, glowTime, type DyeFxPart } from "./dyeFxCore";
@@ -67,12 +70,16 @@ function wings(fill: Color, lo: Color, edge: Color, line: Color, shape: (i: numb
 
 // ── 주간 랭킹 1위 오라 그림 도우미 ──
 
-/** 테마 수 (금·빨강·파랑, 둘씩 섞은 셋, 무지개, 운영자) */
-const CHAMP_THEMES = 8;
+/** 테마 수 (금·빨강·파랑, 둘씩 섞은 셋, 무지개, 운영자, 12/5 2관왕 금은) */
+const CHAMP_THEMES = 9;
 /** 3관왕 무지개 테마 */
 const RAINBOW_THEME = 6;
 /** 31번 운영자 오라 테마: 푸른 저승 등불빛 + 금빛 테두리 문양 (도깨비불·검은 연기 띠는 입자로) */
 export const STAFF_THEME = 7;
+/** 12/5 레이스 2관왕 오라 테마: 금빛·은빛이 번갈아 (조합마다 색이 달랐던 섞인 오라 대신 한 벌) + 허리 고리 */
+export const DUO_THEME = 8;
+/** 12/5 레이스 1위 오라 아이템 → 테마 (예전 1위 자격 비트로 그리던 그림 그대로: 0 금 포인트 · 1 빨강 사냥 · 2 파랑 낚시, 다관왕은 2관왕 금은 · 3관왕 무지개) */
+export const RACE_AURA_THEME: Readonly<Record<string, number>> = { race_points: 0, race_kills: 1, race_fish: 2, race_duo: DUO_THEME, race_trio: RAINBOW_THEME };
 const RING_W = 36;
 const RING_H = 12;
 const RING_PHASES = 8;
@@ -86,6 +93,8 @@ const CHAMP_BASE: readonly ChampCol[] = [
   { c: 0xff4a2a, hi: 0xffc070 },
   { c: 0x3ab8ff, hi: 0xc8f4ff },
 ];
+/** 2관왕 오라 은빛 (금빛 CHAMP_BASE[0]과 번갈아) */
+const DUO_SILVER: ChampCol = { c: 0xb8c8e8, hi: 0xffffff };
 /** 테마 → 섞을 랭킹 색 (마지막은 무지개) */
 const THEME_MIX: readonly (readonly number[])[] = [[0], [1], [2], [0, 1], [0, 2], [1, 2], [0, 1, 2]];
 
@@ -110,6 +119,7 @@ function champColor(theme: number, u: number): ChampCol {
     const h = ((u % 1) + 1) % 1;
     return { c: hsv(h, 0.85, 1), hi: hsv(h, 0.35, 1) };
   }
+  if (theme === DUO_THEME) return Math.floor((((u % 1) + 1) % 1) * 4) % 2 ? DUO_SILVER : CHAMP_BASE[0];
   const mix = THEME_MIX[theme] ?? [0];
   return CHAMP_BASE[mix[Math.floor((((u % 1) + 1) % 1) * mix.length * 2) % mix.length]];
 }
@@ -697,7 +707,7 @@ export const FX_ART = {
       for (const [x, y] of [[1, 0], [0, 1], [2, 1], [1, 2]]) g.set(x, y, c, 200);
     }),
   },
-  // ── 주간 랭킹 1위 오라 (테마 7가지: 0 금 · 1 빨강 · 2 파랑 · 3 금+빨강 · 4 금+파랑 · 5 빨강+파랑 · 6 무지개 — champTheme) ──
+  // ── 레이스 1위 오라 (테마: 0 금 · 1 빨강 · 2 파랑 · 3~5 예전 섞인 2관왕(지금은 안 씀) · 6 무지개(3관왕) · 7 운영자 · 8 금은(2관왕) — RACE_AURA_THEME) ──
   /** 발밑 빛 고리 뒤쪽 반(몸 뒤)·앞쪽 반(발 앞). 테마 × 회전 8단계 */
   champRingBack: { w: RING_W, h: RING_H / 2, frames: CHAMP_THEMES * RING_PHASES, build: () => champRing("back") },
   champRingFront: { w: RING_W, h: RING_H / 2, frames: CHAMP_THEMES * RING_PHASES, build: () => champRing("front") },
@@ -1149,6 +1159,8 @@ export const FX_ART = {
   ...METEOR_FX_ART,
   // 11/20 회장님 독대 1위 보상 (chairFx.ts)
   ...CHAIR_FX_ART,
+  // 12/5 심해 레이스 1위 오라 (deepRaceFx.ts)
+  ...DEEP_FX_ART,
   // 11/19 멍냥 분양소 품종 펫 (petBreeds.ts — 옆 6장 + 앞·뒤 8장)
   ...BREED_ART,
   // 11/27 좌대 영구 한 벌 「금빛 월척」 (raftSetFx.ts)
@@ -1157,6 +1169,8 @@ export const FX_ART = {
   ...SELECT_FX_ART,
   // 11/29 셀렉트숍 펫 둘 (selectPets.ts — 리본 말티즈 · 금빛 갈기 백마)
   ...SELECT_PET_ART,
+  // 12/5 달물결 심해 동료 물고기 5종 × 색 4 (mateFish.ts — 머리 옆에서 헤엄)
+  ...MATE_FX_ART,
 } satisfies Record<string, ArtDef>;
 
 export type FxArtId = keyof typeof FX_ART;
@@ -1191,16 +1205,18 @@ type TrailSpec = { kind: "trail"; art: FxArtId; step: number; life: number; moti
 type AuraSpec = {
   kind: "aura";
   /** tier* = 25번 프리미엄 외형 등급 연출 (꾸미기가 아니라 몸에 딸린다) */
-  motion: "orbit" | "snow" | "petals" | "cloud" | "notes" | "zzz" | "fall" | "float" | "steam" | "ring" | "tierFine" | "tierRare" | "tierLegend" | "champ" | "qFireflies" | "qNightfish" | "qCapeDust" | "qLamp" | "qSnowGlobe" | "qSnowPuff" | "qWishGlow" | "uSiren" | "gMist" | "mtMeteor" | "jwGold" | "nsRunway" | "nsPowder" | "nsLounge" | "nsYacht" | "nsChand" | "nsSpray" | ChairMotion | XmasMotion | SeasonMotion;
+  motion: "orbit" | "snow" | "petals" | "cloud" | "notes" | "zzz" | "fall" | "float" | "steam" | "ring" | "tierFine" | "tierRare" | "tierLegend" | "champ" | "qFireflies" | "qNightfish" | "qCapeDust" | "qLamp" | "qSnowGlobe" | "qSnowPuff" | "qWishGlow" | "uSiren" | "gMist" | "mtMeteor" | "jwGold" | "nsRunway" | "nsPowder" | "nsLounge" | "nsYacht" | "nsChand" | "nsSpray" | ChairMotion | DeepMotion | XmasMotion | SeasonMotion;
   art?: FxArtId;
   light?: boolean;
-  /** champ = 주간 랭킹 1위 오라 테마 (champTheme) */
+  /** champ = 레이스 1위 오라 테마 (RACE_AURA_THEME · 운영자 STAFF_THEME) */
   theme?: number;
 };
 /** runFlapMs = 11/22 달릴 때 파닥이는 빠르기 (작은 날개 — 없으면 flapMs 그대로) */
 type WingSpec = { kind: "wings"; art: FxArtId; flapMs: number; amp: number; runFlapMs?: number };
 type HeldSpec = { kind: "held"; item: "umbrella" | "balloon" | "kite" };
-export type FxSpec = PetSpec | TrailSpec | AuraSpec | WingSpec | HeldSpec;
+/** 12/5 동료 물고기 (펫과 따로 하나 — 머리 옆에서 작게 헤엄치며 따라온다, mateFish.ts) */
+type MateSpec = { kind: "mate"; art: FxArtId; species: MateSpecies; color: number };
+export type FxSpec = PetSpec | TrailSpec | AuraSpec | WingSpec | HeldSpec | MateSpec;
 
 export const COSMETIC_FX: Readonly<Record<string, FxSpec>> = {
   // 11/22 작은 날개 (예전 AvatarView 값 그대로: 150ms에 ±16%, 달리면 70ms)
@@ -1270,14 +1286,20 @@ export const COSMETIC_FX: Readonly<Record<string, FxSpec>> = {
   ...SEASON_FX,
   // 11/20 별자리 잇기 전용 유성우 오라 (meteorFx.ts)
   ...METEOR_FX,
-  // 11/20 회장님 독대 1위 보상 오라 (chairFx.ts)
+  // 11/20 회장님 독대 1위 보상 오라 (chairFx.ts — 12/5부터 레이스 오라 칸)
   ...CHAIR_FX,
+  // 12/5 심해 레이스 1위 오라 (deepRaceFx.ts — 레이스 오라 칸)
+  ...DEEP_FX,
+  // 12/5 이번 주 레이스 1위 오라 (레이스 오라 칸 아이템 — 예전 1위 자격 비트로 그리던 champAura 그대로)
+  ...Object.fromEntries(Object.entries(RACE_AURA_THEME).map(([id, theme]) => [id, { kind: "aura", motion: "champ", theme, light: true } satisfies AuraSpec])),
   // 11/19 멍냥 분양소 품종 펫 (petBreeds.ts — 네 방향 dirs)
   ...BREED_FX,
   // 11/28 비밀 수레 「밤의 셀렉트숍」 발자국 둘 (selectFx.ts — tap·puff)
   ...SELECT_FX,
   // 11/29 셀렉트숍 펫 둘 (selectPets.ts — 말티즈는 네 방향 dirs, 백마는 타는 펫 horse)
   ...SELECT_PET_FX,
+  // 12/5 달물결 심해 동료 물고기 (mateFish.ts — 칸 mate, 펫과 따로)
+  ...MATE_FX,
 };
 
 /** 이 펫이 타는 펫이면 그 그림 종류 (아니면 null) */
@@ -1331,18 +1353,6 @@ const TIER_FX: Readonly<Record<string, AuraSpec>> = {
 export function bodyFx(body: string | null | undefined): FxSpec | null {
   const tier = bodyTier(body);
   return (tier && TIER_FX[tier]) || null;
-}
-
-/**
- * 주간 랭킹 1위 값 → 오라 테마 (오라를 그리지 않으면 -1): 한 랭킹이면 그 색(0 금 포인트 · 1 빨강 사냥 · 2 파랑 낚시),
- * 2관왕은 두 색을 섞은 테마(3 금+빨강 · 4 금+파랑 · 5 빨강+파랑), 3관왕은 무지개(6). 본인이 끈 오라(CHAMP_AURA_OFF)는 -1
- */
-export function champTheme(bits: number | undefined): number {
-  if (!champAuraOn(bits)) return -1;
-  const b = champBoards(bits).map((x) => CHAMP_BOARDS.indexOf(x));
-  if (b.length === 3) return 6;
-  if (b.length === 2) return b[0] === 0 ? (b[1] === 1 ? 3 : 4) : 5;
-  return b[0] ?? -1;
 }
 
 // ── 그리기 명령 ──
@@ -1469,6 +1479,9 @@ function overBody(c: FxCmd, a: { w: number; h: number }, f: Pick<FxInput, "x" | 
   return Math.abs(c.x - f.x) < BODY_HALF_W * (f.aura?.wide ?? 1) + hw && top < f.headY - 1 && bottom > f.headY - f.artTop;
 }
 const PET_LAG_MS = 240;
+/** 12/5 동료 물고기: 몸 옆으로 이만큼 (시안 14px), 그림 맨 위에서 이만큼 아래 (머리 옆 눈높이) */
+const MATE_SIDE = 14;
+const MATE_HEAD_DROP = 7;
 /** 펫이 물에 들어가거나 나오는 데 걸리는 시간 (뒤따라오느라 주인보다 조금 늦게 잠긴다) */
 const PET_WADE_MS = 260;
 /** 헤엄칠 때 몸이 잠기는 비율 (머리·등만 보인다) */
@@ -1533,6 +1546,11 @@ export class CosmeticFxSim {
   private petX = 0;
   private petY = 0;
   private petOn = false;
+  /** 12/5 동료 물고기 자리·가로 속도 (머리 옆에서 헤엄) */
+  private mateX = 0;
+  private mateY = 0;
+  private mateVx = 0;
+  private mateOn = false;
   /** 펫이 물에 잠긴 줄 수 (부드럽게 따라간다) */
   private petSink = 0;
   private parts: Part[] = [];
@@ -1592,21 +1610,25 @@ export class CosmeticFxSim {
     }
   }
 
-  /** body = 몸 id (프리미엄 외형 등급 연출을 함께 건다), champ = 주간 랭킹 1위 값 (1위 오라를 함께 건다 — 착용 오라와 자리를 나눠 둘 다 보인다) */
+  /**
+   * body = 몸 id (프리미엄 외형 등급 연출을 함께 건다), champ = 주간 랭킹 1위 값 — 12/5부터 1위 오라는 레이스 오라 칸 아이템(look)이라
+   * 여기서는 운영자 오라 끔(CHAMP_AURA_OFF)만 본다. staff = 31번 운영자 (운영자 오라)
+   */
   setLook(look: readonly string[], body?: string | null, champ?: number, staff?: boolean): void {
     // 11/17 펫은 앞의 한 마리만 (실시간 서버가 옛 화면용으로 끝에 덧붙인 비슷한 펫은 그리지 않는다 — protocol PET_FALLBACK)
     let pets = 0;
     const next = look
       .filter((id) => id in COSMETIC_FX || id in GEAR_EXTRA_FX)
       .map((id) => [id, COSMETIC_FX[id] ?? GEAR_EXTRA_FX[id]] as [string, FxSpec])
-      .filter(([, s]) => s.kind !== "pet" || pets++ === 0);
+      .filter(([, s]) => s.kind !== "pet" || pets++ === 0)
+      // 12/5 레이스 오라를 먼저 (같은 층이면 먼저 그린 것이 아래 — 발밑·몸 뒤 레이스 오라 위에 일반 오라가 겹쳐 보인다)
+      .sort(([a], [b]) => Number(isRaceAura(b)) - Number(isRaceAura(a)));
     // 이 빌드가 모르는 새 펫만 왔으면 기본 펫으로 (아무것도 안 따라오는 것보다 낫다)
     if (!pets && look.some(isUnknownPetId)) next.push(["@pet", COSMETIC_FX[UNKNOWN_PET_STANDIN]]);
     const tier = bodyFx(body);
     if (tier) next.push(["@body", tier]);
-    // 31번 운영자 오라가 우선 (본인이 끄면 champ에 CHAMP_AURA_OFF) — 아니면 주간 1위 오라
-    const theme = staff && !((champ ?? 0) & CHAMP_AURA_OFF) ? STAFF_THEME : champTheme(champ);
-    if (theme >= 0) next.push(["@champ", { kind: "aura", motion: "champ", theme, light: true }]);
+    // 31번 운영자 오라 (본인이 끄면 champ에 CHAMP_AURA_OFF). 운영자는 레이스 1위가 되지 않아 레이스 오라와 겹칠 일이 거의 없다
+    if (staff && !((champ ?? 0) & CHAMP_AURA_OFF)) next.push(["@champ", { kind: "aura", motion: "champ", theme: STAFF_THEME, light: true }]);
     // 11/19 계절 한정 세트를 한 벌 다 입으면 덤 연출 (첫눈 출근길 = 발밑 눈송이 반짝)
     for (const set of seasonSetsOfLook(look)) {
       const fx = SEASON_SET_FX[set.id] ?? SELECT_SET_FX[set.id];
@@ -1619,6 +1641,7 @@ export class CosmeticFxSim {
       this.petOn = false;
       this.petSink = 0;
     }
+    if (!next.some(([, s]) => s.kind === "mate")) this.mateOn = false;
     if (!next.some(([, s]) => s.kind === "trail") || next.some(([id, s]) => s.kind === "trail" && !had.has(id))) {
       this.parts = [];
       this.partNext = 0;
@@ -1633,6 +1656,8 @@ export class CosmeticFxSim {
   shift(dx: number, dy: number): void {
     this.petX += dx;
     this.petY += dy;
+    this.mateX += dx;
+    this.mateY += dy;
     this.balX += dx;
     this.balY += dy;
     this.lastX += dx;
@@ -1689,6 +1714,9 @@ export class CosmeticFxSim {
           break;
         case "pet":
           this.pet(s, f, t, out);
+          break;
+        case "mate":
+          this.mate(s, f, t, out);
           break;
         case "trail":
           this.trail(s, f, out);
@@ -1798,6 +1826,53 @@ export class CosmeticFxSim {
     out.push(cmd("string", 0, ax, ay, { oy: 1, sy: len / 8, rot: Math.atan2(dx, -dy), alpha: 0.8, layer: "body", depth }));
     const fr = f.reduced ? 0 : Math.floor(t / (run ? 120 : 260)) % 2;
     out.push(cmd("qKite", fr, kx, ky, { rot: f.reduced ? 0 : (Math.sin(t / 380) * 0.12 + side * 0.08), layer: "body", depth: depth + 0.01 }));
+  }
+
+  /**
+   * 12/5 동료 물고기: 머리 옆(몸 뒤쪽 — 펫은 발밑이라 안 겹친다)에서 작게 헤엄치며 늦게 따라온다 (시안 fish_follow 시뮬레이션과 같은 값).
+   * 움직이는 쪽을 보고, 멈추면 주인이 보는 쪽(앞·뒷모습이면 주인 쪽)을 본다. 해파리·초롱아귀는 밤에 빛이 번진다
+   */
+  private mate(s: MateSpec, f: FxInput, t: number, out: FxCmd[]): void {
+    if (f.hidden && f.water !== "swim") {
+      this.mateOn = false;
+      return;
+    }
+    const side = f.dir === DIR.right ? -1 : f.dir === DIR.left ? 1 : f.dir === DIR.up ? -1 : 1;
+    const tx = f.x + side * MATE_SIDE;
+    const ty = f.headY - Math.max(14, f.artTop - MATE_HEAD_DROP);
+    if (f.still || !this.mateOn) {
+      this.mateX = tx;
+      this.mateY = ty;
+      this.mateVx = 0;
+      this.mateOn = true;
+    } else {
+      const dt = Math.min(100, Math.max(1, f.dt));
+      const nx = this.mateX + (tx - this.mateX) * (1 - Math.exp((-dt / 1000) * 3.2));
+      const ny = this.mateY + (ty - this.mateY) * (1 - Math.exp((-dt / 1000) * 4));
+      this.mateVx = ((nx - this.mateX) * 1000) / dt;
+      this.mateX = nx;
+      this.mateY = ny;
+    }
+    const sp = Math.abs(this.mateVx);
+    // 움직이는 쪽을 본다. 멈추면 옆모습은 주인이 보는 쪽, 앞·뒷모습은 주인 쪽
+    const right = this.mateVx > 4 ? true : this.mateVx < -4 ? false : f.dir === DIR.right ? true : f.dir === DIR.left ? false : this.mateX < f.x;
+    const bob = f.reduced || f.still ? 0 : Math.sin(t / 385 + this.salt) * 1.6;
+    const frame = f.reduced || f.still ? 1 : Math.floor((t / 1000) * (sp > 6 ? 9 : 5) + this.salt) % MATE_NF;
+    const x = Math.round(this.mateX);
+    const y = Math.round(this.mateY + bob);
+    // 옆모습에서 몸 뒤쪽이면 몸 뒤, 앞모습(아래)에서는 몸 앞, 뒷모습(위)에서는 몸 뒤
+    const depth = bodyDepth(f) + (f.dir === DIR.up ? -0.2 : 0.2);
+    out.push(cmd(s.art, frame, x, y, { oy: 0.5, flip: !right, layer: "body", depth }));
+    const glow = mateGlowColor(s.species, s.color);
+    const la = mateLightAt(s.species, frame);
+    if (glow !== null && la && (f.still || isNight(f.now))) {
+      const a = FX_ART[s.art];
+      const lx = x + (right ? la[0] - a.w / 2 : a.w / 2 - la[0]);
+      const ly = y - a.h / 2 + la[1];
+      const pulse = f.reduced ? 0.85 : 0.8 + 0.15 * Math.sin(t / 320 + this.salt);
+      const big = s.species === "jelly";
+      out.push(cmd("mateGlow", 0, Math.round(lx), Math.round(ly), { sx: big ? 1.4 : 0.8, sy: big ? 1.4 : 0.8, tint: glow, alpha: (big ? 0.42 : 0.5) * pulse, layer: "light", depth: 0 }));
+    }
   }
 
   private pet(s: PetSpec, f: FxInput, t: number, out: FxCmd[]): void {
@@ -2222,6 +2297,17 @@ export class CosmeticFxSim {
           depth: bodyDepth(f),
         });
         break;
+      case "dpGlow":
+      case "dpInk":
+      case "dpDuo":
+        // 12/5 심해 레이스 1위 오라 (deepRaceFx.ts): 그리기 도우미를 넘겨 그 파일이 그린다
+        deepRaceAura(s.motion, f, t, {
+          push: (art, frame, x, y, o) => out.push(cmd(art, frame, x, y, o)),
+          around: (z, o, light) => around(f, z, o, light),
+          night: !!f.still || isNight(f.now),
+          depth: bodyDepth(f),
+        });
+        break;
       case "xSnow":
       case "xCrown":
       case "xCane":
@@ -2449,6 +2535,15 @@ function champAura(theme: number, f: FxInput, t: number, out: FxCmd[]): void {
   const midY = Math.round(f.headY - f.artTop * 0.5);
   const hk = Math.max(1, (f.artTop / 2 + 2) / HALO_HOLE_RY);
   out.push(cmd("champHalo", theme, bx, midY, { sx: hk * W * (1 + 0.04 * pulse), sy: hk * (1 + 0.04 * pulse), alpha: 0.55 + 0.35 * pulse, layer: "light", depth: 0 }));
+  // 12/5 다관왕(2관왕 금은 · 3관왕 무지개): 허리 높이에 고리 한 겹 더 — 발밑 고리와 거꾸로 돌며 천천히 위아래로.
+  // 몸을 덮지 않게 두 반원 모두 몸 뒤에서 더해 그린다 (몸보다 넓어 양옆으로 고리가 보인다)
+  if (theme === DUO_THEME || rainbow) {
+    const wy = Math.round(f.headY - f.artTop * (0.42 + (calm ? 0 : 0.06 * Math.sin(t / 650))));
+    const wring = theme * RING_PHASES + (RING_PHASES - 1 - phase);
+    const ws = 1.12 + 0.04 * (calm ? 0 : Math.sin(t / 300));
+    out.push(cmd("champRingBack", wring, bx, wy, { oy: 1, sx: ws * W, sy: ws * 0.8 * WY, alpha: 0.85, layer: "body", add: true, depth: back - 0.006 }));
+    out.push(cmd("champRingFront", wring, bx, wy, { oy: 0, sx: ws * W, sy: ws * 0.8 * WY, alpha: 0.85, layer: "body", add: true, depth: back - 0.006 }));
+  }
   // ④ 섬광: 고리가 크게 퍼지고 몸 뒤에서 빛살이 터진다
   const fp = calm ? 1 : ((t + (bx % 97) * 13) % CHAMP_FLASH_MS) / CHAMP_FLASH_MS;
   if (fp < CHAMP_FLASH_LEN) {
@@ -2485,7 +2580,13 @@ function champAura(theme: number, f: FxInput, t: number, out: FxCmd[]): void {
     }
   // ③ 솟구치는 입자
   // 운영자: 떠도는 넋 불빛(도깨비불)과 몸 뒤 검은 비단 연기 띠
-  const kinds = staff ? ["soul", "smoke", "soul", "smoke"] : rainbow ? ["coin", "ember", "drop", "mote"] : THEME_MIX[theme].map((m) => (["coin", "ember", "drop"] as const)[m]);
+  const kinds = staff
+    ? ["soul", "smoke", "soul", "smoke"]
+    : rainbow
+      ? ["coin", "ember", "drop", "mote"]
+      : theme === DUO_THEME
+        ? ["coin", "mote", "coin", "mote"]
+        : (THEME_MIX[theme] ?? [0]).map((m) => (["coin", "ember", "drop"] as const)[m]);
   const n = calm ? 4 : rainbow ? 16 : 13;
   for (let i = 0; i < n && out.length - start < CHAMP_FX_MAX - 2; i++) {
     const kind = kinds[i % kinds.length];
@@ -2802,6 +2903,41 @@ function blit(dst: Grid, art: FxArtId, frame: number, x: number, y: number, flip
     }
 }
 
+/** 12/5 레이스 1위 오라 아이콘: 발밑 빛 고리 + 가운데 빛기둥 + 그 랭킹 입자 (다관왕은 허리 고리 한 겹 더) */
+function raceAuraIcon(theme: number): Grid {
+  const g = new Grid(16, 16);
+  const ring = (cy: number, rx: number, ry: number, a: number) => {
+    for (let y = 0; y < 16; y++)
+      for (let x = 0; x < 16; x++) {
+        const dx = (x + 0.5 - 8) / rx;
+        const dy = (y + 0.5 - cy) / ry;
+        const d = Math.hypot(dx, dy);
+        if (d > 1.08 || d < 0.62) continue;
+        const col = champColor(theme, Math.atan2(dy, dx) / (Math.PI * 2) + 0.5);
+        g.set(x, y, d > 0.86 ? col.hi : col.c, a);
+      }
+  };
+  // 빛기둥 (아래가 진하고 위로 흐려진다)
+  for (let y = 2; y < 13; y++) {
+    const col = champColor(theme, y / 13);
+    const k = 0.25 + 0.75 * (y / 12);
+    g.set(7, y, col.hi, Math.round(220 * k));
+    g.set(8, y, col.c, Math.round(170 * k));
+  }
+  ring(12.5, 7.6, 3.2, 245);
+  if (theme === DUO_THEME || theme === RAINBOW_THEME) ring(7, 6.2, 2.4, 200);
+  const parts: [FxArtId, number, number, number][] =
+    theme === 1
+      ? [["champEmber", 0, 2, 3], ["champEmber", 1, 11, 1], ["champEmber", 2, 12, 6]]
+      : theme === 2
+        ? [["champDrop", 0, 2, 2], ["champDrop", 0, 12, 4], ["champDrop", 0, 3, 7]]
+        : theme === 0
+          ? [["coin", 0, 1, 2], ["coin", 1, 11, 1], ["sparkStar", 0, 11, 6]]
+          : [["coin", 0, 1, 1], ["sparkStar", theme === RAINBOW_THEME ? 1 : 0, 11, 0], ["sparkStar", theme === RAINBOW_THEME ? 2 : 0, 0, 7]];
+  for (const [art, f, x, y] of parts) blit(g, art, f, x, y);
+  return g;
+}
+
 /** 따로 그리는 F8 꾸미기의 16×16 아이콘 (해당 없으면 null) */
 export function fxIconGrid(id: string): Grid | null {
   const g = new Grid(16, 16);
@@ -2812,6 +2948,16 @@ export function fxIconGrid(id: string): Grid | null {
     case "chair_aura_ember":
     case "chair_aura_stamp":
       return chairIcon(id);
+    case "dp_aura_glow":
+    case "dp_aura_ink":
+    case "dp_aura_duo":
+      return deepRaceIcon(id);
+    case "race_points":
+    case "race_kills":
+    case "race_fish":
+    case "race_duo":
+    case "race_trio":
+      return raceAuraIcon(RACE_AURA_THEME[id]);
     case "hand_umbrella":
       blit(g, "umbrella", 0, 0, 2);
       g.vline(8, 8, 14, 0x3a3a48);
@@ -3037,6 +3183,6 @@ export function fxIconGrid(id: string): Grid | null {
     }
     default:
       // 11/15: 말랑 꾸미기 묶음 (시트 그림·따로 그리는 연출 둘 다) · 11/17 동물원 새 펫
-      return cuteIconGrid(id) ?? petPackIconGrid(id) ?? xmasIconGrid(id) ?? themeIconGrid(id) ?? seasonFxIconGrid(id) ?? breedIconGrid(id) ?? selectFxIconGrid(id) ?? selectPetIconGrid(id);
+      return mateIconGrid(id) ?? cuteIconGrid(id) ?? petPackIconGrid(id) ?? xmasIconGrid(id) ?? themeIconGrid(id) ?? seasonFxIconGrid(id) ?? breedIconGrid(id) ?? selectFxIconGrid(id) ?? selectPetIconGrid(id);
   }
 }

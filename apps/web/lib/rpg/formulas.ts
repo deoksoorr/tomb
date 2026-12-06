@@ -1,6 +1,7 @@
 import { DIFFS, gearById, GEAR_SLOTS, MONSTERS, STAT_KEYS, type Bonus, type Difficulty, type GearSlot, type MonsterId, type Stats } from "./catalog";
 import { weaponArea } from "./weapons";
 import { sgStatic } from "./setGear";
+import { egSum, type EgMap } from "../deep/engrave";
 
 // 성장·전투 공식 (서버 검증과 게임이 같은 함수를 쓴다). 숫자는 라그나로크 느낌을 살리되 단순하게.
 
@@ -89,11 +90,14 @@ export const ATK_PER_STR = 3;
 export const STR_WORK_POWER = 0.005;
 export const workPowerOf = (str: number) => round2(1 + Math.max(0, str) * STR_WORK_POWER);
 
-export function derive(level: number, stats: Stats, equip: Partial<Record<GearSlot, string | null>>): Derived {
+export function derive(level: number, stats: Stats, equip: Partial<Record<GearSlot, string | null>>, eg?: EgMap | null): Derived {
   const b = gearBonus(equip);
   const s = Object.fromEntries(STAT_KEYS.map((k) => [k, stats[k] + b[k]])) as Stats;
   // 11/15 세트 장비 옵션·2세트 효과 (비율). 세트 장비가 없으면 모두 0 → 예전 값 그대로
-  const g = sgStatic(equip);
+  const g0 = sgStatic(equip);
+  // 12/5 슬롯 각인 (칸에 붙는 공격력·최대 HP·최대 SP·사냥 이동 속도 %·명중 — 어디서나). 각인이 없으면 0
+  const e = egSum(eg);
+  const g = e.atk || e.hp || e.sp || e.move || e.hit ? { ...g0, atkPct: g0.atkPct + e.atk, hpPct: g0.hpPct + e.hp, spPct: g0.spPct + e.sp, movePct: g0.movePct + e.move, hit: g0.hit + e.hit } : g0;
   return {
     stats: s,
     // 11/21 최대 체력을 깎는 장비(사직서 봉투 −120)가 있어도 1 아래로는 안 간다
@@ -207,10 +211,11 @@ export function countsForRace(level: number, d: Difficulty, zone?: { unlockLevel
 }
 
 /**
- * 11/19 사냥터 포인트를 막는 이유 (사냥이 쉬워져서 — 사용자): 초월 레벨 HUNT_POINT_T_STOP(★58)부터는 일반 사냥터 전부 (포인트는 야근 빌딩에서),
+ * 11/19 사냥터 포인트를 막는 이유 (사냥이 쉬워져서 — 사용자): 초월 레벨 HUNT_POINT_T_STOP(★64, 12/6 전 ★58)부터는 일반 사냥터 전부 (포인트는 야근 빌딩에서),
  * 그 전에는 적정 레벨(그 사냥터가 열리는 레벨 +10)을 넘은 사냥터. 받을 수 있으면 null
  */
-export const HUNT_POINT_T_STOP = 8;
+// 12/6 초월 곡선이 바뀌어(옛 ★58 ≈ 새 ★64) ★58 → ★64 (같은 사람이 같은 대접)
+export const HUNT_POINT_T_STOP = 14;
 export function huntPointBlock(level: number, tLevel: number, d: Difficulty, zone?: { unlockLevel: number } | null): "star" | "level" | null {
   if (tLevel >= HUNT_POINT_T_STOP) return "star";
   return countsForRace(level, d, zone) ? null : "level";

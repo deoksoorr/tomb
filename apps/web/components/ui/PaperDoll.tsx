@@ -28,9 +28,11 @@ type DollProps = {
   compact?: boolean | "large";
   /** 11/22 빈 칸을 조용하게: 테두리만 옅게 + 흐린 그림 + 부위 이름 (「비어 있음」 글자는 뺀다 — 가방 [지금 모습]) */
   quietEmpty?: boolean;
+  /** 12/6 넓은 칸 (사냥 장비창): 칸을 넓고 크게, 가운데 무대는 적당히 (운영자 「가운데만 넓다」) */
+  big?: boolean;
 };
 
-export function PaperDoll({ areas, figure, caption, label, children, className, compact, quietEmpty }: DollProps) {
+export function PaperDoll({ areas, figure, caption, label, children, className, compact, quietEmpty, big }: DollProps) {
   return (
     <div
       role="group"
@@ -38,6 +40,7 @@ export function PaperDoll({ areas, figure, caption, label, children, className, 
       className={cx(styles.doll, className)}
       data-compact={compact === true ? "" : compact || undefined}
       data-quiet={quietEmpty || undefined}
+      data-big={big || undefined}
       style={{ "--areas": areas } as CSSProperties}
     >
       <div className={styles.figure} style={{ gridArea: "fig" }}>
@@ -77,10 +80,17 @@ type SlotProps = {
   drop?: { accepts: boolean; onDrop: (data: string) => void };
   /** 11/22 마우스를 올리거나 초점이 오면 true, 떠나면 false (가방 지금 모습: 등 칸이면 뒷모습으로 돌려 보여 준다) */
   onPeek?: (on: boolean) => void;
+  /**
+   * 12/5 칸에 붙은 표시 (사냥 장비창 심해 각인): 칸 테두리 색 + 오른쪽 위 꼬리표(◆깊은). strong = 금 테 한 겹 더(심연).
+   * line = 빈 칸에도 남은 효과 한 줄 (칸 아래쪽, 같은 색)
+   */
+  mark?: { color: string; deep: string; label: string; strong?: boolean; line?: string | null } | null;
+  /** 12/5 칸 바로 아래에 붙는 것 (각인 버튼 등) */
+  after?: ReactNode;
 };
 
 /** 장비창 한 칸 (누르면 그 부위 메뉴, 끌어다 놓기도 받는다) */
-export function DollSlot({ area, label, name, icon, silhouette, meter, sub, tone, tip, tipAlign, highlight, selected, ariaLabel, onClick, drop, onPeek }: SlotProps) {
+export function DollSlot({ area, label, name, icon, silhouette, meter, sub, tone, tip, tipAlign, highlight, selected, ariaLabel, onClick, drop, onPeek, mark, after }: SlotProps) {
   const tipId = useId();
   const areas = use(AreasContext);
   const [over, setOver] = useState(false);
@@ -108,6 +118,8 @@ export function DollSlot({ area, label, name, icon, silhouette, meter, sub, tone
         className={cx(styles.slot, !name && styles.empty)}
         data-highlight={highlight || undefined}
         data-over={over || undefined}
+        data-mark={mark ? (mark.strong ? "strong" : "") : undefined}
+        style={mark ? ({ "--mark": mark.color, "--mark-deep": mark.deep } as CSSProperties) : undefined}
         aria-pressed={selected}
         aria-label={ariaLabel}
         aria-describedby={tipId}
@@ -132,7 +144,14 @@ export function DollSlot({ area, label, name, icon, silhouette, meter, sub, tone
             <span className={styles.meterText}>{meter.text}</span>
           </span>
         )}
+        {mark?.line && !name && <span className={styles.markLine}>{mark.line}</span>}
+        {mark && (
+          <span className={styles.markTag} aria-hidden="true">
+            {mark.label}
+          </span>
+        )}
       </button>
+      {after}
       <span id={tipId} role="tooltip" className={styles.tip} data-align={tipAlign ?? tipAlignOf(areas, area)} data-place={tipPlaceOf(areas, area)}>
         <b>{tip.title}</b>
         {tip.body && <span>{tip.body}</span>}

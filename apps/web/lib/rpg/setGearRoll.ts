@@ -10,7 +10,7 @@ import {
   SG_LEGEND_IDS,
   SG_OPT_COUNT,
   SG_PIECES,
-  SG_SETS,
+  SG_TOWER_SETS,
   sgCombatPower,
   sgPieceOf,
   sgSpec,
@@ -21,6 +21,7 @@ import {
   type SgPiece,
 } from "./setGear";
 import type { Drop } from "./types";
+import { egCombatPower, type EgMap } from "../deep/engrave";
 
 // 11/15 세트 장비·재료·꾸미기 굴림 (야근 빌딩 우두머리 상자). 게임이 상자를 열 때 떨구는 것과 서버가 판 끝에 주는 것이
 // 같은 시드 굴림이라 늘 같다 (lib/rpg/tower towerChestDrops가 부른다). 천장(연속으로 못 받은 상자 수)도 양쪽이 같은 값에서 센다.
@@ -114,9 +115,9 @@ export function rollSgFixed(r: () => number, s: number, p: number, g: SgGrade): 
   return { s, p, g, ...rollOptions(r, SG_PIECES[p], g) };
 }
 
-/** 세트 25%씩 · 부위 비율대로 새로 굴린 물건 */
+/** 세트 25%씩 · 부위 비율대로 새로 굴린 물건 (12/5 야근 빌딩 네 세트만 — 심해 출장 패키지는 lib/deep/diveGear에서만) */
 export function rollSgItem(r: () => number, g: SgGrade): Pick<SgItem, "s" | "p" | "g" | "o" | "L"> {
-  const s = Math.min(3, Math.floor(r() * SG_SETS.length));
+  const s = Math.min(3, Math.floor(r() * SG_TOWER_SETS.length));
   const piece = pickWeighted(r, SG_PIECES, (p) => SG_PIECE_WEIGHTS[p]);
   return rollSgFixed(r, s, SG_PIECES.indexOf(piece), g);
 }
@@ -236,9 +237,10 @@ const dps = (d: Derived) => d.atk * d.aspd * (1 + d.crit / 200) * d.skillPower;
  * 장비 힘 배율 (판 시작 때 서버가 저장된 장착 칸으로 재서 티켓에 싣는다 — 화면 말은 안 믿는다):
  * 지금 장비의 초당 피해 ÷ 세트 장비를 상점 최고 장비로, 강화를 뺀 장비의 초당 피해 × 옵션·세트 효과가 가장 잘 터질 때 배율. 1..GEAR_POWER_MAX
  */
-export function gearPower(level: number, stats: Stats, equip: Partial<Record<GearSlot, string | null>>): number {
-  const now = derive(level, stats, equip);
+export function gearPower(level: number, stats: Stats, equip: Partial<Record<GearSlot, string | null>>, eg?: EgMap | null): number {
+  // 12/5 심해 각인도 같은 몫으로 (공격력은 derive, 치명타·우두머리·물공/마공·쿨타임은 egCombatPower) — 각인한 정직한 판이 처치 수 상한에 걸리지 않게
+  const now = derive(level, stats, equip, eg);
   const base = derive(level, stats, baselineEquip(equip));
-  const k = (dps(now) / Math.max(1e-6, dps(base))) * sgCombatPower(equip);
+  const k = (dps(now) / Math.max(1e-6, dps(base))) * sgCombatPower(equip) * egCombatPower(eg);
   return Math.min(GEAR_POWER_MAX, Math.max(1, Math.ceil(k * 100) / 100));
 }

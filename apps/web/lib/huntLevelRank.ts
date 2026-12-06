@@ -22,18 +22,20 @@ import type { RankRow } from "./types";
 //  - rank:huntLevel       ZSET 계정 id → 레벨 × LEVEL_SCALE + 경험치 (레벨이 같으면 경험치로 줄 세운다).
 //    11/15 레벨 50(경험치는 늘 0)이면 경험치 자리에 초월 레벨 × T_SCALE + 초월 EXP → 레벨 → 초월 레벨 → 초월 EXP 순. 옛 기록(50, 0)은 그대로 맞다
 //  - rank:huntLevel:gear  HASH 계정 id → 장착한 무기 id (랭킹 아이콘용, 없으면 필드 없음)
-//  - rank:huntLevel:filled       STRING 기존 캐릭터 채우기 표시 ("done" 또는 이어서 훑을 커서)
-//  - rank:huntLevel:filled:lock  STRING 채우기 잠금 (30초)
+//  - rank:huntLevel:filled:tc2       STRING 기존 캐릭터 채우기 표시 ("done" 또는 이어서 훑을 커서). 12/6 초월 곡선 소급으로 키를 바꿔 한 번 더
+//  - rank:huntLevel:filled:tc2:lock  STRING 채우기 잠금 (30초)
 
 const ZKEY = "rank:huntLevel";
 const GEAR_KEY = "rank:huntLevel:gear";
-const FILL_KEY = "rank:huntLevel:filled";
+// 12/6 초월 곡선 절반 소급(lib/rpg/character migrateTCurve): 표시 키를 바꿔 기존 캐릭터를 한 번 더 훑는다 — 랭킹을 처음 여는 요청이
+// 옮긴 ★로 모두 다시 적는다 (접속하지 않는 사람도 새 ★로 줄 선다). 옛 키(rank:huntLevel:filled)는 더 읽지 않는다
+const FILL_KEY = "rank:huntLevel:filled:tc2";
 /** 경험치가 레벨 자리를 넘지 않게 (한 레벨 경험치는 이보다 훨씬 작다) */
 export const LEVEL_SCALE = 1e9;
 /** 정지·운영자로 빠질 몫까지 더 읽는다 */
 const EXTRA = 10;
 
-/** 초월 레벨 한 칸 (초월 EXP는 한 레벨에 많아야 약 41만 — 이 아래에 들어간다. 50 × T_SCALE < LEVEL_SCALE) */
+/** 초월 레벨 한 칸 (초월 EXP는 한 레벨에 많아야 약 258만(★100 바로 앞) — 이 아래에 들어간다. 50 × T_SCALE < LEVEL_SCALE) */
 export const T_SCALE = 1e7;
 
 /** 레벨 50이면 tLevel·tExp(초월)가 경험치 자리에 들어간다 */

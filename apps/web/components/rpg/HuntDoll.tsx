@@ -29,7 +29,7 @@ const piece = (id: string | null): HuntDollPiece | null => {
  * 장착 칸 → 인형 그림 옵션 (테스트 쉬운 순수 함수). look = 지금 입은 마을 꾸미기 (사냥터에 들고 가는 것과 같은 목록).
  * 갑옷·머리·장신구는 사냥터 안 아바타 시트와 똑같이 착용 목록(sgw.)으로 그린다 → 세트 장비·상점 장비·주운 장비 모두 보인다
  */
-export function dollOpts(equip: Equip, color: string, body: string, look: readonly string[] = []): HuntDollOpts {
+export function dollOpts(equip: Equip, color: string, body: string, look: readonly string[] = [], gd?: number): HuntDollOpts {
   const wid = equip.weapon;
   const wsg = piece(wid);
   const wdef = wid && !wsg ? gearById(wid) : undefined;
@@ -37,17 +37,18 @@ export function dollOpts(equip: Equip, color: string, body: string, look: readon
   return {
     color,
     body,
-    look: huntLook(villageLook(look), equip),
+    look: huntLook(villageLook(look), equip, gd),
     weapon: wsg ?? (wdef ? { grid: iconGrid(wdef.art) } : null),
     glow: glow?.color ?? null,
   };
 }
 
-export default function HuntDoll({ equip, color, body, look = [], label }: { equip: Equip; color: string; body: string; look?: readonly string[]; label: string }) {
+/** gd = 12/5 잠수 장비 염색 번호 (캐릭터 dp.gd) */
+export default function HuntDoll({ equip, color, body, look = [], label, gd }: { equip: Equip; color: string; body: string; look?: readonly string[]; label: string; gd?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [frame, setFrame] = useState(0);
-  const key = `${Object.values(equip).join("|")}|${color}|${body}|${look.join(",")}`;
-  const opts = useMemo(() => dollOpts(equip, color, body, look), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = `${Object.values(equip).join("|")}|${color}|${body}|${look.join(",")}|${gd ?? 0}`;
+  const opts = useMemo(() => dollOpts(equip, color, body, look, gd), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   // 임원급 반짝임 두 장 (움직임 줄이기면 멈춘다)
   useEffect(() => {
     if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;

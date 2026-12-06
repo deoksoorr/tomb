@@ -899,10 +899,26 @@ export const dexClaimKey = (cat: DexCat, tier: DexTier) => `${cat}:${tier}`;
 /** 칭호가 붙는 단계 (절반·전부) */
 export const DEX_TITLE_TIERS = [50, 100] as const satisfies readonly DexTier[];
 export type DexTitleTier = (typeof DEX_TITLE_TIERS)[number];
-/** 그 칭호에 필요한 등록 수 (절반은 올림) */
+/** 12/5 갯벌 것 (발굴품 칸 중 갯벌 구멍에서만 나오는 것 — 채집 종류별 누적 칭호 「갯벌」) */
+export const isShellSpecies = (s: Pick<Species, "cat" | "where">): boolean => s.cat === "dig" && s.where.length > 0 && s.where.every((w) => w === "flat");
+
+/** 12/5 그 계절에 나올 수 있는 종 수 (계절 표시 + 눈은 11~3월에만 와서 여름엔 눈 날씨 종이 안 나온다 — lib/ambience) */
+export function seasonSpeciesCount(cat: LifeCat, season: Season): number {
+  return speciesOf(cat).filter((s) => (!s.season || s.season.includes(season)) && (!s.weather || season !== "summer" || s.weather.some((w) => w !== "snow"))).length;
+}
+/** 12/5 절반 칭호 여유: 한 계절에 나오는 종을 다 잡지 않아도 닿게 (희귀 몇 종은 빼고) */
+const DEX_HALF_SLACK = 2;
+const SEASON_LIST: readonly Season[] = ["spring", "summer", "autumn", "winter"];
+/**
+ * 그 칭호에 필요한 등록 수 (절반은 올림). 12/5 버그 고침: 곤충은 절반(29종)이 겨울에 잡을 수 있는 수(26종)보다 많아
+ * 12~2월에 시작하면 3월 전엔 못 얻었다 → 절반 칭호는 어느 계절에 시작해도 그 계절 안에서 닿게 (가장 적은 계절 종 수 − 여유)를 넘지 않는다
+ */
 export const dexTitleNeed = (cat: DexCat, tier: DexTitleTier): number => {
   const all = dexIdsOf(cat).length;
-  return tier === 100 ? all : Math.ceil(all / 2);
+  if (tier === 100) return all;
+  const half = Math.ceil(all / 2);
+  if (cat === "star" || cat === "mob") return half;
+  return Math.min(half, Math.min(...SEASON_LIST.map((s) => seasonSpeciesCount(cat, s))) - DEX_HALF_SLACK);
 };
 
 /**

@@ -1,5 +1,5 @@
-import { CHAMP_TITLE, isTitleId, MANAGER_TITLE_ID, TITLE_IDS, titleOfLook, type ChampBoard, type TitleId } from "@tomb/protocol";
-import { DEX_CAT_LABEL, DEX_TITLES, dexTitleNeed, type DexCat, type DexTitleTier } from "./forage/catalog";
+import { CHAMP_TITLE, isTitleId, MANAGER_TITLE_ID, STAFF_TITLE_ID, TITLE_IDS, titleOfLook, type ChampBoard, type TitleId } from "@tomb/protocol";
+import { DEX_CAT_LABEL, DEX_TITLES, dexIdsOf, dexTitleNeed, type DexCat, type DexTitleTier } from "./forage/catalog";
 import { HOUSE_TITLES } from "./housing/catalog";
 import { COOK_TITLES, cookPerkOf, cookPerkText, NO_COOK_PERK, type CookPerk } from "./cooking/catalog";
 
@@ -94,6 +94,10 @@ export const TITLE_PERK_GROUP: Readonly<Record<TitleId, PerkGroup>> = {
   t_chairHell: "champ",
   // 11/23 회장님 독대 2관왕 (노멀·헬 모두 1위 — 두 칭호 대신)
   t_chairDuo: "champ",
+  // 12/5 심해 레이스 주간 1위 (심해 깊이 · 결재권자 피해량 · 2관왕)
+  t_deepDepth: "champ",
+  t_deepBoss: "champ",
+  t_deepDuo: "champ",
   // 11/18 새 이웃 꾸러미 졸업 칭호 (동 — 능력은 공통 속도뿐)
   t_grad: "none",
   t_story1: "none",
@@ -220,6 +224,40 @@ export const TITLE_PERK_GROUP: Readonly<Record<TitleId, PerkGroup>> = {
   t_arenaW1: "champ",
   t_arenaW2: "champ",
   t_arenaW3: "champ",
+  // 12/5 운영자 전용 「서버비 내는 사람」: 능력 없음 (신화 등급이지만 이동 속도도 없다 — titlePerk)
+  t_svr: "none",
+  // 12/5 칭호 개편 v2: 위로 한 단계 더 (갈래 능력은 같은 줄 칭호와 같게)
+  t_floor200: "tower",
+  t_kill500k: "hunt",
+  // 12/5 심해 평생 기록 (사냥 갈래)
+  t_dpM100: "hunt",
+  t_dpM250: "hunt",
+  t_dpM450: "hunt",
+  t_dpM700: "hunt",
+  t_dpBoss1: "hunt",
+  t_dpBoss60: "hunt",
+  t_dpBossKill: "hunt",
+  t_big250: "fish",
+  t_look12k: "look",
+  t_house2500: "house",
+  t_fishn20k: "fish",
+  t_gath20k: "forage",
+  // 12/5 채집 종류별 누적 → 희귀 채집물 확률
+  t_gOre1: "forage",
+  t_gOre2: "forage",
+  t_gOre3: "forage",
+  t_gBug1: "forage",
+  t_gBug2: "forage",
+  t_gBug3: "forage",
+  t_gHerb1: "forage",
+  t_gHerb2: "forage",
+  t_gHerb3: "forage",
+  t_gDig1: "forage",
+  t_gDig2: "forage",
+  t_gDig3: "forage",
+  t_gShell1: "forage",
+  t_gShell2: "forage",
+  t_gShell3: "forage",
 };
 
 /** 칭호 능력 한 벌 (갈래가 아닌 칸은 0). 서버(보상·확률)와 화면(속도·표시)이 같이 쓴다 */
@@ -386,6 +424,15 @@ export type TitleMetric =
   | "cookStar"
   // 12/3 눈싸움 센 승 (같은 상대와 하루 5판 안의 승 — titles:stats arenaW, lib/arena)
   | "arenaW"
+  // 12/5 심해 평생 기록 (titles:stats — lib/deep/feats): deepM = 수면까지 올라온 판의 가장 깊은 곳(m) · deepBoss = 결재권자 한 판 최고 피해(만 단위, 처치 5,000 — 12/6 체력 5,000만 고정)
+  | "deepM"
+  | "deepBoss"
+  // 12/5 채집 종류별 누적 (도감 마릿수 n의 합 — 광석 · 곤충 · 약초·버섯 · 발굴품(갯벌 것 빼고) · 갯벌(발굴품 칸의 갯벌 것))
+  | "gOre"
+  | "gBug"
+  | "gHerb"
+  | "gDig"
+  | "gShell"
   | `dex_${DexCat}`;
 
 export type TitleDef = {
@@ -408,22 +455,27 @@ export type TitleDef = {
   timed?: true;
   /** 11/16 매니저 전용 (매니저일 때만 — TitleFacts.manager. 칭호 창에도 매니저에게만 보인다) */
   manager?: true;
+  /** 12/5 운영자 전용 (운영자 계정만 얻은 것으로 본다 — 일반 계정은 얻을 수 없고 칭호 창에도 안 보인다. 칭호 능력 없음) */
+  staffOnly?: true;
+  /** 12/5 다른 길로도 얻는다 (이 진행 수치가 이 값에 닿아도 — 좌대의 전설: 영구 코디 넷 또는 좌대 300시간) */
+  alt?: { metric: TitleMetric; need: number };
 };
 
 /** 단계별 칭호 한 줄: [id, 이름, 등급, 얻는 방법, 진행 수치, 필요 값, 갈래] */
 type StepRow = readonly [TitleId, string, TitleGrade, string, TitleMetric, number, TitleGroup];
 
+// 12/5 칭호 개편 v2 (등급은 올리기만): 물고기·곤충·약초·광석·발굴품 도감 전부(100)는 계절 한정 종 때문에 6~10개월 → 금 → 전설 (별자리 100%와 같게)
 const DEX_OF: Record<string, [DexCat, DexTitleTier, TitleGrade]> = {
   t_fish50: ["fish", 50, "silver"],
-  t_fish100: ["fish", 100, "gold"],
+  t_fish100: ["fish", 100, "legend"],
   t_bug50: ["bug", 50, "silver"],
-  t_bug100: ["bug", 100, "gold"],
+  t_bug100: ["bug", 100, "legend"],
   t_herb50: ["herb", 50, "silver"],
-  t_herb100: ["herb", 100, "gold"],
+  t_herb100: ["herb", 100, "legend"],
   t_ore50: ["ore", 50, "silver"],
-  t_ore100: ["ore", 100, "gold"],
+  t_ore100: ["ore", 100, "legend"],
   t_dig50: ["dig", 50, "silver"],
-  t_dig100: ["dig", 100, "gold"],
+  t_dig100: ["dig", 100, "legend"],
   t_star50: ["star", 50, "silver"],
   t_star100: ["star", 100, "legend"],
   // 11/16 몬스터 도감 (사냥터·야근 빌딩 몬스터 전부라 별자리처럼 전설)
@@ -432,12 +484,14 @@ const DEX_OF: Record<string, [DexCat, DexTitleTier, TitleGrade]> = {
 };
 const CHAMP_OF: Record<string, ChampBoard> = { t_champ_points: "points", t_champ_hunt: "huntKills", t_champ_fish: "fish" };
 const CHAMP_HOW: Record<ChampBoard, string> = { points: "포인트", huntKills: "사냥 처치", fish: "낚시(가장 큰 물고기)" };
-const HOUSE_OF: Record<string, [number, TitleGrade]> = { t_house50: [50, "bronze"], t_house150: [150, "silver"], t_house400: [400, "gold"], t_house900: [900, "legend"] };
+// 12/5 집 2,500점 (전설 — 900점 위 한 단계. 가구로 사는 점수라 희귀 휘장은 없다)
+const HOUSE_OF: Record<string, [number, TitleGrade]> = { t_house50: [50, "bronze"], t_house150: [150, "silver"], t_house400: [400, "gold"], t_house900: [900, "legend"], t_house2500: [2500, "legend"] };
 
 const hours = (ticks: number) => ticks / 6;
 /** 단계별 칭호 (이름은 마을 말투 — 직장인 농담 조금) */
 const STEP_ROWS: readonly StepRow[] = [
-    ["t_champ3", "단골 1위", "gold", "주간 1위를 모두 합쳐 3번 하면", "champ", 3, "champ"],
+    // 12/5 칭호 개편 v2: 1위 누적 3번은 상위 몇 명만 → 금 → 전설
+    ["t_champ3", "단골 1위", "legend", "주간 1위를 모두 합쳐 3번 하면", "champ", 3, "champ"],
     ["t_champ10", "명예의 전당 터줏대감", "legend", "주간 1위를 모두 합쳐 10번 하면", "champ", 10, "champ"],
     ["t_lv10", "수습 사냥꾼", "bronze", "사냥 레벨 10", "lv", 10, "hunt"],
     ["t_lv20", "정규직 사냥꾼", "silver", "사냥 레벨 20", "lv", 20, "hunt"],
@@ -451,9 +505,12 @@ const STEP_ROWS: readonly StepRow[] = [
     ["t_hard", "고난도 출장 완료", "silver", "어려움 사냥터를 쓰러지지 않고 끝까지 깨면", "hard", 1, "hunt"],
     ["t_hell", "지옥 출장 생환자", "gold", "지옥 사냥터를 쓰러지지 않고 끝까지 깨면", "hell", 1, "hunt"],
     // 11/15 사냥 끝판 (lib/rpg/endgame · 야근 빌딩 lib/rpg/tower)
-    ["t_tlv60", "연봉 협상 대상자", "silver", "초월 레벨 ★60 (레벨 50에서 지옥 사냥으로)", "tlv", 10, "hunt"],
-    ["t_tlv75", "임원 후보", "gold", "초월 레벨 ★75", "tlv", 25, "hunt"],
-    ["t_tlv90", "상무님", "gold", "초월 레벨 ★90", "tlv", 40, "hunt"],
+    // 12/6 초월 곡선이 완만해져(★90까지) 기준을 ★60·★75·★90 → ★65·★82·★95로 (id·이름·등급은 그대로).
+    // 옛 곡선에서 받은 사람은 소급으로 ★가 올라 그대로 가진다 (옛 ★60 → 새 ★68 · 옛 ★75 → ★90 · 옛 ★90 → ★95 — lib/rpg/character migrateTCurve)
+    ["t_tlv60", "연봉 협상 대상자", "silver", "초월 레벨 ★65 (레벨 50에서 지옥 사냥으로)", "tlv", 15, "hunt"],
+    ["t_tlv75", "임원 후보", "gold", "초월 레벨 ★82", "tlv", 32, "hunt"],
+    // 12/5 ★90은 하루 1~2시간이면 6~12개월 → 금 → 전설 (12/6 ★95)
+    ["t_tlv90", "상무님", "legend", "초월 레벨 ★95", "tlv", 45, "hunt"],
     ["t_tlv100", "퇴사가 불가능한 자", "legend", "초월 레벨 ★100 (최고)", "tlv", 50, "hunt"],
     ["t_floor10", "야근 입문", "bronze", "마을의 야근 빌딩에서 10층을 깨면", "floor", 10, "hunt"],
     ["t_floor20", "번아웃 생존자", "silver", "야근 빌딩 20층을 깨면", "floor", 20, "hunt"],
@@ -493,13 +550,15 @@ const STEP_ROWS: readonly StepRow[] = [
     ["t_look3000", "마을 패션 아이콘", "legend", "꾸미기 점수 3,000점", "look", 3000, "look"],
     // 11/15 수집 의뢰 (lib/forage/quests): 오늘의 의뢰·이번 주 큰 의뢰를 끝낸 수 · 도장 교환소의 수집가 유령 외형
     ["t_quest50", "단골 납품업자", "bronze", "수집 의뢰를 모두 합쳐 50개 끝내면", "quests", 50, "fish"],
-    ["t_quest300", "수집가 유령의 오른팔", "silver", "수집 의뢰 300개", "quests", 300, "fish"],
-    ["t_quest1k", "의뢰 해결사", "gold", "수집 의뢰 1,000개", "quests", 1000, "fish"],
+    // 12/5 의뢰는 하루 상한이 있어 300개 약 42일 · 1,000개 약 140일 → 은 → 금, 금 → 전설
+    ["t_quest300", "수집가 유령의 오른팔", "gold", "수집 의뢰 300개", "quests", 300, "fish"],
+    ["t_quest1k", "의뢰 해결사", "legend", "수집 의뢰 1,000개", "quests", 1000, "fish"],
     ["t_quest2500", "전설의 납품왕", "legend", "수집 의뢰 2,500개", "quests", 2500, "fish"],
     ["t_qking", "수집왕", "gold", "도장 교환소에서 수집가 유령 외형을 받으면", "qking", 1, "fish"],
     // 추천 코드: 데려온 이웃이 조건(3시간·3일)을 넘기면 한 명으로 센다 (lib/referralRules)
     ["t_ref3", "마을 안내인", "silver", "추천 코드로 데려온 이웃 3명이 마을에 자리 잡으면", "refs", 3, "town"],
-    ["t_ref10", "마을의 마당발", "gold", "추천 코드로 데려온 이웃 10명이 마을에 자리 잡으면", "refs", 10, "town"],
+    // 12/5 추천 10명은 몇 명만 → 금 → 전설
+    ["t_ref10", "마을의 마당발", "legend", "추천 코드로 데려온 이웃 10명이 마을에 자리 잡으면", "refs", 10, "town"],
     // 11/18 한정: 가입하고 14일 안에 새 이웃 꾸러미 7개를 모두 받으면 (lib/retain)
     ["t_grad", "마을 새내기 졸업", "bronze", "새 이웃 꾸러미 7개를 모두 받으면", "grad", 7, "town"],
     // 12/2 이야기 1장 「신규 입주 교육」 (lib/story1): 첫 걸음 미션을 다 하고 큰 선물을 받으면 (옛 계정도 소급)
@@ -529,7 +588,8 @@ const STEP_ROWS: readonly StepRow[] = [
     // 11/27 캠핑장 좌대 입장권 (lib/raft — 사기·연장 Lua가 titles:stats에 같이 센다)
     ["t_raftReg", "좌대 단골", "silver", "좌대 입장권을 20번 사면 (연장 포함)", "rafts", 20, "fish"],
     ["t_raftNight", "밤낚시 장인", "gold", "좌대 입장권으로 모두 합쳐 50시간을 쓰면", "raftMin", 3000, "fish"],
-    ["t_raftLegend", "좌대의 전설", "legend", "좌대 영구 코디 네 가지를 함께 입으면", "raftSet", 1, "fish"],
+    // 12/5 영구 코디 넷(각 1/200,000)은 약 7년이라 사실상 못 얻었다 → 좌대 입장권 300시간(하루 2시간이면 약 5개월)으로도 (영구 코디 넷은 그대로 — TitleDef.alt)
+    ["t_raftLegend", "좌대의 전설", "legend", "좌대 입장권으로 모두 합쳐 300시간을 쓰거나, 좌대 영구 코디 네 가지를 함께 입으면", "raftMin", 18000, "fish"],
     // 11/28 비밀 수레 「밤의 셀렉트숍」 (protocol SELECT_SETS): 한 벌 다섯 점을 함께 입으면. 운영자 11/28 「칭호 효과도 제일 좋게, 메리트 있게」 →
     //  신화 등급 능력 (이동 속도 1.06 — 기존 신화와 같은 상한 안 · 갈래 능력은 신화 값). 서버에 한 사람(holder)이 아니라 산 사람 누구나 —
     //  holder·transient 표시가 없어 한 번 얻으면 남는다. 머리 위 모양은 TITLE_STYLE (레드카펫 마키 · 눈 덮인 얼음판)
@@ -544,6 +604,42 @@ const STEP_ROWS: readonly StepRow[] = [
     ["t_arena50", "눈싸움 야차", "silver", "눈싸움 50승", "arenaW", 50, "arena"],
     ["t_arena200", "설원의 저승사자", "gold", "눈싸움 200승", "arenaW", 200, "arena"],
     ["t_arena1000", "눈보라 염라대왕", "legend", "눈싸움 1,000승", "arenaW", 1000, "arena"],
+    // ── 12/5 칭호 개편 v2: 너무 쉽게 닿던 꼭대기 칭호 위로 한 단계 (예전 칭호 등급은 그대로) ──
+    // 빌딩 200층 · 처치 50만 · 2.5m 대물은 하루 1~2시간이면 반년이 넘어 전설 + 희귀 휘장 (TITLE_RARE). 신화는 서버에 한 사람 칭호만이라 쓰지 않는다
+    ["t_floor200", "엘리베이터도 모르는 층", "legend", "야근 빌딩 200층을 깨면", "floor", 200, "hunt"],
+    ["t_kill500k", "몬스터 정리해고 집행관", "legend", "누적 처치 500,000마리", "kills", 500000, "hunt"],
+    ["t_big250", "용 될 뻔한 걸 낚은 자", "legend", "2.5m 넘는 물고기를 낚으면", "big", 2500, "fish"],
+    // 포인트로 사는 점수·켜 두면 쌓이는 수는 전설까지만 (희귀 휘장 없음)
+    ["t_look12k", "걸어 다니는 쇼윈도", "legend", "꾸미기 점수 12,000점", "look", 12000, "look"],
+    ["t_fishn20k", "물고기들의 공공의 적", "legend", "물고기 누적 20,000마리", "fishn", 20000, "fish"],
+    ["t_gath20k", "숲속 민원 1순위", "legend", "채집 누적 20,000개", "gath", 20000, "fish"],
+    // ── 12/5 채집 종류별 누적 (동·은·금). 그 채집을 하루 1시간쯤(손 채집 30분 + 자동 채집 30분) 하면 동 2~3일 · 은 1~2주 · 금 6~7주.
+    //    하루 몫 = 마을 지점 수 × 피는 확률 × 한 시간 창 6번 × 한 번 평균 수의 절반 + 자동 42개/시간의 절반 (lib/titlesV2.test가 코드 상수로 다시 잰다):
+    //    약초 약 42 · 광석 약 34 · 발굴 약 28 · 곤충 약 58(자동 없음 — 수풀 한 판 평균 2마리) · 갯벌 약 15(물이 빠진 3시간에 1시간만) ──
+    ["t_gOre1", "곡괭이 수습생", "bronze", "광석을 모두 합쳐 100개 캐면", "gOre", 100, "fish"],
+    ["t_gOre2", "광산 정규직", "silver", "광석 누적 400개", "gOre", 400, "fish"],
+    ["t_gOre3", "인간 굴착기", "gold", "광석 누적 1,500개", "gOre", 1500, "fish"],
+    ["t_gBug1", "잠자리채 인턴", "bronze", "곤충을 모두 합쳐 100마리 잡으면", "gBug", 100, "fish"],
+    ["t_gBug2", "풀숲 수사대", "silver", "곤충 누적 600마리", "gBug", 600, "fish"],
+    ["t_gBug3", "곤충 인구 조사관", "gold", "곤충 누적 2,500마리", "gBug", 2500, "fish"],
+    ["t_gHerb1", "나물 캐는 신입", "bronze", "약초·버섯을 모두 합쳐 100개 캐면", "gHerb", 100, "fish"],
+    ["t_gHerb2", "산나물 과장", "silver", "약초·버섯 누적 500개", "gHerb", 500, "fish"],
+    ["t_gHerb3", "걸어 다니는 한약방", "gold", "약초·버섯 누적 2,000개", "gHerb", 2000, "fish"],
+    ["t_gDig1", "모래성 철거반", "bronze", "발굴품을 모두 합쳐 100개 파내면 (갯벌 것은 따로)", "gDig", 100, "fish"],
+    ["t_gDig2", "삽질 전문가", "silver", "발굴품 누적 350개 (갯벌 것은 따로)", "gDig", 350, "fish"],
+    ["t_gDig3", "인간 포클레인", "gold", "발굴품 누적 1,200개 (갯벌 것은 따로)", "gDig", 1200, "fish"],
+    ["t_gShell1", "호미 든 신입", "bronze", "갯벌에서 모두 합쳐 50개 캐면", "gShell", 50, "fish"],
+    ["t_gShell2", "갯벌 출근러", "silver", "갯벌 누적 200개", "gShell", 200, "fish"],
+    ["t_gShell3", "바지락 재벌", "gold", "갯벌 누적 700개", "gShell", 700, "fish"],
+    // ── 12/5 달물결 심해 평생 기록 (한 번짜리 — 기획서 「칭호 · 순위 · 표지」). 깊이는 구간 입구(해초 숲 100 · 수압 250 · 열수 지대 450 · 심연 700m),
+    //    수면까지 올라온 판만 센다 (주간 레이스와 같다). 결재권자는 한 판 피해(만 단위) — 1,000만 = 화나게 함, 5,000 = 처치 (체력 5,000만 고정 — 처치는 전설 + 희귀 휘장) ──
+    ["t_dpM100", "잠수 출근 첫날", "bronze", "심해 잠수에서 100m까지 내려갔다가 수면으로 올라오면", "deepM", 100, "hunt"],
+    ["t_dpM250", "수압 적응 완료", "silver", "심해 잠수 250m (수압 구간)", "deepM", 250, "hunt"],
+    ["t_dpM450", "열수 사우나 출장러", "gold", "심해 잠수 450m (열수 지대)", "deepM", 450, "hunt"],
+    ["t_dpM700", "심연 정규직 전환", "legend", "심해 잠수 700m (심연)까지 갔다 살아 돌아오면", "deepM", 700, "hunt"],
+    ["t_dpBoss1", "결재 올려 봤습니다", "bronze", "해구의 결재권자에게 처음으로 피해를 넣으면", "deepBoss", 1, "hunt"],
+    ["t_dpBoss60", "결재권자를 화나게 함", "gold", "해구의 결재권자에게 한 판에 피해 1,000만 이상 넣으면", "deepBoss", 1000, "hunt"],
+    ["t_dpBossKill", "전결 처리 완료", "legend", "해구의 결재권자를 처치하면 (체력 100%)", "deepBoss", 5000, "hunt"],
 ];
 /** 12/1 요리 칭호 (lib/cooking/catalog COOK_TITLES — 이름·등급·조건은 거기 한 곳). 경험치만 보는 셋은 cookXp, 함께 조건이 있는 둘은 1/0 */
 const COOK_ROWS: readonly StepRow[] = COOK_TITLES.map((t) => [
@@ -574,6 +670,8 @@ const MYTHIC_OF = new Map(MYTHIC_ROWS.map((r) => [r[0], r]));
  * 후보 「무급 마을 반장」 · 「운영자 대리」 · 「야근 자원봉사단장」 중 무보수로 마을을 돌보는 느낌이 가장 잘 사는 것으로
  */
 export const MANAGER_TITLE = { name: "무급 마을 반장", how: "관리자가 임명한 매니저만 달 수 있어요. 칭호 능력은 없어요." } as const;
+/** 12/5 운영자 전용 칭호 (운영자 결정 「운영자 칭호도 선택해서 낄 수 있게」 — 머리 위 강제 표시 없이 골라 끼는 칭호, 운영자 계정만 얻은 것으로 본다) */
+export const STAFF_TITLE = { name: "서버비 내는 사람", how: "운영자 계정만 낄 수 있어요." } as const;
 
 /** 11/15 긴급 의뢰 칭호 (받은 때부터 하루만 — lib/forage/quests/urgent) */
 const TIMED_ROWS: readonly (readonly [TitleId, string, TitleGrade, string])[] = [
@@ -593,6 +691,17 @@ const CHAIR_ROWS: readonly (readonly [TitleId, string, string, TitleGrade])[] = 
 ];
 const CHAIR_OF = new Map(CHAIR_ROWS.map((r) => [r[0], r]));
 
+/**
+ * 12/5 심해 레이스 주간 1위 칭호 (회장님 독대처럼 금 · 2관왕은 전설, 다음 1위가 정해질 때까지 빌려 준다 — 서버가 TitleFacts.timed로 알린다. lib/deep/raceSettle).
+ * 깊이 1위 이름 「지난주 심해 ○○m」의 ○○는 그 주 기록 — setLiveTitleName이 채운다 (서버는 정리 기록, 화면은 lib/deep/raceTitle)
+ */
+const DEEP_ROWS: readonly (readonly [TitleId, string, string, TitleGrade])[] = [
+  ["t_deepDepth", "지난주 심해 ○○m", "심해 레이스 「심해 깊이」 주간 1위 (○○ = 그 주 최고 깊이 — 다음 1위가 정해질 때까지)", "gold"],
+  ["t_deepBoss", "결재 반려 담당", "심해 레이스 「결재권자 피해량」 주간 1위 (다음 1위가 정해질 때까지)", "gold"],
+  ["t_deepDuo", "심해의 전결권자", "심해 레이스 「심해 깊이」·「결재권자 피해량」 모두 주간 1위 (2관왕 — 다음 1위가 정해질 때까지)", "legend"],
+];
+const DEEP_OF = new Map(DEEP_ROWS.map((r) => [r[0], r]));
+
 /** 12/3 눈싸움 주간 1~3위 칭호 (지난주 센 승 순위 — 다음 정리 때까지 한 주 동안 빌려 준다, 서버가 TitleFacts.timed로 알린다. lib/arena/rules ARENA_WEEK_PRIZES) */
 const ARENA_WEEK_ROWS: readonly (readonly [TitleId, string, string, TitleGrade])[] = [
   ["t_arenaW1", "지난주 눈싸움 대마왕", "지난주 눈싸움 승 수 1위 (이번 주 한 주 동안)", "gold"],
@@ -606,7 +715,9 @@ function def(id: TitleId): TitleDef {
   if (dex) {
     const [cat, tier, grade] = dex;
     const need = dexTitleNeed(cat, tier);
-    return { id, name: DEX_TITLES[cat][tier] ?? id, group: "dex", grade, how: `${DEX_CAT_LABEL[cat]} 도감을 ${tier === 100 ? "전부" : "절반"}(${need}종) 등록하면`, metric: `dex_${cat}`, need };
+    // 12/5 절반 칭호가 계절과 상관없이 닿게 줄였으면(곤충 — catalog dexTitleNeed) 「절반」 대신 종 수만
+    const half = tier === 100 ? "전부" : need === Math.ceil(dexIdsOf(cat).length / 2) ? "절반" : "";
+    return { id, name: DEX_TITLES[cat][tier] ?? id, group: "dex", grade, how: half ? `${DEX_CAT_LABEL[cat]} 도감을 ${half}(${need}종) 등록하면` : `${DEX_CAT_LABEL[cat]} 도감에 ${need}종을 등록하면`, metric: `dex_${cat}`, need };
   }
   const board = CHAMP_OF[id];
   if (board) return { id, name: CHAMP_TITLE[board], group: "champ", grade: "gold", how: `주간 ${CHAMP_HOW[board]} 랭킹에서 한 번이라도 1위를 하면`, board };
@@ -616,14 +727,18 @@ function def(id: TitleId): TitleDef {
     return { id, name: HOUSE_TITLES.find((t) => t.min === min)?.name ?? id, group: "house", grade, how: `내 집이나 포구 오두막 꾸밈 점수가 ${min}점 이상이면`, metric: "house", need: min };
   }
   const r = STEP_OF.get(id);
-  if (r) return { id, name: r[1], group: r[6], grade: r[2], how: r[3], metric: r[4], need: r[5] };
+  if (r) return { id, name: r[1], group: r[6], grade: r[2], how: r[3], metric: r[4], need: r[5], ...(id === "t_raftLegend" ? { alt: { metric: "raftSet" as const, need: 1 } } : {}) };
   const my = MYTHIC_OF.get(id);
   if (my) return { id, name: my[1], group: "hunt", grade: "mythic", how: my[2], holder: true, ...(my[3] ? { transient: true as const } : {}) };
+  // 12/5 운영자 전용 (등급 신화 · 판 모양은 주간 1위 월계수 — group champ, 칭호 창에서는 운영자에게만 따로)
+  if (id === STAFF_TITLE_ID) return { id, name: STAFF_TITLE.name, group: "champ", grade: "mythic", how: STAFF_TITLE.how, staffOnly: true, transient: true };
   if (id === MANAGER_TITLE_ID) return { id, name: MANAGER_TITLE.name, group: "life", grade: "manager", how: MANAGER_TITLE.how, transient: true, manager: true };
   const tm = TIMED_OF.get(id);
   if (tm) return { id, name: tm[1], group: "fish", grade: tm[2], how: tm[3], transient: true, timed: true };
   const ch = CHAIR_OF.get(id);
   if (ch) return { id, name: ch[1], group: "champ", grade: ch[3], how: ch[2], transient: true, timed: true };
+  const dp = DEEP_OF.get(id);
+  if (dp) return { id, name: dp[1], group: "champ", grade: dp[3], how: dp[2], transient: true, timed: true };
   const aw = ARENA_WEEK_OF.get(id);
   if (aw) return { id, name: aw[1], group: "arena", grade: aw[3], how: aw[2], transient: true, timed: true };
   return { id, name: id, group: "dex", grade: "bronze", how: "" };
@@ -632,6 +747,18 @@ function def(id: TitleId): TitleDef {
 /** 모든 칭호 (TITLE_IDS 순서) */
 export const TITLES: readonly TitleDef[] = TITLE_IDS.map(def);
 const byId = new Map(TITLES.map((t) => [t.id, t]));
+
+/**
+ * 12/5 이름에 그 주 기록이 들어가는 칭호 (심해 깊이 1위 「지난주 심해 1,240m」): 정의 이름을 그 자리에서 바꾼다 —
+ * 머리 위·칭호 창·알림이 모두 같은 정의(TITLES)를 읽어서 한 번 바꾸면 다 따라온다. null = 원래 이름으로
+ */
+const LIVE_DEFAULT = new Map<string, string>();
+export function setLiveTitleName(id: string, name: string | null): void {
+  const t = byId.get(id as TitleId);
+  if (!t) return;
+  if (!LIVE_DEFAULT.has(id)) LIVE_DEFAULT.set(id, t.name);
+  (t as { name: string }).name = name ?? LIVE_DEFAULT.get(id)!;
+}
 
 export function titleDef(id: string | null | undefined): TitleDef | null {
   return (isTitleId(id) && byId.get(id)) || null;
@@ -643,12 +770,6 @@ export function titleLabel(id: string | null | undefined): string | null {
   return t ? `「${t.name}」` : null;
 }
 
-/**
- * 11/15 운영자 전용 칭호 「서버비 내는 사람」 (등급 "신화" — 전설 위). 착용 목록(TITLE_IDS)에 없는 표시 전용 칭호:
- * 실시간 서버·/api/me가 알린 운영자 표시(Vercel 서명)일 때만 머리 위에 저절로 뜨고, 낀 칭호가 있어도 그 자리를 이 칭호가 대신한다.
- * 일반 계정은 달 수도, 착용 목록으로 흉내 낼 수도 없다 (가방 칭호 칸에도 운영자에게만 보인다). 칭호 능력은 없다 (낀 칭호의 능력은 그대로)
- */
-/** 11/15: 이름은 정직한 "운영자" 대신 운영자다운 농담으로 (저승사자 차림과 같이 보면 누군지 안다) */
 /**
  * 11/28 머리 위 칭호의 특별 모양 (등급 모양 대신 — game/entities/TitleView). 비밀 수레 「밤의 셀렉트숍」 한 벌 칭호는 게임에서 가장 화려하다:
  *  runway = 레드카펫 마키 (와인 벨벳 판 + 금 테 + 차례로 켜지는 전구 + 금속 금 글자에 흰 빛줄기 + 모서리 카메라 플래시 + 양끝 금 별)
@@ -663,15 +784,12 @@ export const TITLE_STYLE: Readonly<Partial<Record<TitleId, TitleStyle>>> = { t_s
 /** 11/29 이 칭호를 단 사람은 이름표가 금 도금 판 (game/entities/AvatarView) */
 export const VIP_NAMEPLATE_TITLE: TitleId = "t_ssVip";
 
-export const STAFF_TITLE = { name: "서버비 내는 사람", gradeName: "신화", how: "운영자 계정에만 보여요. 칭호 능력은 없어요." } as const;
-
 /**
- * 머리 위에 띄울 칭호: 운영자 표시(서명된 staff)면 낀 칭호와 상관없이 운영자 전용 "staff", 아니면 낀 칭호 (없거나 모르는 id면 null).
- * 운영자 전용 칭호는 착용 목록 id가 아니라서 일반 계정은 어떤 착용 목록으로도 띄울 수 없다
+ * 머리 위에 띄울 칭호: 낀 칭호 (없거나 모르는 id면 null). 12/5 운영자 전용 칭호 「서버비 내는 사람」은 없앴다 (운영자 결정 —
+ * 운영자도 일반 계정처럼 낀 칭호가 보인다. 운영자 계정이 모든 칭호를 얻은 것으로 보는 규칙은 그대로 — lib/titlesServer).
+ * 11/16 매니저 전용 칭호는 매니저 표시(서명된 mgr)가 있을 때만 (해제된 뒤 남은 착용 목록으로는 뜨지 않는다)
  */
-/** 11/16 매니저 전용 칭호는 매니저 표시(서명된 mgr)가 있을 때만 (해제된 뒤 남은 착용 목록으로는 뜨지 않는다) */
-export function headTitle(wornId: string | null | undefined, staff: boolean, mgr = false): TitleDef | "staff" | null {
-  if (staff) return "staff";
+export function headTitle(wornId: string | null | undefined, mgr = false): TitleDef | null {
   const t = titleDef(wornId);
   return t?.manager && !mgr ? null : t;
 }
@@ -682,7 +800,7 @@ export const titleOfLookDef = (look: readonly string[] | null | undefined): Titl
 /** 칭호 능력 (모르는 칭호·칭호 없음이면 능력 없음) */
 export function titlePerk(id: string | null | undefined): TitlePerk {
   const t = titleDef(id);
-  if (!t) return NO_PERK;
+  if (!t || t.staffOnly) return NO_PERK;
   const base = perkOf(TITLE_PERK_GROUP[t.id], t.grade);
   // 12/1 요리 칭호: 등급 값 대신 칭호마다 정한 요리 능력 (이동 속도는 다른 칭호처럼 등급만큼)
   return TITLE_PERK_GROUP[t.id] === "cook" ? { ...base, group: "cook", cook: cookPerkOf(t.id) } : base;
@@ -772,6 +890,8 @@ export function progressText(t: TitleDef, value: number): string {
   if (t.metric === "hard" || t.metric === "hell") return value > 0 ? "완주" : "아직";
   if (t.metric === "tlv") return `${value > 0 ? `★${50 + Math.min(value, t.need)}` : "초월 전"} / ★${50 + t.need}`;
   if (t.metric === "floor") return `${Math.min(value, t.need)}층 / ${t.need}층`;
+  if (t.metric === "deepM") return `${v.toLocaleString("ko-KR")}m / ${t.need.toLocaleString("ko-KR")}m`;
+  if (t.metric === "deepBoss") return t.need <= 1 ? (value > 0 ? "완료" : "아직") : `${Math.floor(v).toLocaleString("ko-KR")}만 / ${t.need.toLocaleString("ko-KR")}만`;
   if (t.metric === "pioneer") return value > 0 ? `#${value}` : "아직";
   if (t.metric === "qking") return value > 0 ? "받음" : "아직";
   if (t.metric === "sgOvertime" || t.metric === "sgApproval" || t.metric === "sgMeeting" || t.metric === "sgTrip" || t.metric.startsWith("ss")) return value > 0 ? "완성" : "아직";
@@ -808,7 +928,154 @@ export function earnedTitleIds(f: TitleFacts): TitleId[] {
     if (t.board) return f.champBoards.includes(t.board);
     if (t.holder) return !!f.mythic?.includes(t.id);
     if (t.manager) return !!f.manager;
+    if (t.staffOnly) return false;
     if (t.timed) return !!f.timed?.includes(t.id);
+    if (t.alt && (f.metrics[t.alt.metric] ?? 0) >= t.alt.need) return true;
     return t.metric !== undefined && t.need !== undefined && (f.metrics[t.metric] ?? 0) >= t.need;
   }).map((t) => t.id);
+}
+
+// ── 12/5 칭호 개편 v2: 머리 위 칭호 판 모양 (시안 ~/Desktop/목요일작업/칭호시안/v2) ──
+// 갈래 = 칭호 판 테두리 전체의 모양 19가지 (그리기는 lib/titlePlate — 머리 위 game/entities/TitleView · 칭호 창 components/account/TitlePlate가 같이 쓴다).
+// 등급 = 색·꾸밈 양 (동 구릿빛 · 은 재질 색 · 금 금빛 + 멈춘 반짝 · 전설 보라 테 + 빛줄기 · 신화 무지개 + 입자). 「」 괄호·앞 아이콘 없음.
+// 도감 칭호는 그 종류 테 + 아래로 늘어진 빨간 책갈피 (몬스터 도감은 책 표지 테 그대로).
+
+/** 칭호 판 테두리 모양 */
+export type TitleFrame = "hunt" | "tower" | "fish" | "herb" | "ore" | "bug" | "dig" | "star" | "book" | "gath" | "quest" | "cook" | "cal" | "look" | "champ" | "arena" | "house" | "town" | "story";
+export const TITLE_FRAMES: readonly TitleFrame[] = ["hunt", "tower", "fish", "herb", "ore", "bug", "dig", "star", "book", "gath", "quest", "cook", "cal", "look", "champ", "arena", "house", "town", "story"];
+
+/** 야근 빌딩 갈래로 보는 신화 칭호 (서버 최초 층 · 꼭대기 층 주인 · 지난주 최고층) */
+const TOWER_FRAME_IDS: ReadonlySet<string> = new Set(["t_first30", "t_first50", "t_first100", "t_topFloor", "t_weekFloor"]);
+const FISH_FRAME_METRICS: ReadonlySet<string> = new Set(["fishn", "big", "rafts", "raftMin", "raftSet"]);
+/** 채집 종류별 누적 → 그 종류 테 (갯벌은 시안처럼 물결 밧줄 테) */
+const GATHER_KIND_FRAME: Readonly<Partial<Record<TitleMetric, TitleFrame>>> = { gOre: "ore", gBug: "bug", gHerb: "herb", gDig: "dig", gShell: "fish" };
+
+/** 칭호 → 판 테두리 모양 (칭호 id · 갈래 · 진행 수치로) */
+export function titleFrame(t: Pick<TitleDef, "id" | "group" | "metric">): TitleFrame {
+  const m = t.metric ?? "";
+  switch (t.group) {
+    case "dex": {
+      const cat = m.startsWith("dex_") ? m.slice(4) : "";
+      return cat === "mob" ? "book" : cat === "fish" || cat === "herb" || cat === "ore" || cat === "bug" || cat === "dig" || cat === "star" ? cat : "book";
+    }
+    case "hunt":
+      return m === "floor" || TOWER_FRAME_IDS.has(t.id) ? "tower" : "hunt";
+    case "fish":
+      if (FISH_FRAME_METRICS.has(m)) return "fish";
+      if (m === "gath") return "gath";
+      return GATHER_KIND_FRAME[m as TitleMetric] ?? "quest";
+    case "life":
+      return "cal";
+    case "town":
+      return m.startsWith("story") ? "story" : "town";
+    default:
+      return t.group;
+  }
+}
+
+/** 도감 칭호 표시 (빨간 책갈피) — 몬스터 도감은 책 표지 테라 따로 달지 않는다 */
+export const titleDexMark = (t: Pick<TitleDef, "id" | "group" | "metric">): boolean => t.group === "dex" && titleFrame(t) !== "book";
+
+/** 칭호 창 갈래 줄의 판 모양 (갈래 이름을 그 테에 담아 보인다) */
+export const GROUP_FRAME: Readonly<Record<TitleGroup, TitleFrame>> = { dex: "book", hunt: "hunt", fish: "fish", cook: "cook", life: "cal", look: "look", champ: "champ", arena: "arena", house: "house", town: "town" };
+
+/** 칭호 창 세부 종류 (갈래 안에서 한 번 더 접는다) — key · 이름 · 판 모양 · 도감 책갈피 */
+export type TitleSub = { key: string; label: string; frame: TitleFrame; dex?: true };
+export const TITLE_SUBS: Readonly<Partial<Record<TitleGroup, readonly TitleSub[]>>> = {
+  dex: [
+    { key: "fish", label: "물고기", frame: "fish", dex: true },
+    { key: "herb", label: "약초·버섯", frame: "herb", dex: true },
+    { key: "ore", label: "광석", frame: "ore", dex: true },
+    { key: "bug", label: "곤충", frame: "bug", dex: true },
+    { key: "dig", label: "발굴", frame: "dig", dex: true },
+    { key: "star", label: "별자리", frame: "star", dex: true },
+    { key: "mob", label: "몬스터", frame: "book" },
+  ],
+  hunt: [
+    { key: "hunt", label: "사냥", frame: "hunt" },
+    { key: "tower", label: "야근 빌딩", frame: "tower" },
+  ],
+  fish: [
+    { key: "fish", label: "낚시", frame: "fish" },
+    { key: "gath", label: "채집", frame: "gath" },
+    { key: "quest", label: "수집 의뢰", frame: "quest" },
+  ],
+  life: [
+    { key: "attend", label: "출석", frame: "cal" },
+    { key: "stay", label: "접속", frame: "cal" },
+  ],
+  town: [
+    { key: "town", label: "이웃", frame: "town" },
+    { key: "story", label: "이야기", frame: "story" },
+  ],
+};
+
+/** 칭호 → 칭호 창 세부 종류 key (세부 종류가 없는 갈래면 null) */
+export function titleSub(t: Pick<TitleDef, "id" | "group" | "metric">): string | null {
+  const m = t.metric ?? "";
+  switch (t.group) {
+    case "dex": {
+      const cat = m.startsWith("dex_") ? m.slice(4) : "mob";
+      return cat;
+    }
+    case "hunt":
+      return titleFrame(t) === "tower" ? "tower" : "hunt";
+    case "fish":
+      if (FISH_FRAME_METRICS.has(m)) return "fish";
+      if (m === "gath" || GATHER_KIND_FRAME[m as TitleMetric]) return "gath";
+      return "quest";
+    case "life":
+      return m === "streak" ? "attend" : "stay";
+    case "town":
+      return m.startsWith("story") ? "story" : "town";
+    default:
+      return null;
+  }
+}
+
+/**
+ * 12/5 희귀 휘장 (등급과 따로 — 판 맨 위 날개 별, 서버에 한 사람 칭호는 다이아). 「진짜 어려운 칭호」만 (titles_difficulty.md 기준):
+ *  서버에 한 사람(holder — 다이아) · 주간 1위 · 하루 1~2시간이면 반년이 넘는 것 · 다시 못 얻는 기념(개척자).
+ *  포인트로 사는 칭호(셀렉트숍·계절 세트·꾸미기·집)와 켜 두기만 해도 쌓이는 칭호(접속 시간·자동 낚시·자동 채집 누적)는 넣지 않는다
+ */
+export type TitleRare = "rare" | "only";
+const RARE_IDS: ReadonlySet<string> = new Set([
+  // 주간 1위 (계속 남는 것 · 그 주에만 있는 것)
+  "t_champ_points",
+  "t_champ_hunt",
+  "t_champ_fish",
+  "t_champ3",
+  "t_champ10",
+  "t_chairNormal",
+  "t_chairHell",
+  "t_chairDuo",
+  "t_deepDepth",
+  "t_deepBoss",
+  "t_deepDuo",
+  "t_arenaW1",
+  // 반년이 넘게 걸리는 것
+  "t_tlv90",
+  "t_tlv100",
+  "t_att365",
+  "t_quest2500",
+  "t_star100",
+  "t_arena1000",
+  "t_fish100",
+  "t_bug100",
+  "t_herb100",
+  "t_ore100",
+  "t_dig100",
+  "t_raftLegend",
+  "t_floor200",
+  "t_kill500k",
+  "t_big250",
+  "t_dpM700",
+  "t_dpBossKill",
+  // 다시 못 얻는 기념
+  "t_pioneer",
+]);
+export function titleRare(t: Pick<TitleDef, "id" | "holder"> | null | undefined): TitleRare | null {
+  if (!t) return null;
+  if (t.holder) return "only";
+  return RARE_IDS.has(t.id) ? "rare" : null;
 }

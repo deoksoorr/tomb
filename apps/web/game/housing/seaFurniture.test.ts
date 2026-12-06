@@ -12,7 +12,8 @@ import { HAMMOCK_H, HAMMOCK_W, hammockLieKey, hammockLieSheet, LIE_FRAMES } from
 
 // 11/16 바닷가 세트: 모든 가구가 네 방향 그림을 갖고, 어느 방향으로 놓아도 쓸 수 있다 (사용자 요구)
 
-const SEA = FURNITURE.filter((f) => f.category === "sea");
+// 12/5 심해 수족관(진주로 사는 바닷가 갈래 — aquariumArt)은 따로 (aquariumArt.test)
+const SEA = FURNITURE.filter((f) => f.category === "sea" && !f.pearl);
 const F = { ox: 32, oy: 66 };
 const small = tierById("small")!;
 const plan = roomPlan(small);

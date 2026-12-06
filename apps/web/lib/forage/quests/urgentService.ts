@@ -42,6 +42,7 @@ import {
   urgentEndNotice,
   urgentGoal,
   urgentLastAcct,
+  urgentMax,
   urgentPct,
   urgentCosRoll,
   urgentLucky,
@@ -275,7 +276,10 @@ export async function deliverUrgent(acct: string, id: string, pick: Record<strin
   if (r.status !== "ok") throw new HttpError(409, "BAG_CHANGED", "가방에 그만큼 없어요. 다시 골라 주세요.");
   // 이 인스턴스의 축제 기억을 바로 고친다 (150%에 닿았으면)
   if (r.fest > 0) memo().fest.set(ev.id, { at: now, fest: r.fest });
-  return { n: r.n, goal, mine: r.mine, ...(cap > 0 ? { cap } : {}), festUntil: r.fest > 0 ? r.fest + FEST_MS : 0, used: items };
+  // 12/6 150%까지 남은 만큼만 받았으면 넘친 수 (화면이 「남은 만큼만 받았어요」)
+  const asked = Object.values(items).reduce((a, n) => a + n, 0);
+  const took = Object.values(r.used).reduce((a, n) => a + n, 0);
+  return { n: r.n, goal, mine: r.mine, ...(cap > 0 ? { cap } : {}), max: urgentMax(goal), ...(asked > took ? { cut: asked - took } : {}), festUntil: r.fest > 0 ? r.fest + FEST_MS : 0, used: r.used };
 }
 
 const parseClaimed = (raw: string | null): UrgentClaimed | null => {

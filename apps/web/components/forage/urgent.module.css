@@ -714,6 +714,20 @@ button.chip[data-done] {
   font-size: 15px;
 }
 
+/* 12/6 모두 합쳐 150%까지: 낸 양 / 최대 + 남은 양 */
+.roomLine {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.roomLine strong {
+  color: var(--candle);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
 .top3 {
   display: grid;
   gap: 2px;

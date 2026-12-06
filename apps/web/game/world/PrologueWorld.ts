@@ -170,7 +170,7 @@ export class PrologueWorld {
         if (
           /Text/.test(o.type) ||
           o.fontData ||
-          (k && (/guide-arrow|marker|hint|plus/i.test(k) || (o.type === "Image" && (k === "fx-spark" || k === "forage-fx-star" || (o.depth >= 100200 && o.depth < 100300 && /^[0-9a-f]{8}-/.test(k))))))
+          (k && (/guide-arrow|marker|hint|plus/i.test(k) || (o.type === "Image" && (k === "fx-spark" || k === "forage-fx-star" || k.startsWith("bk:tp2|") || (o.depth >= 100200 && o.depth < 100300 && /^[0-9a-f]{8}-/.test(k))))))
         )
           this.hideObj(o);
       }

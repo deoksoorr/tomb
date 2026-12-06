@@ -34,6 +34,11 @@ export abstract class RpgScene extends Phaser.Scene {
   protected sfx!: RpgSfx;
   protected readonly keys = new Set<string>();
   protected joy = { x: 0, y: 0 };
+  /**
+   * 12/6 Shift를 누르고 있는지 — 키 이벤트마다 e.shiftKey로 맞춘다 (창이 열려 있어 keys에 안 들어간 동안 누른 Shift도, 멈춤을 풀 때 keys가 비워진 뒤에도).
+   * 심해 잠수 「달리기 키가 가끔 안 먹힘」: 창(처음 보는 것·멈춤)이 열린 사이 Shift를 누르면 keys에 안 들어가 손을 뗐다 다시 누를 때까지 달리지 않았다
+   */
+  protected shiftHeld = false;
   /** 멈춤을 뺀 경과 ms */
   protected elapsed = 0;
   protected paused = false;
@@ -93,9 +98,13 @@ export abstract class RpgScene extends Phaser.Scene {
     this.sfx?.destroy();
   }
 
-  private readonly clearKeys = () => this.keys.clear();
+  private readonly clearKeys = () => {
+    this.keys.clear();
+    this.shiftHeld = false;
+  };
 
   private readonly onKeyDown = (e: KeyboardEvent) => {
+    this.shiftHeld = e.shiftKey;
     if (this.ended || isEditable(e.target) || document.querySelector("dialog[open]")) return;
     if (e.code === "Escape") return; // 멈춤 메뉴는 오버레이가 연다
     if (/^(Arrow|Space)/.test(e.code)) e.preventDefault();
@@ -105,6 +114,7 @@ export abstract class RpgScene extends Phaser.Scene {
   };
 
   private readonly onKeyUp = (e: KeyboardEvent) => {
+    this.shiftHeld = e.shiftKey;
     this.keys.delete(e.code);
   };
 

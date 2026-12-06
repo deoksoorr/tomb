@@ -81,7 +81,11 @@ import { Riding } from "../world/zoo/Riding";
 import { WeatherSound } from "../world/WeatherSound";
 import { createBusArrival } from "../bus/BusArrival";
 import type { BusArrivalApi } from "../bus/busTypes";
-import { SeaMap } from "./SeaMap";
+import { SEA_DEPTH, SeaMap } from "./SeaMap";
+// 12/5 달물결 심해 잠수 정류장 (선착장 끝 데크 동쪽 발판 — game/deep)
+import { DiveStop } from "../deep/DiveStop";
+// 12/5 해변 가운데 수족관 문어 (심해 수족관 가구를 진주로 — game/deep/AquaOcto)
+import { AquaOcto } from "../deep/AquaOcto";
 import { duskWeight, SeaToneTint } from "./seaTone";
 import { SEA_SCENE, type SeaFriend, type SeaHost, type SeaSceneData } from "./seaHost";
 import { seaNeighborSeat, seaPickSeat, SEA_MULTI_SEAT } from "./seaSit";
@@ -172,6 +176,8 @@ export class SeaScene extends Phaser.Scene {
   private ships: SeaShips | null = null;
   /** 11/17 토요일 밤 유령선 특가 장터 */
   private ghost: GhostShip | null = null;
+  private diveStop: DiveStop | null = null;
+  private aquaOcto: AquaOcto | null = null;
   private horn: SeaHornSound | null = null;
   /** 11/16 갯바위 낚시 (마을 낚시를 바닷가로) */
   private forage!: SeaForage;
@@ -436,6 +442,9 @@ export class SeaScene extends Phaser.Scene {
         h.net.warp(x, y);
       },
     });
+    // 12/5 달물결 심해 잠수 정류장 (E 달물결 심해 입장 → 행선지 창)
+    this.diveStop = new DiveStop(this, SEA_DEPTH.deck, seaConceptNow() === "christmas", h.reduced);
+    this.aquaOcto = new AquaOcto(this, h.atlas, h.reduced);
     this.stars = new StarScopes(this, {
       spots: SEA_SCOPES,
       style: "coin",
@@ -1009,6 +1018,7 @@ export class SeaScene extends Phaser.Scene {
     this.concept.applyNow(c);
     this.atmos.setSnowy(isSnowy(c));
     this.work?.setConcept(c);
+    this.diveStop?.setConcept(c === "christmas");
   }
 
   private fw(): Fireworks {
@@ -1338,6 +1348,20 @@ export class SeaScene extends Phaser.Scene {
         // 11/16 포구 오두막: 빈 터·부동산 → 포구 부동산 창, 오두막 → 그 집 안으로 (seaHousing)
         this.housing?.use(o);
         break;
+      case "deep":
+        // 12/5 달물결 심해 잠수 정류장 → 심해 행선지 창 (바닷가 화면 위)
+        if (this.rest) this.leaveRest(now);
+        if (pl.sitting) pl.stand(now, this.seatReq);
+        pl.faceTo(o.x + 20, o.y - 8, now);
+        bridge.emit("deep:open");
+        break;
+      case "aqua":
+        // 12/5 해변 가운데 수족관 문어 → 심해 수족관 판매 창 (집이 없으면 거절 대사 뒤 구경만)
+        if (this.rest) this.leaveRest(now);
+        if (pl.sitting) pl.stand(now, this.seatReq);
+        pl.faceTo(o.x, o.y - 14, now);
+        bridge.emit("deep:aqua:shop");
+        break;
       case "snackVend":
         // 11/17 r2 과자 자판기 (갈매기 과자·매운 새우 과자) → UI 창
         if (this.rest) this.leaveRest(this.time.now);
@@ -1561,6 +1585,8 @@ export class SeaScene extends Phaser.Scene {
     this.rides?.steer(this.move, dt);
     this.kayaks?.steer(this.move, dt);
     this.ghost?.update(now, this.atmos.levels.darkness, this.rig.frameView(this.view), this.rig.labelScale);
+    this.diveStop?.update(now, dt / 1000, this.atmos.levels.darkness, this.rig.labelScale, this.player);
+    this.aquaOcto?.update(now, this.atmos.levels.darkness, this.rig.labelScale);
     this.deckGuard();
     this.drunkGuard(now);
     this.shipPush(now);
@@ -1763,6 +1789,8 @@ export class SeaScene extends Phaser.Scene {
       // 11/16 r19 오징어잡이배 · 등대 빛줄기도 밤 어둠을 밝혀요
       this.ships?.addLights(lit, L.darkness);
       this.ghost?.addLights(lit, L.darkness);
+      this.diveStop?.addLights(lit);
+      this.aquaOcto?.addLights(lit);
       this.housing?.addLights(lit);
     }
     lit.end();
@@ -2063,6 +2091,10 @@ export class SeaScene extends Phaser.Scene {
     this.ships = null;
     this.ghost?.destroy();
     this.ghost = null;
+    this.diveStop?.destroy();
+    this.diveStop = null;
+    this.aquaOcto?.destroy();
+    this.aquaOcto = null;
     this.horn?.destroy();
     this.horn = null;
     this.host.sfx.campfire(0);

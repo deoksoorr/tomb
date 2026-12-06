@@ -151,7 +151,8 @@ describe("seaLayout — 걷기", () => {
   it("먼바다는 헤엄칠 수 있고 늘 물속, 낚싯배와 맵 아래 끝은 막혀 있다", () => {
     for (const [x, y] of [
       [300, SEA_DEEP_Y + 20],
-      [1000, SEA_DEEP_Y + 30],
+      // 12/5 (1000, 738)은 달물결 심해 잠수 정류장 발판이 됐다 → 그 오른쪽 물
+      [1060, SEA_DEEP_Y + 30],
       [560, SEA_DEEP_Y + 40],
     ]) {
       expect(seaStandable(x, y), `${x},${y}`).toBe(true);

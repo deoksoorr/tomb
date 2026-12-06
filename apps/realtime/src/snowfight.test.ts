@@ -219,6 +219,128 @@ describe("snowfight", () => {
     expect(of(kb, "snowball")).toHaveLength(2);
   });
 
+  // 12/5 화면 꺼진 사람(탭 숨김·폰 화면 끔 — 자동 낚시는 계속)은 던진 사람 화면이 대신 판정한다 (snowHitFor)
+  describe("화면 꺼짐 대신 맞음", () => {
+    it("dim은 같은 맵 다른 사람에게, 늦게 온 사람은 PeerInfo.dim, 방·같은 값·너무 잦은 것은 버린다", () => {
+      const { core, join } = setup();
+      const a = join("a", { spawn: A });
+      const b = join("b", { spawn: B });
+      core.message(b, send({ t: "dim", on: true }), 1000);
+      expect(of(a, "dim")).toEqual([{ t: "dim", sid: 2, on: true }]);
+      expect(of(b, "dim")).toEqual([]);
+      core.message(b, send({ t: "dim", on: false }), 1200); // 0.5초 안
+      core.message(b, send({ t: "dim", on: true }), 2000); // 같은 값
+      expect(of(a, "dim")).toHaveLength(1);
+      expect(core.peer(2)!.dim).toBe(true);
+      const c = join("c", { spawn: A });
+      const w = of(c, "welcome")[0];
+      expect(w.peers.find((p) => p.sid === 2)?.dim).toBe(true);
+      expect(w.peers.find((p) => p.sid === 1)?.dim).toBeUndefined();
+      core.message(b, send({ t: "dim", on: false }), 3000);
+      expect(of(a, "dim").at(-1)).toEqual({ t: "dim", sid: 2, on: false });
+      expect(core.peer(2)!.dim).toBeUndefined();
+      const r = setup(true);
+      const ra = r.join("ra", { spawn: A });
+      const rb = r.join("rb", { spawn: B });
+      r.core.message(rb, send({ t: "dim", on: true }), 1000);
+      expect(of(ra, "dim")).toEqual([]);
+    });
+
+    it("화면 꺼진 사람: 던진 사람의 대신 신고로 같은 맵 모두에게 snowHit (본인 신고와 똑같이), 한 공은 한 번만", () => {
+      const { core, join } = setup();
+      const a = join("a", { spawn: A });
+      const b = join("b", { spawn: B });
+      const c = join("c", { spawn: { x: A.x, y: A.y + 200 } });
+      core.message(b, send({ t: "dim", on: true }), 500);
+      core.message(a, throwAtB(), 1000);
+      core.message(a, send({ t: "snowHitFor", sid: 2, h: 12 }), 1400);
+      const hit = { t: "snowHit", sid: 2, by: 1, n: 1, h: 12 };
+      expect(of(a, "snowHit")).toEqual([hit]);
+      expect(of(b, "snowHit")).toEqual([hit]);
+      expect(of(c, "snowHit")).toEqual([hit]);
+      // 같은 공을 다시 (대신 신고·본인 신고 모두) — 버린다
+      core.message(a, send({ t: "snowHitFor", sid: 2 }), 1800);
+      core.message(b, send({ t: "snowHit", by: 1, n: 1 }), 1800);
+      expect(of(a, "snowHit")).toHaveLength(1);
+      // 다음 공은 다시 맞는다
+      core.message(a, throwAtB(), 1000 + T);
+      core.message(a, send({ t: "snowHitFor", sid: 2 }), 1000 + T + 400);
+      expect(of(c, "snowHit").at(-1)).toEqual({ t: "snowHit", sid: 2, by: 1, n: 2 });
+    });
+
+    it("화면 켜진 사람은 대신 신고를 받지 않는다 (본인 화면이 판정)", () => {
+      const { core, join } = setup();
+      const a = join("a", { spawn: A });
+      const b = join("b", { spawn: B });
+      core.message(a, throwAtB(), 1000);
+      core.message(a, send({ t: "snowHitFor", sid: 2 }), 1400);
+      expect(of(a, "snowHit")).toEqual([]);
+      // 켰다 껐다 다시 켰다 → 켜짐
+      core.message(b, send({ t: "dim", on: true }), 1500);
+      core.message(b, send({ t: "dim", on: false }), 2100);
+      core.message(a, send({ t: "snowHitFor", sid: 2 }), 2200);
+      expect(of(a, "snowHit")).toEqual([]);
+      // 본인 신고는 그대로
+      core.message(b, send({ t: "snowHit", by: 1, n: 1 }), 2300);
+      expect(of(a, "snowHit")).toEqual([{ t: "snowHit", sid: 2, by: 1, n: 1 }]);
+    });
+
+    it("길에서 먼 사람·늦은 신고·실내·다른 맵·나 자신·던진 적 없음은 버린다", () => {
+      const { core, join } = setup();
+      const a = join("a", { spawn: A });
+      const b = join("b", { spawn: B });
+      const far = join("far", { spawn: { x: A.x, y: A.y + 200 } });
+      const k = join("k", { camp: true, map: "camp", spawn: CAMP_ARRIVE });
+      for (const x of [b, far, k]) core.message(x, send({ t: "dim", on: true }), 500);
+      // 던진 적 없음
+      core.message(a, send({ t: "snowHitFor", sid: 2 }), 900);
+      core.message(a, throwAtB(), 1000);
+      core.message(a, send({ t: "snowHitFor", sid: 3 }), 1300); // 길에서 멀다
+      core.message(a, send({ t: "snowHitFor", sid: 4 }), 1600); // 다른 맵
+      core.message(a, send({ t: "snowHitFor", sid: 1 }), 1900); // 나
+      core.message(a, send({ t: "snowHitFor", sid: 2 }), 1000 + SNOWBALL_HIT_WINDOW_MS + 1); // 늦음
+      expect(of(a, "snowHit")).toEqual([]);
+      // 실내에 들어간 사람
+      core.message(b, send({ t: "away", on: true }), 1000 + T - 100);
+      core.message(a, throwAtB(), 1000 + T);
+      core.message(a, send({ t: "snowHitFor", sid: 2 }), 1000 + T + 300);
+      expect(of(a, "snowHit")).toEqual([]);
+      // 맞은 사람이 신고해도 남의 공을 대신 신고할 수는 없다 (b가 a의 공으로 far를)
+      core.message(b, send({ t: "away", on: false }), 1000 + 2 * T - 100);
+      core.message(a, throwAtB(), 1000 + 2 * T);
+      core.message(b, send({ t: "snowHitFor", sid: 3 }), 1000 + 2 * T + 300);
+      expect(of(a, "snowHit")).toEqual([]);
+    });
+
+    it("앉아서 자동 낚시 중인 화면 꺼진 사람도 맞고 자리는 그대로, 너무 잦은 대신 신고는 버린다", () => {
+      const { core, join } = setup();
+      const a = join("a", { spawn: A });
+      const b = join("b", { spawn: B });
+      core.message(b, move(B.x, B.y, STATE.sitGround), 400);
+      core.message(b, send({ t: "dim", on: true }), 500);
+      core.message(a, throwAtB(), 1000);
+      core.message(a, send({ t: "snowHitFor", sid: 2 }), 1300);
+      expect(of(a, "snowHit")).toEqual([{ t: "snowHit", sid: 2, by: 1, n: 1 }]);
+      expect(core.peer(2)!.state).toBe(STATE.sitGround);
+      // 아직 안 맞은 공 두 개: 가장 오래된 것부터, 200ms 안 두 번째 신고는 버린다
+      core.message(a, throwAtB(), 3000);
+      core.message(a, throwAtB(), 5000);
+      core.message(a, send({ t: "snowHitFor", sid: 2 }), 5100);
+      core.message(a, send({ t: "snowHitFor", sid: 2 }), 5150);
+      expect(of(a, "snowHit").map((e) => e.n)).toEqual([1, 2]);
+      core.message(a, send({ t: "snowHitFor", sid: 2 }), 5400);
+      expect(of(a, "snowHit").map((e) => e.n)).toEqual([1, 2, 3]);
+    });
+
+    it("재접속 유예 동안에도 화면 꺼짐을 기억한다 (저장 기록)", () => {
+      const { core, join } = setup();
+      join("a", { spawn: A });
+      const b = join("b", { spawn: B });
+      core.message(b, send({ t: "dim", on: true }), 500);
+      expect(b.att?.dim).toBe(true);
+    });
+  });
+
   it("캠핑장끼리도 된다", () => {
     const { core, join } = setup();
     const p = { x: CAMP_ARRIVE.x + 40, y: CAMP_ARRIVE.y };

@@ -1172,6 +1172,21 @@
   }
 }
 
+/* 12/6 심해 잠수: 오른쪽 깊이 게이지(오른쪽 12px · 폭 64px)와 겹치던 것 → 게이지 왼쪽으로 (2차 검증 1915×920 「숨겨진 세트 효과 발견!」) */
+/* 12/6 마지막 확인: 유람선 오른쪽 수위 막대(폭 34px)도 같은 표시(data-dive-gauge)를 달아 같이 비킨다 (2560×1300 「숨겨진 세트 효과 발견!」이 수위 막대를 덮음) */
+@media (pointer: fine) and (min-width: 561px) {
+  body:has([data-dive-gauge]) .procStack {
+    right: calc(var(--safe-right, 0px) + 88px);
+  }
+}
+/* 12/6 마지막 확인: 좁은 데스크톱(561~1100px, 예 1024×700)에선 잠수 산소 막대가 오른쪽 가방 밑(186~260px)으로 내려와 같은 자리 토스트가 산소를 덮었다 → 산소·수압 밑으로 */
+@media (pointer: fine) and (min-width: 561px) and (max-width: 1100px) {
+  body:has([data-dive-gauge]) .procStack {
+    top: calc(var(--safe-top, 0px) + 300px);
+    right: calc(var(--safe-right, 0px) + 100px);
+  }
+}
+
 /* 폰 (손가락·좁은 화면): 스킬 칸·조이스틱을 가리지 않게 위쪽 가운데에 작게 */
 @media (pointer: coarse), (max-width: 560px) {
   .procStack {

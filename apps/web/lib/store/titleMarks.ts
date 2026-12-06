@@ -9,10 +9,28 @@ import { env } from "../env";
 // Redis 키 (이 파일에서만 쓴다)
 //  - titles:ann:{계정}   SET  알린 칭호 id (+ 처음 확인 표시 "_")
 //  - titles:seen:{계정}  SET  가방에서 본 칭호 id
+//  - titles:holders     HASH 칭호 id → 가진 사람 수 (12/5 — 알림 기록에 처음 들어갈 때 +1. 칭호 창 「희귀 · n명」)
+//    알림 기록(SADD)이 새로 넣은 칭호만 같은 스크립트에서 센다 → 같은 계정이 두 번 세지지 않는다.
+//    기능 전에 이미 알린 칭호는 관리자 채우기(fillHolders — POST /api/admin/titles/holders) 한 번으로 알림 기록에서 다시 센다
 
 const INIT = "_";
 const annKey = (id: string) => `titles:ann:${id}`;
 const seenKey = (id: string) => `titles:seen:${id}`;
+export const HOLDERS_KEY = "titles:holders";
+
+/**
+ * 12/5 알렸음 기록 + 처음 들어간 칭호만 가진 사람 수 +1 (KEYS[1] 알림 기록, KEYS[2] 칭호별 수, ARGV = 칭호 id).
+ * 예전 파이프라인(SADD 처음 표시 + SADD 칭호들 = 2명령)과 같은 일에 새 칭호마다 HINCRBY 하나 (새 칭호는 얻을 때 한 번뿐이라 드물다)
+ */
+const ANNOUNCE_LUA = `redis.call("SADD", KEYS[1], "${INIT}")
+local n = 0
+for i = 1, #ARGV do
+  if redis.call("SADD", KEYS[1], ARGV[i]) == 1 then
+    redis.call("HINCRBY", KEYS[2], ARGV[i], 1)
+    n = n + 1
+  end
+end
+return n`;
 
 export type TitleMarks = {
   /** 한 번이라도 확인·기록한 계정인지 (false면 기능 전에 얻은 칭호를 묶어서 알린다) */
@@ -24,8 +42,12 @@ export type TitleMarkKind = "announced" | "seen";
 
 export interface TitleMarkStore {
   get(accountId: string): Promise<TitleMarks>;
-  /** 기록 더하기 (빈 목록이어도 처음 확인 표시는 남긴다) */
+  /** 기록 더하기 (빈 목록이어도 처음 확인 표시는 남긴다). 12/5 알렸음에 처음 들어간 칭호는 가진 사람 수 +1 */
   add(accountId: string, kind: TitleMarkKind, ids: readonly string[]): Promise<void>;
+  /** 12/5 칭호 id → 가진 사람 수 (HGETALL 1명령 — 부르는 쪽이 몇십 초 기억한다) */
+  holders(): Promise<Record<string, number>>;
+  /** 12/5 관리자 채우기: 모든 계정 알림 기록을 훑어 가진 사람 수를 다시 센다 (write = false면 세기만). 훑은 계정 수와 센 값 */
+  fillHolders(write: boolean): Promise<{ accounts: number; counts: Record<string, number> }>;
 }
 
 export class MemoryTitleMarks implements TitleMarkStore {
@@ -34,10 +56,23 @@ export class MemoryTitleMarks implements TitleMarkStore {
     const r = this.rows.get(accountId);
     return { init: !!r, announced: r ? [...r.ann] : [], seen: r ? [...r.seen] : [] };
   }
+  private count = new Map<string, number>();
   async add(accountId: string, kind: TitleMarkKind, ids: readonly string[]): Promise<void> {
     let r = this.rows.get(accountId);
     if (!r) this.rows.set(accountId, (r = { ann: new Set(), seen: new Set() }));
-    for (const id of ids) (kind === "announced" ? r.ann : r.seen).add(id);
+    for (const id of ids) {
+      if (kind === "announced" && !r.ann.has(id)) this.count.set(id, (this.count.get(id) ?? 0) + 1);
+      (kind === "announced" ? r.ann : r.seen).add(id);
+    }
+  }
+  async holders(): Promise<Record<string, number>> {
+    return Object.fromEntries(this.count);
+  }
+  async fillHolders(write: boolean): Promise<{ accounts: number; counts: Record<string, number> }> {
+    const counts: Record<string, number> = {};
+    for (const r of this.rows.values()) for (const id of r.ann) counts[id] = (counts[id] ?? 0) + 1;
+    if (write) this.count = new Map(Object.entries(counts));
+    return { accounts: this.rows.size, counts };
   }
 }
 
@@ -53,10 +88,46 @@ export class RedisTitleMarks implements TitleMarkStore {
     return { init: a.includes(INIT), announced: a.filter((x) => x !== INIT), seen: list(seen) };
   }
   async add(accountId: string, kind: TitleMarkKind, ids: readonly string[]): Promise<void> {
+    // 12/5 알렸음은 스크립트 하나로 (처음 들어간 칭호만 가진 사람 수 +1)
+    if (kind === "announced") {
+      await this.redis.eval(ANNOUNCE_LUA, [annKey(accountId), HOLDERS_KEY], [...ids]);
+      return;
+    }
     const p = this.redis.pipeline();
     p.sadd(annKey(accountId), INIT);
-    if (ids.length) p.sadd(kind === "announced" ? annKey(accountId) : seenKey(accountId), ...(ids as [string, ...string[]]));
+    if (ids.length) p.sadd(seenKey(accountId), ...(ids as [string, ...string[]]));
     await p.exec();
+  }
+  async holders(): Promise<Record<string, number>> {
+    const raw = (await this.redis.hgetall(HOLDERS_KEY)) as Record<string, unknown> | null;
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(raw ?? {})) if (Number(v) > 0) out[k] = Math.floor(Number(v));
+    return out;
+  }
+  /**
+   * 관리자 채우기 (한 번만 — 계정 수만큼 SMEMBERS가 나간다): titles:ann:* 를 훑어 칭호마다 알림 기록에 든 계정 수를 세고, write면 HSET으로 덮어쓴다.
+   * 그 사이 새로 알린 칭호는 스크립트가 이미 +1 했으니 덮어써도 알림 기록 기준 값과 같다 (훑은 뒤 바로 들어온 몇 건만 어긋날 수 있다 — 다시 돌리면 맞는다)
+   */
+  async fillHolders(write: boolean): Promise<{ accounts: number; counts: Record<string, number> }> {
+    const counts: Record<string, number> = {};
+    let cursor = "0";
+    let accounts = 0;
+    do {
+      const [next, keys] = (await this.redis.scan(cursor, { match: "titles:ann:*", count: 500, type: "set" })) as [string | number, string[]];
+      cursor = String(next);
+      if (keys.length) {
+        const p = this.redis.pipeline();
+        for (const k of keys) p.smembers(k);
+        const rows = (await p.exec()) as unknown[];
+        for (const row of rows) {
+          if (!Array.isArray(row)) continue;
+          accounts++;
+          for (const id of row.map(String)) if (id !== INIT) counts[id] = (counts[id] ?? 0) + 1;
+        }
+      }
+    } while (cursor !== "0");
+    if (write && Object.keys(counts).length) await this.redis.hset(HOLDERS_KEY, counts);
+    return { accounts, counts };
   }
 }
 

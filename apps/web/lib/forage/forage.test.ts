@@ -18,6 +18,7 @@ import {
   dexRewardLabel,
   dexRewardOf,
   dexTitleNeed,
+  seasonSpeciesCount,
   GATHER_NODES,
   LIFE_CATS,
   NODE_CAT,
@@ -236,8 +237,13 @@ describe("카탈로그", () => {
       expect(DEX_TITLES[c][50]).toBeTruthy();
       expect(DEX_TITLES[c][100]).toBeTruthy();
       expect(dexTitleNeed(c, 100)).toBe(dexIdsOf(c).length);
-      expect(dexTitleNeed(c, 50)).toBe(Math.ceil(dexIdsOf(c).length / 2));
+      // 12/5 절반 칭호는 어느 계절에 시작해도 그 계절 안에서 닿게 (곤충만 29 → 24 — 겨울 곤충 26종)
+      expect(dexTitleNeed(c, 50)).toBeLessThanOrEqual(Math.ceil(dexIdsOf(c).length / 2));
+      if (c !== "star" && c !== "mob") for (const s of ["spring", "summer", "autumn", "winter"] as const) expect(dexTitleNeed(c, 50)).toBeLessThan(seasonSpeciesCount(c, s));
     }
+    expect(dexTitleNeed("bug", 50)).toBe(24);
+    expect(seasonSpeciesCount("bug", "winter")).toBe(26);
+    expect((["fish", "herb", "ore", "dig", "star", "mob"] as const).map((c) => dexTitleNeed(c, 50))).toEqual((["fish", "herb", "ore", "dig", "star", "mob"] as const).map((c) => Math.ceil(dexIdsOf(c).length / 2)));
     expect(LIFE_CATS.every((c) => DEX_CATS.includes(c))).toBe(true);
   });
 });

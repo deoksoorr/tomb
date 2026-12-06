@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MONSTERS, type MonsterId } from "./catalog";
 import { monsterStats } from "./formulas";
+import { tCurveV1toV2 } from "./endgame";
 import { huntSpawnable } from "./plan";
 import { signTicket, verifyTicket } from "./ticket";
 import {
@@ -693,21 +694,23 @@ describe("11/16 오른 시간 글자", () => {
 });
 
 describe("11/19 초월 레벨마다 적정 층 포인트", () => {
-  it("★(50+t)의 적정 층은 2t층, 그보다 10층 넘게 낮은 층은 포인트가 없다", () => {
+  it("12/6 ★(50+t)의 적정 층은 옛 곡선으로 친 초월 레벨 × 2층(올림), 그보다 10층 넘게 낮은 층은 포인트가 없다", () => {
     expect(towerFitFloor(0)).toBe(1);
     expect(towerPointFrom(0)).toBe(1);
-    expect(towerFitFloor(30)).toBe(60);
-    expect(towerPointFrom(30)).toBe(50);
-    expect(towerPointFrom(50)).toBe(90);
+    expect(towerFitFloor(30)).toBe(34);
+    expect(towerPointFrom(30)).toBe(24);
+    // 옛 ★58 ≈ 새 ★64 → 6층, 옛 ★63 ≈ 새 ★73 → 16층 (예전과 같은 대접)
+    expect([14, 23, 35, 40, 45, 50].map(towerPointFrom)).toEqual([6, 16, 30, 36, 69, 85]);
+    // 곡선이 바뀌어 ★가 오른 사람은 포인트 시작 층이 예전보다 높아지지 않는다
+    for (let t = 0; t <= 50; t++) expect(towerPointFrom(tCurveV1toV2(t, 0).tLevel)).toBeLessThanOrEqual(Math.max(1, 2 * t - 10));
   });
   it("시작 층부터 깬 층 중 적정 아래는 0, 나머지는 층마다 그대로", () => {
-    // ★80: 50층부터 포인트 — 1층부터 60층을 깨면 1~49층은 0, 50~60층 11층만
-    // (11/20 50층은 8P, 51~60층은 14P)
-    expect(towerRunPoints(1, 60, 30)).toEqual({ points: 8 + 10 * 14, free: 49 });
-    // 51층에서 시작하면 전부 받는다
-    expect(towerRunPoints(51, 10, 30)).toEqual({ points: 10 * 14, free: 0 });
+    // ★93: 60층부터 포인트 — 1층부터 70층을 깨면 1~59층은 0, 60~70층 11층만 (11/20 51~100층은 14P)
+    expect(towerRunPoints(1, 70, 43)).toEqual({ points: 11 * 14, free: 59 });
+    // 61층에서 시작하면 전부 받는다
+    expect(towerRunPoints(61, 10, 43)).toEqual({ points: 10 * 14, free: 0 });
     // 적정 아래에서 끝나면 0
-    expect(towerRunPoints(1, 20, 30)).toEqual({ points: 0, free: 20 });
+    expect(towerRunPoints(1, 20, 43)).toEqual({ points: 0, free: 20 });
     // 아직 초월 전이면 모두 받는다
     expect(towerRunPoints(1, 8, 0)).toEqual({ points: 8 * 8, free: 0 });
   });
@@ -724,8 +727,8 @@ describe("11/20 야근 빌딩 층 구간마다 포인트 (1~50층 8P · 51~100�
     expect(towerFloorsPoints(1, 0)).toBe(0);
   });
   it("적정 층 아래 0은 그대로, 나머지는 구간 값", () => {
-    // ★100: 90층부터 포인트 — 81~100층을 깨면 81~89층은 0, 90~100층 11층 × 14P
-    expect(towerRunPoints(81, 20, 50)).toEqual({ points: 11 * 14, free: 9 });
+    // ★100: 85층부터 포인트 (12/6) — 81~100층을 깨면 81~84층은 0, 85~100층 16층 × 14P
+    expect(towerRunPoints(81, 20, 50)).toEqual({ points: 16 * 14, free: 4 });
     // 91~110층: 91~100층 14P, 101~110층 23P
     expect(towerRunPoints(91, 20, 50)).toEqual({ points: 10 * 14 + 10 * 23, free: 0 });
     expect(towerRunPoints(101, 4, 50)).toEqual({ points: 4 * 23, free: 0 });

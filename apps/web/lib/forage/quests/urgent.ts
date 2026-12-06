@@ -194,6 +194,43 @@ export function urgentCapError(kind: UrgentKind, cap: number, left: number): str
   return left > 0 ? `이번 의뢰는 한 사람이 ${cap}${unit}까지 낼 수 있어요. 앞으로 ${left}${unit} 더 낼 수 있어요.` : `이번 의뢰는 한 사람이 ${cap}${unit}까지 낼 수 있어요. 낼 만큼 다 냈어요.`;
 }
 
+/**
+ * 12/6 사용자 「제출 총량을 전체의 150%로 맞춰야 함, 300개 낸 사람도 있더라 — 그 총량 안에서 나눠 낼 수 있게」:
+ * 의뢰 하나에 서버 전체가 낼 수 있는 수 = 150%를 채우는 수 (목표 × 1.5 올림). 그 전엔 150% 직전 마지막 납품이 남은 양을 넘어도
+ * 다 받아서 막대가 몇 배로 넘쳤다 (한 번에 URGENT_PICK_MAX개까지). 이제 마지막 납품도 남은 만큼만 받고 나머지는 가방에 둔다 (urgentClip)
+ */
+export const urgentMax = (goal: number) => Math.max(0, Math.ceil((goal * 3) / 2));
+/** 150%까지 앞으로 더 받을 수 있는 수 */
+export const urgentRoom = (n: number, goal: number) => Math.max(0, urgentMax(goal) - n);
+
+/** 남은 만큼만 고르기: 넣은 순서대로 room개까지 (Redis는 URGENT_DELIVER_LUA가 같은 규칙으로) */
+export function urgentClip(items: Record<string, number>, room: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  let rest = Math.max(0, room);
+  for (const [id, n] of Object.entries(items)) {
+    const k = Math.min(n, rest);
+    if (k > 0) {
+      out[id] = k;
+      rest -= k;
+    }
+  }
+  return out;
+}
+
+/** 12/6 게시판 납품 칸: 모두 합쳐 받는 양 한 줄 */
+export function urgentRoomLine(kind: UrgentKind, n: number, goal: number): string {
+  const unit = URGENT_DEF[kind].unit;
+  const room = urgentRoom(n, goal);
+  if (room <= 0) return "150%를 다 채웠어요. 최대로 냈어요.";
+  return `이번 의뢰는 모두 합쳐 ${urgentMax(goal)}${unit}(150%)까지 받아요. 앞으로 ${room}${unit} 더 낼 수 있어요.`;
+}
+
+/** 12/6 남은 양보다 많이 냈을 때 (남은 만큼만 받고 나머지는 가방에) */
+export function urgentCutLine(kind: UrgentKind, took: number, cut: number): string {
+  const unit = URGENT_DEF[kind].unit;
+  return `150%까지 ${took}${unit}만 남아서 ${took}${unit}만 받았어요. 나머지 ${cut}${unit}는 가방에 그대로 있어요.`;
+}
+
 export type UrgentStage = 0 | 50 | 100 | 150;
 /** 낸 수로 닿은 단계 */
 export function urgentStage(n: number, goal: number): UrgentStage {

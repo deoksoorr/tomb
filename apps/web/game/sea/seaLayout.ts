@@ -1,3 +1,5 @@
+import { DIVE_STOP_COLLIDERS, DIVE_STOP_SPOT, DIVE_STOP_ZONE } from "../deep/station";
+import { AQUA_OCTO_COLLIDER, AQUA_OCTO_SPOT } from "../deep/aquaOctoSpot";
 import {
   workColliders,
   SEA_BOARD,
@@ -386,6 +388,10 @@ export function seaStaticColliders(): Rect[] {
     ...seaBuyerColliders(),
     // 11/30 자동 채집 일터 (발굴 현장 밧줄 · 채석장 벼랑 — protocol workZones)
     ...workColliders("sea"),
+    // 12/5 달물결 심해 잠수 정류장 (문틀 다리·잠수 구멍·표지판·벤치·산소통 — game/deep/station)
+    ...DIVE_STOP_COLLIDERS,
+    // 12/5 해변 가운데 수족관 문어 (다리·어항 — game/deep/aquaOctoSpot)
+    { ...AQUA_OCTO_COLLIDER },
   ];
 }
 
@@ -470,6 +476,11 @@ export const SEA_INTERACTABLES: readonly SeaInteractable[] = [
   { id: "keeper", kind: "keeper", x: SEA_KEEPER.x, y: SEA_KEEPER.y + 8, r: 20, label: "등대지기와 이야기하기" },
   // 12/1 해변 모닥불 앞 E → 요리 창 (protocol COOK_SPOTS)
   ...COOK_SPOTS.filter((c) => c.map === "sea").map((c): SeaInteractable => ({ id: c.id, kind: "cook", x: c.x, y: c.y, r: c.r, label: "요리하기" })),
+  // 12/5 달물결 심해 잠수 정류장: 잠수 구멍 왼쪽 발 디딤 표시 위에서 「E 달물결 심해 입장」 (12/6 「심해로」에서 바꿈) → 심해 행선지 창 (물속 「E 잠수」와 다른 글 — game/deep/station)
+  //  12/6 닿는 곳은 발판 전체 (DIVE_STOP_ZONE — 가장자리·잠수종 밑에서도)
+  { id: "deepStop", kind: "deep", x: DIVE_STOP_SPOT.x, y: DIVE_STOP_SPOT.y, r: 20, zone: DIVE_STOP_ZONE, label: "달물결 심해 입장" },
+  // 12/5 해변 가운데 수족관 문어 → 심해 수족관 판매 창 (진주로)
+  { id: "aquaOcto", kind: "aqua", x: AQUA_OCTO_SPOT.x, y: AQUA_OCTO_SPOT.y + 8, r: 22, label: "수족관 문어와 이야기하기" },
 ];
 
 // ── 밤 빛 ──

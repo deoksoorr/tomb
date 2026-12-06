@@ -178,6 +178,19 @@ export async function gearAction(acct: string, a: z.output<typeof GearActionSche
       state = r.state;
       break;
     }
+    case "deepDye": {
+      // 12/5 잠수 장비 염색 (무료 — 캐릭터 dp.gd, 0이면 지운다). 사냥 장비 표시 sgw.?.4{번호}로 다른 사람에게도 보인다 (lib/rpg/huntGear)
+      const r = await http(
+        store.update(acct, (s) => {
+          const dp = { ...(s.dp ?? { pr: 0, sl: 0 }) };
+          if (a.dye > 0) dp.gd = a.dye;
+          else delete dp.gd;
+          return { state: { ...s, dp }, result: null };
+        }),
+      );
+      state = r.state;
+      break;
+    }
     case "equip": {
       const sup = await isSuperHunter(acct);
       const r = await http(

@@ -25,6 +25,7 @@ import { DODGE_MS } from "@/lib/rpg/dodge";
 import { DEFAULT_BOSS_PHASES, MIN_WINDUP_MS, PATTERNS, type TelegraphShape } from "@/lib/rpg/patterns";
 import { HUNT_DROP_ROLLS, HUNT_LEVEL_SHARE, KILLS_PER_DROP_ROLL, MIN_RUN_MS } from "@/lib/rpg/rewards";
 import { PIONEER_DAYS, PIONEER_FLOOR, tExpToNext,
+  T_STEEP_FROM,
   TRANSCEND_MAX,
 } from "@/lib/rpg/endgame";
 import {
@@ -545,7 +546,8 @@ function pages(): Page[] {
         <>
           <ul className={s.guideList}>
             <Item art={skillArt("em_spark")} title="초월 레벨 ★51~★100">
-              레벨 50부터는 지옥 사냥터와 야근 빌딩에서 얻은 EXP가 초월 EXP로 쌓여요. 다른 난이도와 미니게임 EXP는 쌓이지 않아요. 필요한 초월 EXP는 ★51까지 {tExpToNext(0).toLocaleString("ko-KR")}, ★100 바로 앞은 약{" "}
+              레벨 50부터는 지옥 사냥터와 야근 빌딩에서 얻은 EXP가 초월 EXP로 쌓여요. 다른 난이도와 미니게임 EXP는 쌓이지 않아요. 필요한 초월 EXP는 ★51까지 {tExpToNext(0).toLocaleString("ko-KR")}이고 ★{50 + T_STEEP_FROM}까지는 천천히 늘어 ★{50 + T_STEEP_FROM} 바로 앞이 약{" "}
+              {Math.round(tExpToNext(T_STEEP_FROM - 1) / 10_000)}만이에요. ★{50 + T_STEEP_FROM + 1}부터는 확 가팔라져 약 {Math.round(tExpToNext(T_STEEP_FROM) / 10_000)}만에서 시작하고, ★100 바로 앞은 약{" "}
               {Math.round(tExpToNext(TRANSCEND_MAX - 1) / 10_000)}만이에요. 초월 레벨이 오를 때마다 능력치 포인트, 스킬 포인트, 초월 수련 포인트를 1개씩 받아요. 회식 3차와 축제장은 레벨 50부터 EXP가 10%만 나와요.
               분기 마감이나 구조조정에서 사냥하는 게 좋아요. 레벨 랭킹은 레벨 순서예요. 레벨이 같으면 초월 레벨, 그다음엔 초월 EXP로 정해요.
             </Item>
@@ -689,7 +691,8 @@ export default function HuntGuide({ onClose }: { onClose: () => void }) {
   });
   const p = list[i];
   return (
-    <Dialog title="사냥 안내서" onClose={onClose}>
+    // 12/6 사냥터 로비 창과 같은 크기 (PC 고정 — rpg.module.css .huntGuide)
+    <Dialog className={s.huntGuide} title="사냥 안내서" onClose={onClose}>
       <div className={s.guide}>
         <div className={s.guideToc} role="tablist" aria-label="안내서 차례">
           {list.map((x, k) => (

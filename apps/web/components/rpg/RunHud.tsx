@@ -2,7 +2,7 @@
 
 import { AUTO_CROWD, AUTO_HEAL_HP } from "@/lib/rpg/autoSkill";
 import { CHAIR_HEAL_CAP_PER_SEC, CHAIR_HEAL_MUL } from "@/game/chairman/rules";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { bridge } from "@/game/bridge";
 import { GAMES, POTIONS, SKILLS, type GameKind, type SkillId } from "@/lib/rpg/catalog";
 import { comboMult } from "@/lib/rpg/plan";
@@ -97,13 +97,36 @@ const CURSE_NOTE_BRIEF_MS = 2500;
 type CurseNote = { key: number; title: string; lines: string[]; delay: number; ms: number };
 
 /** 11/15 H: 사냥 키 안내 (키 목록은 huntKeys — 사냥터 고르기 화면과 같다) */
-function KeyHelp({ chair }: { chair: boolean }) {
+function KeyHelp({ chair, bottomEl }: { chair: boolean; bottomEl: RefObject<HTMLDivElement | null> }) {
   const coarse = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
   const base = coarse ? HUNT_TOUCH : HUNT_KEYS;
   // 11/20 회장님 독대만 달리기 (걷기 바로 아래)
   const rows = chair ? [base[0], coarse ? CHAIR_RUN_TOUCH : CHAIR_RUN_KEY, ...base.slice(1)] : base;
+  // 12/6 낮은 화면(1280×720 등): 위 칸이 길면 아래 단축 칸까지 내려와 가리고 화면 밖으로 잘렸다 — 단축 칸 위까지만 쓰고 넘치면 안에서 스크롤
+  const el = useRef<HTMLDivElement>(null);
+  const [maxH, setMaxH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const box = el.current;
+      if (!box) return;
+      const floor = bottomEl.current?.getBoundingClientRect().top ?? window.innerHeight;
+      const room = Math.floor(floor - box.getBoundingClientRect().top - 8);
+      setMaxH(box.scrollHeight > room ? Math.max(120, room) : null);
+    };
+    fit();
+    // 판 처음엔 위 칸(상태·능력치 판·안내 줄)이 뒤늦게 차서 키 안내가 아래로 밀린다 — 위·아래 칸 크기가 바뀔 때마다 다시 잰다
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    const top = el.current?.parentElement;
+    if (ro && top) ro.observe(top);
+    if (ro && bottomEl.current) ro.observe(bottomEl.current);
+    window.addEventListener("resize", fit);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [bottomEl]);
   return (
-    <div className={s.keyHelp} role="note" aria-label="사냥 키 안내">
+    <div ref={el} className={s.keyHelp} role="note" aria-label="사냥 키 안내" data-fit={maxH != null || undefined} style={maxH != null ? { maxHeight: maxH } : undefined}>
       <strong>{coarse ? "조작" : "사냥 키"}</strong>
       <dl>
         {rows.map(([k, v]) => (
@@ -174,6 +197,9 @@ export default function RunHud({
   noHint,
   slim = false,
   place,
+  panelExtra,
+  barEnd,
+  padTop,
 }: {
   game: GameKind;
   hotbar: (SkillId | null)[];
@@ -196,6 +222,12 @@ export default function RunHud({
   slim?: boolean;
   /** 11/22 폰 위 HUD에 쓰는 사냥터 이름 (없으면 title) */
   place?: string;
+  /** 12/6 PC 왼쪽 위 판 HP·SP 막대 바로 밑에 끼우는 줄 (심해 잠수 산소·진주·레이스 — 따로 칸을 띄우지 않게) */
+  panelExtra?: ReactNode;
+  /** 12/6 PC 스킬 칸 줄 맨 끝 (마우스·키보드 — 심해 잠수 [올라가기 G]) */
+  barEnd?: ReactNode;
+  /** 12/6 손가락: 오른쪽 끝 세로 줄([달리기]·[구르기]·[공격]) 맨 위 (심해 잠수 [올라가기]) */
+  padTop?: ReactNode;
 }) {
   // 11/22 판 중엔 페이지 확대 막기 (사냥터 창 밖에서 쓰는 회장님 독대·채집도)
   usePageZoomLock();
@@ -203,6 +235,7 @@ export default function RunHud({
   useBridgeEvent("rpg:hud", setHud);
   // 11/21 회장님 독대: 회장님 몸·말풍선이 위 판(HUD·능력치·버튼) 밑이면 그 판만 반투명 (DOM 클래스만 바꾼다)
   const panelEl = useRef<HTMLDivElement>(null);
+  const bottomEl = useRef<HTMLDivElement>(null);
   const statEl = useRef<HTMLElement>(null);
   const btnEl = useRef<HTMLDivElement>(null);
   useBridgeEvent("chairman:hud", (h) => {
@@ -254,6 +287,11 @@ export default function RunHud({
   const phoneTop = !slim && phone && hunt && !hud?.chair && look !== "meadow";
   const slimTop = slim || phoneTop;
   const touch = slim || coarse;
+  // 12/6 폰 [달리기](켜고 끄기)를 켠 채 PC 화면(마우스·키보드)으로 바뀌면 [달리기] 단추가 숨어 끌 수 없었다 — 끄고 PC는 Shift 누르고 있기로
+  if (!coarse && running) setRunning(false);
+  useEffect(() => {
+    if (!coarse) bridge.emit("rpg:action", { kind: "run", on: false });
+  }, [coarse]);
   const [toast, setToast] = useState<{ text: string; at: number; ms?: number } | null>(null);
   const toastSeq = useRef(0);
   const press = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null);
@@ -536,6 +574,7 @@ export default function RunHud({
                     </div>
                   )}
                   <Bar value={hud.sp} max={hud.maxSp} className={s.sp} label="SP" />
+                  {panelExtra}
                   {!hud.chair && <HuntFoodRow food={hud.food} />}
                   {hud.run && <RunCards run={hud.run} compact chips={hud.stats?.chips} />}
                   {hud.buffs.some((b) => BUFF_NAMES[b.id]) && (
@@ -583,7 +622,7 @@ export default function RunHud({
         {/* 11/15 능력치 판 (C로 접기, 폰은 [능력] 버튼) — slim은 PhoneTop 자세히 칸의 [능력] */}
         {hunt && !slimTop && <StatBox stats={hud?.stats} chair={!!hud?.chair} boxRef={statEl} noChips={!!hud?.run} />}
         {hud?.boss && (
-          <div className={s.boss}>
+          <div className={cx(s.boss, hud.boss.top && !slimTop && s.bossTop)}>
             <span>{hud.boss.name}</span>
             <div className={s.bar}>
               <span style={{ width: `${hud.boss.ratio * 100}%` }} />
@@ -622,12 +661,12 @@ export default function RunHud({
             {hint}
           </p>
         )}
-        {help && <KeyHelp chair={!!hud?.chair} />}
+        {help && <KeyHelp chair={!!hud?.chair || !!hud?.canRun} bottomEl={bottomEl} />}
       </div>
       {hunt && <ProcToasts />}
       {hunt && <CardPick />}
 
-      <div className={s.hudBottom}>
+      <div ref={bottomEl} className={s.hudBottom}>
         {game === "hunt" && (
           <>
             <div className={s.skillBar} data-edit={editing || undefined}>
@@ -747,10 +786,12 @@ export default function RunHud({
                   {hud?.auto?.on ? "자동 켜짐" : "자동 꺼짐"}
                 </button>
               )}
+              {!touch && barEnd}
             </div>
             {/* 11/17 손가락: 공격 버튼 바로 위에 [구르기] (스킬 칸과 떨어진 오른쪽 끝 세로 줄) */}
             <div className={cx(s.actionPad, s.touchOnly)}>
-              {hud?.chair && (
+              {touch && padTop}
+              {(hud?.chair || hud?.canRun) && (
                 <button type="button" className={cx(s.skillBtn, s.runBtn)} aria-pressed={running} onPointerDown={toggleRun} aria-label={running ? "달리기 켜짐. 누르면 걸어요" : "달리기. 누르면 달려요"}>
                   <span className={s.runGlyph} aria-hidden="true">
                     »

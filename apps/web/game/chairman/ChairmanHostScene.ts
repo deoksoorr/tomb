@@ -96,6 +96,8 @@ export class ChairmanHostScene extends Phaser.Scene {
         ...(c.hotAuto ? { hotAuto: c.hotAuto } : {}),
         potions: c.potions,
         equip: c.equip,
+        ...(c.dp?.eg ? { eg: c.dp.eg } : {}),
+        ...(c.dp?.gd ? { gd: c.dp.gd } : {}),
         ...(c.sgEgg ? { sgEgg: c.sgEgg } : {}),
         noDrops: true,
         chairman: {

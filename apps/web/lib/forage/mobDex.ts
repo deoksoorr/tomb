@@ -14,6 +14,11 @@ export const MOB_ROLE_LABEL: Record<Exclude<MobRole, "normal">, string> = { boss
 export type MobGroup = { zone: ZoneId; name: string; tower: boolean; difficulty: Difficulty; ids: MonsterId[] };
 
 const ZONE_ORDER: readonly ZoneId[] = [...ZONE_IDS, ...TOWER_ZONE_IDS];
+/**
+ * 도감에 싣는 몬스터: 12/5 달물결 심해 몬스터(ds_)는 사냥터 묶음이 없어 빼 둔다 (잡은 기록은 캐릭터 저장 칸 dp.mb에 따로 남긴다 —
+ * 2단계 수족관 미니어처·도감 「달물결 심해」 묶음에서 쓴다)
+ */
+const DEX_MONSTER_IDS: readonly MonsterId[] = MONSTER_IDS.filter((id) => !id.startsWith("ds_"));
 const isTower = (z: ZoneId) => (TOWER_ZONE_IDS as readonly string[]).includes(z);
 /** 야근 빌딩 테마 몬스터 id 앞자리 (sv_·mt_ …) → 테마 (우두머리 id로 정한다 — 계획 밖에서 불려 나오는 졸개도 제자리를 찾게) */
 const prefixOf = (id: string) => `${id.split("_")[0]}_`;
@@ -32,7 +37,7 @@ function zoneMobs(z: ZoneId): MonsterId[] {
 
 const WHERE = new Map<MonsterId, ZoneId[]>();
 for (const z of ZONE_ORDER) for (const id of zoneMobs(z)) WHERE.set(id, [...(WHERE.get(id) ?? []), z]);
-for (const id of MONSTER_IDS) {
+for (const id of DEX_MONSTER_IDS) {
   if (WHERE.has(id)) continue;
   const t = TOWER_BY_PREFIX.get(prefixOf(id));
   if (t) WHERE.set(id, [t]);
@@ -76,7 +81,7 @@ export function mobRarity(id: MonsterId): Rarity {
 /** 화면 묶음: 처음 나오는 곳마다 (사냥터 열리는 순서 → 야근 빌딩 테마), 묶음 안은 보통 → 졸개 → 정예 → 우두머리 순 */
 const ROLE_ORDER: Record<MobRole, number> = { normal: 0, minion: 1, elite: 2, mid: 3, boss: 4 };
 export const MOB_GROUPS: readonly MobGroup[] = ZONE_ORDER.map((zone) => {
-  const ids = MONSTER_IDS.filter((id) => mobWhere(id)[0] === zone).sort((a, b) => ROLE_ORDER[mobRole(a)] - ROLE_ORDER[mobRole(b)]);
+  const ids = DEX_MONSTER_IDS.filter((id) => mobWhere(id)[0] === zone).sort((a, b) => ROLE_ORDER[mobRole(a)] - ROLE_ORDER[mobRole(b)]);
   const z = HUNT_ZONES[zone];
   return { zone, name: mobZoneName(zone), tower: isTower(zone), difficulty: z.difficulty, ids };
 }).filter((g) => g.ids.length > 0);
@@ -85,10 +90,10 @@ export const MOB_GROUPS: readonly MobGroup[] = ZONE_ORDER.map((zone) => {
 export const MOB_DEX_IDS: readonly MonsterId[] = (() => {
   const grouped = MOB_GROUPS.flatMap((g) => g.ids);
   const seen = new Set(grouped);
-  return [...grouped, ...MONSTER_IDS.filter((id) => !seen.has(id))];
+  return [...grouped, ...DEX_MONSTER_IDS.filter((id) => !seen.has(id))];
 })();
 
-const MOB_SET = new Set<string>(MONSTER_IDS);
+const MOB_SET = new Set<string>(DEX_MONSTER_IDS);
 export const isMobId = (id: string): id is MonsterId => MOB_SET.has(id);
 
 /** 처치 표시 (보상 없이 칸에 도장만): 100·1,000·10,000마리 */

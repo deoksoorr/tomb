@@ -58,6 +58,8 @@ import ui from "../ui/ui.module.css";
 import { Story1Card, StoryChapterCard } from "../overlay/StoryTalk";
 import ConstellationDex from "./ConstellationDex";
 import MonsterDex from "./MonsterDex";
+import MateDex from "../deep/MateDex";
+import { MATE_SPECIES, mateOfItem } from "@/lib/deep/mates";
 import StaffStoryView from "./StaffStoryView";
 import { OddsLink } from "../odds/OddsLayer";
 import { forageStore, useForage } from "./forageStore";
@@ -114,11 +116,15 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
   const [cookTab, setCookTab] = useState(false);
   // 12/2 [이야기]: 프롤로그 다시 보기
   const [storyTab, setStoryTab] = useState(false);
+  // 12/5 [동료 물고기] (달물결 심해 — 내 도감만, components/deep/MateDex)
+  const [mateTab, setMateTab] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const baseId = useId();
   // 12/4 운영자가 남의 도감을 볼 때 (화면은 탭만 정하고, 내용은 서버가 운영자인지 보고 준다)
   const { me } = useMe();
+  // 12/5 가진 동료 물고기 종 수 (가방 꾸미기 — 착용·벗어 둔 영구)
+  const mateCount = new Set([...(me?.equipped ?? []), ...(me?.stash ?? [])].flatMap((e) => mateOfItem(e.itemId)?.species ?? [])).size;
   const staffOn = !mine && me?.staff === true;
   const [staff, setStaff] = useState<StaffDexView | null>(null);
   const [staffErr, setStaffErr] = useState<string | null>(null);
@@ -222,7 +228,7 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
                   type="button"
                   role="tab"
                   id={`${baseId}-${c}`}
-                  aria-selected={!cookTab && !storyTab && cat === c}
+                  aria-selected={!cookTab && !storyTab && !mateTab && cat === c}
                   aria-controls={`${baseId}-panel`}
                   className={s.dexTab}
                   onClick={() => {
@@ -230,6 +236,7 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
                     setSel(null);
                     setCookTab(false);
                     setStoryTab(false);
+                    setMateTab(false);
                   }}
                 >
                   <span className={s.dexTabName}>
@@ -251,12 +258,13 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
                 type="button"
                 role="tab"
                 id={`${baseId}-cook`}
-                aria-selected={cookTab && !storyTab}
+                aria-selected={cookTab && !storyTab && !mateTab}
                 aria-controls={`${baseId}-panel`}
                 className={s.dexTab}
                 onClick={() => {
                   setCookTab(true);
                   setStoryTab(false);
+                  setMateTab(false);
                 }}
               >
                 <span className={s.dexTabName}>요리</span>
@@ -270,17 +278,30 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
                 type="button"
                 role="tab"
                 id={`${baseId}-story`}
-                aria-selected={storyTab}
+                aria-selected={storyTab && !mateTab}
                 aria-controls={`${baseId}-panel`}
                 className={s.dexTab}
-                onClick={() => setStoryTab(true)}
+                onClick={() => {
+                  setStoryTab(true);
+                  setMateTab(false);
+                }}
               >
                 <span className={s.dexTabName}>이야기</span>
                 <span className={s.dexTabCount}>5</span>
               </button>
             )}
+            {mine && (
+              <button type="button" role="tab" id={`${baseId}-mate`} aria-selected={mateTab} aria-controls={`${baseId}-panel`} className={s.dexTab} onClick={() => setMateTab(true)}>
+                <span className={s.dexTabName}>동료 물고기</span>
+                <span className={s.dexTabCount}>{mateCount}/{MATE_SPECIES.length}</span>
+              </button>
+            )}
           </div>
-          {storyTab ? (
+          {mateTab ? (
+            <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-mate`}>
+              <MateDex />
+            </div>
+          ) : storyTab ? (
             <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-story`}>
               {!mine ? (
                 staff ? (

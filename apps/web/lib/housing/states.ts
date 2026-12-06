@@ -1,4 +1,5 @@
 import { CX_STATE_MAX } from "./campExclusive";
+import { AQ_IDS, AQ_STATE_MAX } from "../deep/aquaCatalog";
 import { tierById, type PlotTierId } from "./catalog";
 import { roomPlan } from "./rooms";
 import type { HouseLayout, Placed } from "./types";
@@ -36,6 +37,8 @@ export const STATE_MAX: Readonly<Record<string, number>> = {
   fx_pn_tv: 1,
   // 11/27 캠핑장 집 종류별 전용 가구의 켜기·끄기 (값 0..steps−1 — campExclusive 종류 파일의 act.toggle)
   ...CX_STATE_MAX,
+  // 12/5 심해 수족관: 안에서 헤엄치는 미니어처 (lib/deep/aquaCatalog 비트 — 집주인만 바꾼다, lib/deep/aquarium aquaFill)
+  ...Object.fromEntries(AQ_IDS.map((id) => [id, AQ_STATE_MAX])),
 };
 /** 창문 열림 (0/1) */
 export const WINDOW_MAX = 1;

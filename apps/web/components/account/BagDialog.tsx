@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { isChampItem, XMAS_BOX_ID, type ItemKind } from "@tomb/protocol";
+import { XMAS_BOX_ID, type ItemKind } from "@tomb/protocol";
 import { errorMessage } from "@/lib/api";
 import type { GraveCache } from "@/lib/hooks/useGraves";
 import { useMe } from "@/lib/hooks/useMe";
@@ -21,7 +21,6 @@ import { cx } from "../ui/cx";
 import { watchMoreBelow } from "../ui/moreBelow";
 import ui from "../ui/ui.module.css";
 import { decorateGrave, fireFirework } from "./actions";
-import ChampRewardsTab from "./ChampRewardsTab";
 import { bagEntries, countLabel, fireworkEntries, KIND_LABELS, type MyGraveEntry } from "./items";
 import { BodyPane, LookPane, PickPane } from "./WardrobePanes";
 import TitlesPane from "./TitlesPane";
@@ -33,7 +32,8 @@ const OTHER_KINDS: ItemKind[] = ["box", "firework", "megaphone", "decor", "grave
 /** look = [지금 모습](장비창), wear = [꾸미기](부위별 카드 목록 — components/account/WardrobePanes) */
 /** 11/30 body = [외형] 가진 몸끼리 바꾸기 (상점·수레까지 가지 않고) */
 /** 12/1 cook = [요리] 요리 칸 (먹기·팔기 — components/cook/FoodBag) */
-export type BagTab = "look" | "wear" | "body" | "title" | "other" | "dye" | "forage" | "cook" | "race";
+/** 12/5 [레이스 보상] 칸은 없앴다 — 레이스 오라는 [꾸미기] 레이스 오라 칩, 전용 모자는 머리 칩 맨 위(「레이스」 표시), 1위 자격은 내 정보 [혜택] */
+export type BagTab = "look" | "wear" | "body" | "title" | "other" | "dye" | "forage" | "cook";
 
 type Props = {
   cache: GraveCache;
@@ -42,16 +42,14 @@ type Props = {
   onClose: () => void;
   /** 게임 속 내 아바타 (입장할 때 정한 색·몸) */
   avatar?: { color: string; body?: string };
-  /** [레이스 보상] 칸이 비었을 때 [레이스 보기] (이번 주 레이스 창) */
-  onOpenRace?: () => void;
-  /** 11/17 [레이스 보상] 칸의 [혜택 보기] (내 정보 [혜택] 탭) */
-  onOpenPerks?: () => void;
   /** 12/1 처음 열 칸 (요리 창 [요리 칸 보기] → "cook") */
   initialTab?: BagTab;
+  /** 12/5 처음 [꾸미기] 부위 칩 (1위 알림 [레이스 오라 보기] → "raceAura") */
+  initialSlot?: SlotFilter;
 };
 
 /** 가방: [지금 모습] 장비창(입은 것), [꾸미기] 부위별 목록·입어 보기, [소모품: 폭죽·확성기·묘비 꾸미기] 쓰기·묘비에 놓기 */
-export default function BagDialog({ cache, myGraves, onClose, avatar, onOpenRace, onOpenPerks, initialTab }: Props) {
+export default function BagDialog({ cache, myGraves, onClose, avatar, initialTab, initialSlot }: Props) {
   const { me, error } = useMe();
   const [tab, setTab] = useState<BagTab>(initialTab ?? "look");
   // 12/1 [요리 N] 칸 수 (가방을 열면 한 번 받는다)
@@ -60,7 +58,7 @@ export default function BagDialog({ cache, myGraves, onClose, avatar, onOpenRace
     void cookStore.refresh();
   }, []);
   /** [꾸미기] 부위 칩 ([지금 모습]의 부위 칸을 누르면 그 부위로) */
-  const [slotFilter, setSlotFilter] = useState<SlotFilter>("all");
+  const [slotFilter, setSlotFilter] = useState<SlotFilter>(initialSlot ?? "all");
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   /** 묘비에 놓으려고 고른 꾸미기 */
@@ -115,16 +113,14 @@ export default function BagDialog({ cache, myGraves, onClose, avatar, onOpenRace
         <div className={styles.tabs} role="tablist" aria-label="가방 칸">
           {(
             [
-              // 주간 랭킹 1위 전용 모자는 [레이스 보상] 칸에 따로 (일반 꾸미기 수에서 뺀다)
               ["look", "지금 모습"],
-              ["wear", `꾸미기 ${wardrobe.filter((e) => !isChampItem(e.item.id)).length}`],
+              ["wear", `꾸미기 ${wardrobe.filter((e) => e.slot !== "mate").length}`],
               ["body", "외형"],
               ["title", "칭호"],
               ["other", `소모품 ${countLabel(others.reduce((n, e) => n + e.count, 0))}`],
               ["dye", `염색권 ${dyeTicketCount(me.inventory)}`],
               ["forage", "물고기·채집물"],
               ["cook", `요리 ${foodTotal(cook.state?.food)}`],
-              ["race", "레이스 보상"],
             ] as const
           ).map(([k, label]) => (
             <button
@@ -168,8 +164,6 @@ export default function BagDialog({ cache, myGraves, onClose, avatar, onOpenRace
             <ForageBag />
           ) : tab === "cook" ? (
             <FoodBag />
-          ) : tab === "race" ? (
-            <ChampRewardsTab me={me} now={now} pending={pending} act={act} onOpenRace={onOpenRace} onOpenPerks={onOpenPerks} />
           ) : (
             <div className={styles.others}>
               {others.length === 0 && <p className={styles.empty}>폭죽, 묘비 꾸미기 같은 소모품이 없어요. 유령 잡화점에서 포인트로 살 수 있어요.</p>}

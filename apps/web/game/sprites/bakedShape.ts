@@ -48,6 +48,35 @@ export function acquireBaked(scene: Phaser.Scene, key: string, b: BakeBounds, dr
   return e;
 }
 
+/**
+ * 12/5 픽셀 버퍼(RGBA, 화면 px)를 그대로 텍스처로 (칭호 판 v2 — lib/titlePlate). 키가 같으면 나눠 쓴다 (releaseBaked로 돌려준다).
+ * make는 처음 구울 때만 부른다: w·h = 크기, ox·oy = 기준점이 텍스처 안 어디인지 (px), data = w×h×4 바이트
+ */
+export function acquireBakedPixels(scene: Phaser.Scene, key: string, make: () => { w: number; h: number; ox: number; oy: number; data: Uint8ClampedArray }): Entry {
+  const table = tableOf(scene);
+  let e = table.get(key);
+  if (e) {
+    e.refs++;
+    return e;
+  }
+  const texKey = `bk:${key}`;
+  const m = make();
+  const w = Math.max(1, m.w);
+  const h = Math.max(1, m.h);
+  if (scene.textures.exists(texKey)) scene.textures.remove(texKey);
+  const tex = scene.textures.createCanvas(texKey, w, h);
+  if (tex) {
+    const ctx = tex.getContext();
+    const img = ctx.createImageData(w, h);
+    img.data.set(m.data.subarray(0, img.data.length));
+    ctx.putImageData(img, 0, 0);
+    tex.refresh();
+  }
+  e = { refs: 1, key: texKey, ox: m.ox, oy: m.oy, w, h };
+  table.set(key, e);
+  return e;
+}
+
 export function releaseBaked(scene: Phaser.Scene, key: string): void {
   const table = tableOf(scene);
   const e = table.get(key);

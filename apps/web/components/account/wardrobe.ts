@@ -18,7 +18,8 @@ import { remainingLabel } from "./items";
 
 /** 몸 위에서 아래로 (가방 목록·상점 필터 순서). 닉네임 꾸미기(이름 글자·이름표)는 몸 다음 */
 /** 11/22 옷(back) 다음에 등(pack) — 몸에 입는 옷과 등에 메는 것을 나눴다 */
-export const SLOT_ORDER: readonly CosmeticSlot[] = ["head", "neck", "back", "pack", "hand", "aura", "feet", "pet", "nameColor", "namePlate"];
+/** 12/5 레이스 오라(raceAura)는 오라 다음 — 일반 오라와 따로 끼어 겹쳐 보인다 (레이스 1위 보상 대여만 들어온다) */
+export const SLOT_ORDER: readonly CosmeticSlot[] = ["head", "neck", "back", "pack", "hand", "aura", "raceAura", "feet", "pet", "nameColor", "namePlate"];
 
 export const SLOT_NAMES: Record<CosmeticSlot, string> = {
   head: "머리",
@@ -27,10 +28,13 @@ export const SLOT_NAMES: Record<CosmeticSlot, string> = {
   back: "옷",
   pack: "등",
   aura: "오라",
+  raceAura: "레이스 오라",
   feet: "발",
   pet: "펫",
   nameColor: "이름 글자",
   namePlate: "이름표",
+  // 12/5 동료 물고기는 칩·인형 칸이 없다 (SLOT_ORDER에 없음 — [펫] 칩 안 아래 줄)
+  mate: "동료 물고기",
 };
 
 /** 빈 칸에 흐리게 깔아 두는 그림 (그 부위 대표 아이템) */
@@ -41,10 +45,12 @@ export const SLOT_SILHOUETTE: Record<CosmeticSlot, string> = {
   back: "kd_coat",
   pack: "back_wings",
   aura: "aura_firefly",
+  raceAura: "race_points",
   feet: "feet_flowers",
   pet: "pet_ghost",
   nameColor: "nc_sky",
   namePlate: "np_wood",
+  mate: "mf_sardine",
 };
 
 export type SlotFilter = CosmeticSlot | "all";
@@ -100,7 +106,8 @@ export function wornBySlot(entries: readonly WardrobeEntry[]): Partial<Record<Co
 export function slotCounts(items: readonly { slot?: CosmeticSlot }[]): Record<SlotFilter, number> {
   const out = Object.fromEntries([["all", 0], ...SLOT_ORDER.map((s) => [s, 0])]) as Record<SlotFilter, number>;
   for (const i of items) {
-    if (!i.slot) continue;
+    // 12/5 동료 물고기는 칩이 없어 세지 않는다 ([펫] 칩 안 아래 줄)
+    if (!i.slot || i.slot === "mate") continue;
     out.all += 1;
     out[i.slot] += 1;
   }
@@ -120,6 +127,8 @@ export type WearAction = { kind: "spend" | "wear" | "unequip"; label: string };
 export function wearAction(e: Pick<WardrobeEntry, "state"> & { slot?: CosmeticSlot }): WearAction {
   // 펫은 한 마리만 데리고 다닌다: 벗기 = 집에 두기, 입기 = 데리고 다니기
   const pet = e.slot === "pet";
+  // 12/5 동료 물고기: 끼우기·빼기
+  if (e.slot === "mate") return e.state === "worn" ? { kind: "unequip", label: "빼기" } : { kind: e.state === "new" ? "spend" : "wear", label: "끼우기" };
   if (e.state === "worn") return { kind: "unequip", label: pet ? "집에 두기" : "벗기" };
   return { kind: e.state === "new" ? "spend" : "wear", label: pet ? "데리고 다니기" : "입기" };
 }
@@ -129,6 +138,7 @@ export function entryStatus(e: Pick<WardrobeEntry, "state" | "until" | "extend">
   if (e.state === "new" && e.extend) return `새것 · 입으면 남은 기간에 ${Math.round(COSMETIC_DURATION_MS / 3_600_000)}시간 더해져요`;
   if (e.state === "new") return `새것 · 입으면 ${Math.round(COSMETIC_DURATION_MS / 3_600_000)}시간`;
   const left = remainingLabel(e.until ?? now, now);
+  if (e.slot === "mate") return e.state === "worn" ? "끼운 중" : "쉬는 중";
   if (e.slot === "pet") return `${e.state === "worn" ? "데리고 다니는 중" : "집에서 쉬는 중"} · ${left}`;
   return `${e.state === "worn" ? "착용 중" : "벗어 둠"} · ${left}`;
 }

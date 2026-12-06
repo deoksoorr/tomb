@@ -74,7 +74,7 @@ export default function Hud({ onOpenChannels, compact = false }: { onOpenChannel
     ) : null;
     // 12/01 물때는 칩 줄 [물때 썰물 40분] 칩 하나 (누르면 긴 문구를 아래 알림 줄에) — 예전 가운데 줄이 칩 묶음 아래 떠 있었다
     const tideChip = tide ? (
-      <TopLeftItem kind="tide">
+      <TopLeftItem kind="tide" overlay>
         <button type="button" className={hc.chip} style={{ "--chip-accent": "#5ab0d8" } as CSSProperties} onClick={() => showToast(tide, 4_000)} aria-label={`물때: ${tide}`}>
           <span className={hc.muted}>물때</span>
           {tideShort(tide)}

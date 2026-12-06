@@ -1,0 +1,389 @@
+/* 12/5 심해 행선지 창 (시안 select — 어두운 카드 넷 + 금빛 고른 테 + 아래 [잠수 시작]) */
+
+@media (min-width: 561px) {
+  dialog.dialog {
+    width: min(1100px, var(--dialog-max-w));
+  }
+}
+
+.wrap {
+  display: grid;
+  gap: 10px;
+}
+.lead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted, #b8b0a0);
+}
+.me {
+  font-weight: 400;
+  padding: 2px 8px;
+  color: #ffe08a;
+  background: rgba(40, 32, 12, 0.6);
+  box-shadow: inset 0 0 0 1px #c8a040;
+}
+.loading,
+.err {
+  margin: 20px 0;
+  text-align: center;
+  font-size: 13px;
+}
+.err {
+  color: #ff9a80;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 8px 8px 10px;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  color: #f2ead3;
+  background: #1c1a22;
+  box-shadow:
+    0 0 0 2px #141218,
+    inset 0 0 0 1px #3a3640;
+  cursor: pointer;
+}
+.card:hover:not(.locked):not(.soon) {
+  background: #24212c;
+}
+.card:focus-visible {
+  outline: 2px solid #ffe08a;
+  outline-offset: 2px;
+}
+.picked {
+  background: #2a2414;
+  box-shadow:
+    0 0 0 2px #141218,
+    inset 0 0 0 2px #e8c860,
+    0 0 0 4px rgba(232, 200, 96, 0.35);
+}
+.locked .name,
+.locked .rows,
+.locked .rewards {
+  opacity: 0.55;
+}
+.soon .rows,
+.soon .rewards {
+  opacity: 0.7;
+}
+.art {
+  position: relative;
+  display: block;
+  aspect-ratio: 240 / 110;
+  background: #0a1424;
+  box-shadow: inset 0 0 0 1px #141218;
+  overflow: hidden;
+}
+.art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.lockTag,
+.soonTag {
+  position: absolute;
+  left: 50%;
+  bottom: 12%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  font-size: 15px;
+  color: #ffe8e0;
+  white-space: nowrap;
+  text-shadow: 2px 2px 0 #141218;
+}
+.soonTag {
+  font-size: 13px;
+  color: #bfe8ff;
+  background: rgba(8, 20, 36, 0.8);
+  box-shadow: 0 0 0 1px #3a8aa8;
+}
+.name {
+  font-size: 15px;
+  color: #fff4dc;
+}
+.rows {
+  display: grid;
+  gap: 2px;
+}
+.rows > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 6px;
+  font-size: 11px;
+  color: #a8a09a;
+  background: #24222a;
+}
+.rows b {
+  font-weight: 400;
+  color: #f2ead3;
+  text-align: right;
+}
+.gold {
+  color: #ffd75a !important;
+}
+.red {
+  color: #ff7a6a !important;
+}
+.dim {
+  color: #8a847c !important;
+}
+/* 12/6 「대표 보상」 제목 줄: 왼쪽 제목 · 오른쪽 강점 배지 (한 줄 — 카드 높이를 늘리지 않는다) */
+.rk {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 16px;
+  color: #a8a09a;
+}
+.rkT {
+  flex: none;
+}
+.edge {
+  min-width: 0;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #ffe08a;
+  background: rgba(64, 48, 12, 0.7);
+  box-shadow: inset 0 0 0 1px #9a7a2a;
+}
+.locked .edge {
+  opacity: 0.55;
+}
+.rewards {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+}
+.rewards > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rewards i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+}
+/* 12/6 강점 줄 (강조색) */
+.rewards > .hi {
+  color: #ffe08a;
+}
+.dPearl {
+  border-radius: 50%;
+  background: #e8e4ff;
+  box-shadow: inset -2px -2px 0 #a8a0d8;
+}
+.dExp {
+  background: #4ad0f0;
+}
+.dGear {
+  background: #b87af0;
+}
+/* 12/6 포인트 (산호 미로 거점·대왕문어마다 40P) */
+.dPoint {
+  border-radius: 50%;
+  background: #ffd84a;
+  box-shadow: inset -2px -2px 0 #c89a1a;
+}
+/* 12/6 강화 재료 (결재 서류 — 종이색 네모) */
+.dMat {
+  background: #f0e6c8;
+  box-shadow: inset -2px -2px 0 #b8a878;
+}
+.dSeal {
+  background: #6a4a8a;
+  box-shadow: inset 0 0 0 1px #c8a0e8;
+}
+/* 12/6 잡화점 코디 (기간제) — 옷걸이 리본 색 */
+.dCos {
+  border-radius: 2px;
+  background: #ff9ab8;
+  box-shadow: inset -2px -2px 0 #c85a80;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #3a3640;
+}
+.sum {
+  margin: 0;
+  font-size: 13px;
+  color: #f2ead3;
+  line-height: 1.4;
+}
+.go {
+  flex: none;
+  min-width: 180px;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 0;
+  font: inherit;
+  font-size: 15px;
+  color: #2a1808;
+  background: #e8c860;
+  box-shadow:
+    0 0 0 2px #141218,
+    0 4px 0 2px rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+.go:hover:not(:disabled) {
+  background: #f6d878;
+}
+.go:disabled {
+  color: #8a847c;
+  background: #34303a;
+  cursor: default;
+}
+
+/* 태블릿·좁은 데스크톱: 두 줄 */
+@media (max-width: 900px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* 폰: 카드 두 줄 두 칸, 글 작게, 아래 줄은 버튼이 위로 */
+@media (max-width: 560px) {
+  .cards {
+    gap: 8px;
+  }
+  .card {
+    padding: 6px 6px 8px;
+    gap: 4px;
+  }
+  .name {
+    font-size: 13px;
+  }
+  .rows > span {
+    padding: 1px 4px;
+    font-size: 10px;
+  }
+  .rewards {
+    font-size: 11px;
+  }
+  /* 폰 세로: 카드가 좁아 「대표 보상」 제목은 빼고 강점 배지만 */
+  .rkT {
+    display: none;
+  }
+  .lockTag {
+    font-size: 13px;
+  }
+  .bar {
+    position: sticky;
+    bottom: 0;
+    flex-direction: column;
+    align-items: stretch;
+    background: var(--panel, #1a1820);
+  }
+  .sum {
+    font-size: 12px;
+  }
+  .go {
+    min-width: 0;
+  }
+}
+
+/* 가로 폰 (낮은 화면): 카드 네 칸 한 줄로 작게, 아래 [잠수 시작]은 늘 보이게 */
+@media (max-height: 520px) {
+  /* 12/6 폰 가로(844×390): 카드 아래 보상 줄이 21px 잘려 스크롤해야 보였다 → 그림 띠·간격을 줄여 한 화면에 */
+  .wrap {
+    gap: 6px;
+  }
+  .cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .card {
+    padding: 5px 5px 6px;
+    gap: 3px;
+  }
+  .art {
+    aspect-ratio: 240 / 52;
+  }
+  .name {
+    font-size: 12px;
+  }
+  .rows > span {
+    padding: 1px 3px;
+    font-size: 9px;
+  }
+  /* 가로 폰: 「대표 보상」 제목은 빼고 강점 배지만 */
+  .rk {
+    margin-top: 0;
+    line-height: 13px;
+  }
+  .rkT {
+    display: none;
+  }
+  .edge {
+    font-size: 9px;
+    line-height: 13px;
+  }
+  .rewards {
+    font-size: 10px;
+  }
+  .lockTag {
+    font-size: 12px;
+  }
+  .soonTag {
+    font-size: 11px;
+  }
+  .bar {
+    position: sticky;
+    bottom: 0;
+    padding-top: 6px;
+    background: var(--panel, #1a1820);
+  }
+  .go {
+    min-height: 36px;
+    min-width: 140px;
+  }
+}
+
+/* 12/6 카드 소개 한 줄 (이야기 + 하는 법) */
+.intro {
+  /* 두 줄 자리를 늘 잡아 둔다 (한 줄인 카드와 두 줄로 접힌 카드의 아래 표가 나란히) */
+  min-height: 2.9em;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #c8c0b0;
+}
+@media (max-width: 560px) {
+  .intro {
+    font-size: 11px;
+  }
+}
+/* 가로 폰: 카드가 한 화면에 들어가게 소개는 뺀다 (대표 보상 제목처럼) */
+@media (max-height: 520px) {
+  .intro {
+    display: none;
+  }
+}

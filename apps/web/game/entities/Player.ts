@@ -1,4 +1,5 @@
 import * as Phaser from "phaser";
+import { mateFxOf } from "@/lib/deep/mates";
 import { DIR, isAvatarBody, JUMP_MS, STATE, titleOfLook, type DirId, type Seat, type StateName } from "@tomb/protocol";
 import { champSpeedAdd } from "@/lib/champPerks";
 import { chairSpeedAdd } from "@/lib/chairPerks";
@@ -119,6 +120,8 @@ export class Player {
   titleSpeed = false;
   private titleLook: readonly string[] | null = null;
   private titleMul = 1;
+  /** 12/5 동료 물고기 「출근길 해마」 마을 이동 속도 배율 (titleSpeed 장면 = 마을만, MAX_GROUND_MUL 안 — lib/deep/mates) */
+  private mateMove = 1;
   /** 트램펄린에서 내리려는 방향(입력 벡터)과 누른 시각. 씬이 매트에 닿는 순간 hopOff를 부른다 (F14) */
   offWish: { ax: number; ay: number; at: number } | null = null;
   /** 놀이기구 2: 관람차가 돌거나 열기구가 떠 있는 동안 — 이동·점프로 내려오지 않는다 (내리기는 SkyRides가 정한다) */
@@ -329,6 +332,7 @@ export class Player {
     if (this.titleSpeed && this.view.wearing !== this.titleLook) {
       this.titleLook = this.view.wearing;
       this.titleMul = titlePerk(titleOfLook(this.titleLook)).speed;
+      this.mateMove = mateFxOf(this.titleLook).villageMove;
     }
     // 땅 위 배율: 타는 펫 × 칭호 × 11/15 캠핑장 먹거리 — 실시간 서버 속도 검증(달리기 × 1.5) 안에서 (MAX_GROUND_MUL)
     // 11/24 회장님 독대 2관왕 +2%도 같은 자리 (레이스 다관왕 +1%와 더한다 — 가장 빠른 칭호·펫과 겹치면 MAX_GROUND_MUL이 자른다, lib/chairPerks)
@@ -342,7 +346,7 @@ export class Player {
         : SWIM_SPEED
       : arena
         ? 1
-        : Math.min(MAX_GROUND_MUL, this.rideMul * (this.titleSpeed ? this.titleMul + perkAdd : 1) * this.boost * cookMove);
+        : Math.min(MAX_GROUND_MUL, this.rideMul * (this.titleSpeed ? (this.titleMul + perkAdd) * this.mateMove : 1) * this.boost * cookMove);
     // 강물에 떠내려가는 만큼 (가만히 있어도 흘러간다)
     const cur = wet && this.current ? this.current(this.x, this.y) : null;
     const cvx = cur ? cur.vx : 0;

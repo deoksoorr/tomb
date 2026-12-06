@@ -1,4 +1,4 @@
-import type { AvatarDye, AwayMapId, BbqItemId, ChatPlace, BbqStand, CookShareOffer, FishWater, GraveEventKind, HomesMsg, MapId, MegaPinMsg, QueueStatus } from "@tomb/protocol";
+import type { AvatarDye, AwayMapId, BbqItemId, ChatPlace, BbqStand, CookShareOffer, CosmeticSlot, FishWater, GraveEventKind, HomesMsg, MapId, MegaPinMsg, QueueStatus } from "@tomb/protocol";
 import type { NpcId } from "@/lib/forage/catalog";
 import type { RaftStatusResponse } from "@/lib/raft/types";
 import type { NodeUrgent } from "@/lib/forage/rules";
@@ -20,6 +20,11 @@ import type { MapConcept } from "@/lib/mapConcept";
 import type { FirstGuideTarget } from "@/lib/retain";
 import type { ArenaCancelWhy, ArenaDenyWhy, ArenaEndWhy, ArenaMode, ArenaQEntry, ArenaRoundWhy, ArenaStateView, ArenaTeam, Sid } from "@tomb/protocol";
 import type { ArenaCheckView, ArenaResultView } from "@/game/arena/ArenaClientModel";
+import type { DeepHud, DeepResultEv, DeepUi } from "@/game/deep/types";
+import type { DeepZoneId } from "@/lib/deep/rules";
+import type { TrenchHud, TrenchUi } from "@/game/deep/trench/types";
+import type { CoralHud } from "@/game/deep/coral/types";
+import type { DiveHud } from "@/game/deep/dive/types";
 
 // React(UI 오버레이) ↔ Phaser(게임) 사이의 유일한 통로. 양쪽은 서로를 직접 import하지 않는다.
 // "sticky" 이벤트는 마지막 값을 기억해서, 늦게 구독한 쪽도 last()로 현재 값을 읽을 수 있다.
@@ -290,8 +295,8 @@ export type GameEvents = {
   "camp:bbq:open": { stand: BbqStand; shop?: boolean; cook?: boolean };
   /** 12/1 요리하는 곳에서 E → 요리 창 (모닥불·집 부엌 — 바베큐 그릴은 camp:bbq:open의 [요리하기] 칸). 집 부엌은 그 가구 이름 */
   "cook:open": { where: "bonfire" | "grill" | "kitchen"; name?: string };
-  /** 12/1 가방을 그 칸으로 연다 (요리 결과 [요리 칸 보기]) */
-  "bag:open": { tab?: "cook" };
+  /** 12/1 가방을 그 칸으로 연다 (요리 결과 [요리 칸 보기]). 12/5 wear + slot = [꾸미기]의 그 부위 칩 (1위 알림 [레이스 오라 보기] → raceAura) */
+  "bag:open": { tab?: "cook" | "wear"; slot?: CosmeticSlot };
   // ── 11/27 좌대 입장권 (game/camp/CampRafts ↔ components/camp/RaftBooth·RaftRenew) ──
   /** 좌대 매표소 창구에서 E → 매표소 창 */
   "camp:raft:open": undefined;
@@ -693,6 +698,34 @@ export type UiEvents = {
   "input:arThrow": { a?: number };
   /** 폰 [던지기]를 끄는 중 겨누기 점선 (null = 끝) */
   "input:arAim": { a: number | null };
+  // ── 12/5 달물결 심해 (game/deep) ──
+  /** 게임 → UI: 바닷가 잠수 정류장 발판 위 E → 심해 행선지 창 */
+  "deep:open": undefined;
+  /** UI → 게임: 행선지 창 [잠수 시작] → 잠수종 타고 내려가기 → 판 시작 */
+  "deep:enter": { zone: DeepZoneId };
+  /** 결과 창 [바닷가로] · 판이 없을 때 */
+  "deep:exit": undefined;
+  /** 결과 창 [한 판 더] */
+  "deep:retry": undefined;
+  /** 게임 → 오버레이: 판 HUD (초당 약 8번) */
+  "deep:hud": DeepHud;
+  /** 게임 → 오버레이: 한 번씩 띄우는 것 */
+  "deep:ui": DeepUi;
+  /** 판 끝 결과 (서버 응답까지) */
+  "deep:result": DeepResultEv;
+  /** 12/5 산호 미로 판 HUD (거점·지키기·물살 — game/deep/coral/CoralRun → CoralPanel) */
+  "deep:coral": CoralHud;
+  /** 12/5 심해 잠수 판 HUD (깊이·산소·수압·가방·통로 — game/deep/dive/DiveRun → DiveOverlay) */
+  "deep:dive": DiveHud;
+  /** 12/5 심해 수족관: 바닷가 수족관 문어 E → 판매 창 (components/deep/AquaLayer) */
+  "deep:aqua:shop": undefined;
+  /** 12/5 집 안 수조 E → 들여다보기 창 (mine = 내 집이라 미니어처를 고를 수 있다) */
+  "deep:aqua:tank": { house: string; u: string; item: string; mine: boolean };
+  /** 12/5 들여다보기 창에서 미니어처를 바꿨다 (value = 상태 비트 — HouseScene이 그림을 바꾸고 방 사람에게 알린다) */
+  "deep:aqua:filled": { u: string; value: number };
+  /** 12/5 해구의 결재권자: 판 HUD (초당 약 8번) · 한 번씩 띄우는 것 (game/deep/trench) */
+  "trench:hud": TrenchHud;
+  "trench:ui": TrenchUi;
 };
 
 export type ForageUse =

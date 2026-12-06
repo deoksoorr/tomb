@@ -92,7 +92,8 @@ describe("11/16 칭호 능력 갈래 표", () => {
     for (const t of mythic) expect(titlePerk(t.id)).toMatchObject({ group: "tower", towerSec: 9, speed: GRADE_SPEED.mythic });
     // 11/28 비밀 수레 「밤의 셀렉트숍」 한 벌 칭호: 신화 능력이지만 서버에 한 사람이 아니다 (산 사람 누구나 — holder 없음)
     // 12/1 요리 「별 셋 주방장」도 신화 등급 (요리 경험치 3,000 + 전설 요리 3종 — 누구나 얻을 수 있다)
-    expect(TITLES.filter((t) => t.grade === "mythic" && !t.holder).map((t) => t.id).sort()).toEqual(["t_cook3000", "t_ssLounge", "t_ssPowder", "t_ssRunway", "t_ssVip", "t_ssYacht"]);
+    // 12/5 운영자 전용 「서버비 내는 사람」(t_svr)은 신화지만 능력이 없어 따로 (lib/staffTitle.test)
+    expect(TITLES.filter((t) => t.grade === "mythic" && !t.holder && !t.staffOnly).map((t) => t.id).sort()).toEqual(["t_cook3000", "t_ssLounge", "t_ssPowder", "t_ssRunway", "t_ssVip", "t_ssYacht"]);
     // 11/29 2차: VIP 라운지 = 의뢰 도장 · 요트 클럽 회원 = 큰 물고기 · 셀렉트숍 VIP = 가구 할인 (다섯이 모두 다른 갈래)
     expect(titlePerk("t_ssLounge")).toMatchObject({ group: "quest", questStamp: PERK_VALUES.quest.mythic, speed: GRADE_SPEED.mythic });
     expect(titlePerk("t_ssYacht")).toMatchObject({ group: "fish", bigFish: PERK_VALUES.fish.mythic, speed: GRADE_SPEED.mythic });
@@ -161,7 +162,8 @@ describe("11/16 칭호 능력 갈래 표", () => {
     expect(perkText(titleDef("t_look600"))).toBe("마을에서 2% 더 빨리 걸어요. 상점 물건과 염색권을 3% 싸게 사요.");
     expect(perkText(titleDef("t_champ_points"))).toBe("마을에서 5% 더 빨리 걸어요. 걸으면 발밑에 반짝이는 별가루가 남아요. 발자국 아이템을 끼면 그 아이템이 먼저 보여요.");
     expect(perkShort(titleDef("t_champ_points"))).toBe("이동 +5% · 걸으면 별가루");
-    expect(perkShort(titleDef("t_quest300"))).toBe("이동 +2% · 5% 확률로 도장 +1");
+    // 12/5 개편 v2: 의뢰 300개는 은 → 금
+    expect(perkShort(titleDef("t_quest300"))).toBe("이동 +3% · 10% 확률로 도장 +1");
     expect(perkShort(titleDef("t_stay50"))).toBe("이동 +2% · 접속 보너스 +5%");
     expect(perkText(titleDef("t_att7"))).toBe("");
     expect(perkShort(null)).toBe("");
@@ -220,7 +222,9 @@ describe("11/16 서버가 정하는 칭호 효과", () => {
   it("야근 빌딩: 층마다 더하는 초 (층 제한 시간은 화면이 재고 서버는 최소 시간만 본다 — HuntLobby → HuntScene)", () => {
     expect(titlePerk("t_floor10").towerSec).toBe(0);
     expect(titlePerk("t_floor20").towerSec).toBe(2);
-    expect(titlePerk("t_tlv90").towerSec).toBe(4);
+    // 12/5 개편 v2: ★90은 금 → 전설
+    expect(titlePerk("t_tlv90").towerSec).toBe(6);
+    expect(titlePerk("t_tlv75").towerSec).toBe(4);
     expect(titlePerk("t_enh15").towerSec).toBe(6);
     expect(titlePerk("t_topFloor").towerSec).toBe(9);
   });
@@ -274,7 +278,8 @@ describe("11/16 서버가 정하는 칭호 효과", () => {
       throw new Error("피어 있는 지점이 없어요");
     };
     expect(await gather("t_gath2k")).toBe(0.06);
-    expect(await gather("t_ore100")).toBe(0.06);
+    // 12/5 개편 v2: 광석 도감 전부는 금 → 전설
+    expect(await gather("t_ore100")).toBe(0.1);
     expect(await gather(null)).toBe(0);
   });
 

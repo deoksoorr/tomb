@@ -2,7 +2,7 @@ import type { Redis } from "@upstash/redis";
 import { redisClient } from "../redisUsage";
 import { env } from "../env";
 import { devRpgSave } from "../devPersist";
-import { normalize, RpgError } from "./character";
+import { migrateTCurve, normalize, RpgError } from "./character";
 import { getAccounts } from "../store";
 import { econKeyFor, kstDay } from "../store/accounts";
 import { K } from "../store/keys";
@@ -90,19 +90,24 @@ export class MemoryRpgStore implements RpgStore {
   private launch: number | null = null;
   private pioneers = new Map<string, { n: number; at: number }>();
 
+  /** 12/6 읽을 때 옛 초월 곡선 값을 옮긴다 (Redis read와 같다 — 저장은 다음 갱신 때) */
+  private load(acct: string): CharacterState {
+    return structuredClone(migrateTCurve(this.chars.get(acct) ?? normalize(null)));
+  }
+
   async get(acct: string): Promise<CharacterState> {
-    return structuredClone(this.chars.get(acct) ?? normalize(null));
+    return this.load(acct);
   }
 
   async update<T>(acct: string, fn: (s: CharacterState) => { state: CharacterState; result: T }) {
-    const out = fn(structuredClone(this.chars.get(acct) ?? normalize(null)));
+    const out = fn(this.load(acct));
     this.chars.set(acct, structuredClone(out.state));
     devRpgSave(acct, out.state);
     return out;
   }
 
   async updatePaid<T>(acct: string, fn: (s: CharacterState) => { state: CharacterState; result: T; cost: number }, reason: string, now = Date.now()) {
-    const out = fn(structuredClone(this.chars.get(acct) ?? normalize(null)));
+    const out = fn(this.load(acct));
     // 메모리 계정 저장소의 쓰기는 기다릴 일이 없어 이 사이에 다른 갱신이 끼지 않는다
     if (out.cost > 0 && (await getAccounts().spend(acct, out.cost, reason, now)) === null) throw noPoints();
     this.chars.set(acct, structuredClone(out.state));
@@ -156,7 +161,7 @@ export class MemoryRpgStore implements RpgStore {
     const all = [...this.chars];
     const start = Number(cursor) || 0;
     const end = start + Math.max(1, count);
-    return { next: end >= all.length ? "0" : String(end), chars: all.slice(start, end).map(([a, s]) => [a, structuredClone(s)] as [string, CharacterState]) };
+    return { next: end >= all.length ? "0" : String(end), chars: all.slice(start, end).map(([a, s]) => [a, structuredClone(migrateTCurve(s))] as [string, CharacterState]) };
   }
 
   async endgameLaunch(now: number): Promise<number> {
@@ -249,7 +254,8 @@ export class RedisRpgStore implements RpgStore {
 
   private async read(acct: string): Promise<{ rev: string; state: CharacterState }> {
     const h = hashOf(await this.redis.hgetall(rk.char(acct)));
-    return { rev: h.rev ?? "0", state: normalize(h.data ? JSON.parse(h.data) : null) };
+    // 12/6 옛 초월 곡선(tc 없음·1) 값은 여기서 새 곡선으로 옮긴다 — 명령 추가 없음, 다음 갱신(CAS)이 판 번호 2로 저장
+    return { rev: h.rev ?? "0", state: migrateTCurve(normalize(h.data ? JSON.parse(h.data) : null)) };
   }
 
   async get(acct: string): Promise<CharacterState> {
@@ -332,7 +338,7 @@ export class RedisRpgStore implements RpgStore {
       ids.forEach((id, i) => {
         if (res[i] === null || res[i] === undefined) return;
         try {
-          chars.push([id, normalize(JSON.parse(String(res[i])))]);
+          chars.push([id, migrateTCurve(normalize(JSON.parse(String(res[i]))))]);
         } catch {
           /* 깨진 캐릭터는 랭킹에서 뺀다 */
         }

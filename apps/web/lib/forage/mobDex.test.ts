@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { HUNT_ZONES, MONSTER_IDS, MONSTERS, TOWER_ZONE_IDS, ZONE_IDS } from "../rpg/catalog";
+import { HUNT_ZONES, MONSTER_IDS as ALL_MONSTER_IDS, MONSTERS, TOWER_ZONE_IDS, ZONE_IDS } from "../rpg/catalog";
+
+// 12/5 달물결 심해 몬스터(ds_)는 도감 묶음 밖 (캐릭터 dp.mb에 따로 — lib/forage/mobDex DEX_MONSTER_IDS)
+const MONSTER_IDS = ALL_MONSTER_IDS.filter((id) => !id.startsWith("ds_"));
 import { CONSTELLATIONS } from "../rpg/constellations";
 import { DEX_CATS, DEX_NEW_REWARD, dexCatOf, dexIdsOf, dexRarityOf, dexRewardOf, SPECIES } from "./catalog";
 import { MOB_DEX_IDS, MOB_GROUPS, MOB_KILLS_PER_RUN_MAX, mobKillItems, mobMarks, mobRarity, mobRole, mobWhere } from "./mobDex";

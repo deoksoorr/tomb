@@ -1,4 +1,5 @@
 import * as Phaser from "phaser";
+import { mateFxOf } from "@/lib/deep/mates";
 import { champAuraOn, CHAT_SHOW_MS, type ArenaTeam, dexBadgeCats, DIR, isChampBits, isChampValue, isNameSlot, itemById, ridePetOfLook, sanitizeDye, SNOW_FACE_MS, SNOW_WOBBLE_MS, titleOfLook, type ActKind, type CookFx, type DirId, type StateName } from "@tomb/protocol";
 import { hasNameStyle, nameColorSpec, nameStyleRef } from "@/lib/nameStyle";
 import { headTitle, titlePerk, VIP_NAMEPLATE_TITLE } from "@/lib/titles";
@@ -44,6 +45,8 @@ const DEX_BADGE_TINT = 0xffd45e;
 const DOING_TINT = 0xbfd4ff;
 /** 칭호 위아래로 보이는 간격 (화면 px): 이름표 ↔ 칭호 ↔ 1위 배지·말풍선 */
 const TITLE_GAP = 6;
+/** 12/5 v2 칭호 판: 판 아래 끝 ↔ 이름표 글자 윗선 (시안 place_above — 3px) */
+const TITLE_PLATE_GAP = 3;
 
 // 아바타 한 명의 화면 표현 (스프라이트 + 이름 라벨 + "…" 말풍선). 내 캐릭터와 원격 아바타가 같이 쓴다.
 // 상태 값과 방향만 받아서 애니메이션을 고르고, 상태별 연출은 그림에만 얹는다 (논리 위치는 그대로):
@@ -754,7 +757,7 @@ export class AvatarView {
     this.body = b;
     this.shoulder = BODY_METRICS[b].shoulder;
     // 11/15 수집가 유령은 채집 등불을 들고 있다 (밤 빛)
-    this.lantern = this.look.includes("hand_lantern") || this.look.includes("hand_lantern_blue") || this.look.includes("q_hat_miner") || this.look.includes("q_hand_wishlamp") || b === "collector";
+    this.lantern = this.look.includes("hand_lantern") || this.look.includes("hand_lantern_blue") || this.look.includes("q_hat_miner") || this.look.includes("q_hand_wishlamp") || b === "collector" || mateFxOf(this.look).nightGlow;
     // 25번 프리미엄 외형 등급 연출은 몸에 딸린다 (다른 사람 화면에서도 몸 id로 똑같이)
     if (this.cfx || bodyFx(b)) this.fxView().setLook(this.fxLook(), b, this.champ, !!this.staffFx);
     this.relayout();
@@ -940,7 +943,8 @@ export class AvatarView {
     }
     this.look = look.slice();
     // 11/15 광부 헬멧 이마 등불 · 수집가 유령 채집 등불도 밤에 둘레를 밝힌다
-    this.lantern = look.includes("hand_lantern") || look.includes("hand_lantern_blue") || look.includes("q_hat_miner") || look.includes("q_hand_wishlamp") || this.body === "collector";
+    // 12/5 동료 물고기 「형광펜 해파리」: 밤에 내 둘레가 은은하게 밝아진다 (손등불과 같은 빛 반경 — lib/deep/mates)
+    this.lantern = look.includes("hand_lantern") || look.includes("hand_lantern_blue") || look.includes("q_hat_miner") || look.includes("q_hand_wishlamp") || this.body === "collector" || mateFxOf(look).nightGlow;
     const mount = ridePetOfLook(look);
     if (mount !== this.mountPet) {
       this.mountPet = mount;
@@ -1018,8 +1022,7 @@ export class AvatarView {
     return this.look;
   }
 
-  /** 칭호 글자 (null = 없앤다). 이름표와 같은 글꼴, 구분되게 연한 금빛.
-   *  11/15 운영자 표시면 낀 칭호 대신 운영자 전용 「운영자」 (한 줄만 — 착용 목록이 아니라 서명된 staff 표시로만 뜬다) */
+  /** 칭호 (null = 없앤다). 12/5 운영자 전용 칭호는 없앴다 — 운영자도 낀 칭호가 보인다 */
   private setTitle(id: string | null): void {
     this.wornTitle = id;
     // 11/16 1위·명예 갈래 칭호: 반짝이는 발자국 (매니저 전용 칭호는 능력이 없어 매니저 표시와 상관없다)
@@ -1031,16 +1034,12 @@ export class AvatarView {
       this.titleSparkle.destroy();
       this.titleSparkle = null;
     }
-    const t = headTitle(id, !!this.staffFx, this.mgr);
-    const vip = !!t && t !== "staff" && t.id === VIP_NAMEPLATE_TITLE;
+    const t = headTitle(id, this.mgr);
+    const vip = !!t && t.id === VIP_NAMEPLATE_TITLE;
     if (vip) this.vipPlate ??= new VipNamePlate(this.scene, this.label, this.reduced);
     else if (this.vipPlate) {
       this.vipPlate.destroy();
       this.vipPlate = null;
-    }
-    if (t === "staff") {
-      (this.titleView ??= new TitleView(this.scene, this.atlas, this.label.depth, this.reduced)).setStaff();
-      return;
     }
     if (!t) {
       this.titleView?.destroy();
@@ -1284,7 +1283,7 @@ export class AvatarView {
   /** 말풍선 자유 채팅 (가린 글, CHAT_SHOW_MS). 떠 있던 말풍선·이모티콘은 바로 바뀐다 (한 자리 하나) */
   chat(text: string, now: number): void {
     this.speech ??= new SpeechBubble(this.scene, this.atlas);
-    this.speech.showChat(wrapChat(text), now, CHAT_SHOW_MS);
+    this.speech.showChat(wrapChat(text), now, CHAT_SHOW_MS, text);
     this.chatShown = { text, until: now + CHAT_SHOW_MS };
   }
 
@@ -1630,15 +1629,19 @@ export class AvatarView {
       const sc = labelScale;
       if (t.text.scaleX !== sc) t.text.setScale(sc);
       const pad = this.atlas.inkPad;
-      const gap = (TITLE_GAP + t.padY) * sc;
+      // 12/5 v2 칭호 판: 판 아래 끝이 이름표 글자 윗선 TITLE_PLATE_GAP 위 (갈래마다 판 높이가 달라도 겹치지 않게), 위로 쌓는 것도 판 맨 위에서 같은 간격
+      const plate = t.isPlate;
+      const gap = (plate ? TITLE_PLATE_GAP + t.padBelow : TITLE_GAP + t.padY) * sc;
+      const gapUp = plate ? TITLE_PLATE_GAP * sc : gap;
       const cellTop = this.label.y - this.label.height;
       const visibleTop = cellTop - (lift > 0 ? lift : -pad.top * sc);
       const titleBottom = visibleTop - gap + pad.bottom * sc;
       t.place(Math.round(this.label.x - this.rowShift), Math.round(titleBottom), sc, vis && this.label.visible, fa, now);
       const titleInkTop = titleBottom - t.height + pad.top * sc;
-      // 1위 배지 판 아랫변 = 칭호 글자 윗선 − 간격 (ChampBadgeView: 판 아랫변 = 칸 위 − 1px − lift)
-      lift = cellTop - sc - (titleInkTop - gap);
-      labelTop = this.champBadge ? this.champBadge.sync(this.label, sc, vis, fa, now, this.reduced, lift) : titleInkTop - gap + sc;
+      const titleTop = titleInkTop - (plate ? t.padAbove * sc : 0);
+      // 1위 배지 판 아랫변 = 칭호 윗선(판이면 판 맨 위) − 간격 (ChampBadgeView: 판 아랫변 = 칸 위 − 1px − lift)
+      lift = cellTop - sc - (titleTop - gapUp);
+      labelTop = this.champBadge ? this.champBadge.sync(this.label, sc, vis, fa, now, this.reduced, lift) : titleTop - gapUp + sc;
     } else labelTop = this.champBadge ? this.champBadge.sync(this.label, labelScale, vis, fa, now, this.reduced, lift) : this.label.y - this.label.height - lift;
     // 11/19 촬영 모드에서 이름표를 껐으면 말풍선·상태 표시는 이름표·칭호 자리 대신 머리 바로 위에 (붕 떠 보였다)
     if (photoNamesHidden()) labelTop = baseLabelY;
@@ -1652,7 +1655,10 @@ export class AvatarView {
     if (this.speech) {
       // 12/3 요리 재미 버프 「말풍선 테」 (하트·얼음·불꽃 — 같은 것이면 그대로)
       this.speech.setDeco(bubbleDecoOf(ck?.current.fun), this.reduced);
-      this.speech.place(this.label.x - this.rowShift, labelTop - labelScale, labelScale, now, vis);
+      // 12/6 옆으로 비킬 때(사냥 판 위 HUD) 피할 반 너비: 이름표·칭호, 폰 사냥 머리 위 막대(46px) 자리
+      const tw = this.titleView?.text.visible ? this.titleView.text.width / 2 : 0;
+      const half = Math.max(this.label.width / 2 + Math.abs(this.rowShift), tw, 24 * labelScale);
+      this.speech.place(this.label.x - this.rowShift, labelTop - labelScale, labelScale, now, vis, half);
     }
     // 벤치 상태를 고르면 기본 "…"은 띄우지 않는다
     const longSit = !speaking && !this.mood && this.sitSince > 0 && now - this.sitSince > SIT_IDLE_MS;
@@ -1728,7 +1734,7 @@ export class AvatarView {
     let tw = 0;
     if (u.th > 0) {
       // 칭호 장식(「」 둘레 테두리·반짝이)까지 조금 넉넉히
-      if (this.titleView) tw = this.titleView.text.width + 8 * sc;
+      if (this.titleView) tw = this.titleView.spanWidth(sc);
       if (this.champBadge) tw = Math.max(tw, this.champBadge.width);
       if (this.doingTag) tw = Math.max(tw, this.doingTag.width + 2 * sc);
     }

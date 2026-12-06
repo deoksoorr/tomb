@@ -1,4 +1,4 @@
-import { CHAMP_AURA_OFF, CHAMP_HAT } from "@tomb/protocol";
+import { CHAMP_AURA_OFF, CHAMP_HAT, isRaceAura } from "@tomb/protocol";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getFishRank } from "./forage/fishRank";
 import { setStaff } from "./staff";
@@ -256,16 +256,17 @@ describe("1위 정리·지급", () => {
     await settleChamps(NEXT, now);
     const acc = await getAccounts().get(a, dayOf("20261130", 0), now);
     expect(acc.stash.map((x) => x.itemId)).toEqual([CHAMP_HAT.huntKills]);
-    expect(acc.equipped).toEqual([]);
+    // 12/5 레이스 오라는 같은 레이스 오라끼리 갈아 끼운다 (지난주 포인트왕 오라 → 사냥왕 오라)
+    expect(acc.equipped.map((x) => x.itemId)).toEqual(["race_kills"]);
   });
 
-  it("자격은 지난주 1위에만: 다음 주가 되면 저절로 끝난다. 오라 끔 표시는 1위일 때만 붙는다", async () => {
+  it("자격은 지난주 1위에만: 다음 주가 되면 저절로 끝난다. 12/5 오라 끔은 1위 값에 더 붙지 않는다 (레이스 오라는 아이템)", async () => {
     const a = await user("alpha");
     await earn(a, WEEK, 0, 300);
     await settleChamps(WEEK, at(NEXT, 0));
     expect(await champBitsFor(a, at(NEXT, 3))).toBe(1);
     await getChamp().setAuraOff(a, true);
-    expect(await champBitsFor(a, at(NEXT, 3) + 60_000)).toBe(1 | CHAMP_AURA_OFF);
+    expect(await champBitsFor(a, at(NEXT, 3) + 60_000)).toBe(1);
     // 그다음 주(NEXT 마감 뒤)는 NEXT의 1위 기록을 본다 → 1위 아님
     expect(await champBitsFor(a, at("20261130", 1))).toBe(0);
     const me = await loadMe(getAccounts(), a, at("20261130", 1));
@@ -294,6 +295,84 @@ describe("1위 정리·지급", () => {
     await ensureChampSettled(at(NEXT, 1));
     expect(spy.mock.calls.length).toBe(n);
     expect((await getChamp().get(WEEK))?.winners[0].accountId).toBe(a);
+  });
+});
+
+describe("12/5 레이스 1위 오라 (레이스 오라 칸 아이템 대여)", () => {
+  const auras = async (id: string, t: number) => {
+    const x = await getAccounts().get(id, kstDay(t), t);
+    return {
+      worn: x.equipped.filter((e) => isRaceAura(e.itemId)).map((e) => e.itemId),
+      kept: x.stash.filter((e) => isRaceAura(e.itemId)).map((e) => e.itemId),
+      until: (item: string) => [...x.equipped, ...x.stash].find((e) => e.itemId === item)?.until,
+    };
+  };
+
+  it("1위면 그 랭킹 오라를 모자와 같은 기간 빌려 주고, 레이스 오라 칸이 비어 있으면 바로 낀다", async () => {
+    const a = await user("alpha");
+    await earn(a, WEEK, 0, 300);
+    const now = at(NEXT, 0);
+    await settleChamps(WEEK, now);
+    const r = await auras(a, now);
+    expect(r.worn).toEqual(["race_points"]);
+    expect(r.until("race_points")).toBe(champUntil(WEEK));
+    // 착용 증서에 실려 다른 사람 화면에도 (일반 오라 칸과 따로)
+    const me = await loadMe(getAccounts(), a, now);
+    const grant = await verifyGrant("s", await lookGrant("s", a, me.equipped.map((e) => e.itemId), now, me), Math.floor(now / 1000));
+    expect(grant).toMatchObject({ kind: "look", look: expect.arrayContaining(["race_points"]) });
+  });
+
+  it("다관왕은 랭킹 오라 대신 다관왕 오라 하나 (2관왕·3관왕)", async () => {
+    const a = await user("alpha");
+    const b = await user("bravo");
+    await earn(a, WEEK, 0, 300);
+    await getFishRank().record(a, "f_carp", 500, WEEK);
+    await getAccounts().recordHunt(b, "easy", { kills: 9, clearMs: null }, WEEK);
+    const now = at(NEXT, 0);
+    await settleChamps(WEEK, now);
+    expect(await auras(a, now)).toMatchObject({ worn: ["race_duo"], kept: [] });
+    expect(await auras(b, now)).toMatchObject({ worn: ["race_kills"], kept: [] });
+  });
+
+  it("다른 레이스 오라를 끼고 있으면 새 오라는 벗어 둔 채로 (골라 낀다), 벗어 둔 뒤 정리를 다시 해도 다시 끼우지 않는다", async () => {
+    const a = await user("alpha");
+    await earn(a, WEEK, 0, 300);
+    const now = at(NEXT, 0);
+    // 회장님 독대 오라를 이미 끼고 있다
+    await getAccounts().walletGrant(a, 0, "earn:chair", now - 1000, [{ itemId: "chair_aura_gold", slot: "raceAura", until: now + 86_400_000 }]);
+    expect(await getAccounts().wear(a, "chair_aura_gold", "raceAura", now - 500)).toBe(true);
+    await settleChamps(WEEK, now);
+    expect(await auras(a, now)).toMatchObject({ worn: ["chair_aura_gold"], kept: ["race_points"] });
+    // 바꿔 끼기
+    expect(await getAccounts().wear(a, "race_points", "raceAura", now + 1)).toBe(true);
+    expect(await auras(a, now + 2)).toMatchObject({ worn: ["race_points"], kept: ["chair_aura_gold"] });
+    // 벗고 나서 백필·정리를 다시 불러도 다시 끼우지 않는다
+    await getAccounts().unequip(a, "raceAura", now + 3);
+    const { backfillChampAuras } = await import("./weeklyChamp");
+    await backfillChampAuras(now + 4);
+    expect((await auras(a, now + 5)).worn).toEqual([]);
+    // 대여가 끝나면 칸이 빈다
+    expect(await auras(a, champUntil(WEEK) + 1)).toMatchObject({ worn: [], kept: [] });
+  });
+
+  it("백필: 지금 지난주 1위에게 남은 기간만큼 (예전엔 자격으로만 그렸다) — 칸이 비어 있으면 낀다, 여러 번 불러도 하나", async () => {
+    const { backfillChampAuras } = await import("./weeklyChamp");
+    const a = await user("alpha");
+    const b = await user("bravo");
+    await earn(a, WEEK, 0, 300);
+    await getAccounts().recordHunt(a, "easy", { kills: 9, clearMs: null }, WEEK);
+    await getFishRank().record(b, "f_carp", 500, WEEK);
+    const now = at(NEXT, 2);
+    await settleChamps(WEEK, at(NEXT, 0));
+    // 배포 전에 정리된 주라 오라 아이템이 없던 상태를 흉내 낸다
+    await getAccounts().revokeChamp(a, ["race_duo"]);
+    await getAccounts().revokeChamp(b, ["race_fish"]);
+    const r = await backfillChampAuras(now);
+    expect(r.week).toBe(WEEK);
+    expect(r.granted.map((x) => x.aura).sort()).toEqual(["race_duo", "race_fish"]);
+    await backfillChampAuras(now + 1000);
+    expect(await auras(a, now + 2000)).toMatchObject({ worn: ["race_duo"], kept: [] });
+    expect((await auras(b, now + 2000)).until("race_fish")).toBe(champUntil(WEEK));
   });
 });
 

@@ -1301,7 +1301,8 @@ export function hasItemIcon(itemId: string): boolean {
 
 /** 아이콘 원본 크기: 묘비 디자인권은 32, 나머지는 16 */
 export function itemIconBase(itemId: string): number {
-  return itemId.startsWith("gs_") ? 32 : 16;
+  // 12/5 동료 물고기(mf_*)는 그림이 16칸보다 커서 32칸에 원래 크기로 (줄이면 픽셀이 뭉개진다)
+  return itemId.startsWith("gs_") || itemId.startsWith("mf_") ? 32 : 16;
 }
 
 export function itemIconSize(itemId: string, scale = 2): { width: number; height: number } {

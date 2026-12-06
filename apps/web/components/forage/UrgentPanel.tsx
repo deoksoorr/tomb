@@ -16,6 +16,10 @@ import {
   urgentRankLine,
   urgentAnnounce,
   urgentCapLine,
+  urgentCutLine,
+  urgentMax,
+  urgentRoom,
+  urgentRoomLine,
   urgentFilled,
   URGENT_KING_LINE,
   URGENT_REGROW_LINE,
@@ -55,6 +59,8 @@ export default function UrgentPanel() {
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // 12/6 내 납품으로 150%를 채워 끝났을 때 납품 칸(LiveCard)이 사라지니 그 한 줄(남은 만큼만 받았어요 등)을 여기 남긴다
+  const [endNote, setEndNote] = useState<string | null>(null);
   const [fresh, setFresh] = useState<Record<string, UrgentClaimed>>({});
 
   useEffect(() => {
@@ -120,7 +126,12 @@ export default function UrgentPanel() {
 
   return (
     <div ref={watchMoreBelow} className={cx(u.panel, "more-fade")}>
-      {live && ev && <LiveCard ev={ev} now={now} mine={myLive} cap={myCap} bag={bag} />}
+      {live && ev && <LiveCard ev={ev} now={now} mine={myLive} cap={myCap} bag={bag} onEnded={setEndNote} />}
+      {!live && endNote && (
+        <p className={ui.hint} role="status">
+          {endNote}
+        </p>
+      )}
       {ev && !live && now >= ev.end && !done.some((r) => r.id === ev.id) && <EndedSummary ev={ev} now={now} />}
       {done.map((row) => (
         <ResultCard key={row.id} row={row} pub={ev && ev.id === row.id ? ev : null} now={now} fresh={fresh[row.id]} busy={busy} onClaim={() => void claim(row)} />
@@ -242,11 +253,13 @@ function Top3({ ev, ended = false }: { ev: UrgentLive; ended?: boolean }) {
 }
 
 /** 진행 중: 남은 시간·막대·단계·내 수·순위·납품. cap = 11/16 한 사람 상한 (0 = 없음) */
-function LiveCard({ ev, now, mine, cap, bag }: { ev: UrgentLive; now: number; mine: number; cap: number; bag: Record<string, number> }) {
+function LiveCard({ ev, now, mine, cap, bag, onEnded }: { ev: UrgentLive; now: number; mine: number; cap: number; bag: Record<string, number>; onEnded: (msg: string) => void }) {
   const d = URGENT_DEF[ev.kind];
   const left = ev.end - now;
-  // 11/16 내가 앞으로 더 낼 수 있는 수 → 한 번에 고를 수 있는 수도 이만큼까지
-  const room = cap > 0 ? Math.max(0, cap - mine) : URGENT_PICK_MAX;
+  // 12/6 서버 전체 150%까지 남은 수 (넘게 내도 서버가 남은 만큼만 받는다), 11/16 상한이 있던 의뢰면 내가 더 낼 수 있는 수까지
+  // → 한 번에 고를 수 있는 수도 이만큼까지
+  const max = urgentMax(ev.goal);
+  const room = Math.min(urgentRoom(ev.n, ev.goal), cap > 0 ? Math.max(0, cap - mine) : URGENT_PICK_MAX);
   const limit = Math.min(URGENT_PICK_MAX, room);
   const rows = useMemo(
     () =>
@@ -291,7 +304,10 @@ function LiveCard({ ev, now, mine, cap, bag }: { ev: UrgentLive; now: number; mi
       urgentStore.applyDeliver(ev.id, r);
       bridge.emit("forage:coin");
       setPick({});
-      setMsg(`${total}${d.unit}를 냈어요. 지금 ${pctOf(r.n, r.goal)}%예요.`);
+      const took = Object.values(r.used).reduce((a, n) => a + n, 0);
+      const line = r.cut ? urgentCutLine(ev.kind, took, r.cut) : `${took}${d.unit}를 냈어요. 지금 ${pctOf(r.n, r.goal)}%예요.`;
+      setMsg(line);
+      if (r.festUntil > 0) onEnded(line);
       void urgentStore.refresh();
       void urgentStore.refreshMine();
     } catch (e) {
@@ -366,7 +382,18 @@ function LiveCard({ ev, now, mine, cap, bag }: { ev: UrgentLive; now: number; mi
               가방에 낼 {KIND_SUBJ[ev.kind]} 없어요. {d.cat === "fish" ? "낚시로" : "채집으로"} 모아 와요.
             </p>
           )}
-          {cap > 0 && <p className={ui.hint}>{urgentCapLine(ev.kind, cap, room)}</p>}
+          {/* 12/6 모두 합쳐 150%까지만 받는다: 낸 양 / 최대 */}
+          <p className={u.roomLine}>
+            <span>
+              모두 낸 양{" "}
+              <strong>
+                {Math.min(ev.n, max)} / {max}
+              </strong>
+              {d.unit}
+            </span>
+            <span className={ui.hint}>{urgentRoomLine(ev.kind, ev.n, ev.goal)}</span>
+          </p>
+          {cap > 0 && <p className={ui.hint}>{urgentCapLine(ev.kind, cap, Math.max(0, cap - mine))}</p>}
           {/* 11/22 약초·광석·발굴품 의뢰 동안 그 지점이 5분마다 모두 다시 핀다 (lib/forage/rules nodeBloomRule) */}
           {URGENT_REGROW_LINE[ev.kind] && <p className={ui.hint}>{URGENT_REGROW_LINE[ev.kind]}</p>}
           <div className={u.deliverRow}>
@@ -379,7 +406,7 @@ function LiveCard({ ev, now, mine, cap, bag }: { ev: UrgentLive; now: number; mi
               </button>
             </span>
             <button type="button" className={cx(ui.button, ui.primary)} disabled={busy || total <= 0 || room <= 0} onClick={() => void deliver()}>
-              {busy ? "내는 중…" : `${total}${d.unit} 납품`}
+              {busy ? "내는 중…" : room <= 0 ? "최대로 냈어요" : `${total}${d.unit} 납품`}
             </button>
           </div>
         </div>

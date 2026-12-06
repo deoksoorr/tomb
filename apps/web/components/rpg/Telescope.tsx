@@ -168,6 +168,7 @@ export default function Telescope({ onClose }: { onClose: () => void }) {
         hotbar: c.hotbar,
         potions: c.potions,
         equip: c.equip,
+        ...(c.dp?.gd ? { gd: c.dp.gd } : {}),
         starry: runStarry,
         sky: res.sky ?? { starry: runStarry },
         starsKnown: Object.keys(dex ?? {}).filter((id) => id.startsWith("c_")),

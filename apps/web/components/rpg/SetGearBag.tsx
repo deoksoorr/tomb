@@ -16,6 +16,7 @@ import {
   SG_PIECES,
   SG_SET_INFO,
   SG_SETS,
+  SG_TOWER_SETS,
   sgName,
   sgUid,
   type SgGrade,
@@ -129,7 +130,8 @@ export function ExchangeDialog({ view, onClose, onView }: { view: RpgView; onClo
               ))}
             </div>
             <div className={g.picker} role="group" aria-label="받을 세트">
-              {SG_SETS.map((st, i) => (
+              {/* 12/5 받을 세트는 야근 빌딩 네 세트만 (심해 출장 패키지는 심해에서만 나온다) */}
+              {SG_TOWER_SETS.map((st, i) => (
                 <button key={st} type="button" className={ui.button} aria-pressed={set === i} onClick={() => setSet(i)}>
                   {SG_SET_INFO[st].short}
                 </button>

@@ -14,6 +14,13 @@ import { EX_MONSTERS, EX_ZONE_DEF, type ExMonsterId } from "./towerThemes/exec";
 // 11/15 야근 빌딩 지하 주차장 (pk_)·구내식당 (cf_) — 이쪽도 타입만 거꾸로
 import { PK_MONSTERS, PK_ZONE_DEF, type PkMonsterId } from "./towerThemes/parking";
 import { CF_MONSTERS, CF_ZONE_DEF, type CfMonsterId } from "./towerThemes/cafeteria";
+// 12/5 달물결 심해 침몰한 회사 유람선 (lib/deep/shipMonsters.ts)
+import { DS_MONSTERS, type DsMonsterId } from "../deep/shipMonsters";
+import { DC_MONSTERS, type DcMonsterId } from "../deep/coralMonsters";
+// 12/5 달물결 심해 해구의 결재권자 (lib/deep/trenchMonsters.ts)
+import { DT_MONSTERS, type DtMonsterId } from "../deep/trenchMonsters";
+// 12/5 달물결 심해 심해 잠수 (lib/deep/diveMonsters.ts)
+import { DV_MONSTERS, type DvMonsterId } from "../deep/diveMonsters";
 // 이름은 회사 생활(월요병·야근·결재·회식)과 누구나 한 번쯤 그만둔 다짐에서 따왔다.
 
 export const STAT_KEYS = ["str", "agi", "vit", "int", "dex", "luk"] as const;
@@ -333,7 +340,15 @@ export type MonsterId =
   | ExMonsterId
   // 11/15 야근 빌딩 지하 주차장·구내식당 (lib/rpg/towerThemes/parking.ts·cafeteria.ts)
   | PkMonsterId
-  | CfMonsterId;
+  | CfMonsterId
+  // 12/5 달물결 심해 침몰한 회사 유람선 (lib/deep/shipMonsters.ts)
+  | DsMonsterId
+  // 12/5 달물결 심해 산호 미로 (lib/deep/coralMonsters.ts)
+  | DcMonsterId
+  // 12/5 달물결 심해 해구의 결재권자 (lib/deep/trenchMonsters.ts)
+  | DtMonsterId
+  // 12/5 달물결 심해 심해 잠수 (lib/deep/diveMonsters.ts)
+  | DvMonsterId;
 
 export type MonsterDef = {
   id: MonsterId;
@@ -485,6 +500,14 @@ export const MONSTERS: Record<MonsterId, MonsterDef> = {
   // ── 11/15 야근 빌딩 지하 주차장·구내식당 (lib/rpg/towerThemes/parking.ts·cafeteria.ts) ──
   ...PK_MONSTERS,
   ...CF_MONSTERS,
+  // ── 12/5 달물결 심해 침몰한 회사 유람선 (lib/deep/shipMonsters.ts) ──
+  ...DS_MONSTERS,
+  // ── 12/5 달물결 심해 산호 미로 (lib/deep/coralMonsters.ts) ──
+  ...DC_MONSTERS,
+  // ── 12/5 달물결 심해 해구의 결재권자 (lib/deep/trenchMonsters.ts) ──
+  ...DT_MONSTERS,
+  // ── 12/5 달물결 심해 심해 잠수 (lib/deep/diveMonsters.ts) ──
+  ...DV_MONSTERS,
 };
 
 export const MONSTER_IDS = Object.keys(MONSTERS) as MonsterId[];

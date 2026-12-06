@@ -158,7 +158,7 @@
 
 /* 캐릭터 꾸미기 [지금 모습]·[꾸미기] 화면은 WardrobePanes.module.css */
 
-/* 주간 랭킹 1위 오라 켜기·끄기 (1위일 때만) */
+/* 31번 운영자 오라 켜기·끄기 (꾸미기 [오라] 칩 맨 위 — 운영자에게만) */
 .champAura {
   display: flex;
   align-items: center;
@@ -188,67 +188,3 @@
   }
 }
 
-/* ── 레이스 보상 칸 ── */
-.champTab {
-  display: grid;
-  gap: 14px;
-  align-content: start;
-}
-
-.champNow {
-  display: grid;
-  gap: 6px;
-  padding: 8px;
-  background: var(--bg-deep);
-  box-shadow: var(--px-border);
-}
-
-.champNowBody {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.champNowText {
-  display: grid;
-  justify-items: start;
-  gap: 4px;
-  min-width: 0;
-}
-
-.champBadge {
-  padding: 1px 6px;
-  border: 1px solid #ffd36a;
-  color: #ffe27a;
-  font-family: var(--font-small);
-  font-size: 11px;
-}
-
-/* 11/17 1위 1주일 혜택 (끝나는 시각 + 혜택 목록) */
-/* 11/17 1주일 혜택 바로 가기 한 줄 (목록은 내 정보 [혜택] 탭) */
-.champPerks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px;
-  background: var(--bg-deep);
-  box-shadow: var(--px-border);
-}
-
-.champPerkHead {
-  flex: 1 1 180px;
-  margin: 0;
-  color: #ffe27a;
-  font-size: 12px;
-}
-
-.champEmpty {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding: 32px 12px;
-  color: var(--text);
-  text-align: center;
-}

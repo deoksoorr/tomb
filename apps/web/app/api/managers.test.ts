@@ -133,9 +133,8 @@ describe("11/16 매니저 전용 칭호", () => {
     const t = titleDef(MANAGER_TITLE_ID)!;
     expect(t).toMatchObject({ name: MANAGER_TITLE.name, grade: "manager", manager: true, transient: true });
     expect(titlePerk(MANAGER_TITLE_ID)).toMatchObject({ group: "none", speed: 1, discount: 0 });
-    expect(headTitle(MANAGER_TITLE_ID, false, true)).toBe(t);
-    expect(headTitle(MANAGER_TITLE_ID, false, false)).toBeNull();
-    expect(headTitle(MANAGER_TITLE_ID, true, true)).toBe("staff");
+    expect(headTitle(MANAGER_TITLE_ID, true)).toBe(t);
+    expect(headTitle(MANAGER_TITLE_ID, false)).toBeNull();
     expect(TITLES.filter((x) => x.manager)).toHaveLength(1);
   });
 

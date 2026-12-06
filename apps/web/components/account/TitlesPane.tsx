@@ -1,33 +1,86 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { MANAGER_TITLE_ID, TITLE_IDS, titleOfLook } from "@tomb/protocol";
+import { useEffect, useRef, useState } from "react";
+import { MANAGER_TITLE_ID, STAFF_TITLE_ID, TITLE_IDS, titleOfLook } from "@tomb/protocol";
 import { api, errorMessage } from "@/lib/api";
-import { perkShort, perkText, pioneerText, progressText, STAFF_TITLE, TITLE_GRADE_NAMES, TITLE_GROUP_NAMES, TITLE_GROUPS, TITLE_STYLE, TITLES, titleDef, type TitleDef } from "@/lib/titles";
+import {
+  GROUP_FRAME,
+  perkShort,
+  perkText,
+  pioneerText,
+  progressText,
+  TITLE_GRADE_NAMES,
+  TITLE_GROUP_NAMES,
+  TITLE_GROUPS,
+  TITLE_SUBS,
+  TITLES,
+  titleDef,
+  titleDexMark,
+  titleFrame,
+  titleRare,
+  titleSub,
+  type TitleDef,
+  type TitleGroup,
+  type TitleSub,
+} from "@/lib/titles";
+import type { PlateGrade } from "@/lib/titlePlate";
+import { titleLook } from "@/lib/titleLook";
 import type { Me } from "@/lib/types";
 import { titleNews } from "@/lib/hooks/useTitleNews";
+import { ensureDepthTitleName } from "../deep/deepRaceData";
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import { wearTitle } from "./actions";
+import TitlePlate, { type PlateSpec } from "./TitlePlate";
 import styles from "./TitlesPane.module.css";
 
-// 가방 [칭호] 칸: 모든 칭호를 갈래별로 늘어놓는다. 얻은 칭호는 흰 글자, 못 얻은 칭호는 회색 + 얻는 방법.
-// 한 번에 하나만 낀다. 낀 칭호는 머리 위 이름표 위에 「…」로 보인다.
-// 11/16 카드를 누르면 바로 끼지 않고 "고르기"만 한다 → 맨 위 자세히 칸(스크롤해도 위에 붙어 있다)에 얻는 법·진행·능력 전체 문장과 [달기]/[빼기].
-//       카드는 높이가 모두 같고 글은 줄임표로 자른다 (자세한 글은 위 칸에서).
-// 11/15 운영자 계정만: 맨 위에 운영자 전용 「운영자」(신화) 카드 — 끼우는 칭호가 아니라 운영자 표시로 머리 위에 저절로 뜬다 (낀 칭호 자리를 대신).
-// 11/16 매니저만: 매니저 전용 칭호 카드 (끼우고 빼는 칭호). 매니저가 아니면 칭호 목록·개수에서 아예 뺀다.
+// 가방 [칭호] 칸 (12/5 칭호 개편 v2 — 시안 ~/Desktop/목요일작업/칭호시안/v2/title_window_fold_*):
+//  - 갈래별로 접고 펼친다. 갈래 줄 = 그 갈래 테 모양에 갈래 이름 · 가진 수/전체 · 진행 막대 · ★가진 희귀 수 · 화살표.
+//    처음 열 때는 낀 칭호의 갈래·세부 종류만 펼친다. 낚시·채집·도감·사냥·출석·이웃은 세부 종류를 한 번 더 접는다.
+//  - 맨 위 「가진 것만」(못 얻은 칭호 숨기기) · 「전부 펼치기 / 전부 접기」
+//  - 칭호 카드 = 머리 위와 같은 칭호 판 그림(components/account/TitlePlate) + 등급 딱지 + 한 줄(얻었으면 능력, 아니면 얻는 법) + 희귀 칭호는 「희귀 · n명」
+//  - 카드를 누르면 고르기만 하고 맨 위 자세히 칸(스크롤해도 위에 붙어 있다)에서 달고 뺀다 (11/16 그대로)
+// 12/5 운영자 전용 칭호 「서버비 내는 사람」은 없앴다 (운영자도 아무 칭호나 낀다 — 모든 칭호를 얻은 것으로 본다). 11/16 매니저만: 매니저 전용 칭호 카드 (예전 모양 그대로).
 
 /** 매니저 전용 칭호 정의와 그 밖의 모든 칭호 */
 const MGR_DEF = titleDef(MANAGER_TITLE_ID);
-const LISTED = TITLES.filter((t) => !t.manager);
+/** 12/5 운영자 전용 「서버비 내는 사람」 (운영자에게만 따로 보인다 — 골라 끼는 칭호) */
+const STAFF_DEF = titleDef(STAFF_TITLE_ID);
+const LISTED = TITLES.filter((t) => !t.manager && !t.staffOnly);
 /** 11/16 화면에 늘어놓는 차례 (갈래 차례대로) — 처음 고를 칭호(얻은 것 중 맨 앞)를 찾을 때 */
 const ORDERED = TITLE_GROUPS.flatMap((g) => LISTED.filter((t) => t.group === g));
 
 type Act = (task: () => Promise<void>, done: string) => Promise<void>;
 
 /** 마지막으로 받은 칭호 상태 (계정마다, 이 화면 메모리) — 다시 열 때 먼저 보여 줘 회색 → 흰색 깜빡임이 없게 */
-const lastSeen = new Map<string, { earned: string[]; progress: Record<string, number> }>();
+const lastSeen = new Map<string, { earned: string[]; progress: Record<string, number>; holders: Record<string, number> }>();
+/** 12/5 펼친 갈래 (계정마다, 이 화면 메모리 — 가방을 닫았다 열어도 그대로) */
+const openMemo = new Map<string, { open: string[]; own: boolean }>();
+
+const isPlateGrade = (g: TitleDef["grade"]): g is PlateGrade => g !== "manager";
+/** 칭호 → 판 그림 */
+const specOf = (t: TitleDef): PlateSpec | null => {
+  if (!isPlateGrade(t.grade)) return null;
+  const rare = titleRare(t);
+  // 12/6 칭호 모습 (lib/titleLook — 머리 위와 같은 판·글자 색·날개, 칭호 창은 멈춘 그림)
+  const look = titleLook(t);
+  return { name: t.name, frame: titleFrame(t), grade: t.grade, dex: titleDexMark(t), rare, tone: look.plate, text: look.text, crestTint: look.crestTint, wings: look.wings };
+};
+const subId = (g: TitleGroup, k: string) => `${g}|${k}`;
+
+/** 「전부 펼치기」로 펼칠 것: 갈래 전부 + 칭호가 있는 세부 종류 전부 */
+const ALL_FOLD_IDS: readonly string[] = TITLE_GROUPS.flatMap((g) => [
+  g,
+  ...(TITLE_SUBS[g] ?? []).filter((s) => LISTED.some((t) => t.group === g && titleSub(t) === s.key)).map((s) => subId(g, s.key)),
+]);
+
+/** 처음 펼칠 것: 낀 칭호의 갈래와 세부 종류 */
+function initialOpen(worn: string | null): string[] {
+  const t = titleDef(worn);
+  if (!t || t.manager) return [];
+  const sub = titleSub(t);
+  return sub ? [t.group, subId(t.group, sub)] : [t.group];
+}
 
 export default function TitlesPane({ me, pending, act }: { me: Me; pending: boolean; act: Act }) {
   // 처음 그림: 운영자는 내 정보의 staff로 처음부터 모두 얻은 것으로, 아니면 마지막으로 받은 값, 그것도 없으면 "불러오는 중"(null)
@@ -38,24 +91,33 @@ export default function TitlesPane({ me, pending, act }: { me: Me; pending: bool
   const [fresh, setFresh] = useState<Set<string>>(() => new Set());
   /** 진행 수치 (처치 1,234/5,000 등)와 운영자 계정 표시 */
   const [progress, setProgress] = useState<Record<string, number>>(() => lastSeen.get(me.accountId)?.progress ?? {});
+  /** 12/5 희귀 칭호 가진 사람 수 */
+  const [holders, setHolders] = useState<Record<string, number>>(() => lastSeen.get(me.accountId)?.holders ?? {});
   const [staff, setStaff] = useState(me.staff === true);
   const [error, setError] = useState<string | null>(null);
   // 지금 낀 칭호는 내 정보(착용 목록)에서 — 끼우고 빼면 바로 바뀐다
   const equipped = titleOfLook(me.equipped.map((e) => e.itemId));
   /** 11/16 고른 칭호 (null = 아직 안 고름 → 낀 칭호, 없으면 얻은 것 중 맨 앞) */
   const [sel, setSel] = useState<string | null>(null);
+  /** 12/5 펼친 갈래·세부 종류 id · 가진 것만 */
+  const [open, setOpen] = useState<Set<string>>(() => new Set(openMemo.get(me.accountId)?.open ?? initialOpen(equipped)));
+  const [ownOnly, setOwnOnly] = useState<boolean>(() => openMemo.get(me.accountId)?.own ?? false);
+  /** 한 번이라도 펼친 칸 (그 안 카드는 그때 처음 그린다 — 처음 열 때 칭호 판을 한꺼번에 그리지 않게) */
+  const [mounted, setMounted] = useState<Set<string>>(() => new Set(openMemo.get(me.accountId)?.open ?? initialOpen(equipped)));
+  const raf = useRef(0);
 
   useEffect(() => {
     let alive = true;
-    api
-      .titles()
-      .then((r) => {
+    // 12/5 「지난주 심해 ○○m」 칭호 이름의 기록도 같이 (세션에 한 번)
+    Promise.all([api.titles(), ensureDepthTitleName()])
+      .then(([r]) => {
         if (!alive) return;
         setEarned(new Set(r.earned));
         setFresh(new Set(r.unseen));
         setProgress(r.progress ?? {});
+        setHolders(r.holders ?? {});
         setStaff(r.staff === true);
-        lastSeen.set(me.accountId, { earned: r.earned, progress: r.progress ?? {} });
+        lastSeen.set(me.accountId, { earned: r.earned, progress: r.progress ?? {}, holders: r.holders ?? {} });
         // 칸을 열었으니 본 것으로 (가방 단추 점이 꺼진다)
         if (r.unseen.length) void api.titleMarks({ seen: r.unseen }).catch(() => undefined);
         titleNews.set([]);
@@ -63,10 +125,15 @@ export default function TitlesPane({ me, pending, act }: { me: Me; pending: bool
       .catch((e: unknown) => alive && setError(errorMessage(e)));
     return () => {
       alive = false;
+      cancelAnimationFrame(raf.current);
     };
     // 계정은 열려 있는 동안 바뀌지 않는다 (처음 한 번만)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    openMemo.set(me.accountId, { open: [...open], own: ownOnly });
+  }, [open, ownOnly, me.accountId]);
 
   function toggle(t: TitleDef) {
     // 11/16 빼고 나도 고른 카드가 다른 칭호로 넘어가지 않게 지금 것으로 붙잡아 둔다
@@ -75,6 +142,43 @@ export default function TitlesPane({ me, pending, act }: { me: Me; pending: bool
     else void act(() => wearTitle(t.id), `칭호 「${t.name}」을(를) 달았어요. 머리 위 이름표 위에 보여요.`);
   }
 
+  /** 갈래·세부 종류 접기·펼치기 (처음 펼치는 칸은 그려 놓고 다음 프레임에 펼쳐 미끄러지게) */
+  function toggleOpen(id: string) {
+    if (open.has(id)) {
+      setOpen((s) => {
+        const n = new Set(s);
+        n.delete(id);
+        return n;
+      });
+      return;
+    }
+    const add = () =>
+      setOpen((s) => {
+        const n = new Set(s);
+        n.add(id);
+        return n;
+      });
+    if (mounted.has(id)) add();
+    else {
+      setMounted((s) => new Set(s).add(id));
+      cancelAnimationFrame(raf.current);
+      raf.current = requestAnimationFrame(() => (raf.current = requestAnimationFrame(add)));
+    }
+  }
+
+  // 12/6 「전부 펼치기」는 세부 종류(낚시·사냥 등)까지 다 펼친다
+  const allOpen = ALL_FOLD_IDS.every((id) => open.has(id));
+  function foldAll() {
+    if (allOpen) {
+      setOpen(new Set());
+      return;
+    }
+    setMounted((s) => new Set([...s, ...ALL_FOLD_IDS]));
+    setOpen((s) => new Set([...s, ...ALL_FOLD_IDS]));
+  }
+  /** 12/6 「가진 것만」: 하나도 없는 갈래·세부 종류 줄(0/n)은 숨긴다 */
+  const hideEmpty = (list: readonly TitleDef[]) => ownOnly && !!earned && !list.some((t) => earned.has(t.id));
+
   const total = earned ? LISTED.filter((t) => earned.has(t.id)).length : 0;
   // 매니저 전용 칭호는 매니저에게만 (내 정보의 manager, 또는 서버가 얻은 칭호로 알려 준 것)
   const mgr = !!MGR_DEF && (me.manager === true || !!earned?.has(MGR_DEF.id));
@@ -82,8 +186,9 @@ export default function TitlesPane({ me, pending, act }: { me: Me; pending: bool
   const pick = titleDef(sel ?? equipped ?? firstOwned);
   const pickGot = !!pick && !!earned?.has(pick.id);
   const pickOn = !!pick && equipped === pick.id;
+  const pickSpec = pick ? specOf(pick) : null;
 
-  /** 진행도 한 줄 (못 얻은 칭호는 막대 + 숫자, 개척자는 번호·달성 날짜, 운영자는 "운영자") — 카드·자세히 칸 같이 쓴다 */
+  /** 진행도 한 줄 (못 얻은 칭호는 막대 + 숫자, 개척자는 번호·달성 날짜, 운영자는 "운영자") — 자세히 칸 */
   function progressOf(t: TitleDef, got: boolean) {
     if (staff) return <span className={styles.progress}>운영자</span>;
     if (!got && t.metric && progress[t.metric] !== undefined)
@@ -100,55 +205,132 @@ export default function TitlesPane({ me, pending, act }: { me: Me; pending: bool
     return null;
   }
 
+  /** 희귀 띠 글 (「희귀 · 3명」 · 서버에 한 사람은 「서버 한 명」) */
+  function rareText(t: TitleDef): string | null {
+    const r = titleRare(t);
+    if (!r) return null;
+    const n = holders[t.id];
+    return `${r === "only" ? "서버 한 명" : "희귀"}${n !== undefined && r !== "only" ? ` · ${n.toLocaleString("ko-KR")}명` : ""}`;
+  }
+
   /** 칭호 카드 하나 (누르면 고르기만 — 끼고 빼기는 위 자세히 칸 단추) */
   function card(t: TitleDef, only?: string) {
     const loading = earned === null;
     const got = !!earned?.has(t.id);
     const on = equipped === t.id;
     const short = perkShort(t);
+    const spec = specOf(t);
+    const rare = rareText(t);
+    const line = loading ? "불러오는 중…" : got ? short || t.how : t.how;
     return (
       <button
         type="button"
         className={styles.title}
         data-grade={t.grade}
-        data-style={TITLE_STYLE[t.id]}
         data-earned={got || undefined}
         data-worn={on || undefined}
         data-loading={loading || undefined}
+        data-rare={rare ? "" : undefined}
         aria-busy={loading || undefined}
         aria-pressed={pick?.id === t.id}
-        aria-label={`${t.name}${only ? `, ${only}` : ""}, ${loading ? "불러오는 중" : got ? (on ? "달고 있는 칭호" : "얻은 칭호") : "아직 못 얻은 칭호"}${short ? `, ${short}` : ""}`}
+        aria-label={`${t.name}${only ? `, ${only}` : ""}, ${TITLE_GRADE_NAMES[t.grade]}, ${loading ? "불러오는 중" : got ? (on ? "달고 있는 칭호" : "얻은 칭호") : "아직 못 얻은 칭호"}${rare ? `, ${rare}` : ""}${short ? `, ${short}` : ""}`}
         onClick={() => setSel(t.id)}
       >
         <span className={styles.top}>
+          {spec ? <TitlePlate spec={spec} className={styles.plate} /> : <span className={styles.name}>「{t.name}」</span>}
           <span className={styles.grade}>{TITLE_GRADE_NAMES[t.grade]}</span>
-          <span className={styles.name}>「{t.name}」</span>
+        </span>
+        <span className={styles.how}>{line}</span>
+        {/* 12/6 맨 아랫줄은 늘 자리를 잡아 둔다 (착용·NEW 왼쪽 · 희귀 띠 오른쪽) — 배지가 있든 없든 카드 높이가 같게 */}
+        <span className={styles.foot}>
           {on && <span className={styles.worn}>착용</span>}
           {fresh.has(t.id) && <span className={styles.new}>NEW</span>}
+          {rare && (
+            <span className={styles.rare} data-only={titleRare(t) === "only" || undefined}>
+              {rare}
+            </span>
+          )}
         </span>
-        <span className={styles.how}>{loading ? "불러오는 중…" : t.how}</span>
-        {!loading && progressOf(t, got)}
-        {short && <span className={styles.perk}>{short}</span>}
       </button>
+    );
+  }
+
+  /** 갈래 줄·세부 종류 줄 (그 테 모양 이름 · 가진 수/전체 · 진행 막대 · ★가진 희귀 수 · 화살표) */
+  function header(id: string, plate: PlateSpec, list: readonly TitleDef[], sub: boolean, label: string) {
+    const got = earned ? list.filter((t) => earned.has(t.id)).length : 0;
+    const rr = earned ? list.filter((t) => earned.has(t.id) && titleRare(t)).length : 0;
+    const isOpen = open.has(id);
+    return (
+      <button type="button" className={styles.gh} aria-expanded={isOpen} aria-label={`${label} 칭호 ${earned ? `${got}/${list.length}` : ""}, ${isOpen ? "접기" : "펼치기"}`} onClick={() => toggleOpen(id)}>
+        <TitlePlate spec={plate} className={styles.gp} />
+        <span className={styles.gc}>
+          <b>{earned ? got : "–"}</b>/{list.length}
+        </span>
+        <span className={cx(styles.gbar, sub && styles.subBar)} aria-hidden="true">
+          <span style={{ width: `${Math.round((got / Math.max(1, list.length)) * 100)}%` }} />
+        </span>
+        <span className={styles.sp} />
+        {rr > 0 && <span className={styles.rr}>★{rr}</span>}
+        <span className={styles.arr} aria-hidden="true">
+          ▶
+        </span>
+      </button>
+    );
+  }
+
+  const shownOf = (list: readonly TitleDef[]) => (ownOnly && earned ? list.filter((t) => earned.has(t.id)) : list);
+
+  function subBlock(g: TitleGroup, s: TitleSub, list: readonly TitleDef[]) {
+    const id = subId(g, s.key);
+    const isOpen = open.has(id);
+    return (
+      <div key={id} className={cx(styles.grp, styles.sub)} data-open={isOpen || undefined}>
+        {header(id, { name: s.label, frame: s.frame, grade: "bronze", dex: s.dex }, list, true, s.label)}
+        <div className={styles.gb}>
+          <div>
+            {mounted.has(id) && (
+              <ul className={styles.list}>
+                {shownOf(list).map((t) => (
+                  <li key={t.id}>{card(t)}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </div>
     );
   }
 
   return (
     <div className={styles.pane}>
-      <p className={styles.summary}>
-        얻은 칭호 {earned ? total : "–"}/{LISTED.length}
-        {staff && " · 운영자는 모든 칭호를 쓸 수 있어요"}
-      </p>
-      {/* 11/16 고른 칭호 자세히 (스크롤해도 맨 위에 붙어 있다 · 높이 고정이라 골라도 아래 카드가 움직이지 않는다) */}
+      <div className={styles.bar2}>
+        <span>
+          얻은 칭호 {earned ? total : "–"}/{LISTED.length}
+          {staff && " · 운영자는 모든 칭호를 쓸 수 있어요"}
+        </span>
+        <span className={styles.sp} />
+        <button type="button" className={styles.chip} data-on={ownOnly || undefined} aria-pressed={ownOnly} onClick={() => setOwnOnly((v) => !v)}>
+          <i aria-hidden="true" />
+          가진 것만
+        </button>
+        <button type="button" className={styles.chip} onClick={foldAll}>
+          {allOpen ? "전부 접기" : "전부 펼치기"}
+        </button>
+      </div>
+      {/* 11/16 고른 칭호 자세히 (스크롤해도 맨 위에 붙어 있다) */}
       <section className={styles.detail} aria-label="고른 칭호" aria-live="polite">
         {pick ? (
           <>
             <div className={styles.detailTop}>
-              <span className={styles.detailHead} data-grade={pick.grade} data-style={TITLE_STYLE[pick.id]} data-earned={pickGot || undefined}>
+              <span className={styles.detailHead} data-grade={pick.grade} data-earned={pickGot || undefined}>
+                {pickSpec ? (
+                  <TitlePlate spec={pickSpec} className={styles.plate} />
+                ) : (
+                  <b className={styles.detailName} data-grade={pick.grade} data-earned={pickGot || undefined}>
+                    「{pick.name}」
+                  </b>
+                )}
                 <span className={styles.grade}>{TITLE_GRADE_NAMES[pick.grade]}</span>
-                <b className={styles.detailName} data-grade={pick.grade} data-style={TITLE_STYLE[pick.id]} data-earned={pickGot || undefined}>
-                  「{pick.name}」
-                </b>
                 {pickOn && <span className={styles.worn}>착용</span>}
               </span>
               <button
@@ -171,22 +353,13 @@ export default function TitlesPane({ me, pending, act }: { me: Me; pending: bool
         )}
       </section>
       {error && <p className={ui.error}>{error}</p>}
-      {staff && (
+      {staff && STAFF_DEF && (
         <section className={styles.group} aria-label="운영자 전용 칭호">
           <h3 className={styles.heading}>
             운영자 전용<span className={styles.count}> 1/1</span>
           </h3>
           <ul className={styles.list}>
-            <li>
-              <div className={styles.title} data-grade="staff" data-earned aria-label={`${STAFF_TITLE.name}, 운영자 전용 칭호. ${STAFF_TITLE.how}`}>
-                <span className={styles.top}>
-                  <span className={styles.grade}>{STAFF_TITLE.gradeName}</span>
-                  <span className={styles.name}>「{STAFF_TITLE.name}」</span>
-                </span>
-                <span className={styles.how}>{STAFF_TITLE.how}</span>
-                <span className={styles.progress}>{equipped ? "낀 칭호 대신 머리 위에 떠요" : "늘 머리 위에 떠요"}</span>
-              </div>
-            </li>
+            <li>{card(STAFF_DEF, "운영자 전용 칭호")}</li>
           </ul>
         </section>
       )}
@@ -202,17 +375,32 @@ export default function TitlesPane({ me, pending, act }: { me: Me; pending: bool
       )}
       {TITLE_GROUPS.map((g) => {
         const list = LISTED.filter((t) => t.group === g);
+        const subs = TITLE_SUBS[g];
+        const isOpen = open.has(g);
+        if (hideEmpty(list)) return null;
         return (
-          <section key={g} className={styles.group} aria-label={`${TITLE_GROUP_NAMES[g]} 칭호`}>
-            <h3 className={styles.heading}>
-              {TITLE_GROUP_NAMES[g]}
-              <span className={styles.count}> {earned ? `${list.filter((t) => earned.has(t.id)).length}/${list.length}` : ""}</span>
-            </h3>
-            <ul className={styles.list}>
-              {list.map((t) => (
-                <li key={t.id}>{card(t)}</li>
-              ))}
-            </ul>
+          <section key={g} className={styles.grp} data-open={isOpen || undefined} aria-label={`${TITLE_GROUP_NAMES[g]} 칭호`}>
+            {header(g, { name: TITLE_GROUP_NAMES[g], frame: GROUP_FRAME[g], grade: "silver" }, list, false, TITLE_GROUP_NAMES[g])}
+            <div className={styles.gb}>
+              <div>
+                {mounted.has(g) && (
+                  <div className={styles.gin}>
+                    {subs ? (
+                      subs.map((s) => {
+                        const sl = list.filter((t) => titleSub(t) === s.key);
+                        return sl.length && !hideEmpty(sl) ? subBlock(g, s, sl) : null;
+                      })
+                    ) : (
+                      <ul className={styles.list}>
+                        {shownOf(list).map((t) => (
+                          <li key={t.id}>{card(t)}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
           </section>
         );
       })}

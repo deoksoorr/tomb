@@ -5,6 +5,7 @@ import { bridge } from "@/game/bridge";
 import { FURNITURE_CRAFTER_H, FURNITURE_CRAFTER_W, furnitureCrafter } from "@/game/sprites/furnitureStall";
 import { MUNGNYANG_SELLER_H, MUNGNYANG_SELLER_W, mungnyangSeller } from "@/game/sprites/mungnyangSeller";
 import { OFFICE_CLERK_H, OFFICE_CLERK_W, officeClerk } from "@/game/sprites/officeSeller";
+import { OCTO_H, OCTO_W, octoGrid } from "@/game/deep/aquaOctoArt";
 import { currentMapConcept } from "@/lib/mapConceptClient";
 import { rideGateAlert } from "@/lib/rideStop";
 import { cx } from "../ui/cx";
@@ -27,7 +28,7 @@ export function rememberHouse(v: boolean | undefined): void {
   if (typeof v === "boolean") knownHouse = v;
 }
 
-const lastLine: Record<NoHouseWho, string | null> = { stall: null, bori: null, clerk: null };
+const lastLine: Record<NoHouseWho, string | null> = { stall: null, bori: null, clerk: null, octo: null };
 /** 이번에 할 말 (처음엔 대표 대사, 다음부터 방금 한 말과 다른 줄). 고르기만 하고 적어 두기는 useSaid가 화면에 나온 뒤에 */
 const nextLine = (who: NoHouseWho) => pickNoHouseLine(who, lastLine[who], Math.random());
 /** 화면에 나온 말을 적어 둔다 (개발 모드에서 초기값을 두 번 불러도 대표 대사가 밀리지 않게 그리기 뒤에) */
@@ -49,8 +50,8 @@ export function walkToHousing(close: () => void): void {
 function NpcFace({ who, scale, shake, onPoke }: { who: NoHouseWho; scale: number; shake: number; onPoke?: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [frame, setFrame] = useState(0);
-  const w = who === "stall" ? FURNITURE_CRAFTER_W : who === "clerk" ? OFFICE_CLERK_W : MUNGNYANG_SELLER_W;
-  const h = who === "stall" ? FURNITURE_CRAFTER_H : who === "clerk" ? OFFICE_CLERK_H : MUNGNYANG_SELLER_H;
+  const w = who === "stall" ? FURNITURE_CRAFTER_W : who === "clerk" ? OFFICE_CLERK_W : who === "octo" ? OCTO_W : MUNGNYANG_SELLER_W;
+  const h = who === "stall" ? FURNITURE_CRAFTER_H : who === "clerk" ? OFFICE_CLERK_H : who === "octo" ? OCTO_H : MUNGNYANG_SELLER_H;
 
   // 숨쉬기 두 장 (게임과 같은 650ms). 움직임 줄이기면 CSS가 흔들기를 끄고, 숨쉬기는 그대로 둬도 한 칸이라 거슬리지 않는다
   useEffect(() => {
@@ -63,7 +64,7 @@ function NpcFace({ who, scale, shake, onPoke }: { who: NoHouseWho; scale: number
     const ctx = c?.getContext("2d");
     if (!c || !ctx) return;
     const concept = currentMapConcept();
-    const src = who === "stall" ? furnitureCrafter(frame, concept) : who === "clerk" ? officeClerk(frame, concept) : mungnyangSeller(frame, concept);
+    const src = who === "stall" ? furnitureCrafter(frame, concept) : who === "clerk" ? officeClerk(frame, concept) : who === "octo" ? octoGrid(frame ? 1 : 0).toCanvas() : mungnyangSeller(frame, concept);
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.drawImage(src, 0, 0, w * scale, h * scale);

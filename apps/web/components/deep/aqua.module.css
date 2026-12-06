@@ -1,0 +1,289 @@
+/* 12/5 심해 수족관 들여다보기 창 (시안 v3 aquarium_ui — PC 가운데 창 · 폰 아래 시트 + 탭) */
+
+/* PC: 가운데 창 너비 640, 높이는 내용만큼 */
+dialog.tank[data-kind="window"] {
+  width: min(640px, var(--dialog-max-w));
+}
+
+.tank::backdrop {
+  background: rgba(8, 8, 12, 0.45);
+}
+
+.wrap {
+  display: grid;
+  gap: 10px;
+}
+
+.progress {
+  display: grid;
+  gap: 6px;
+}
+
+.progLine {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--bone);
+  font-size: 15px;
+}
+
+.progLine span {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.bar {
+  display: block;
+  height: 8px;
+  background: #141511;
+  box-shadow: var(--px-border);
+}
+
+.bar > span {
+  display: block;
+  height: 100%;
+  background: #4ab8d8;
+}
+
+.label {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.label[data-strong] {
+  color: var(--candle);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.slots {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.slot {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 50px;
+  padding: 0;
+  border: 0;
+  background: #0f2a3e;
+  box-shadow: 0 0 0 1px #2e4a5a;
+  cursor: pointer;
+}
+
+.slot:disabled {
+  cursor: default;
+}
+
+.slot:focus-visible,
+.cell:focus-visible {
+  outline: 2px solid var(--candle);
+  outline-offset: 1px;
+}
+
+.plus {
+  color: #2e4a5a;
+  font-size: 20px;
+}
+
+.miniImg {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cell {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  width: 100%;
+  height: 66px;
+  padding: 4px 2px 5px;
+  border: 0;
+  background: #1a1b17;
+  box-shadow: 0 0 0 1px #3b3e33;
+  color: #5c5a50;
+  cursor: default;
+}
+
+.cell[data-got] {
+  background: #23251f;
+  color: #d9d4c3;
+  cursor: pointer;
+}
+
+.cell[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--candle);
+}
+
+.cellArt {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  max-width: 100%;
+}
+
+.cellName {
+  max-width: 100%;
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.check {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  background: var(--candle);
+  color: #1a1410;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+.boss {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  color: var(--candle);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.msg {
+  margin: 0;
+  color: var(--candle);
+  font-size: 12px;
+}
+
+.actions {
+  /* 낮은 화면(1280×720·가로 폰)에서도 [모두 빼기]·[이대로 두기]가 늘 보이게 본문 아래에 붙인다 */
+  position: sticky;
+  bottom: -16px;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 -16px -16px;
+  padding: 8px 16px 12px;
+  background: var(--panel-solid);
+  box-shadow: 0 -6px 8px -6px rgba(0, 0, 0, 0.6);
+}
+
+.actions > button {
+  min-width: 150px;
+  justify-content: center;
+}
+
+.keep {
+  background: var(--candle);
+  color: #1a1410;
+  font-weight: 700;
+}
+
+.keep:hover:not(:disabled) {
+  background: #f0d68a;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid #3b3e33;
+}
+
+.tab {
+  padding: 10px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  background: #26281f;
+  color: var(--bone);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--candle);
+}
+
+.scroll {
+  display: grid;
+  gap: 8px;
+  max-height: 34dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+/* 폰: 화면 전체 대신 아래에 붙는 시트 (방이 위로 보이게) */
+@media (max-width: 560px) {
+  dialog.sheet[data-kind="window"] {
+    width: calc(100vw / var(--uz));
+    height: fit-content;
+    max-height: min(70dvh, calc(100dvh / var(--uz)));
+    margin: auto 0 0 0;
+  }
+
+  dialog.sheet[data-kind="window"] > * {
+    height: auto;
+  }
+
+  .sheet::backdrop {
+    background: rgba(8, 8, 12, 0.3);
+  }
+
+  .slots {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .slot {
+    width: 100%;
+    height: 54px;
+  }
+
+  .grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .cell {
+    height: 62px;
+  }
+
+  .actions > button {
+    flex: 1;
+    min-width: 0;
+  }
+}

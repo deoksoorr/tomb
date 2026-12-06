@@ -175,6 +175,8 @@ export type PeerRecord = {
   drunk?: DrunkState;
   /** 실내(상점·집·사냥터 등 하위 장면)에 들어가 있다 → 다른 사람 화면에서 숨긴다 (월드 채널만). 재접속 유예 동안에도 이어 간다 */
   away?: true;
+  /** 12/5 화면이 꺼져 있다 (탭 숨김·폰 화면 끔 — C2S dim). 눈싸움 맞음을 던진 사람 화면이 대신 판정한다 (snowHitFor). 재접속 유예 동안에도 이어 간다 */
+  dim?: true;
   /** 친구: 실내에 있으면 어디인지 (집 안·사냥터 …). 다른 사람 화면에는 보내지 않고 친구 위치 조회(roster)에만 쓴다 */
   place?: AwayPlace;
   /** 친구: 집 안이면 그 집 id (친구가 따라 들어간다). 위치 조회에만 쓴다 */
@@ -397,6 +399,8 @@ export const RIDE_INTERVAL_MS = 400;
 export const ROD_INTERVAL_MS = 300;
 /** 실내 들어가기·나오기(away) 연결당 최소 간격 (상점을 바로 나왔다 들어가도 마지막 상태는 다음 welcome·sync로 맞는다) */
 export const AWAY_INTERVAL_MS = 150;
+/** 12/5 화면 꺼짐·켜짐(dim) 연결당 최소 간격 (웹은 1초에 한 번까지 — 마지막 상태를 모아 보낸다) */
+export const DIM_INTERVAL_MS = 500;
 /** 24번 벤치 상태(mood) 연결당 최소 간격 */
 export const MOOD_INTERVAL_MS = 800;
 /** 11/15 맵 옮기기(버스) 연결당 최소 간격 */
@@ -515,6 +519,9 @@ type Peer<C> = PeerRecord & {
   /** 11/18 눈싸움: 마지막 던지기·맞음 신고 (없으면 아직 안 씀), 마지막 던지기 번호, 최근 던지기 (맞음 확인용 — 연결 단위, 저장하지 않는다) */
   lastSnowballAt?: number;
   lastSnowHitAt?: number;
+  /** 12/5 화면 꺼짐 알림(dim)·대신 맞음 신고(snowHitFor) 마지막 시각 (없으면 아직 안 씀) */
+  lastDimAt?: number;
+  lastSnowHitForAt?: number;
   snowN?: number;
   throws?: SnowThrow[];
   /** 최근 1분 동안 받은 던지기 메시지 시각 (버린 것 포함 — SNOWBALL_PER_MINUTE 상한) */
@@ -1549,6 +1556,10 @@ export class ChannelCore<C extends object> {
         return this.onSnowball(p, m, now);
       case "snowHit":
         return this.onSnowHit(p, m.by, m.n, m.h, now);
+      case "dim":
+        return this.onDim(p, m.on, now);
+      case "snowHitFor":
+        return this.onSnowHitFor(p, m.sid, m.h, now);
       case "arJoin":
       case "arLeave":
       case "arReady":
@@ -1624,6 +1635,37 @@ export class ChannelCore<C extends object> {
     p.lastSnowHitAt = now;
     th.hit = true;
     this.broadcastMap(map, encodeEvent({ t: "snowHit", sid: p.sid, by, n, ...(h !== undefined ? { h } : {}) }));
+  }
+
+  /**
+   * 12/5 화면이 꺼졌다·켜졌다 (탭 숨김·창 내림·폰 화면 끔 — 그 사람 화면은 게임 루프가 멈춰 맞음을 판정하지 못한다. 자동 낚시는 서버에서 계속 돈다).
+   * 월드 채널만. 같은 맵 다른 사람에게 dim, 늦게 온 사람은 PeerInfo.dim. 꺼진 동안은 던진 사람 화면이 대신 판정한다 (onSnowHitFor)
+   */
+  private onDim(p: Peer<C>, on: boolean, now: number): void {
+    if (this.cfg.room || !!p.dim === on) return;
+    if (now - (p.lastDimAt ?? -Infinity) < DIM_INTERVAL_MS) return;
+    p.lastDimAt = now;
+    p.dim = on ? true : undefined;
+    this.save(p);
+    this.broadcastMap(mapOfPeer(p), encodeEvent({ t: "dim", sid: p.sid, on }), p.sid);
+  }
+
+  /**
+   * 12/5 대신 맞음 신고: 던진 사람(p) 화면에서 p의 공이 화면 꺼진 sid의 몸에 닿았다. onSnowHit과 같은 검증 (같은 맵, 최근 던지기, 아직 안 맞음,
+   * 맞은 사람 서버 위치가 날아간 길 근처, 실내 아님, 간격) + 맞은 사람이 정말 화면 꺼짐(dim)일 때만 — 화면 켜진 사람은 지금처럼 본인 화면이 판정한다.
+   * 던진 사람은 번호를 모르니 아직 안 맞은 최근 던지기 중 그 사람 근처를 지난 가장 오래된 것으로 친다. 받으면 같은 맵 모두에게 snowHit (본인 신고와 똑같이)
+   */
+  private onSnowHitFor(p: Peer<C>, sid: number, h: number | undefined, now: number): void {
+    const map = mapOfPeer(p);
+    if (this.cfg.room || p.away || sid === p.sid || !snowFightMap(map)) return;
+    if (now - (p.lastSnowHitForAt ?? -Infinity) < SNOWBALL_HIT_INTERVAL_MS) return;
+    const q = this.peers.get(sid);
+    if (!q || !q.dim || q.away || mapOfPeer(q) !== map || q.state === STATE.dive) return;
+    const th = p.throws?.find((x) => !x.hit && x.map === map && now - x.at <= SNOWBALL_HIT_WINDOW_MS && snowSegDist(q.x, q.y, x.x, x.y, x.tx, x.ty) <= SNOWBALL_HIT_SLACK);
+    if (!th) return;
+    p.lastSnowHitForAt = now;
+    th.hit = true;
+    this.broadcastMap(map, encodeEvent({ t: "snowHit", sid: q.sid, by: p.sid, n: th.n, ...(h !== undefined ? { h } : {}) }));
   }
 
   /** 11/17 캠핑장에 들어왔다: 지금 서 있는 눈사람과 11/18 쌓는 중인 덩이 (+ 11/26 누가 켜고 끈 아궁이 불) */
@@ -2810,6 +2852,7 @@ export class ChannelCore<C extends object> {
       ...(p.ride ? { ride: true as const } : {}),
       ...(p.rod ? { rod: true as const } : {}),
       ...(p.away ? { away: true as const } : {}),
+      ...(p.dim ? { dim: true as const } : {}),
       ...(p.bbq ? { bbq: p.bbq } : {}),
       ...(p.spd ? { spd: p.spd } : {}),
       ...(p.drunk ? { drunk: p.drunk } : {}),
@@ -2828,7 +2871,7 @@ export class ChannelCore<C extends object> {
     const ride = r.ride === true && !seatId && ridePetOfLook(look) ? { ride: true as const } : {};
     // 배 위 낚싯대는 조각배 자리에 앉아 있을 때만 이어 간다
     const rod = r.rod === true && seatId && boatSeatById(seatId) ? { rod: true as const } : {};
-    return { sid, visitorId, name, color, x, y, state, dir, seatId, look, body: r.body ?? "hood", ...(hasDye(r.dye) ? { dye: r.dye } : {}), ...mood, ...ride, ...rod, ...(r.away === true ? { away: true as const } : {}), ...(r.away === true && isAwayPlace(r.place) ? { place: r.place } : {}), ...(r.away === true && r.place === "house" && typeof r.house === "string" ? { house: r.house } : {}), ...(r.staff === true ? { staff: true as const } : {}), ...(isDexBadge(r.dex) ? { dex: r.dex } : {}), ...(isChampValue(r.champ) ? { champ: r.champ } : {}), ...(r.mgr === true ? { mgr: true as const } : {}), ...(isSproutUntil(r.nb) ? { nb: r.nb } : {}), joinedAt: r.joinedAt ?? 0, ...(isAwayMap(r.map) ? { map: r.map } : {}), ...(r.camp === true ? { camp: true as const } : {}), ...(r.sea === true ? { sea: true as const } : {}), ...(isBbqEffect(r.bbq) ? { bbq: { i: r.bbq.i, u: r.bbq.u } } : {}), ...(isBbqEffect(r.spd) ? { spd: { i: r.spd.i, u: r.spd.u } } : {}), ...(isDrunkState(r.drunk) ? { drunk: { lv: r.drunk.lv, at: r.drunk.at } } : {}), ...snowOfRecord(r), ...(r.rf === true ? { rf: true as const } : {}), ...ckOfRecord(r) };
+    return { sid, visitorId, name, color, x, y, state, dir, seatId, look, body: r.body ?? "hood", ...(hasDye(r.dye) ? { dye: r.dye } : {}), ...mood, ...ride, ...rod, ...(r.away === true ? { away: true as const } : {}), ...(r.away === true && isAwayPlace(r.place) ? { place: r.place } : {}), ...(r.away === true && r.place === "house" && typeof r.house === "string" ? { house: r.house } : {}), ...(r.dim === true ? { dim: true as const } : {}), ...(r.staff === true ? { staff: true as const } : {}), ...(isDexBadge(r.dex) ? { dex: r.dex } : {}), ...(isChampValue(r.champ) ? { champ: r.champ } : {}), ...(r.mgr === true ? { mgr: true as const } : {}), ...(isSproutUntil(r.nb) ? { nb: r.nb } : {}), joinedAt: r.joinedAt ?? 0, ...(isAwayMap(r.map) ? { map: r.map } : {}), ...(r.camp === true ? { camp: true as const } : {}), ...(r.sea === true ? { sea: true as const } : {}), ...(isBbqEffect(r.bbq) ? { bbq: { i: r.bbq.i, u: r.bbq.u } } : {}), ...(isBbqEffect(r.spd) ? { spd: { i: r.spd.i, u: r.spd.u } } : {}), ...(isDrunkState(r.drunk) ? { drunk: { lv: r.drunk.lv, at: r.drunk.at } } : {}), ...snowOfRecord(r), ...(r.rf === true ? { rf: true as const } : {}), ...ckOfRecord(r) };
   }
 }
 

@@ -1,0 +1,937 @@
+/* 12/5 해구의 결재권자 오버레이 (시안 boss.mp4 · boss_phone.mp4 — 짙은 판 + 금빛 글자, 회장님 독대·심해 오버레이와 같은 글꼴) */
+
+/* ── PC 왼쪽 위: 남은 시간 · 내 피해량 + 피해 구간 상자 ── */
+.left {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 10px);
+  left: calc(var(--safe-left, 0px) + 12px);
+  width: 304px;
+  display: grid;
+  gap: 6px;
+}
+.clockBox {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 10px 7px;
+  background: rgba(12, 10, 18, 0.86);
+  box-shadow:
+    0 0 0 2px #141218,
+    inset 0 0 0 1px #5a4a30;
+}
+.clockBox p {
+  margin: 0;
+  display: grid;
+}
+.clockBox p.r {
+  text-align: right;
+}
+.clockBox span {
+  font-size: 11px;
+  color: #b8ac98;
+}
+.clock {
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.1;
+  color: #fff4dc;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 2px 2px 0 #141218;
+}
+.dmg {
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 1.15;
+  color: #ffd25a;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 2px 2px 0 #3a2008;
+}
+
+/* 피해 구간 상자 띠 */
+.boxes {
+  padding: 5px 10px 6px;
+  background: rgba(12, 10, 18, 0.82);
+  box-shadow:
+    0 0 0 2px #141218,
+    inset 0 0 0 1px #4a3e2a;
+}
+.bk {
+  margin: 0 0 3px;
+  font-size: 10px;
+  color: #a89c86;
+}
+.track {
+  position: relative;
+  height: 5px;
+  margin: 18px 4px 40px;
+  background: #2a2630;
+  box-shadow: 0 0 0 1px #141218;
+}
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #c89a3a, #ffd25a);
+  transition: width 0.2s;
+}
+.mark {
+  position: absolute;
+  top: -16px;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  opacity: 0.55;
+}
+.mark.markOn {
+  opacity: 1;
+}
+.mark small {
+  margin-top: 8px;
+  font-size: 9px;
+  letter-spacing: -0.5px;
+  color: #e8dcc0;
+  white-space: nowrap;
+}
+.mark em {
+  font-style: normal;
+  font-size: 9px;
+  line-height: 1.2;
+  color: #b8ac98;
+  white-space: nowrap;
+}
+.markOn em {
+  color: #ffe08a;
+}
+.chest {
+  display: block;
+  width: 12px;
+  height: 9px;
+  background: linear-gradient(#7a5a30 0 3px, #5a3e1e 3px);
+  box-shadow:
+    0 0 0 1px #141218,
+    inset 0 -1px 0 #3a2410;
+  position: relative;
+}
+.chest::after {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 3px;
+  width: 2px;
+  height: 2px;
+  background: #c8b890;
+}
+.chestOn {
+  background: linear-gradient(#ffd25a 0 3px, #c8942e 3px);
+  box-shadow:
+    0 0 0 1px #141218,
+    0 0 8px 2px rgba(255, 210, 90, 0.7);
+  animation: chestPop 0.5s ease;
+}
+@keyframes chestPop {
+  40% {
+    transform: scale(1.6);
+  }
+}
+
+/* ── 위 가운데: 보스 체력 막대 ── */
+.bossBar {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(600px, calc(100vw / var(--uz, 1) - 690px));
+  min-width: 260px;
+  padding: 6px 10px 9px;
+  background: rgba(12, 10, 18, 0.86);
+  box-shadow:
+    0 0 0 2px #141218,
+    inset 0 0 0 1px #5a4a30;
+}
+.bossBar.rage {
+  box-shadow:
+    0 0 0 2px #141218,
+    inset 0 0 0 1px #c83a2a,
+    0 0 18px rgba(255, 60, 30, 0.35);
+}
+.bossHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 5px;
+  font-size: 12px;
+}
+.bossHead > b {
+  font-weight: 400;
+  font-size: 13px;
+  color: #ffd8a0;
+}
+.badge {
+  padding: 1px 6px;
+  font-size: 10px;
+  color: #c8ffd8;
+  background: #1e4a30;
+  box-shadow: inset 0 0 0 1px #3a9a5a;
+}
+.badgePr {
+  color: #c8f4ff;
+  background: #1a3a4a;
+  box-shadow: inset 0 0 0 1px #3ab8c8;
+}
+.phase {
+  margin-left: auto;
+  color: #9ae8a8;
+  white-space: nowrap;
+}
+.phase b {
+  font-weight: 400;
+  color: #fff4dc;
+  font-variant-numeric: tabular-nums;
+}
+.rageText {
+  color: #ff8a6a;
+}
+.ot {
+  font-style: normal;
+  color: #ffd25a;
+}
+.pause {
+  pointer-events: auto;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  color: #d8d0c0;
+  background: #24202c;
+  border: 0;
+  box-shadow:
+    0 0 0 1px #141218,
+    inset 0 0 0 1px #5a4a30;
+  cursor: pointer;
+}
+.pause:hover {
+  color: #fff4dc;
+  background: #2e2838;
+}
+.hpTrack {
+  position: relative;
+  height: 9px;
+  background: #2a1218;
+  box-shadow: 0 0 0 1px #141218;
+}
+.hpFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(#ff6a5a 0 3px, #d8302a 3px);
+  transition: width 0.15s;
+}
+.rage .hpFill {
+  animation: hpPulse 0.6s steps(2) infinite;
+}
+@keyframes hpPulse {
+  50% {
+    filter: brightness(1.35);
+  }
+}
+.tick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: #fff4dc;
+  opacity: 0.8;
+}
+
+.rankHead {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 4px;
+  font-size: 11px;
+}
+.rankHead b {
+  font-weight: 400;
+  color: #ffd8a0;
+}
+.rankHead span {
+  color: #9a907e;
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 1px;
+}
+.rows li {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  font-size: 12px;
+  color: #d8d0c0;
+}
+.rows li b {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.rn {
+  color: #8a8478;
+}
+.top3 .rn {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  font-size: 10px;
+  color: #2a1a04;
+  background: #ffd25a;
+  border-radius: 50%;
+}
+.rows li:nth-child(2).top3 .rn {
+  background: #d8dce8;
+}
+.rows li:nth-child(3).top3 .rn {
+  background: #d89a5a;
+}
+.nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meRow {
+  background: rgba(255, 210, 90, 0.16);
+  box-shadow: inset 0 0 0 1px #c89a3a;
+  color: #fff4dc !important;
+}
+.meRow b {
+  color: #ffd25a;
+}
+.empty {
+  display: block !important;
+  color: #8a8478 !important;
+  font-size: 11px !important;
+}
+
+/* ── 알림 ── */
+.boxToast {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 176px);
+  left: calc(var(--safe-left, 0px) + 12px);
+  margin: 0;
+  padding: 7px 14px;
+  font-size: 14px;
+  color: #ffe08a;
+  background: rgba(30, 22, 8, 0.92);
+  box-shadow:
+    0 0 0 2px #141218,
+    inset 0 0 0 2px #c89a3a;
+  animation: toastIn 2.6s ease forwards;
+}
+@keyframes toastIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  10%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.press {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 220px);
+  left: calc(var(--safe-left, 0px) + 40px);
+  margin: 0;
+  padding: 5px 12px;
+  display: grid;
+  text-align: center;
+  background: rgba(6, 18, 40, 0.9);
+  box-shadow:
+    0 0 0 2px #141218,
+    inset 0 0 0 1px #4ab0ff;
+  animation: pressBlink 0.8s steps(2) infinite;
+}
+.press b {
+  font-weight: 400;
+  font-size: 14px;
+  color: #8ad8ff;
+}
+.press small {
+  font-size: 10px;
+  color: #b8d8f0;
+}
+@keyframes pressBlink {
+  50% {
+    box-shadow:
+      0 0 0 2px #141218,
+      inset 0 0 0 1px #8ad8ff,
+      0 0 14px rgba(80, 170, 255, 0.5);
+  }
+}
+.pulled {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom, 0px) + 150px);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: #ffe08a;
+  background: rgba(40, 26, 6, 0.88);
+  box-shadow:
+    0 0 0 2px #141218,
+    inset 0 0 0 1px #c89a3a;
+}
+/* 인사 발령문 (왼쪽 — 시안처럼 흰 종이 + 빨간 도장) */
+.order {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 210px);
+  left: calc(var(--safe-left, 0px) + 36px);
+  width: 120px;
+  padding: 8px 8px 10px;
+  text-align: center;
+  color: #2a1a10;
+  background: #f4f0e4;
+  box-shadow:
+    0 0 0 2px #141218,
+    3px 4px 0 2px rgba(0, 0, 0, 0.4);
+  animation: orderIn 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.order p {
+  margin: 0;
+  font-size: 12px;
+}
+.order b {
+  font-weight: 400;
+  color: #c81e1e;
+}
+.orderH {
+  margin-bottom: 4px !important;
+  font-size: 13px !important;
+  letter-spacing: 0.15em;
+}
+.orderSeal {
+  position: absolute;
+  right: 4px;
+  bottom: -6px;
+  width: 22px;
+  height: 22px;
+  font-style: normal;
+  font-size: 8px;
+  line-height: 22px;
+  color: #e02020;
+  border: 2px solid #e02020;
+  border-radius: 50%;
+  transform: rotate(-12deg);
+  background: rgba(244, 240, 228, 0.8);
+}
+@keyframes orderIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) rotate(-4deg);
+  }
+}
+.caption {
+  /* 위치는 판이 알려 준 보스 아래 · 내 캐릭터 위 (style top) — 회장님 판 폰·가로 화면 자리(bottom·left)는 쓰지 않는다 */
+  bottom: auto !important;
+  left: 50% !important;
+  width: min(380px, calc(100vw / var(--uz, 1) - 32px)) !important;
+  animation-duration: 3s !important;
+}
+/* 야근 모드 (시안: 누런 형광등 빛 + 금빛 띠) */
+.otTint {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 35%, rgba(255, 190, 90, 0.16), rgba(160, 90, 20, 0.26));
+  mix-blend-mode: screen;
+  animation: otFlicker 3.2s steps(1) infinite;
+}
+@keyframes otFlicker {
+  0%,
+  46%,
+  52%,
+  100% {
+    opacity: 1;
+  }
+  48% {
+    opacity: 0.6;
+  }
+}
+.otBand {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  transform: translate(-50%, -50%);
+  width: min(580px, calc(100vw / var(--uz, 1) - 32px));
+  padding: 10px 14px 12px;
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  background: rgba(36, 22, 6, 0.94);
+  box-shadow:
+    0 0 0 2px #141218,
+    inset 0 0 0 2px #e8b030,
+    0 0 26px rgba(255, 190, 60, 0.45);
+  animation: otIn 2.6s ease forwards;
+}
+@keyframes otIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.3);
+  }
+  10%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+.otBand small {
+  font-size: 13px;
+  color: #f2e2c0;
+}
+.otBand b {
+  font-weight: 400;
+  font-size: clamp(22px, 5vw / var(--uz, 1), 34px);
+  color: #ffc83a;
+  text-shadow: 2px 2px 0 #3a2008;
+}
+.over {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 40%;
+  margin: 0;
+  text-align: center;
+  font-size: clamp(40px, 9vw / var(--uz, 1), 72px);
+  color: #ffe08a;
+  text-shadow:
+    4px 4px 0 #141218,
+    -2px -2px 0 #141218,
+    0 0 24px rgba(255, 200, 90, 0.6);
+  animation: overIn 0.5s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+@keyframes overIn {
+  from {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+/* ── 폰 (위 한 판 · 구간 상자 띠 · 순위 칩) ── */
+.phTop {
+  position: absolute;
+  top: calc(var(--safe-top, 0px) + 6px);
+  left: calc(var(--safe-left, 0px) + 6px);
+  right: calc(var(--safe-right, 0px) + 6px);
+  display: grid;
+  gap: 4px;
+}
+.bossBarPh {
+  position: static;
+  transform: none;
+  width: auto;
+  min-width: 0;
+  padding: 5px 8px 6px;
+}
+.bossBarPh .bossHead {
+  gap: 6px;
+  font-size: 11px;
+}
+.bossBarPh .bossHead > b {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.bossBarPh .badge {
+  white-space: nowrap;
+  padding: 1px 4px;
+}
+.bossBarPh .phase {
+  font-size: 10px;
+}
+.phRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 5px 0 0;
+  font-size: 11px;
+  color: #b8ac98;
+}
+.phRow .clock {
+  font-size: 20px;
+}
+.phRow .dmg {
+  font-size: 20px;
+}
+.boxesPh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+}
+.boxesPh .track {
+  flex: 1;
+  margin: 2px 4px;
+}
+.boxesPh .mark {
+  top: -5px;
+}
+.boxesPh .mark small {
+  margin-top: 2px;
+  font-size: 9px;
+}
+.bkPh {
+  font-size: 10px;
+  color: #a89c86;
+  white-space: nowrap;
+}
+
+/* ── 결과 창 ── */
+
+.rTitle {
+  margin: 0;
+  font-size: 16px;
+  color: #ffd8a0;
+}
+.rSub {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: #a89c86;
+}
+.rBig {
+  margin: 4px 0 8px;
+  font-size: clamp(34px, 9vw / var(--uz, 1), 50px);
+  line-height: 1.1;
+  color: #ffd25a;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    3px 3px 0 #3a2008,
+    0 0 18px rgba(255, 200, 90, 0.45);
+}
+.rBand {
+  margin: 0 0 8px;
+  padding: 5px 8px;
+  font-size: 13px;
+  color: #fff4dc;
+  background: #3a2a0e;
+  box-shadow: inset 0 0 0 1px #c89a3a;
+}
+.rBand b {
+  font-weight: 400;
+  color: #ffd25a;
+}
+.rBand em {
+  font-style: normal;
+  color: #8aff9a;
+}
+.rBand small {
+  color: #b8ac98;
+}
+.rk {
+  margin: 6px 0 4px;
+  font-size: 11px;
+  color: #a89c86;
+  text-align: left;
+}
+.rRows {
+  margin-bottom: 8px;
+  text-align: left;
+}
+.rLoot {
+  margin: 4px 0;
+  font-size: 12px;
+  color: #ffe08a;
+}
+.rMeta {
+  margin: 0 0 6px;
+  font-size: 11px;
+  color: #b8ac98;
+}
+.pay {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.payBox {
+  display: grid;
+  gap: 2px;
+  padding: 5px 4px;
+  background: #24202c;
+  box-shadow: inset 0 0 0 1px #4a3e2a;
+}
+.payBox b {
+  font-weight: 400;
+  font-size: 12px;
+  color: #ffd8a0;
+}
+.payBox small {
+  font-size: 10px;
+  color: #b8ac98;
+}
+.payMe {
+  background: #3a2a0e;
+  box-shadow: inset 0 0 0 2px #ffd25a;
+}
+
+/* 폰: 상자 알림은 스킬 칸 위 가운데 (보스 얼굴을 가리지 않게) · 수압·발령문은 왼쪽 가운데 */
+.boxToastPh {
+  top: auto;
+  left: 50%;
+  bottom: calc(var(--safe-bottom, 0px) + 236px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 13px;
+  animation-name: toastInPh;
+}
+@keyframes toastInPh {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  10%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, 0);
+  }
+}
+.pressPh,
+.orderPh {
+  top: 46%;
+  left: calc(var(--safe-left, 0px) + 8px);
+}
+.orderPh {
+  top: 40%;
+  width: 104px;
+}
+
+/* 좁은 화면 결과 창: 1~3위 보상은 줄로 (시안 폰) */
+@media (max-width: 560px) {
+  .pay {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+  .payBox {
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    gap: 8px;
+    padding: 4px 8px;
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chestOn,
+  .boxToast,
+  .order,
+  .over,
+  .rage .hpFill,
+  .otTint,
+  .otBand,
+  .press {
+    animation: none;
+  }
+}
+
+/* ── 12/5 운영자 「모든 사냥터 UI는 기존과 같게」: 일반 사냥 HUD는 그대로, 덧붙이는 칸만 (같은 판 모양 — var(--panel) · var(--px-border) · 12px) ── */
+/* PC: 오른쪽 빈 자리 (위 키 안내·멈춤 단추와 발동 알림 자리를 비우고, 오른쪽 아래 단축 칸 바로 위) — 12/6 2차부터 인사 발령문·수압·회의 끌림만 */
+.side {
+  position: absolute;
+  right: calc(var(--safe-right, 0px) + 12px);
+  bottom: calc(var(--safe-bottom, 0px) + 96px);
+  width: 248px;
+  display: grid;
+  gap: 10px;
+}
+/* 순위 칸 이름 옆 작은 캐릭터 그림 (시안 — 머리만 보이게 위쪽을 잘라 보인다) */
+.face {
+  display: inline-block;
+  width: 16px;
+  height: 14px;
+  margin-right: 5px;
+  overflow: hidden;
+  vertical-align: -3px;
+}
+.face img {
+  display: block;
+  margin: -8px 0 0 -2px;
+}
+/* 낮은 가로 화면: 「처음 보는 기술」을 작은 한 줄로 왼쪽 가운데 (단축 칸·체력 막대를 가리지 않게) */
+.capSide {
+  left: var(--cap-left, calc(var(--safe-left, 0px) + 8px)) !important;
+  width: min(300px, 38vw) !important;
+  padding: 5px 8px !important;
+  gap: 1px !important;
+  text-align: left !important;
+  --tx: 0 !important;
+  transform: none !important;
+}
+.capSide b {
+  font-size: 13px !important;
+}
+.capSide span {
+  font-size: 10px !important;
+}
+/* 낮은 가로 화면: 야근 모드 띠를 작게 (보스·덧붙인 칸을 오래 가리지 않게) */
+@media (max-height: 520px) {
+  .otBand {
+    width: min(360px, 60vw);
+    padding: 5px 10px 6px;
+  }
+  .otBand b {
+    font-size: 18px;
+  }
+  .otBand small {
+    font-size: 11px;
+  }
+}
+
+/* 12/6 잠깐 뜨는 알림 한 줄 띠 (보스 체력 막대 바로 아래 · 한 번에 하나) — 큰 가운데 상자 대신 */
+.strip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(560px, calc(100vw / var(--uz, 1) - 24px));
+  margin: 0;
+  padding: 4px 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+  background: var(--panel);
+  box-shadow:
+    var(--px-border),
+    inset 0 0 0 1px #c89a3a;
+  animation: stripIn 0.25s ease;
+}
+.strip b {
+  font-weight: 400;
+  font-size: 15px;
+  color: #ffd25a;
+}
+.strip small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  color: #d8d0c0;
+}
+.stripRed {
+  box-shadow:
+    var(--px-border),
+    inset 0 0 0 1px #ff5a3c;
+}
+.stripRed b {
+  color: #ff9a7a;
+}
+.stripPh {
+  padding: 2px 8px;
+  gap: 6px;
+}
+.stripPh b {
+  font-size: 12px;
+}
+.stripPh small {
+  font-size: 10px;
+}
+@keyframes stripIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+}
+/* PC: 인사 발령문·수압·회의 끌림은 오른쪽 묶음 안 (위로 쌓인다) */
+.side .order,
+.side .press,
+.side .pulled {
+  position: static;
+  transform: none;
+  justify-self: stretch;
+  width: auto;
+}
+.overPh {
+  font-size: 30px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .strip {
+    animation: none;
+  }
+}
+
+/* ── 12/6 운영자 2차: 피해 계기판 (회장님 독대 계기판 .meter 그대로) — 왼쪽 위 사냥 HUD 칸(RunHud panelExtra) 안, HP·SP 막대 바로 밑 (심해 잠수 줄과 같은 자리) ── */
+.sideMeter {
+  margin: 2px 0;
+}
+/* 회장님 계기판은 위 가운데에 떠 있다 → 이 칸 안에 그대로 앉힌다 (폰·낮은 화면 규칙보다 앞서게 두 번 적는다) */
+.meterIn.meterIn {
+  position: static;
+  top: auto;
+  left: auto;
+  right: auto;
+  transform: none;
+  width: auto;
+  max-width: none;
+  padding: 6px 8px 7px;
+}
+.tRage b {
+  color: #ff6a50;
+}
+.meterIn .boxes {
+  margin: 6px 0 0;
+  padding: 5px 0 0;
+  background: none;
+  box-shadow: none;
+  border-top: 1px solid rgba(255, 210, 120, 0.22);
+}
+.race {
+  margin: 5px 0 0;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 210, 120, 0.22);
+  text-align: left;
+}
+.race .rankHead {
+  margin-bottom: 2px;
+  font-size: 10px;
+}
+.race .rankHead span {
+  color: #c8b890;
+}
+.race .rows li {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 5px;
+  padding: 2px 5px;
+  font-size: 11px;
+}
+.race .empty {
+  padding: 2px 5px;
+}
+
+/* 폰: 심해 잠수·산호 미로 칩 자리 (coral.module.css .phWrap — 멈춤 단추 밑 오른쪽) — 회장님 독대 폰 「이번 판」 숫자 (PhoneHud .phDmg) */
+.sideChip {
+  --ol: #0a0810;
+}
+.chipDmg b {
+  font-size: 19px;
+}
+.chipSheet.chipSheet {
+  max-height: calc(100dvh / var(--uz, 1) - 110px);
+}
+.chipSheet .boxes {
+  padding: 4px 0;
+  background: none;
+  box-shadow: none;
+}
+.chipSheet .race {
+  margin: 0;
+}

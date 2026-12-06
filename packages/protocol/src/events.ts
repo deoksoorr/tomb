@@ -121,6 +121,16 @@ export type C2S =
   /** 내 화면에서 by가 던진 n번 눈에 맞았다 (판정은 맞은 사람 화면). h = 맞은 높이(발에서, 머리·몸). 서버가 확인해 같은 맵 모두에게 snowHit */
   | { t: "snowHit"; by: Sid; n: number; h?: number }
   /**
+   * 12/5 내 화면이 꺼졌다·켜졌다 (탭 숨김·창 내림·폰 화면 끔·휴식 — 게임 루프가 멈춰 내 화면이 맞음을 판정하지 못한다).
+   * 서버가 같은 맵 다른 사람에게 dim (늦게 온 사람은 PeerInfo.dim). 옛 서버는 모르는 t라 버린다
+   */
+  | { t: "dim"; on: boolean }
+  /**
+   * 12/5 내 공이 화면 꺼진 sid의 몸에 닿았다 (던진 사람 화면이 대신 판정). 번호는 서버가 내 최근 던지기에서 찾는다
+   * (던진 사람은 번호를 모른다). 서버가 onSnowHit과 같은 검증 + sid가 정말 화면 꺼짐인지 보고 같은 맵 모두에게 snowHit
+   */
+  | { t: "snowHitFor"; sid: Sid; h?: number }
+  /**
    * 11/13 함께 사냥: 내 공격·스킬 동작 (사냥터 방 전용, 보여 주기만 — 판정·몬스터는 각자). 서버는 HUNT_ACT_INTERVAL_MS 간격으로
    * 같은 사냥터 방의 다른 사람에게만 중계하고 저장하지 않는다. 옛 서버는 모르는 t라 버린다
    */
@@ -302,6 +312,8 @@ export type S2C =
   | { t: "snowball"; sid: Sid; n: number; x: number; y: number; tx: number; ty: number }
   /** sid가 by의 n번 눈에 맞았다 (맞은 사람·던진 사람 포함 모두). h = 맞은 높이 (그 자리에 퍽, 없으면 얼굴) */
   | { t: "snowHit"; sid: Sid; by: Sid; n: number; h?: number }
+  /** 12/5 sid의 화면이 꺼졌다·켜졌다 (보낸 사람 빼고 같은 맵). 꺼진 사람은 던진 사람 화면이 대신 맞음을 판정한다 (snowHitFor) */
+  | { t: "dim"; sid: Sid; on: boolean }
   // ── 11/20 운영자 순간이동 (staffTp.ts. 옛 클라이언트는 모르는 t라 버린다) ──
   /** sid가 순간이동으로 (x,y)에서 사라졌다(out)·나타났다(in) → 그 자리에 반짝임 (같은 맵, 움직인 사람 빼고) */
   | { t: "tpFx"; sid: Sid; x: number; y: number; k: "out" | "in" }
@@ -552,6 +564,11 @@ export function parseC2S(text: string): C2S | null {
     case "snowHit":
       if (!(Number.isInteger(m.by) && (m.by as number) >= 0 && Number.isInteger(m.n) && (m.n as number) > 0 && (m.n as number) < 2 ** 31)) return null;
       return { t: "snowHit", by: m.by as Sid, n: m.n as number, ...(isNum(m.h) ? { h: Math.max(0, Math.min(SNOWBALL_HIT_H_MAX, Math.round(m.h))) } : {}) };
+    case "dim":
+      return typeof m.on === "boolean" ? { t: "dim", on: m.on } : null;
+    case "snowHitFor":
+      if (!(Number.isInteger(m.sid) && (m.sid as number) >= 0 && (m.sid as number) < 2 ** 31)) return null;
+      return { t: "snowHitFor", sid: m.sid as Sid, ...(isNum(m.h) ? { h: Math.max(0, Math.min(SNOWBALL_HIT_H_MAX, Math.round(m.h))) } : {}) };
     case "arJoin":
       if (!isArenaMode(m.mode)) return null;
       // 팀 고르기는 2대2만 (1대1에 온 tm은 버린다). 0·1이 아닌 값은 틀린 메시지

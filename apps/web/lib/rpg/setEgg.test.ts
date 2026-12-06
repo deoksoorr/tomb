@@ -4,7 +4,7 @@ import { newCharacter, normalize } from "./character";
 import { maxDealPerSec } from "./dealCap";
 import { derive } from "./formulas";
 import { EGG_SHOW_MS, eggProc } from "./procs";
-import { activeSets, discoverEgg, eggKnown, encodeSg, SG_EGG, SG_EGG_ALL, SG_EGG_BIT, SG_EGG_FX, SG_PIECES, SG_SET_INFO, SG_SETS, sgCombat, sgCombatPower, type SgSet } from "./setGear";
+import { activeSets, discoverEgg, eggKnown, encodeSg, SG_EGG, SG_EGG_ALL, SG_EGG_BIT, SG_EGG_FX, SG_PIECES, SG_SET_INFO, SG_SETS, SG_TOWER_SETS, sgCombat, sgCombatPower, type SgSet } from "./setGear";
 import type { CharacterState } from "./types";
 
 // 11/19 숨겨진 5세트 효과 (lib/rpg/setGear SG_EGG): 다섯 부위 판정 · 발견 비트 저장(옛 데이터 안전) · 성능 몫(아주 작게, 서버 상한에 포함) · 알림
@@ -18,7 +18,9 @@ function wear(set: SgSet, pieces: (number | null)[] = [0, 1, 2, 3, 4]): Record<G
 describe("5세트 판정", () => {
   it("같은 세트 다섯 부위를 다 끼면 five, 넷이면 아니다. 장신구 두 칸에 같은 장신구면 네 부위", () => {
     expect(SG_PIECES).toHaveLength(5);
-    for (const set of SG_SETS) {
+    // 12/5 심해 출장 패키지(deep)는 숨겨진 5세트 효과가 없다 (심해 구역 효과 — lib/deep/diveGear)
+    expect(activeSets(wear("deep")).five).toEqual([]);
+    for (const set of SG_TOWER_SETS) {
       expect(activeSets(wear(set)).five).toEqual([set]);
       expect(activeSets(wear(set)).four).toEqual([set]);
       expect(activeSets(wear(set, [0, 1, 2, 3, null])).five).toEqual([]);
@@ -34,7 +36,9 @@ describe("5세트 판정", () => {
 
 describe("숨김·공개 저장 (캐릭터 sgEgg 비트)", () => {
   it("발견은 지금 그 세트 다섯 부위를 다 꼈을 때만 켜지고, 다른 비트는 지킨다", () => {
-    expect(SG_SETS.map((s) => SG_EGG_BIT[s])).toEqual([1, 2, 4, 8]);
+    expect(SG_SETS.map((s) => SG_EGG_BIT[s])).toEqual([1, 2, 4, 8, 0]);
+    expect(discoverEgg(0, "deep", wear("deep"))).toBe(0);
+    expect(eggKnown(0xff, "deep")).toBe(false);
     expect(discoverEgg(0, "overtime", wear("overtime"))).toBe(1);
     expect(discoverEgg(8, "approval", wear("approval"))).toBe(10);
     // 안 낀 세트·네 부위는 그대로
@@ -60,7 +64,7 @@ describe("숨김·공개 저장 (캐릭터 sgEgg 비트)", () => {
 
 describe("효과 수치 (성능은 아주 작게, 서버 상한에 포함)", () => {
   it("이름·설명·알림이 세트마다 있고, 숫자는 작다", () => {
-    for (const set of SG_SETS) {
+    for (const set of SG_TOWER_SETS) {
       expect(SG_EGG[set].name.length).toBeGreaterThan(1);
       expect(SG_EGG[set].desc.length).toBeGreaterThan(10);
       const p = eggProc(set, { shape: "sg:000", main: 0, accent: 0 });
@@ -68,7 +72,7 @@ describe("효과 수치 (성능은 아주 작게, 서버 상한에 포함)", () 
       expect(p.line).toContain(SG_EGG[set].name);
       expect(p.left).toContain(SG_SET_INFO[set].name);
     }
-    expect(Object.values(SG_EGG).map((x) => x.name)).toEqual(["칼퇴 본능", "도장 쾅", "회의가 길어진다", "마일리지 적립"]);
+    expect(SG_TOWER_SETS.map((s) => SG_EGG[s].name)).toEqual(["칼퇴 본능", "도장 쾅", "회의가 길어진다", "마일리지 적립"]);
     expect(SG_EGG_FX.leaveMs).toBe(10_000);
     expect(SG_EGG_FX.leaveMove).toBeLessThanOrEqual(0.2);
     expect(SG_EGG_FX.stampFreezeMs).toBeLessThanOrEqual(300);

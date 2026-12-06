@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { CHAMP_BOARDS, CHAMP_TITLE, champBoards, isChampBits, titleOfLook } from "@tomb/protocol";
+import { CHAMP_BOARDS, CHAMP_TITLE, champBadgeText, champBoards, isChampBits, titleOfLook } from "@tomb/protocol";
 import { api } from "@/lib/api";
 import { CHAMP_MULTI_SPEED, champBoardPerkTags, champUntilText } from "@/lib/champPerks";
 import { chairPerkTags, chairPerkUntil, type ChairPerk } from "@/lib/chairPerks";
@@ -74,12 +74,8 @@ export default function PerksSection({ me }: { me: Me }) {
   // 1위 혜택이 끝나는 때 (레이스는 서버가 알려 준 자격 끝, 받기 전에는 이번 주 마감 · 독대는 이번 독대 주 정산)
   const raceEnd = boards.length ? champUntilText(champUntil || nextWeekStartMs(now)) : null;
   const chairEnd = chair ? champUntilText(chairPerkUntil(now)) : null;
-  const ends =
-    raceEnd && chairEnd && raceEnd !== chairEnd
-      ? [`레이스 1위 혜택은 ${raceEnd}까지예요.`, `독대 1위 혜택은 ${chairEnd}까지예요.`]
-      : raceEnd || chairEnd
-        ? [`1위 혜택은 ${raceEnd ?? chairEnd}까지예요.`]
-        : [];
+  // 12/5 레이스 1위 끝나는 때는 맨 위 자격 줄에 (가방 [레이스 보상] 칸을 없애며 옮겨 왔다) — 아래 줄은 독대만
+  const ends = chairEnd ? [`${raceEnd ? "독대 " : ""}1위 혜택은 ${chairEnd}까지예요.`] : [];
 
   // 실제로 겹칠 때만 규칙 한 줄 (할인은 pickDiscount로 가장 큰 하나, 사냥왕·독대 헬 1위 경험치는 큰 쪽 하나)
   const tp = titlePerk(titleId);
@@ -102,6 +98,13 @@ export default function PerksSection({ me }: { me: Me }) {
     );
   return (
     <section className={styles.perks} aria-label="혜택" data-testid="my-perks">
+      {/* 12/5 지금 레이스 1위 자격 한 줄 (이름표 배지 · 끝나는 때) — 예전 가방 [레이스 보상] 칸 맨 위에 있던 것 */}
+      {raceEnd && (
+        <p className={styles.champLine} data-testid="my-champ">
+          <span className={styles.champBadge}>♛ {champBadgeText(bits)}</span>
+          <span>이름표 배지 · {raceEnd}까지</span>
+        </p>
+      )}
       <ul className={styles.perkList}>
         {rows.map((r) => (
           <li key={r.key} style={{ "--tone": r.tone } as CSSProperties}>
