@@ -538,7 +538,8 @@
 }
 
 .title[data-loading] .grade,
-.title[data-loading] .plate {
+.title[data-loading] .plate,
+.title[data-loading] .name {
   opacity: 0.55;
 }
 
@@ -629,6 +630,191 @@
 
 .title[data-earned][data-grade="manager"] .how {
   color: #c8f4e6;
+}
+
+/* 11/28 비밀 수레 「밤의 셀렉트숍」 한 벌 칭호 (lib/titles TITLE_STYLE — 머리 위 TitleView와 같은 모양, 게임에서 가장 화려하게).
+   12/7 칭호 v2 뒤에도 판 그림 대신 이 카드 그대로 (12/5 배포 전 모양 — 카드 높이·줄은 v2 카드 그대로) */
+/* 「런웨이 모델」: 와인 벨벳 판 + 금 테 + 판 위·아래 전구가 차례로 켜짐 + 금속 금 이름에 흰 빛줄기 */
+.title[data-earned][data-style="runway"] {
+  background: linear-gradient(180deg, #7a1430, #2e0612);
+  box-shadow:
+    var(--px-border),
+    inset 0 0 0 1px #ffd060,
+    inset 0 0 0 3px #3a0812,
+    inset 0 0 18px rgba(255, 90, 90, 0.35);
+  position: relative;
+  overflow: hidden;
+}
+.title[data-earned][data-style="runway"]::before,
+.title[data-earned][data-style="runway"]::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  background: radial-gradient(circle, #fff6c8 0 1px, #b07818 1px 2px, transparent 2px) 0 0 / 8px 2px repeat-x;
+  animation: runwayBulbs 0.48s steps(3) infinite;
+  pointer-events: none;
+}
+.title[data-earned][data-style="runway"]::before {
+  top: 2px;
+}
+.title[data-earned][data-style="runway"]::after {
+  bottom: 2px;
+  animation-direction: reverse;
+}
+.title[data-earned][data-style="runway"] .name,
+.detailName[data-earned][data-style="runway"] {
+  background: linear-gradient(100deg, #e09a28 0%, #fff2c4 40%, #ffffff 50%, #fff2c4 60%, #e09a28 100%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mythicFlow 2.2s linear infinite;
+}
+.title[data-earned][data-style="runway"] .how,
+.title[data-earned][data-style="runway"] .grade {
+  color: #ffd6d6;
+}
+/* 이름 위로 흰 빛줄기가 흐른다 (12/5 전 신화 칭호와 같은 움직임) */
+@keyframes mythicFlow {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@keyframes runwayBulbs {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 8px 0;
+  }
+}
+/* 「파우더 데이」: 밤하늘 유리판 + 윗변 소복한 눈 + 얼음빛 이름에 흰 빛줄기 + 흩날리는 눈 */
+.title[data-earned][data-style="powder"] {
+  background:
+    radial-gradient(circle, #ffffff 0 1px, transparent 1.5px) 0 0 / 23px 19px,
+    radial-gradient(circle, #cfe8ff 0 1px, transparent 1.5px) 11px 9px / 29px 23px,
+    linear-gradient(180deg, #24487a, #0c1a38);
+  box-shadow:
+    var(--px-border),
+    inset 0 3px 0 #ffffff,
+    inset 0 4px 0 #e4f2ff,
+    inset 0 0 0 1px #9ac8f0,
+    inset 0 0 18px rgba(110, 200, 255, 0.35);
+  animation: powderSnow 4s linear infinite;
+}
+.title[data-earned][data-style="powder"] .name,
+.detailName[data-earned][data-style="powder"] {
+  background: linear-gradient(100deg, #7ad0ff 0%, #ffffff 40%, #ffffff 50%, #e8f6ff 60%, #7ad0ff 100%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mythicFlow 2.6s linear infinite;
+}
+.title[data-earned][data-style="powder"] .how,
+.title[data-earned][data-style="powder"] .grade {
+  color: #d8eeff;
+}
+@keyframes powderSnow {
+  from {
+    background-position: 0 0, 11px 9px, 0 0;
+  }
+  to {
+    background-position: 0 19px, 11px 32px, 0 0;
+  }
+}
+/* 11/29 2차 「VIP 라운지」: 블랙 플럼 옻칠판 + 금 두 겹 테 + 샴페인 금 이름에 흰 빛줄기 + 양끝 샴페인 기포 */
+.title[data-earned][data-style="lounge"] {
+  background:
+    radial-gradient(circle, #fff6d0 0 1px, transparent 1.5px) 6px 0 / 100% 13px no-repeat,
+    linear-gradient(180deg, #3a2442, #140a18);
+  box-shadow:
+    var(--px-border),
+    inset 0 0 0 1px #ffd060,
+    inset 0 0 0 3px #1a0e20,
+    inset 0 0 0 4px rgba(242, 215, 160, 0.55),
+    inset 0 0 18px rgba(255, 200, 112, 0.3);
+}
+.title[data-earned][data-style="lounge"] .name,
+.detailName[data-earned][data-style="lounge"] {
+  background: linear-gradient(100deg, #d8a448 0%, #fff4d8 40%, #ffffff 50%, #fff4d8 60%, #d8a448 100%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mythicFlow 2.2s linear infinite;
+}
+.title[data-earned][data-style="lounge"] .how,
+.title[data-earned][data-style="lounge"] .grade {
+  color: #f2dcb8;
+}
+/* 「요트 클럽 회원」: 남색 판 + 흐르는 흰 로프 테 + 흰→금 이름 + 아래 물결 */
+.title[data-earned][data-style="yacht"] {
+  background:
+    repeating-linear-gradient(90deg, #ffffff 0 4px, #c8bca0 4px 6px) 0 0 / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, #ffffff 0 4px, #c8bca0 4px 6px) 0 100% / 100% 2px no-repeat,
+    linear-gradient(180deg, #1e3a78, #0a1838);
+  box-shadow:
+    var(--px-border),
+    inset 0 0 0 1px #ffffff,
+    inset 0 -6px 10px rgba(106, 192, 255, 0.25);
+  animation: yachtRope 1.2s linear infinite;
+}
+.title[data-earned][data-style="yacht"] .name,
+.detailName[data-earned][data-style="yacht"] {
+  background: linear-gradient(100deg, #ffd060 0%, #ffffff 40%, #ffffff 50%, #ffffff 60%, #ffd060 100%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mythicFlow 2.4s linear infinite;
+}
+.title[data-earned][data-style="yacht"] .how,
+.title[data-earned][data-style="yacht"] .grade {
+  color: #cfe6ff;
+}
+@keyframes yachtRope {
+  from {
+    background-position: 0 0, 0 100%, 0 0;
+  }
+  to {
+    background-position: 6px 0, -6px 100%, 0 0;
+  }
+}
+/* 「셀렉트숍 VIP」 (네 벌): 검정 옻칠판 + 금 두 겹 테 + 뒤로 도는 금빛 햇살 + 금속 금 이름에 흰 빛줄기 — 가장 화려하게 */
+.title[data-earned][data-style="vip"] {
+  background:
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 216, 112, 0.22) 0 6deg, transparent 6deg 30deg),
+    linear-gradient(180deg, #2c2632, #08070c);
+  box-shadow:
+    var(--px-border),
+    inset 0 0 0 1px #fff6c8,
+    inset 0 0 0 2px #c88a20,
+    inset 0 0 0 4px #08070c,
+    inset 0 0 0 5px rgba(216, 160, 64, 0.7),
+    inset 0 0 22px rgba(255, 208, 96, 0.4);
+}
+.title[data-earned][data-style="vip"] .name,
+.detailName[data-earned][data-style="vip"] {
+  background: linear-gradient(100deg, #f0b030 0%, #fffbe8 40%, #ffffff 50%, #fffbe8 60%, #f0b030 100%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: mythicFlow 1.8s linear infinite;
+}
+.title[data-earned][data-style="vip"] .how,
+.title[data-earned][data-style="vip"] .grade {
+  color: #ffe8b0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .title[data-earned][data-style] .name,
+  .detailName[data-earned][data-style],
+  .title[data-earned][data-style],
+  .title[data-earned][data-style]::before,
+  .title[data-earned][data-style]::after {
+    animation: none;
+  }
 }
 
 /* 가로 폰처럼 낮은 화면: 자세히 칸이 화면 절반을 덮지 않게 위에 붙이지 않는다 (목록과 같이 스크롤) */

@@ -12,6 +12,7 @@ import {
   TITLE_GRADE_NAMES,
   TITLE_GROUP_NAMES,
   TITLE_GROUPS,
+  TITLE_STYLE,
   TITLE_SUBS,
   TITLES,
   titleDef,
@@ -41,6 +42,7 @@ import styles from "./TitlesPane.module.css";
 //  - 칭호 카드 = 머리 위와 같은 칭호 판 그림(components/account/TitlePlate) + 등급 딱지 + 한 줄(얻었으면 능력, 아니면 얻는 법) + 희귀 칭호는 「희귀 · n명」
 //  - 카드를 누르면 고르기만 하고 맨 위 자세히 칸(스크롤해도 위에 붙어 있다)에서 달고 뺀다 (11/16 그대로)
 // 12/5 운영자 전용 칭호 「서버비 내는 사람」은 없앴다 (운영자도 아무 칭호나 낀다 — 모든 칭호를 얻은 것으로 본다). 11/16 매니저만: 매니저 전용 칭호 카드 (예전 모양 그대로).
+// 12/7 셀렉트숍 한 벌 칭호 5개(lib/titles TITLE_STYLE)도 판 그림 대신 예전 특별 카드 그대로 (머리 위 TitleView와 같은 모양 — 레드카펫 마키·눈 덮인 얼음판 …).
 
 /** 매니저 전용 칭호 정의와 그 밖의 모든 칭호 */
 const MGR_DEF = titleDef(MANAGER_TITLE_ID);
@@ -58,9 +60,9 @@ const lastSeen = new Map<string, { earned: string[]; progress: Record<string, nu
 const openMemo = new Map<string, { open: string[]; own: boolean }>();
 
 const isPlateGrade = (g: TitleDef["grade"]): g is PlateGrade => g !== "manager";
-/** 칭호 → 판 그림 */
+/** 칭호 → 판 그림 (null = 판 없는 예전 모양: 매니저 · 셀렉트숍 한 벌 칭호) */
 const specOf = (t: TitleDef): PlateSpec | null => {
-  if (!isPlateGrade(t.grade)) return null;
+  if (!isPlateGrade(t.grade) || TITLE_STYLE[t.id]) return null;
   const rare = titleRare(t);
   // 12/6 칭호 모습 (lib/titleLook — 머리 위와 같은 판·글자 색·날개, 칭호 창은 멈춘 그림)
   const look = titleLook(t);
@@ -227,6 +229,7 @@ export default function TitlesPane({ me, pending, act }: { me: Me; pending: bool
         type="button"
         className={styles.title}
         data-grade={t.grade}
+        data-style={TITLE_STYLE[t.id]}
         data-earned={got || undefined}
         data-worn={on || undefined}
         data-loading={loading || undefined}
@@ -322,11 +325,11 @@ export default function TitlesPane({ me, pending, act }: { me: Me; pending: bool
         {pick ? (
           <>
             <div className={styles.detailTop}>
-              <span className={styles.detailHead} data-grade={pick.grade} data-earned={pickGot || undefined}>
+              <span className={styles.detailHead} data-grade={pick.grade} data-style={TITLE_STYLE[pick.id]} data-earned={pickGot || undefined}>
                 {pickSpec ? (
                   <TitlePlate spec={pickSpec} className={styles.plate} />
                 ) : (
-                  <b className={styles.detailName} data-grade={pick.grade} data-earned={pickGot || undefined}>
+                  <b className={styles.detailName} data-grade={pick.grade} data-style={TITLE_STYLE[pick.id]} data-earned={pickGot || undefined}>
                     「{pick.name}」
                   </b>
                 )}
