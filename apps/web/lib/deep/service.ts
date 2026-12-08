@@ -56,6 +56,8 @@ import {
   type DeepZoneId,
   type ShipResult,
 } from "./rules";
+import { blessTExp } from "../statue/service";
+import { recordDeepRun } from "./huntKills";
 
 // 12/5 달물결 심해 서비스 (API: app/api/deep/*). 판마다 저장소 왕복은 사냥 판과 같다:
 //  시작 = 캐릭터 읽기 1 + 진행 중 판 표시(startRun) + 보상 판 세기(캐릭터 저장 1)
@@ -81,7 +83,9 @@ export type DeepReward = {
   drops: Drop[];
   /** 보상 판이 아닌 판 (12/6 판 수 제한을 빼서 늘 false — 옛 화면 호환) */
   practice: boolean;
+  /** 12/7 몬스터 도감 「달물결 심해」에 처음 올린 몬스터 · 그 처음 등록 보상 (lib/deep/huntKills recordDeepRun) */
   newMobs?: string[];
+  dexReward?: import("../forage/types").DexGain;
   /** 12/5 「성과급 보관실」에서 받은 진주 (pearls 안에 들어 있다) */
   vaultPearls?: number;
   /** 12/5 동료 물고기 (산호 미로 — 판당 한 마리까지, lib/deep/coral) */
@@ -257,7 +261,8 @@ export async function finishDeep(acct: string, token: string, result: ShipResult
   const pearls = egPearls(pearls0, (await egLifeOf(acct, now)).pearl);
   // 12/6 층마다 30P + 「성과급 보관실」 상자마다 5P (보관실 수는 진주와 같은 검사 — shipVaults)
   const pointsRaw = reward ? shipPoints(floors) + shipVaults(result) * SHIP_VAULT_POINTS : 0;
-  const tExp = shipTExp(floors, reward);
+  // 12/7 동상 1위 「별빛 축복」: 초월 경험치 +10% (판 시작~끝 사이에 걸려 있었으면 — lib/statue)
+  const tExp = await blessTExp(acct, shipTExp(floors, reward), t.t, now);
   // 드롭: 깬 층마다 그 층 세기(야근 빌딩 80·90·100층) 상자의 물약·강화 재료 (세트 장비·꾸미기는 빼고).
   // 12/6 강점 정리 「유람선 = 포인트·재료」: 강화 재료는 SHIP_MAT_MUL(2)배
   const dropSeed = reward ? await dropSeedOf(t.n) : 0;
@@ -288,6 +293,8 @@ export async function finishDeep(acct: string, token: string, result: ShipResult
   );
   const earned = pointsRaw > 0 ? (await earnPointsOnly(acct, "hunt", pointsRaw, ipHash)).earned : 0;
   if (earned > 0 || floors > 0) await store.addDaily(acct, day, { points: earned, runs: 1 });
+  // 12/7 잡은 몬스터는 「사냥 처치」(주간 레이스·랭킹·칭호)에도 — 야근 빌딩과 같은 길 (lib/deep/huntKills)
+  const dexOut = await recordDeepRun(acct, result.kills, now, ipHash);
   const st = done.state;
   const res: DeepFinishResponse = {
     ok: true,
@@ -303,6 +310,7 @@ export async function finishDeep(acct: string, token: string, result: ShipResult
       practice: !reward,
       ...(vaultPearls > 0 ? { vaultPearls } : {}),
       ...(cos ? { cos } : {}),
+      ...dexOut,
     },
     pearls: st.dp?.pr ?? 0,
     seals: st.dp?.sl ?? 0,

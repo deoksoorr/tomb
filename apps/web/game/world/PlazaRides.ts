@@ -55,6 +55,7 @@ import {
   type SeesawMotion,
   WISH_FOUNTAIN,
 } from "./rides";
+import { ridesHidden } from "./statuePlazaLayout";
 
 // 50번 광장 놀거리 (소원 분수·시소·트램펄린·회전목마)의 그림·연출·소리.
 // 자리 점유는 다른 1인 자리(그네 등)와 똑같이 서버 좌석으로 판정하고(WorldScene.useSpot / useCarousel),
@@ -169,6 +170,15 @@ export class PlazaRides {
       this.horsePoles.push(ps);
       carouselSeats(c).forEach((p, h) => this.spots.set(spotSeatId("carousel", p.x, p.y), { kind: "carousel", ride: i, horse: h, ax: p.x, ay: p.y }));
     });
+    // 12/7 기부 동상 광장(statuePlazaLayout STATUE_PLAZA_ON)이 켜져 있으면 회전목마 그림을 숨긴다 (코드는 그대로 — statuePlazaLayout)
+    if (ridesHidden()) {
+      const r = 60;
+      for (const o of scene.children.list as Phaser.GameObjects.Image[]) {
+        const k = o.texture?.key ?? "";
+        if (!/^ride-(carousel|horse)/.test(k)) continue;
+        if (CAROUSELS.some((c) => Math.abs(o.x - c.x) < r && Math.abs(o.y - c.y) < r)) o.setVisible(false);
+      }
+    }
   }
 
   /** 이 자리가 놀거리 자리면 그 정보 */

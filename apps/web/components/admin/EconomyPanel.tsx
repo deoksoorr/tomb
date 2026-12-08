@@ -31,6 +31,7 @@ const SPEND_LABELS: Record<string, string> = {
   name: "닉네임 변경",
   lottery: "행운권",
   raft: "좌대 입장권",
+  statue: "포인트 소각",
   arenaStake: "눈싸움 포인트 걸기 (맡김)",
   other: "기타",
 };

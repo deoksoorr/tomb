@@ -591,6 +591,7 @@ export function TrenchResult({ r }: { r: DeepResultEv }) {
         ["걸린 시간", clock(r.durationMs)],
       ]}
       drops={w?.drops ?? []}
+      dex={w}
       kills={r.killsBy}
       bossIds={["ds_kyul"]}
     />

@@ -159,10 +159,10 @@ describe("coversMost (큰 창이면 뒤 마을 8fps)", () => {
 
 describe("parseDeviceSettings", () => {
   it("없거나 깨졌으면 기본값 (날씨 켬·절전 끔)", () => {
-    expect(parseDeviceSettings(null)).toEqual({ weather: true, powerSave: false });
-    expect(parseDeviceSettings("{깨짐")).toEqual({ weather: true, powerSave: false });
-    expect(parseDeviceSettings('{"weather":false,"powerSave":true,"x":1}')).toEqual({ weather: false, powerSave: true });
-    expect(parseDeviceSettings('{"weather":"no"}')).toEqual({ weather: true, powerSave: false });
+    expect(parseDeviceSettings(null)).toEqual({ weather: true, powerSave: false, cookAlert: true });
+    expect(parseDeviceSettings("{깨짐")).toEqual({ weather: true, powerSave: false, cookAlert: true });
+    expect(parseDeviceSettings('{"weather":false,"powerSave":true,"x":1}')).toEqual({ weather: false, powerSave: true, cookAlert: true });
+    expect(parseDeviceSettings('{"weather":"no"}')).toEqual({ weather: true, powerSave: false, cookAlert: true });
   });
 });
 

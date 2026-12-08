@@ -338,7 +338,10 @@ export class Player {
     // 11/24 회장님 독대 2관왕 +2%도 같은 자리 (레이스 다관왕 +1%와 더한다 — 가장 빠른 칭호·펫과 겹치면 MAX_GROUND_MUL이 자른다, lib/chairPerks)
     const perkAdd = this.titleSpeed ? champSpeedAdd(this.view.champBits) + chairSpeedAdd(bridge.last("me:chair")?.perk) : 0;
     // 12/1 요리 버프 「이동 속도 +10%」 (마을·캠핑장 — 바베큐 걸음과 같은 자리, lib/cooking foodMoveMul). 실시간 서버 속도 검증은 달리기 × 1.5 고정이라 MAX_GROUND_MUL 안이면 된다
-    const cookMove = this.titleSpeed ? foodMoveMul(bridge.last("me:cookBuffs")?.buffs, Date.now()) : 1;
+    // 12/7 동상 1위 「걸음 축복」 이동 속도 +10% (요리 버프와 더한다 — 같은 자리, MAX_GROUND_MUL이 자른다. lib/statue)
+    const bless = this.titleSpeed ? bridge.last("me:bless") : null;
+    const blessMove = bless && bless.kind === "move" && bless.until > Date.now() ? bless.value : 0;
+    const cookMove = this.titleSpeed ? foodMoveMul(bridge.last("me:cookBuffs")?.buffs, Date.now()) + blessMove : 1;
     const arena = this.arenaPlain && !wet;
     const mul = wet
       ? this.diving

@@ -8,9 +8,10 @@ import { titleNews } from "@/lib/hooks/useTitleNews";
 import { onVisibleAgain, tabHidden } from "@/lib/hooks/visibleAgain";
 import { showToast } from "@/lib/hooks/useToasts";
 import { playTitleChime } from "@/lib/titleChime";
-import { perkText, TITLE_GRADE_NAMES, titleDef, type TitleDef } from "@/lib/titles";
+import { burnOf, perkText, TITLE_GRADE_NAMES, titleDef, type TitleDef } from "@/lib/titles";
 import { wearTitle } from "../account/actions";
 import { DEPTH_TITLE_ID, ensureDepthTitleName } from "../deep/deepRaceData";
+import BurnTitleNotice from "./BurnTitleNotice";
 import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
 import ui from "../ui/ui.module.css";
@@ -88,6 +89,8 @@ export default function TitleNotice() {
       prev = cur;
     });
     const offStale = bridge.on("me:stale", () => soon());
+    // 12/7 포인트 소각으로 평생 소각 칭호 단계를 넘었다 (서버가 칭호 기억을 지웠다) — 곧바로
+    const offBurn = bridge.on("titles:check", () => soon(300, 0));
     const offHouse = bridge.on("house:data", () => soon());
     const safety = setInterval(() => !tabHidden() && Date.now() - lastAt >= SAFETY_MS && void check(), 60_000);
     // 숨겼다 돌아오면 (흩어서) 오래됐을 때만
@@ -98,12 +101,35 @@ export default function TitleNotice() {
       clearInterval(safety);
       offMe();
       offStale();
+      offBurn();
       offHouse();
       offVisible();
     };
   }, [ready]);
 
   if (!notice) return null;
+  // 12/7 평생 소각 칭호는 불타는 알림 창으로 먼저 (한 번에 여러 단계를 넘었으면 가장 높은 것 하나 — 나머지 소각 칭호는 같이 닫는다)
+  const top = notice.titles.reduce<ReturnType<typeof burnOf>>((a, t) => {
+    const b = burnOf(t.id);
+    return b && (!a || b.tier > a.tier) ? b : a;
+  }, null);
+  if (top) {
+    const rest = notice.titles.filter((t) => !burnOf(t.id));
+    const next = () => setNotice(rest.length ? { titles: rest, first: notice.first } : null);
+    const wearBurn = async () => {
+      setPending(true);
+      try {
+        await wearTitle(top.id);
+        showToast(`칭호 「${top.name}」을(를) 달았어요. 머리 위에 보여요.`);
+        next();
+      } catch (e) {
+        showToast(errorMessage(e));
+      } finally {
+        setPending(false);
+      }
+    };
+    return <BurnTitleNotice def={top} pending={pending} onWear={() => void wearBurn()} onClose={next} />;
+  }
   const close = () => setNotice(null);
   const first = notice.titles[0];
   const many = notice.titles.length > 1;

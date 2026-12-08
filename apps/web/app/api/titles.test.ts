@@ -106,7 +106,8 @@ describe("칭호 목록 (lib/titles)", () => {
     const steps = TITLE_GRADES.filter((g) => g !== "manager");
     for (let i = 1; i < steps.length; i++) expect(GRADE_SPEED[steps[i]]).toBeGreaterThan(GRADE_SPEED[steps[i - 1]]);
     const fastestPet = Math.max(...ZOO_PETS.map((p) => p.ride?.speed ?? 1));
-    const fastestTitle = Math.max(...TITLES.map((t) => titlePerk(t.id).speed));
+    // 12/7 평생 소각 칭호(태양 1.10 — 운영자 확정)는 빼고 (burnTitles.test: 타는 펫과 겹쳐도 검증 안 · 화면 MAX_GROUND_MUL이 자른다)
+    const fastestTitle = Math.max(...TITLES.filter((t) => t.group !== "burn").map((t) => titlePerk(t.id).speed));
     expect(fastestTitle).toBeLessThanOrEqual(GRADE_SPEED.mythic + PERK_VALUES.champ.legend);
     expect(RUN_SPEED * fastestPet * fastestTitle).toBeLessThan(MAX_VALID_SPEED);
     expect(titlePerk("t_hell")).toMatchObject({ group: "hunt", speed: 1.03, huntExp: 0.06, discount: 0 });
@@ -250,7 +251,8 @@ describe("운영자 · 칭호 능력 · 누적 접속 시간", () => {
     const r = (await (await titles.GET(call("/api/me/titles", v))).json()) as TitlesResponse;
     expect(r.staff).toBe(true);
     // 11/16 매니저 전용 칭호는 운영자도 매니저로 임명됐을 때만 (managers.test)
-    expect(r.earned).toEqual(TITLE_IDS.filter((id) => id !== "t_mgr"));
+    // 12/7 평생 소각 칭호는 빼고 (운영자 계정은 소각할 수 없다)
+    expect(r.earned).toEqual(TITLE_IDS.filter((id) => id !== "t_mgr")); // 12/7 평생 소각 칭호도 운영자에게 확인용으로 열린다
     expect(r.fresh).toEqual([]);
     expect(r.unseen).toEqual([]);
     expect((await titles.POST(call("/api/me/titles", v, { id: "t_kill20k" }))).status).toBe(200);

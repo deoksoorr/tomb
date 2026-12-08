@@ -90,4 +90,6 @@ export const MAP_ICONS: Readonly<Record<string, MapIcon>> = {
   seaBuyer: icon("#7fd8c0", "#ff7a5a", [".###.", "#####", "..#..", "oo#oo", "#####"]),
   /** 12/5 수족관 문어: 보라 문어 머리 + 다리 + 옆 어항 */
   aquaOcto: icon("#b48cff", "#8ad8ff", [".##...", "####.o", "#.##oo", "####.o", "#.#.#."]),
+  /** 12/7 기부 동상 광장 (마을): 돌 받침 위 금빛 사람 */
+  statue: icon("#ffd84a", "#d8d0c0", ["..#..", ".###.", "..#..", ".#.#.", "ooooo"]),
 };

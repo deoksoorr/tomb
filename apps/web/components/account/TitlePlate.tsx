@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { drawPlate, toneTints, type PlateGrade, type PlateTone, type TextTone, type Tint4 } from "@/lib/titlePlate";
+import {
+  drawPlate,
+  toneTints,
+  type PlateGrade,
+  type PlateTone,
+  type TextTone,
+  type Tint4,
+} from "@/lib/titlePlate";
 import type { TitleFrame, TitleRare } from "@/lib/titles";
 
 // 12/5 칭호 개편 v2: 칭호 창 판 그림 (머리 위 칭호와 같은 판 — lib/titlePlate — 에 글자까지 같이 그린 멈춘 그림).
@@ -10,7 +17,7 @@ import type { TitleFrame, TitleRare } from "@/lib/titles";
 
 const FONT = '12px "Galmuri11", "Galmuri9", monospace';
 const OUTLINE: readonly [number, number, number, number] = [10, 11, 16, 235];
-const GLYPH_H = 18;
+export const GLYPH_H = 18;
 
 type Glyph = { on: Uint8Array; ol: Uint8Array; w: number; adv: number };
 const glyphs = new Map<string, Glyph>();
@@ -19,7 +26,9 @@ let scratch: CanvasRenderingContext2D | null = null;
 function glyph(ch: string): Glyph {
   const hit = glyphs.get(ch);
   if (hit) return hit;
-  scratch ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  scratch ??= document
+    .createElement("canvas")
+    .getContext("2d", { willReadFrequently: true });
   const s = scratch!;
   s.font = FONT;
   const adv = Math.max(1, Math.round(s.measureText(ch).width));
@@ -44,7 +53,14 @@ function glyph(ch: string): Glyph {
         for (let dx = -1; dx <= 1; dx++) {
           const X = x + dx;
           const Y = y + dy;
-          if ((dx || dy) && X >= 0 && Y >= 0 && X < w && Y < h && on[Y * w + X]) {
+          if (
+            (dx || dy) &&
+            X >= 0 &&
+            Y >= 0 &&
+            X < w &&
+            Y < h &&
+            on[Y * w + X]
+          ) {
             n = 1;
             break;
           }
@@ -59,7 +75,10 @@ function glyph(ch: string): Glyph {
 const rgb = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255] as const;
 
 /** 글자 층 (RGBA float, 폭 = 진행 폭 합 + 6, 높이 18) · 잉크 위·아래 줄 */
-function textLayer(s: string, tints: readonly Tint4[]): { a: Float32Array; W: number; i0: number; i1: number; ink: number } {
+export function textLayer(
+  s: string,
+  tints: readonly Tint4[],
+): { a: Float32Array; W: number; i0: number; i1: number; ink: number } {
   const gs = [...s].map(glyph);
   const ink = gs.reduce((n, g) => n + g.adv, 0);
   const W = ink + 6;
@@ -109,7 +128,17 @@ function textLayer(s: string, tints: readonly Tint4[]): { a: Float32Array; W: nu
 }
 
 /** 12/6 tone·text·crestTint·wings = 칭호 모습 (lib/titleLook — 없으면 등급 색) */
-export type PlateSpec = { name: string; frame: TitleFrame; grade: PlateGrade; dex?: boolean; rare?: TitleRare | null; tone?: PlateTone; text?: TextTone; crestTint?: boolean; wings?: boolean };
+export type PlateSpec = {
+  name: string;
+  frame: TitleFrame;
+  grade: PlateGrade;
+  dex?: boolean;
+  rare?: TitleRare | null;
+  tone?: PlateTone;
+  text?: TextTone;
+  crestTint?: boolean;
+  wings?: boolean;
+};
 type Drawn = { url: string; w: number; h: number };
 const drawn = new Map<string, Drawn>();
 
@@ -118,9 +147,23 @@ export function plateImage(p: PlateSpec): Drawn | null {
   const key = `${p.name}|${p.frame}|${p.grade}|${p.dex ? 1 : 0}|${p.rare ?? "-"}|${p.tone ?? ""}|${p.text ?? ""}|${p.crestTint ? 1 : 0}|${p.wings ? 1 : 0}`;
   const hit = drawn.get(key);
   if (hit) return hit;
-  if (typeof document === "undefined" || !document.fonts?.check(FONT)) return null;
-  const tl = textLayer(p.name, toneTints(p.text ?? p.grade, [...p.name].length, 0, true));
-  const plate = drawPlate({ frame: p.frame, grade: p.tone ?? p.grade, crestTint: p.crestTint, wings: p.wings, ink: tl.ink, dex: p.dex, rare: p.rare, still: true, pad: 2 });
+  if (typeof document === "undefined" || !document.fonts?.check(FONT))
+    return null;
+  const tl = textLayer(
+    p.name,
+    toneTints(p.text ?? p.grade, [...p.name].length, 0, true),
+  );
+  const plate = drawPlate({
+    frame: p.frame,
+    grade: p.tone ?? p.grade,
+    crestTint: p.crestTint,
+    wings: p.wings,
+    ink: tl.ink,
+    dex: p.dex,
+    rare: p.rare,
+    still: true,
+    pad: 2,
+  });
   const cv = plate.canvas;
   // 글자 블릿 (시안: cx − W//2, cy − (i0 + i1)//2)
   const bx = -Math.floor(tl.W / 2);
@@ -129,7 +172,15 @@ export function plateImage(p: PlateSpec): Drawn | null {
     for (let x = 0; x < tl.W; x++) {
       const o = (y * tl.W + x) * 4;
       const al = tl.a[o + 3];
-      if (al > 0) cv.put(bx + x, by + y, (Math.round(tl.a[o]) << 16) | (Math.round(tl.a[o + 1]) << 8) | Math.round(tl.a[o + 2]), al);
+      if (al > 0)
+        cv.put(
+          bx + x,
+          by + y,
+          (Math.round(tl.a[o]) << 16) |
+            (Math.round(tl.a[o + 1]) << 8) |
+            Math.round(tl.a[o + 2]),
+          al,
+        );
     }
   // 빈 둘레를 잘라 낸다
   const bytes = cv.bytes();
@@ -154,7 +205,14 @@ export function plateImage(p: PlateSpec): Drawn | null {
   const ctx = c.getContext("2d");
   if (!ctx) return null;
   const img = ctx.createImageData(w, h);
-  for (let y = 0; y < h; y++) img.data.set(bytes.subarray(((y + y0) * cv.w + x0) * 4, ((y + y0) * cv.w + x0 + w) * 4), y * w * 4);
+  for (let y = 0; y < h; y++)
+    img.data.set(
+      bytes.subarray(
+        ((y + y0) * cv.w + x0) * 4,
+        ((y + y0) * cv.w + x0 + w) * 4,
+      ),
+      y * w * 4,
+    );
   ctx.putImageData(img, 0, 0);
   const out = { url: c.toDataURL("image/png"), w, h };
   drawn.set(key, out);
@@ -162,8 +220,10 @@ export function plateImage(p: PlateSpec): Drawn | null {
 }
 
 /** 글꼴이 준비됐는지 (Galmuri11 — 준비되면 한 번 다시 그린다) */
-function useFontReady(): boolean {
-  const [ready, setReady] = useState(() => typeof document !== "undefined" && !!document.fonts?.check(FONT));
+export function useFontReady(): boolean {
+  const [ready, setReady] = useState(
+    () => typeof document !== "undefined" && !!document.fonts?.check(FONT),
+  );
   useEffect(() => {
     if (ready || typeof document === "undefined" || !document.fonts) return;
     let alive = true;
@@ -179,10 +239,31 @@ function useFontReady(): boolean {
 }
 
 /** 칭호 판 그림 하나 (글꼴이 오기 전에는 이름 글자만) */
-export default function TitlePlate({ spec, className }: { spec: PlateSpec; className?: string }) {
+export default function TitlePlate({
+  spec,
+  className,
+}: {
+  spec: PlateSpec;
+  className?: string;
+}) {
   const ready = useFontReady();
   const im = ready ? plateImage(spec) : null;
-  if (!im) return <span className={className} data-plate-fallback>{spec.name}</span>;
+  if (!im)
+    return (
+      <span className={className} data-plate-fallback>
+        {spec.name}
+      </span>
+    );
   // eslint-disable-next-line @next/next/no-img-element -- 브라우저에서 그린 data URL 픽셀 그림 (next/image 최적화 대상 아님)
-  return <img className={className} src={im.url} width={im.w} height={im.h} alt={spec.name} draggable={false} style={{ imageRendering: "pixelated" }} />;
+  return (
+    <img
+      className={className}
+      src={im.url}
+      width={im.w}
+      height={im.h}
+      alt={spec.name}
+      draggable={false}
+      style={{ imageRendering: "pixelated" }}
+    />
+  );
 }

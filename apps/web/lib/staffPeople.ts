@@ -34,6 +34,34 @@ export function filterPeople(list: readonly StaffPerson[], q: string): StaffPers
   return k ? list.filter((p) => p.name.replace(/\s+/g, "").toLowerCase().includes(k)) : [...list];
 }
 
+/** 12/7 채널마다 몇 명인지 (사람이 있는 채널만, 채널 번호 순) — 「유저」 창 채널 고르기 칩 */
+export function channelCounts(list: readonly StaffPerson[]): { ch: number; n: number }[] {
+  const m = new Map<number, number>();
+  for (const p of list) m.set(p.ch, (m.get(p.ch) ?? 0) + 1);
+  return [...m].map(([ch, n]) => ({ ch, n })).sort((a, b) => a.ch - b.ch);
+}
+
+/** 12/7 채널별로 묶기 (list 순서 그대로 — staffPeopleOf가 채널·맵·이름 순으로 준다) */
+export function groupByChannel(list: readonly StaffPerson[]): { ch: number; people: StaffPerson[] }[] {
+  const m = new Map<number, StaffPerson[]>();
+  for (const p of list) m.set(p.ch, [...(m.get(p.ch) ?? []), p]);
+  return [...m].map(([ch, people]) => ({ ch, people })).sort((a, b) => a.ch - b.ch);
+}
+
+/** 12/7 줄에 바로 보이는 순간이동 못 하는 까닭 (실내만 — 누르기 전에 안다. 커진 몸·떠난 사람은 누를 때 다시 본다) */
+export const staffTpBlockedText = (p: StaffPerson): string | null => (p.inside ? `${insideLabel(p, MAP_NAME)}에 있어 순간이동은 못 해요` : null);
+
+/** 12/7 채널 창(운영자): 다른 채널 카드에 그 채널 사람 이름을 곳마다 전부 (실내는 그 실내 이름, 아니면 맵 이름) */
+export function channelPlaceNames(list: readonly StaffPerson[], ch: number): { label: string; names: string[] }[] {
+  const groups = new Map<string, string[]>();
+  for (const p of list) {
+    if (p.ch !== ch) continue;
+    const label = p.inside ? insideLabel(p) : PLACE_TITLE[mapOf(p.map)];
+    groups.set(label, [...(groups.get(label) ?? []), p.name]);
+  }
+  return [...groups].map(([label, names]) => ({ label, names }));
+}
+
 /** 채널 창: 이 채널에서 지금 내 맵이 아닌 곳의 사람 이름 (맵마다, 실내에 있는 사람은 그 실내 이름으로 묶는다) */
 export function otherMapNames(list: readonly StaffPerson[], ch: number, myMap: MapId): { label: string; names: string[] }[] {
   const groups = new Map<string, string[]>();

@@ -1,0 +1,446 @@
+/* 12/7 포인트 소각 레이스 창 · 축복 내리기 창 · 바로 가기 단추 (components/overlay/KingBless) */
+
+/* 포인트 소각 레이스 창: 표준 창(760px)보다 좁게 — 시상대 세 칸(368px) + 12/7 오른쪽 소각 칭호 칸(232px) (PC). 폰은 phoneCard 그대로 */
+.window,
+.window[open] {
+  width: min(644px, var(--dialog-max-w));
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 232px;
+  gap: 12px;
+  align-items: start;
+}
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lead {
+  margin: 0;
+  color: var(--text-dim, #c9c2b0);
+  line-height: 1.5;
+}
+
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 시상대 칸: 2위 · 1위(높게) · 3위 */
+.card {
+  --rank: var(--bone);
+
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 6px 8px;
+  background: var(--bg-deep);
+  box-shadow: var(--px-border), inset 0 -3px 0 var(--rank);
+  min-width: 0;
+}
+
+.first {
+  padding-top: 14px;
+  padding-bottom: 16px;
+  background: linear-gradient(180deg, rgba(242, 201, 76, 0.14), var(--bg-deep) 70%);
+}
+
+.statue {
+  display: block;
+  max-width: 100%;
+  margin-bottom: 4px;
+  image-rendering: pixelated;
+}
+
+/* 아직 주인이 없는 자리: 빈 받침 */
+.statueEmpty {
+  display: block;
+  width: 36px;
+  height: 40px;
+  margin-bottom: 4px;
+  background: var(--bg);
+  box-shadow: var(--px-border);
+  opacity: 0.5;
+}
+
+.empty .name,
+.empty .score {
+  color: var(--text-dim, #b9b4a4);
+}
+
+
+.rank {
+  color: var(--rank);
+  font-weight: 700;
+}
+
+.name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score {
+  color: var(--rank);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.mine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  min-height: 36px;
+  padding: 4px 4px 4px 10px;
+  background: var(--bg-deep);
+  box-shadow: var(--px-border), inset 3px 0 0 #9fe07a;
+}
+
+.mine b {
+  color: #9fe07a;
+  font-weight: 400;
+}
+
+.give {
+  display: grid;
+  gap: 6px;
+}
+
+.inputRow {
+  display: flex;
+  gap: 8px;
+}
+
+.inputWrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.input {
+  width: 100%;
+  padding-right: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+.unit {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  color: var(--text-dim, #c9c2b0);
+  pointer-events: none;
+}
+
+.go {
+  flex: none;
+}
+
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.quick .note {
+  margin-left: auto;
+}
+
+.note {
+  margin: 0;
+  color: var(--text-dim, #b9b4a4);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.note b {
+  color: var(--candle);
+  font-weight: 400;
+}
+
+.bless {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #f2c94c;
+  box-shadow: var(--px-border), inset 0 0 0 1px rgba(242, 201, 76, 0.45);
+}
+
+.buffs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 축복 하나: 이름(금) + 효과 두 줄 카드 (폰은 한 줄 목록) */
+.buff {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  padding: 10px 6px;
+  text-align: center;
+}
+
+.buffName {
+  color: #f2c94c;
+}
+
+.buffFx {
+  color: var(--bone);
+  font-size: 0.85rem;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+
+@media (max-width: 560px) {
+  .buffs {
+    grid-template-columns: 1fr;
+  }
+
+  .buff {
+    display: flex;
+    justify-content: space-between;
+    padding: 9px 12px;
+    text-align: left;
+  }
+}
+
+/* 바로 가기 줄 [축복 내리기] (1위만) */
+.dock {
+  color: #f2c94c;
+  box-shadow: var(--px-border), inset 0 0 0 1px rgba(242, 201, 76, 0.5);
+}
+
+.dockCool {
+  color: var(--text-dim, #b9b4a4);
+  box-shadow: var(--px-border);
+}
+
+.dockTime {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 창 아래 규칙 두 문장: 문장마다 한 줄 (한 단어만 다음 줄로 넘어가지 않게) */
+.rule span {
+  display: block;
+}
+
+/* ── 12/7 평생 소각 칭호 안내 (PC 오른쪽 좁은 칸 · 폰 창 아래 접힌 줄) ── */
+.guide {
+  min-width: 0;
+  padding: 8px;
+  background: linear-gradient(180deg, rgba(255, 120, 40, 0.08), transparent 40%), var(--bg-deep);
+  box-shadow: var(--px-border), inset 0 3px 0 #ff8a3a;
+}
+
+.fold {
+  display: none;
+}
+
+.guideBody {
+  display: grid;
+  gap: 8px;
+}
+
+.guideHead {
+  margin: 0;
+  color: #ffb060;
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+
+.life {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  color: var(--bone);
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+
+.life p {
+  margin: 0;
+}
+
+.lifeText > span {
+  display: block;
+}
+
+.lifeText > span + span {
+  white-space: nowrap;
+}
+
+.lifeBar {
+  position: relative;
+  height: 5px;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.lifeBar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #ff5a2a, #ffc040);
+}
+
+.lifeNext {
+  color: var(--text-dim, #b9b4a4);
+}
+
+.lifeNext b {
+  color: #ffc040;
+  font-weight: 400;
+}
+
+.tiers {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 칭호 한 단계: 불타는 판(작게) + 필요량 · 한 줄 요약 (누르면 자세한 %) */
+.tier {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  width: 100%;
+  padding: 3px 6px 4px;
+  border: 0;
+  background: rgba(38, 40, 31, 0.45);
+  color: var(--faint, #8f8a7c);
+  text-align: left;
+  box-shadow: var(--px-border);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tier:hover,
+.tier[aria-expanded="true"] {
+  background: rgba(58, 60, 47, 0.6);
+}
+
+.tier[data-got] {
+  background: var(--surface);
+  color: var(--bone);
+}
+
+.tierTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tierPlate {
+  max-width: 100%;
+}
+
+.tier:not([data-got]) .tierPlate {
+  filter: grayscale(1) brightness(0.6);
+  opacity: 0.75;
+  animation-play-state: paused;
+}
+
+.tierNeed {
+  flex: none;
+  color: #ffb060;
+  font-family: var(--font-small);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tier:not([data-got]) .tierNeed {
+  color: var(--text-dim, #b9b4a4);
+}
+
+.tierSum {
+  min-width: 0;
+  font-family: var(--font-small);
+  font-size: 10px;
+  line-height: 13px;
+  word-break: keep-all;
+}
+
+.tier[aria-expanded="true"] .tierSum {
+  color: #ffd48a;
+}
+
+/* 자세히: 효과 하나는 한 줄 안에서 끊기지 않게 (「초월 +16%」가 둘로 갈리지 않게) */
+.fx {
+  white-space: nowrap;
+}
+
+/* 폰·좁은 창: 한 칸 + 창 아래 접힌 줄 「소각 칭호 보기 ▾」 (눌러서 펼치기) */
+@media (max-width: 560px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .guide {
+    padding: 0;
+    background: var(--bg-deep);
+    box-shadow: var(--px-border);
+  }
+
+  .fold {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 12px;
+    border: 0;
+    background: transparent;
+    color: #ffb060;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .foldTier {
+    margin-left: auto;
+    color: var(--text-dim, #b9b4a4);
+    font-size: 0.85rem;
+  }
+
+  .guideBody {
+    display: none;
+    padding: 0 8px 8px;
+  }
+
+  .guide[data-open] .guideBody {
+    display: grid;
+  }
+
+  .guideHead {
+    display: none;
+  }
+}

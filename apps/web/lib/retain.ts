@@ -267,7 +267,7 @@ export const TODO_POOL: readonly TodoDef[] = [
     guide: "haunt",
   },
   { kind: "bumper", cat: "play", label: "범퍼카 한 판 타기", need: 1, unit: "판", hint: "범퍼카를 타고 1분 넘게 몰고 다녀요. 멈춰 있던 시간은 세지 않아요.", guide: "bumper" },
-  { kind: "sky", cat: "play", label: "관람차나 열기구 타기", need: 1, unit: "번", hint: "관람차나 열기구에 올라 40초 넘게 하늘 구경해요. [시점 변경하기]를 누르면 풍경을 내려다볼 수 있어요.", guide: "sky" },
+  { kind: "sky", cat: "play", label: "열기구 타기", need: 1, unit: "번", hint: "열기구에 올라 40초 넘게 하늘 구경해요. [시점 변경하기]를 누르면 풍경을 내려다볼 수 있어요.", guide: "sky" },
   { kind: "fire", cat: "play", label: "모닥불 앞에서 2분 불멍하기", need: 1, unit: "번", hint: "모닥불 둘레 자리에 앉아 2분 동안 불을 바라봐요.", guide: "campfire" },
   // ── 나들이 (사냥·바닷가·캠핑장) ──
   { kind: "hunt", cat: "trip", label: "사냥 한 판 하기", need: 1, unit: "판", hint: "사냥터나 야근 빌딩에서 한 판 끝내요.", guide: "hunt" },
@@ -298,7 +298,7 @@ export const PLAY_MIN_MS: Record<PlayKind, number> = {
   haunt: 12_000,
   // 범퍼카 한 판 = 1분 넘게 타기
   bumper: 60_000,
-  // 관람차 한 바퀴 48초 · 열기구 비행 110초 → 40초 넘게
+  // 열기구 비행 110초 → 40초 넘게 (12/7 관람차는 동상 광장으로 숨김 — 다시 켜면 한 바퀴 48초)
   sky: 40_000,
   // 불멍 2분
   fire: 120_000,

@@ -1,0 +1,91 @@
+/* 12/7 평생 소각 칭호: 불타는 판 (가로 한 줄 차례 그림을 steps()로 넘긴다) */
+.plate {
+  display: inline-block;
+  flex: none;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  image-rendering: pixelated;
+  animation-name: burnStrip;
+  animation-iteration-count: infinite;
+}
+
+@keyframes burnStrip {
+  to {
+    background-position: var(--end) 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plate {
+    animation: none;
+  }
+}
+
+/* 칭호 카드: 등급 딱지 대신 「소각」 딱지 + 카드 바닥에서 불빛이 은은하게 (높이·여백은 칭호 카드 그대로) */
+.chip {
+  color: var(--burn-chip) !important;
+}
+
+.card[data-earned] {
+  background:
+    radial-gradient(120% 70% at 30% 100%, var(--burn-glow), transparent 70%),
+    var(--surface) !important;
+}
+
+.card[data-tier="1"],
+.chip[data-tier="1"] {
+  --burn-chip: #f2b26a;
+  --burn-glow: rgba(242, 140, 60, 0.1);
+}
+.card[data-tier="2"],
+.chip[data-tier="2"] {
+  --burn-chip: #ff9a3a;
+  --burn-glow: rgba(255, 110, 30, 0.2);
+}
+.card[data-tier="3"],
+.chip[data-tier="3"] {
+  --burn-chip: #ff5a3a;
+  --burn-glow: rgba(255, 40, 30, 0.24);
+}
+.card[data-tier="4"],
+.chip[data-tier="4"] {
+  --burn-chip: #7ad8ff;
+  --burn-glow: rgba(60, 150, 255, 0.26);
+}
+.card[data-tier="5"],
+.chip[data-tier="5"] {
+  --burn-chip: #ffd060;
+  --burn-glow: rgba(255, 190, 60, 0.3);
+}
+
+.need {
+  color: var(--burn-chip);
+}
+
+/* 카드 능력 줄: 효과 하나는 끊기지 않게 */
+.fx {
+  white-space: nowrap;
+}
+
+/* 아랫줄 오른쪽 필요량 띠 (희귀 띠 자리 — 불빛 색) */
+.needTag {
+  flex: none;
+  margin-left: auto;
+  padding: 0 5px 0 7px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--burn-chip) 85%, #fff), var(--burn-chip));
+  color: #2a1204;
+  font-family: var(--font-small);
+  font-size: 9px;
+  line-height: 13px;
+  clip-path: polygon(5px 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.card:not([data-earned]) .needTag {
+  filter: grayscale(0.5) brightness(0.8);
+}
+
+.card:not([data-earned]) .plate {
+  filter: grayscale(1) brightness(0.55);
+  opacity: 0.7;
+  animation-play-state: paused;
+}

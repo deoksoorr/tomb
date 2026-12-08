@@ -65,6 +65,7 @@ import { VILLAGE_CAMP_BAY, VILLAGE_SEA_BAY } from "../bus/busBays";
 import type { ReachZone } from "../logic/reach";
 import { stargazeColliders, stargazeInteractables } from "./life/stargazeLayout";
 import { RIDE_KEEPOUT, rideColliders, rideInteractables, WISH_FOUNTAIN } from "./rides";
+import { ridesHidden, statueColliders, statueHidesProp, statueInteractables } from "./statuePlazaLayout";
 import { SKY_KEEPOUT, skyColliders, skyInteractables } from "./skyMath";
 import { zooColliders, zooGround, ZOOKEEPER_SPOT } from "./zoo/zooLayout";
 import { HAUNT_HOUSE, hauntColliders, hauntInteractables } from "../haunt/hauntLayout";
@@ -660,6 +661,7 @@ export const UPPER_PROPS = WORLD_PROPS;
 
 /** 소품 충돌 박스 (좌상단 기준). 나무는 줄기만 막는다. 꽃밭·덤불·버섯·갈대·낙엽·그네·해먹·배·촛불·안개는 막지 않는다 */
 export function propCollider(p: PropDef): Rect | null {
+  if (statueHidesProp(p)) return null; // 12/7 동상 광장 바닥에 숨긴 호박·낙엽
   switch (p.kind) {
     case "tree":
     case "deadTree":
@@ -815,6 +817,7 @@ export function staticColliders(): Rect[] {
   out.push(...stargazeColliders()); // 22번 별 보기 언덕 망원경 (life/stargazeLayout.ts)
   out.push(...rideColliders()); // 50번 광장 놀거리 받침 (rides.ts)
   out.push(...skyColliders()); // 관람차 다리·받침, 열기구 출발장 팻말 (skyRides.ts)
+  out.push(...statueColliders()); // 12/7 기부 동상 받침·관리인·화로 (statuePlazaLayout.ts)
   out.push(...fishZoneColliders()); // 낚시터 아치 기둥·노점 마당 장식 (fishZone.ts)
   out.push(...seaStopColliders()); // 11/16 바닷가행 정류장 지붕·팻말·시간표 (seaStop.ts)
   out.push(...zooColliders()); // 동물원 울타리·우리·노점·사육사 (zoo/zooLayout.ts)
@@ -1053,7 +1056,7 @@ export function groundKind(tx: number, ty: number): GroundKind {
 
 // ── 상호작용 오브젝트 (E/탭) ── WorldScene이 가장 가까운 것을 골라 안내 문구를 띄우고 상호작용한다.
 export type InteractKind = "tree" | "swing" | "hammock" | "bell" | "well" | "water" | "portal" | "door" | "lot" | "dock" | "wish" | "seesaw" | "trampoline" | "carousel" | "telescope" | "mat" | "forage" | "zoo" | "ferris" | "balloon" | "bus" | "bumper" | "cook";
-export type PortalKind = "hunt" | "housing" | "shrine" | "haunt" | "tower" | "lottery" | "seasonCos" | "seasonFurn" | "mungnyang" | "office" | "lighthouse" | "bungeo" | "selectshop" | "manager";
+export type PortalKind = "hunt" | "housing" | "shrine" | "haunt" | "tower" | "lottery" | "seasonCos" | "seasonFurn" | "mungnyang" | "office" | "lighthouse" | "bungeo" | "selectshop" | "manager" | "statue";
 export type Interactable = {
   id: string;
   kind: InteractKind;
@@ -1129,6 +1132,7 @@ export function interactables(): Interactable[] {
     out.push(...stargazeInteractables()); // 22번 망원경 (life/stargazeLayout.ts)
     out.push(...rideInteractables()); // 50번 소원 분수·시소·트램펄린·회전목마 (rides.ts)
     out.push(...skyInteractables()); // 관람차·열기구 (skyRides.ts)
+    out.push(...statueInteractables()); // 12/7 동상 관리인 (statuePlazaLayout.ts)
     out.push(...hauntInteractables()); // 귀신의집 문 (haunt/hauntLayout.ts)
     out.push(...towerInteractables()); // 11/15 야근 빌딩 회전문 (tower/towerLayout.ts)
     out.push(...bumperInteractables()); // 11/16 범퍼카장 입구 (bumper/bumperLayout.ts)
@@ -1164,7 +1168,7 @@ export function bridgeAt(x: number, y: number): boolean {
 }
 
 /** 미니맵·안내용 주요 장소 (F17) */
-export type Landmark = { id: string; label: string; x: number; y: number; kind: "fire" | "grave" | "shop" | "hunt" | "housing" | "shrine" | "dock" | "telescope" | "wish" | "bell" | "fish" | "zoo" | "haunt" | "ferris" | "balloon" | "tower" | "bumper" | "busCamp" | "busSea" | "arena" | "season" | "furnStall" | "mungnyang" | "office" | "lighthouse" | "board" | "fishmonger" | "collector" };
+export type Landmark = { id: string; label: string; x: number; y: number; kind: "fire" | "grave" | "shop" | "hunt" | "housing" | "shrine" | "dock" | "telescope" | "wish" | "bell" | "fish" | "zoo" | "haunt" | "ferris" | "balloon" | "tower" | "bumper" | "busCamp" | "busSea" | "arena" | "season" | "furnStall" | "mungnyang" | "office" | "lighthouse" | "board" | "fishmonger" | "collector" | "statue" };
 export const LANDMARKS: readonly Landmark[] = [
   { id: "fire", label: "큰 모닥불", x: PLAZA_FIRE.x, y: PLAZA_FIRE.y, kind: "fire" },
   ...GRAVE_AREAS.map((a) => ({ id: `grave${a.id}`, label: a.name, x: a.aisleX, y: a.y0 + a.dy / 2, kind: "grave" as const })),
@@ -1182,7 +1186,10 @@ export const LANDMARKS: readonly Landmark[] = [
   { id: "wish", label: "소원 분수", x: WISH_FOUNTAIN.x, y: WISH_FOUNTAIN.y, kind: "wish" },
   { id: "haunt", label: "귀신의집", x: HAUNT_HOUSE.x, y: HAUNT_HOUSE.y - 8, kind: "haunt" },
   { id: "tower", label: "야근 빌딩", x: TOWER.x, y: TOWER.y - 8, kind: "tower" },
-  { id: "ferris", label: "관람차", x: FERRIS.x, y: FERRIS.y - 30, kind: "ferris" },
+  // 12/7 기부 동상 광장(statuePlazaLayout STATUE_PLAZA_ON)이 켜져 있으면 관람차 표시는 뺀다
+  ...(ridesHidden() ? [] : [{ id: "ferris", label: "관람차", x: FERRIS.x, y: FERRIS.y - 30, kind: "ferris" as const }]),
+  // 대신 동상 광장 (동상 받침 y 612~632 — 이름표는 동상 위쪽)
+  ...(ridesHidden() ? [{ id: "statue", label: "동상 광장", x: 720, y: 575, kind: "statue" as const }] : []),
   { id: "balloon", label: "열기구 타는 곳", x: BALLOON_PAD.x, y: BALLOON_PAD.y - 4, kind: "balloon" },
   { id: "bumper", label: "범퍼카장", x: BUMPER_LANDMARK.x, y: BUMPER_LANDMARK.y, kind: "bumper" },
   // 11/16 정류장 둘 (가는 곳이 달라 이름도 따로)

@@ -2,7 +2,7 @@ import type { Season, TimePhase, Weather } from "../ambience";
 import { CAMP_TRADER, SEA_DIG_HOLES, type FishWater } from "@tomb/protocol";
 import { CONSTELLATIONS } from "../rpg/constellations";
 // 11/16 도감 몬스터 칸 (사는 곳·희귀도 — lib/forage/mobDex)
-import { isMobId, MOB_DEX_IDS, mobRarity } from "./mobDex";
+import { DEEP_MOB_IDS, isMobId, MOB_DEX_IDS, mobRarity } from "./mobDex";
 // 11/16 바닷가 뭍 채집 지점 (풀밭 곤충·정원 약초·백사장 모래·갯바위 광석·갯벌 구멍 더)
 import { SEA_LAND_NODES } from "./seaNodes";
 
@@ -949,10 +949,11 @@ export function dexRewardOf(id: string): number {
 }
 /** 칸 설명의 "★3 · 12P" (처음 등록 보상) */
 export const dexRewardLabel = (id: string) => `★${dexRarityOf(id) ?? 1} · ${dexRewardOf(id)}P`;
-/** 도감 칸 전체 (id·칸·보상) — 저장소의 전환 정산이 쓴다 */
-export const DEX_REWARD_TABLE: readonly { id: string; cat: DexCat; pts: number }[] = DEX_CATS.flatMap((cat) =>
-  dexIdsOf(cat).map((id) => ({ id, cat, pts: dexRewardOf(id) })),
-);
+/** 도감 칸 전체 (id·칸·보상) — 저장소의 전환 정산이 쓴다. 12/7 몬스터 칸의 달물결 심해 묶음(칭호 기준 밖)도 보상은 같이 센다 */
+export const DEX_REWARD_TABLE: readonly { id: string; cat: DexCat; pts: number }[] = [
+  ...DEX_CATS.flatMap((cat) => dexIdsOf(cat).map((id) => ({ id, cat, pts: dexRewardOf(id) }))),
+  ...DEEP_MOB_IDS.map((id) => ({ id, cat: "mob" as const, pts: dexRewardOf(id) })),
+];
 
 /** 도감 100% 배지 비트 묶음 (protocol DEX_BADGE_CATS 순서 = LIFE_CATS 순서). 하나도 없으면 0 */
 // 11/26 도감 확장: 칭호처럼 한 번 붙으면 남아요 — 그 칸 「전부」 칭호(붙은 표시·예전 단계 보상 포함 — lib/forage/dexReward titlesOf)가 있으면 켜요.

@@ -9,7 +9,7 @@ import { isChannelSelectable, useLobby, visibleChannels } from "@/lib/hooks/useL
 import { useMyHouseChannel } from "@/lib/hooks/useMyHouseChannel";
 import { aloneLine, elsewhereCount, elsewhereLine, hereLabel } from "@/lib/peerPreview";
 import { useStaffPeople } from "@/lib/hooks/useStaffPeople";
-import { otherMapNames } from "@/lib/staffPeople";
+import { channelPlaceNames, otherMapNames } from "@/lib/staffPeople";
 import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
 import { InfoCard, TipList } from "../ui/InfoBlocks";
@@ -59,7 +59,9 @@ export default function ChannelMenu({ onClose, graveChannels = [] }: Props) {
   const staff = !!useBridgeValue("me:staff")?.on;
   const staffPeople = useStaffPeople(staff, 10_000).data;
   // 평소에는 채널 몇 개만 열려 있다(붐비면 자동으로 더 열린다). 닫힌 채널이라도 내 집·내 묘비·지금 채널은 보여 준다
-  const mine = [houseCh, current, ...graveChannels];
+  // 12/7 운영자는 사람이 있는 채널도 (닫혔어도 — 명단은 모든 채널)
+  const staffList = staff && staffPeople?.reached ? staffPeople.people : null;
+  const mine = [houseCh, current, ...graveChannels, ...(staffList ?? []).map((p) => p.ch)];
 
   // 골라 둔 채널이 그사이 가득 차면 선택을 푼다
   if (choice !== null && lobby.lobby && !isChannelSelectable(lobby.lobby, choice, mine, staff)) setChoice(null);
@@ -120,7 +122,9 @@ export default function ChannelMenu({ onClose, graveChannels = [] }: Props) {
             )}
           </span>
         )}
-        {here && <PeerPreview peers={peers} channelCount={ch.count} meStaff={staff} others={staff && staffPeople?.reached && peers ? otherMapNames(staffPeople.people, ch.id, peers.map) : null} />}
+        {here && <PeerPreview peers={peers} channelCount={ch.count} meStaff={staff} others={staffList && peers ? otherMapNames(staffList, ch.id, peers.map) : null} />}
+        {/* 12/7 운영자: 다른 채널 카드에도 그 채널 사람을 곳마다 전부 */}
+        {!here && staffList && <StaffChannelPeers groups={channelPlaceNames(staffList, ch.id)} />}
       </label>
     );
   }
@@ -184,6 +188,29 @@ function PeerPreview({ peers, channelCount, meStaff, others }: { peers: Peers | 
         ))}
       </span>
       {more && <span className={styles.more}>{more}</span>}
+    </span>
+  );
+}
+
+/** 12/7 운영자: 다른 채널 카드 — 그 채널 사람을 곳(맵·실내)마다 전부 (운영자 명단, 10초마다) */
+function StaffChannelPeers({ groups }: { groups: { label: string; names: string[] }[] }) {
+  if (!groups.length) return <span className={styles.peers}>지금 이 채널엔 아무도 없어요.</span>;
+  return (
+    <span className={styles.peers}>
+      {groups.map((g) => (
+        <span key={g.label} className={styles.peerGroup}>
+          <span className={styles.peersLabel}>
+            {g.label} {g.names.length}명
+          </span>
+          <span className={styles.names}>
+            {g.names.map((n, i) => (
+              <span key={`${n}-${i}`} className={styles.peerName}>
+                {n}
+              </span>
+            ))}
+          </span>
+        </span>
+      ))}
     </span>
   );
 }

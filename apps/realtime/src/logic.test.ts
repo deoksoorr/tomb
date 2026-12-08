@@ -1,6 +1,6 @@
 import { CLIENT_VERSION, MAP_WIDTH, MAX_VALID_SPEED, RUN_SPEED, signMaintRead } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
-import { IsolateMemo, MoveBudget, RateLimiter, allocSid, isOutdatedClient, maintBodyFor, parseChannel, parseSpawn, pinEvent, sayRelay, stepToward, homesEvent } from "./logic";
+import { IsolateMemo, MoveBudget, RateLimiter, allocSid, isOutdatedClient, maintBodyFor, parseChannel, parseSpawn, pinEvent, sayRelay, stepToward, homesEvent, statueEvent } from "./logic";
 
 describe("RateLimiter", () => {
   it("drops messages over 20/s for the rest of that second", () => {
@@ -157,5 +157,12 @@ describe("maintBodyFor (11/26 GET /maintenance — 통과 목록 skip은 서명�
     expect(await maintBodyFor(state, { origin: "https://myproject.rip", auth }, "s3cret", now)).toEqual(pub);
     expect(await maintBodyFor(state, { origin: null, auth: `${now + 9999}.${auth.split(".")[1]}` }, "s3cret", now)).toEqual(pub); // 만료를 바꾼 것
     expect(await maintBodyFor(state, { origin: null, auth }, "", now)).toEqual(pub); // 비밀값이 없으면 아무에게도
+  });
+});
+
+describe("statueEvent (12/7 기부 동상 바뀜 → statue)", () => {
+  it("v(·bless)만 담은 한 줄 (채널 DO 중계로 사람이 있는 채널 모두에게)", () => {
+    expect(JSON.parse(statueEvent({ v: 123 }))).toEqual({ t: "statue", v: 123 });
+    expect(JSON.parse(statueEvent({ v: 9, bless: true }))).toEqual({ t: "statue", v: 9, bless: true });
   });
 });

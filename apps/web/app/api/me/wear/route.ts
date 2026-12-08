@@ -1,3 +1,5 @@
+import { runAfter } from "@/lib/analyticsService";
+import { statueLookChanged } from "@/lib/statue/service";
 import { isRaftGearId, isStaffItem, itemById, raftSetWorn, seasonSetsOfLook } from "@tomb/protocol";
 import { env } from "@/lib/env";
 import { handler, HttpError, json } from "@/lib/http";
@@ -31,5 +33,7 @@ export const POST = handler(async (req) => {
   if ((itemById(itemId)?.seasonSet || itemById(itemId)?.alleySet || itemById(itemId)?.selectSet) && seasonSetsOfLook(me.equipped.map((e) => e.itemId)).length) forgetTitles(visitorId);
   // 11/27 좌대 영구 넷을 막 함께 입었으면 「좌대의 전설」도 바로
   else if (isRaftGearId(itemId) && raftSetWorn(me.equipped.map((e) => e.itemId))) forgetTitles(visitorId);
+  // 12/7 동상(1·2·3위)이면 바뀐 옷을 모든 채널 동상에 바로 (lib/statue)
+  runAfter(() => statueLookChanged(visitorId, now).catch(() => undefined));
   return json<WearResponse>({ me, lookGrant: await lookGrant(env.joinSecret(), visitorId, lookOf(me), now, me) });
 });

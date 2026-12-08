@@ -7,6 +7,7 @@ import { bridge } from "../bridge";
 import type { GameContext } from "../scenes/context";
 import type { AmbientLoop } from "../world/ambientLoop";
 import { deepApi } from "./api";
+import { armLeave, disarmLeave, runSnap } from "../runLeave";
 import { deepAmbient, playDeep } from "./deepAudio";
 import { floodMix } from "./deepSound";
 import { mountDeepOverlay } from "./mountOverlay";
@@ -132,6 +133,12 @@ export class DeepHostScene extends Phaser.Scene {
         },
       };
       this.inRun = true;
+      // 12/7 판 도중 창이 닫히면(새로고침·뒤로 가기·다른 사이트) 지금까지 상태로 「그만둔 판」을 보낸다 (game/runLeave — 판 안 [그만두기]와 같은 결과:
+      // 잠수 = 구조선 · 유람선·산호 = 깬 층·지킨 거점까지 · 결재권자 = 그때까지 넣은 피해)
+      armLeave(() => {
+        const sn = runSnap();
+        return sn?.kind === "deep" && this.cur?.ticket === ticket ? { path: "/api/deep/finish", body: { ticket, result: sn.result } } : null;
+      });
       if (zone === "maze") this.startCoralLoop();
       else if (zone === "boss") this.startTrenchLoop();
       // 12/5 심해 잠수: 깊이 구간 5개마다 다른 환경음 (game/deep/dive/diveHost)
@@ -148,6 +155,7 @@ export class DeepHostScene extends Phaser.Scene {
 
   private async finishRun(ticket: string, zone: DeepZoneId, r: ShipResult, end: "clear" | "died" | "time" | "quit"): Promise<void> {
     this.cur = null;
+    disarmLeave();
     if (end !== "clear" && zone !== "boss" && zone !== "dive") playDeep(zone === "maze" ? "coral:fail" : "ship:fail");
     bridge.emit("deep:ui", { kind: "status", state: "sending" });
     const kills = Object.values(r.kills).reduce<number>((a, n) => a + (n ?? 0), 0);
@@ -208,6 +216,7 @@ export class DeepHostScene extends Phaser.Scene {
 
   private exit(): void {
     const wasRun = this.inRun || !!this.cur;
+    if (this.cur) disarmLeave();
     this.cur = null;
     this.closeRun();
     this.stopLoops();

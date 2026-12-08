@@ -29,12 +29,14 @@ export const okRunFood = (v: unknown): v is RunFood =>
   !Array.isArray(v) &&
   Object.entries(v).every(([k, n]) => Object.hasOwn(KEYS, k) && typeof n === "number" && fnValuesOf(KEYS[k as keyof RunFood]).includes(n));
 
-/** 판 능력치에 얹기: 공격력(물공·마공 모두 공격력 기반) × (1 + atk), 최대 HP × (1 + hp), 치명 + crit */
-export function withFood(d: Derived, f: RunFood | null | undefined): Derived {
-  if (!f) return d;
+/** 판 능력치에 얹기: 공격력(물공·마공 모두 공격력 기반) × (1 + atk + 12/7 단 칭호 사냥 공격 titleAtk), 최대 HP × (1 + hp), 치명 + crit */
+export function withFood(d: Derived, f: RunFood | null | undefined, titleAtk = 0): Derived {
+  if (!f && !(titleAtk > 0)) return d;
+  const atk = (f?.atk ?? 0) + Math.max(0, titleAtk);
+  if (!f) return { ...d, atk: Math.round(d.atk * (1 + atk)) };
   return {
     ...d,
-    atk: f.atk ? Math.round(d.atk * (1 + f.atk)) : d.atk,
+    atk: atk ? Math.round(d.atk * (1 + atk)) : d.atk,
     maxHp: f.hp ? Math.round(d.maxHp * (1 + f.hp)) : d.maxHp,
     crit: f.crit ? d.crit + f.crit : d.crit,
   };

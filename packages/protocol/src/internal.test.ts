@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CLOSE } from "./constants";
 import { WHERE_MAX_IDS } from "./friends";
-import { MEGA_PIN_MAX, parseHomesMsg } from "./events";
+import { MEGA_PIN_MAX, parseHomesMsg, parseStatueMsg } from "./events";
 import { INTERNAL_KICK_MAX, INTERNAL_SAY_MAX, signInternal, verifyInternal } from "./internal";
 
 // 47번 서버 간 내부 요청 서명
@@ -110,5 +110,30 @@ describe("11/26 집 목록 바뀜 알림 (/internal/homes)", () => {
     expect(parseHomesMsg({ t: "homes", zone: "camp", v: 7, extra: 1 })).toEqual({ t: "homes", zone: "camp", v: 7 });
     expect(parseHomesMsg({ t: "homes", zone: "x", v: 7 })).toBeNull();
     expect(parseHomesMsg({ t: "homes", zone: "sea", v: "7" })).toBeNull();
+  });
+});
+
+describe("12/7 기부 동상 바뀜 알림 (/internal/statue)", () => {
+  it("v(·bless)가 맞으면 받고, 틀리면 버린다", async () => {
+    const ok = await signInternal(S, { op: "statue", v: 1_795_000_000_000, exp: now + 20 });
+    expect(await verifyInternal(S, ok.body, ok.sig, now)).toEqual({ op: "statue", v: 1_795_000_000_000, exp: now + 20 });
+    const b = await signInternal(S, { op: "statue", v: 9, bless: true, exp: now + 20 });
+    expect(await verifyInternal(S, b.body, b.sig, now)).toEqual({ op: "statue", v: 9, bless: true, exp: now + 20 });
+    for (const bad of [
+      { op: "statue", v: 0, exp: now + 20 },
+      { op: "statue", v: 1.5, exp: now + 20 },
+      { op: "statue", v: "9", exp: now + 20 },
+      { op: "statue", v: 9, bless: 1, exp: now + 20 },
+      { op: "statue", exp: now + 20 },
+    ]) {
+      const s = await signInternal(S, bad as never);
+      expect(await verifyInternal(S, s.body, s.sig, now)).toBeNull();
+    }
+  });
+  it("받은 statue 이벤트 검증", () => {
+    expect(parseStatueMsg({ t: "statue", v: 7, extra: 1 })).toEqual({ t: "statue", v: 7 });
+    expect(parseStatueMsg({ t: "statue", v: 7, bless: true })).toEqual({ t: "statue", v: 7, bless: true });
+    expect(parseStatueMsg({ t: "statue", v: 7, bless: "y" })).toEqual({ t: "statue", v: 7 });
+    expect(parseStatueMsg({ t: "statue", v: -1 })).toBeNull();
   });
 });

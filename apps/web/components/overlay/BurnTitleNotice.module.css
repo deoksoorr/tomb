@@ -1,0 +1,160 @@
+/* 12/7 평생 소각 칭호 얻음 알림: 불빛 테 + 불타는 무대 */
+.body {
+  --fire: #ff7a1a;
+  --fire2: #ffd060;
+  --stage: #1a0c06;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  box-shadow:
+    0 -2px 0 0 var(--fire),
+    0 2px 0 0 var(--fire),
+    -2px 0 0 0 var(--fire),
+    2px 0 0 0 var(--fire),
+    inset 0 -24px 30px -18px color-mix(in srgb, var(--fire) 55%, transparent);
+  animation: fireEdge 0.9s steps(3) infinite;
+}
+
+.body[data-tier="1"] {
+  --fire: #c8783a;
+  --fire2: #f2b26a;
+  animation: none;
+}
+.body[data-tier="3"] {
+  --fire: #ff3a2a;
+  --fire2: #ff9a3a;
+  --stage: #1a0608;
+}
+.body[data-tier="4"] {
+  --fire: #3a9aff;
+  --fire2: #c0f6ff;
+  --stage: #060a1a;
+}
+.body[data-tier="5"] {
+  --fire: #ffb030;
+  --fire2: #fff6c0;
+  --stage: #2a0e02;
+}
+
+@keyframes fireEdge {
+  50% {
+    box-shadow:
+      0 -2px 0 0 var(--fire2),
+      0 2px 0 0 var(--fire),
+      -2px 0 0 0 var(--fire2),
+      2px 0 0 0 var(--fire2),
+      inset 0 -30px 34px -16px color-mix(in srgb, var(--fire) 70%, transparent);
+  }
+}
+
+/* 무대: 판이 아래에서 올라오는 불빛 위에 크게 */
+.stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 104px;
+  padding: 10px 0 8px;
+  overflow: hidden;
+  background:
+    radial-gradient(70% 60% at 50% 100%, color-mix(in srgb, var(--fire) 45%, transparent), transparent 70%),
+    var(--stage);
+}
+
+.body[data-tier="1"] .stage {
+  min-height: 72px;
+}
+
+.plate {
+  position: relative;
+  z-index: 1;
+}
+
+.ember {
+  position: absolute;
+  bottom: -4px;
+  width: 3px;
+  height: 3px;
+  background: var(--fire2);
+  box-shadow: 0 0 4px var(--fire);
+  animation: rise linear infinite;
+}
+
+@keyframes rise {
+  from {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  60% {
+    transform: translate(6px, -64px);
+  }
+  to {
+    transform: translate(-4px, -110px);
+    opacity: 0;
+  }
+}
+
+.lead {
+  margin: 0;
+  color: var(--bone);
+  font-size: 14px;
+  text-align: center;
+}
+
+.name {
+  color: var(--fire2);
+  font-weight: 400;
+  text-shadow: 0 0 6px var(--fire);
+}
+
+.how {
+  margin: 0;
+  color: var(--fire2);
+  font-family: var(--font-small);
+  font-size: 11px;
+  text-align: center;
+}
+
+/* 칭호 능력 한 줄 (여러 개라 짧게 — 자세히는 가방 [칭호]) */
+.perk {
+  margin: 0;
+  color: var(--bone);
+  font-family: var(--font-small);
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.perk b {
+  margin-right: 4px;
+  color: var(--fire2);
+  font-weight: 400;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.actions button {
+  min-height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body,
+  .ember {
+    animation: none;
+  }
+  .ember {
+    display: none;
+  }
+}

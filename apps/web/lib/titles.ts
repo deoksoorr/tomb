@@ -40,11 +40,11 @@ export const GRADE_SPEED: Readonly<Record<TitleGrade, number>> = {
  *  hunt 사냥 경험치 · tower 야근 빌딩 층 제한 시간 · fish 큰 물고기 확률 · forage 희귀 채집물 확률 · stay 머무르기 보상 ·
  *  look 상점·염색 할인 · quest 의뢰 도장 추가 확률 · dex 도감 새 칸 보상 · house 가구 할인 · champ 1위·명예 (속도 덧붙임 + 반짝이는 발자국) · none 없음
  */
-export type PerkGroup = "hunt" | "tower" | "fish" | "forage" | "stay" | "look" | "quest" | "dex" | "house" | "champ" | "cook" | "none";
+export type PerkGroup = "hunt" | "tower" | "fish" | "forage" | "stay" | "look" | "quest" | "dex" | "house" | "champ" | "cook" | "burn" | "none";
 type PerkGrade = "silver" | "gold" | "legend" | "mythic";
 
 /** 갈래 능력 값 (은 · 금 · 전설 · 신화). %는 비율(0.06 = 6%), tower는 층마다 더하는 초 */
-export const PERK_VALUES: Readonly<Record<Exclude<PerkGroup, "none" | "cook">, Readonly<Record<PerkGrade, number>>>> = {
+export const PERK_VALUES: Readonly<Record<Exclude<PerkGroup, "none" | "cook" | "burn">, Readonly<Record<PerkGrade, number>>>> = {
   hunt: { silver: 0.03, gold: 0.06, legend: 0.1, mythic: 0.15 },
   tower: { silver: 2, gold: 4, legend: 6, mythic: 9 },
   fish: { silver: 0.03, gold: 0.06, legend: 0.1, mythic: 0.15 },
@@ -258,7 +258,45 @@ export const TITLE_PERK_GROUP: Readonly<Record<TitleId, PerkGroup>> = {
   t_gShell1: "forage",
   t_gShell2: "forage",
   t_gShell3: "forage",
+  // 12/7 포인트 소각 레이스 평생 소각 칭호 (능력은 칭호마다 여러 개 — BURN_TITLES)
+  t_burn10k: "burn",
+  t_burn50k: "burn",
+  t_burn100k: "burn",
+  t_burn500k: "burn",
+  t_burn1m: "burn",
 };
+
+/**
+ * 12/7 「포인트 소각 레이스」 평생 소각 칭호 5단계 (운영자 확정). 기준 = 평생 누적 소각량 (매일 10% 줄어드는 레이스 점수와 따로 — 줄지 않는다, lib/statue).
+ * 칭호 하나에 능력이 여러 개라 갈래 값(PERK_VALUES) 대신 여기 값을 그대로 쓴다 (titlePerk). 이동 속도는 다른 칭호처럼 마을 땅 위 배율 —
+ * 태양 1.10 × 가장 빠른 타는 펫 1.35 = 1.485는 화면 MAX_GROUND_MUL(1.48)이 자른다 (실시간 서버 속도 검증 달리기 × 1.5 안).
+ * 판은 등급 색 판이 아니라 불타는 판 (lib/burnTitle — 머리 위 game/entities/TitleView · 칭호 창 components/account/BurnPlate)
+ */
+export type BurnTier = 1 | 2 | 3 | 4 | 5;
+export type BurnPerk = { speed: number; huntAtk?: number; tExp?: number; gatherExtra?: number; biteWait?: number; stayBonus?: number; discount?: number };
+export type BurnTitleDef = { tier: BurnTier; id: TitleId; need: number; name: string; grade: TitleGrade; perk: BurnPerk };
+export const BURN_TITLES: readonly BurnTitleDef[] = [
+  { tier: 1, id: "t_burn10k", need: 10_000, name: "성냥팔이", grade: "bronze", perk: { speed: 1.03, gatherExtra: 0.03 } },
+  { tier: 2, id: "t_burn50k", need: 50_000, name: "방화범", grade: "silver", perk: { speed: 1.05, huntAtk: 0.07, gatherExtra: 0.07, biteWait: 0.07 } },
+  { tier: 3, id: "t_burn100k", need: 100_000, name: "산불 경보", grade: "gold", perk: { speed: 1.06, huntAtk: 0.1, tExp: 0.07, gatherExtra: 0.1, biteWait: 0.1 } },
+  { tier: 4, id: "t_burn500k", need: 500_000, name: "인간 소각로", grade: "legend", perk: { speed: 1.08, huntAtk: 0.14, tExp: 0.11, gatherExtra: 0.14, biteWait: 0.14, stayBonus: 0.15 } },
+  { tier: 5, id: "t_burn1m", need: 1_000_000, name: "태양", grade: "mythic", perk: { speed: 1.1, huntAtk: 0.2, tExp: 0.16, gatherExtra: 0.2, biteWait: 0.2, stayBonus: 0.2, discount: 0.12 } },
+];
+export const burnDef = (tier: number): BurnTitleDef | null => BURN_TITLES[tier - 1] ?? null;
+/** 소각 칭호 id → 정의 (아니면 null) */
+export const burnOf = (id: string | null | undefined): BurnTitleDef | null => BURN_TITLES.find((b) => b.id === id) ?? null;
+/** 평생 소각량으로 닿은 가장 높은 단계 (0 = 아직) */
+export const burnTierAt = (total: number): number => BURN_TITLES.filter((b) => total >= b.need).length;
+/** 「1만P」 · 「100만P」 */
+export const burnNeedText = (need: number): string => (need >= 10_000 && need % 10_000 === 0 ? `${(need / 10_000).toLocaleString("ko-KR")}만P` : `${need.toLocaleString("ko-KR")}P`);
+/** 운영자 문구 (12/7): 진행 줄 「포인트 소각 레이스에서 23,000P를 태웠어요 (다음 5만P)」 — 0이면 「…에서 0P를 태웠어요」. 다 받았으면 괄호 없이 */
+export function burnProgressText(total: number, need?: number): string {
+  const next = BURN_TITLES.find((b) => b.need > total)?.need;
+  const goal = need !== undefined && need > total ? need : next;
+  const head = `포인트 소각 레이스에서 ${Math.max(0, Math.floor(total)).toLocaleString("ko-KR")}P를 태웠어요`;
+  if (goal === undefined) return head;
+  return `${head} (${goal === next ? "다음" : "목표"} ${burnNeedText(goal)})`;
+}
 
 /** 칭호 능력 한 벌 (갈래가 아닌 칸은 0). 서버(보상·확률)와 화면(속도·표시)이 같이 쓴다 */
 export type TitlePerk = {
@@ -287,6 +325,14 @@ export type TitlePerk = {
   sparkle: boolean;
   /** 12/1 요리 칭호 능력 (대성공·성공 확률, 버프 시간, 재료 남음, 요리 판매가 — lib/cooking/catalog) */
   cook: CookPerk;
+  /** 12/7 소각 칭호: 사냥 공격력 비율 + (사냥터·야근 빌딩 판 — 판 시작 때 서버가 정한다, lib/rpg/service startRun) */
+  huntAtk: number;
+  /** 12/7 소각 칭호: 초월 경험치 비율 + (사냥·야근 빌딩·심해 — lib/statue/service tExpRate) */
+  tExp: number;
+  /** 12/7 소각 칭호: 손 채집 1개 더 확률 + (lib/forage/service) */
+  gatherExtra: number;
+  /** 12/7 소각 칭호: 직접 낚시 입질 대기 시간 − 비율 (lib/forage/service) */
+  biteWait: number;
 };
 
 const NO_PERK: TitlePerk = {
@@ -303,11 +349,15 @@ const NO_PERK: TitlePerk = {
   dexBonus: 0,
   sparkle: false,
   cook: NO_COOK_PERK,
+  huntAtk: 0,
+  tExp: 0,
+  gatherExtra: 0,
+  biteWait: 0,
 };
 
 /** 등급의 갈래 능력 값 (동·매니저·none = 0) */
 export function perkValue(group: PerkGroup, grade: TitleGrade): number {
-  if (group === "none" || group === "cook" || grade === "bronze" || grade === "manager") return 0;
+  if (group === "none" || group === "cook" || group === "burn" || grade === "bronze" || grade === "manager") return 0;
   return PERK_VALUES[group][grade];
 }
 
@@ -333,7 +383,7 @@ export function perkOf(group: PerkGroup, grade: TitleGrade): TitlePerk {
   };
 }
 
-export type TitleGroup = "dex" | "hunt" | "life" | "fish" | "cook" | "look" | "champ" | "arena" | "house" | "town";
+export type TitleGroup = "dex" | "hunt" | "life" | "fish" | "cook" | "look" | "champ" | "arena" | "house" | "town" | "burn";
 export const TITLE_GROUP_NAMES: Record<TitleGroup, string> = {
   dex: "도감",
   hunt: "사냥",
@@ -345,8 +395,9 @@ export const TITLE_GROUP_NAMES: Record<TitleGroup, string> = {
   arena: "눈싸움",
   house: "내 집",
   town: "이웃",
+  burn: "소각",
 };
-export const TITLE_GROUPS: readonly TitleGroup[] = ["dex", "hunt", "fish", "cook", "life", "look", "champ", "arena", "house", "town"];
+export const TITLE_GROUPS: readonly TitleGroup[] = ["dex", "hunt", "fish", "cook", "life", "look", "champ", "arena", "house", "town", "burn"];
 
 /**
  * 진행 수치 (서버 lib/titlesServer가 센다). 단위: 레벨·마리·종·일·점, stay = 머문 기록 수(10분씩), big = 가장 큰 물고기 mm,
@@ -433,6 +484,8 @@ export type TitleMetric =
   | "gHerb"
   | "gDig"
   | "gShell"
+  // 12/7 포인트 소각 레이스 평생 누적 소각량 (P — 줄지 않는다, lib/statue statue:given)
+  | "burn"
   | `dex_${DexCat}`;
 
 export type TitleDef = {
@@ -741,6 +794,8 @@ function def(id: TitleId): TitleDef {
   if (dp) return { id, name: dp[1], group: "champ", grade: dp[3], how: dp[2], transient: true, timed: true };
   const aw = ARENA_WEEK_OF.get(id);
   if (aw) return { id, name: aw[1], group: "arena", grade: aw[3], how: aw[2], transient: true, timed: true };
+  const bn = burnOf(id);
+  if (bn) return { id, name: bn.name, group: "burn", grade: bn.grade, how: `포인트 소각 레이스에서 평생 ${burnNeedText(bn.need)}를 태우면`, metric: "burn", need: bn.need };
   return { id, name: id, group: "dex", grade: "bronze", how: "" };
 }
 
@@ -801,6 +856,12 @@ export const titleOfLookDef = (look: readonly string[] | null | undefined): Titl
 export function titlePerk(id: string | null | undefined): TitlePerk {
   const t = titleDef(id);
   if (!t || t.staffOnly) return NO_PERK;
+  // 12/7 소각 칭호: 칭호마다 정한 여러 능력 (이동 속도도 칭호 값 — 등급 값이 아니다)
+  const bn = TITLE_PERK_GROUP[t.id] === "burn" ? burnOf(t.id) : null;
+  if (bn) {
+    const p = bn.perk;
+    return { ...NO_PERK, group: "burn", speed: p.speed, huntAtk: p.huntAtk ?? 0, tExp: p.tExp ?? 0, gatherExtra: p.gatherExtra ?? 0, biteWait: p.biteWait ?? 0, stayBonus: p.stayBonus ?? 0, discount: p.discount ?? 0 };
+  }
   const base = perkOf(TITLE_PERK_GROUP[t.id], t.grade);
   // 12/1 요리 칭호: 등급 값 대신 칭호마다 정한 요리 능력 (이동 속도는 다른 칭호처럼 등급만큼)
   return TITLE_PERK_GROUP[t.id] === "cook" ? { ...base, group: "cook", cook: cookPerkOf(t.id) } : base;
@@ -844,11 +905,24 @@ function groupText(p: TitlePerk): [string, string] | null {
   }
 }
 
+/** 12/7 소각 칭호 능력 [긴 것(문장) · 짧은 것(칭호 카드 두 줄 안 — 「채집 +7%」처럼 줄여 쓴다, 전체 문장은 자세히 칸)] 여러 개 (이동 속도는 빼고 — perkLines·perkShort가 앞에 붙인다) */
+function burnTexts(p: TitlePerk): [string, string][] {
+  const out: [string, string][] = [];
+  if (p.huntAtk > 0) out.push([`사냥터와 야근 빌딩에서 공격력이 ${pct(p.huntAtk)}% 올라요.`, `사냥 공격 +${pct(p.huntAtk)}%`]);
+  if (p.tExp > 0) out.push([`초월 경험치를 ${pct(p.tExp)}% 더 받아요.`, `초월 +${pct(p.tExp)}%`]);
+  if (p.gatherExtra > 0) out.push([`손으로 채집할 때 ${pct(p.gatherExtra)}% 확률로 1개 더 얻어요.`, `채집 +${pct(p.gatherExtra)}%`]);
+  if (p.biteWait > 0) out.push([`직접 낚시할 때 입질 대기 시간이 ${pct(p.biteWait)}% 줄어요.`, `입질 −${pct(p.biteWait)}%`]);
+  if (p.stayBonus > 0) out.push([`접속 시간 보너스를 ${pct(p.stayBonus)}% 더 받아요.`, `머무르기 +${pct(p.stayBonus)}%`]);
+  if (p.discount > 0) out.push([`상점 물건과 염색권을 ${pct(p.discount)}% 싸게 사요.`, `상점 할인 ${pct(p.discount)}%`]);
+  return out;
+}
+
 /** 11/17 칭호 능력 문장들 [이동 속도, 갈래 능력] (없는 칸은 빠진다) — 내 정보 [혜택] 탭이 한 줄씩 보여 준다 */
 export function perkLines(t: Pick<TitleDef, "id"> | null | undefined): string[] {
   const p = titlePerk(t?.id);
   const parts: string[] = [];
   if (p.speed > 1) parts.push(`마을에서 ${pct(p.speed - 1)}% 더 빨리 걸어요.`);
+  if (p.group === "burn") return [...parts, ...burnTexts(p).map((x) => x[0])];
   const g = groupText(p);
   if (g) parts.push(g[0]);
   return parts;
@@ -862,6 +936,7 @@ export function perkShort(t: Pick<TitleDef, "id"> | null | undefined): string {
   const p = titlePerk(t?.id);
   const parts: string[] = [];
   if (p.speed > 1) parts.push(`이동 +${pct(p.speed - 1)}%`);
+  if (p.group === "burn") return [...parts, ...burnTexts(p).map((x) => x[1])].join(" · ");
   const g = groupText(p);
   if (g) parts.push(g[1]);
   return parts.join(" · ");
@@ -901,6 +976,7 @@ export function progressText(t: TitleDef, value: number): string {
   if (t.metric === "raftMin") return `${Math.floor(v / 60)}시간 / ${t.need / 60}시간`;
   if (t.metric === "raftSet") return value > 0 ? "완성" : "아직";
   if (t.metric === "cookChef" || t.metric === "cookStar") return value > 0 ? "완성" : "아직";
+  if (t.metric === "burn") return burnProgressText(value, t.need);
   return `${v.toLocaleString("ko-KR")} / ${t.need.toLocaleString("ko-KR")}`;
 }
 
@@ -968,6 +1044,9 @@ export function titleFrame(t: Pick<TitleDef, "id" | "group" | "metric">): TitleF
       return "cal";
     case "town":
       return m.startsWith("story") ? "story" : "town";
+    // 12/7 소각 칭호는 테 모양 판을 쓰지 않는다 (불타는 판 — lib/burnTitle). 판 모양이 필요한 곳의 자리 값만
+    case "burn":
+      return "champ";
     default:
       return t.group;
   }
@@ -977,7 +1056,7 @@ export function titleFrame(t: Pick<TitleDef, "id" | "group" | "metric">): TitleF
 export const titleDexMark = (t: Pick<TitleDef, "id" | "group" | "metric">): boolean => t.group === "dex" && titleFrame(t) !== "book";
 
 /** 칭호 창 갈래 줄의 판 모양 (갈래 이름을 그 테에 담아 보인다) */
-export const GROUP_FRAME: Readonly<Record<TitleGroup, TitleFrame>> = { dex: "book", hunt: "hunt", fish: "fish", cook: "cook", life: "cal", look: "look", champ: "champ", arena: "arena", house: "house", town: "town" };
+export const GROUP_FRAME: Readonly<Record<TitleGroup, TitleFrame>> = { dex: "book", hunt: "hunt", fish: "fish", cook: "cook", life: "cal", look: "look", champ: "champ", arena: "arena", house: "house", town: "town", burn: "champ" };
 
 /** 칭호 창 세부 종류 (갈래 안에서 한 번 더 접는다) — key · 이름 · 판 모양 · 도감 책갈피 */
 export type TitleSub = { key: string; label: string; frame: TitleFrame; dex?: true };

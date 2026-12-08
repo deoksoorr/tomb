@@ -278,6 +278,31 @@ export function sourceText(srcs: readonly Src[]): string {
 /** 재료 한 칸을 얻는 곳 글 (묶음 재료는 묶음 안 종들) */
 export const ingredientSource = (ing: Ingredient): string => sourceText(groupSources(typeof ing === "string" ? [ing] : ING_TAGS[ing.tag]));
 
+/** 12/7 요리 재료 알림 한 줄의 동사 (「언덕에서 캐요」) */
+const VERB_SAY: Record<Verb, string> = { fish: "낚아요", herb: "채집해요", bug: "잡아요", ore: "캐요", dig: "파요", clam: "캐요" };
+/** 알림 한 줄에 넣는 곳 수 */
+const WHERE_SHORT_MAX = 2;
+
+/**
+ * 12/7 요리 재료 알림: 재료 한 칸을 얻는 곳 짧은 글 「언덕·사냥터 입구에서 캐요」 (가장 많이 나오는 방법 하나 · 곳 둘까지).
+ * 한 맵(마을 밖)에만 있는 곳은 맵 이름을 앞에 (「바닷가 바위 웅덩이」 — 곳 이름에 맵 이름이 있거나 바다면 그대로). 모르면 빈 글
+ */
+export function ingredientWhereShort(ing: Ingredient): string {
+  const srcs = groupSources(typeof ing === "string" ? [ing] : ING_TAGS[ing.tag]);
+  if (!srcs.length) return "";
+  const verb = srcs[0].verb;
+  const places = srcs
+    .filter((x) => x.verb === verb)
+    .slice(0, WHERE_SHORT_MAX)
+    .map((x) => {
+      const name = PLACE_LABEL[x.place];
+      const only = x.maps.size === 1 ? [...x.maps][0] : null;
+      const map = only && only !== "village" ? DEX_MAP_LABEL[only] : null;
+      return map && x.place !== "sea" && !name.includes(map) ? `${map} ${name}` : name;
+    });
+  return `${places.join("·")}에서 ${VERB_SAY[verb]}`;
+}
+
 /** 희귀도 꾸밈말 (전설 힌트 「어떤 전설 버섯」) */
 const RARITY_ADJ: Record<Rarity, string> = { 1: "", 2: "", 3: "희귀", 4: "아주 희귀", 5: "전설" };
 

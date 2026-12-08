@@ -292,3 +292,42 @@
   padding: 6px 10px;
   font-size: 13px;
 }
+
+/* 12/7 운영자 「유저」 창: 채널 고르기 칩 + 채널별 묶음 */
+.chPicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chPick {
+  min-height: 0;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
+.chHere {
+  margin-left: 5px;
+  padding: 0 4px;
+  background: var(--surface);
+  color: #7ddc8a;
+  font-size: 10px;
+}
+
+.chGroup {
+  display: grid;
+  gap: 6px;
+}
+
+.chHead {
+  display: flex;
+  align-items: center;
+  margin: 4px 0 0;
+  color: var(--bone);
+  font-size: 13px;
+}
+
+.why {
+  display: block;
+  color: #e7b36a;
+}

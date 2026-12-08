@@ -27,6 +27,7 @@
  *   POST /internal/where     친구 Vercel → 이 서버: 그 방문자들이 지금 어느 채널·자리에 있는지 (WHERE_CACHE_MS 기억). 본문 서명 필수
  *   POST /internal/say       11/15 Vercel → 이 서버: 마을 공지 한 줄을 사람이 있는 채널 모두의 확성기 줄에 지금 띄운다. 본문 서명 필수
  *   POST /internal/homes     11/26 Vercel → 이 서버: 그 채널의 집 목록(마을·포구·캠핑장)이 바뀌었다 → 그 채널에 homes 한 줄. 본문 서명 필수
+ *   POST /internal/statue    12/7 Vercel → 이 서버: 기부 동상 순위·1위 축복이 바뀌었다 → 사람이 있는 채널 모두에 statue 한 줄 (고정 공지 중계와 같은 길). 본문 서명 필수
  *   POST /internal/pin       11/17 Vercel → 이 서버: 확성기 창 고정 공지가 바뀌었다 (그 채널 하나, 모든 채널이면 사람이 있는 채널 모두). 본문 서명 필수
  *   POST /internal/people    11/20 Vercel → 이 서버: 접속 중인 사람 전부 (운영자 순간이동 목록 — 채널·sid·이름·자리·맵·실내). 본문 서명 필수
  *   (예약 작업) scheduled  11/21 토요일 20:00 KST — 웹 /api/internal/lottery-draw를 서명해서 불러 행운권을 정각에 추첨한다 (lotteryCron.ts)
@@ -66,7 +67,7 @@ import {
 import { type Env, channelStub, lobbyStub, readConfig, roomStub } from "./config";
 import { mergeOnline } from "./lobbyState";
 import { drawLottery } from "./lotteryCron";
-import { IsolateMemo, isOutdatedClient, maintBodyFor, parseChannel, parseMap, parseSpawn, pinEvent, sayRelay } from "./logic";
+import { IsolateMemo, isOutdatedClient, maintBodyFor, parseChannel, parseMap, parseSpawn, pinEvent, sayRelay, statueEvent } from "./logic";
 
 export { ChannelDO } from "./ChannelDO";
 export { LobbyDO } from "./LobbyDO";
@@ -102,7 +103,7 @@ export default {
 
 /** /internal/* 본문 상한 (바이트) */
 const INTERNAL_MAX_BYTES = 8_000 * 4;
-const INTERNAL_PATHS = new Set(["/internal/kick", "/internal/peer", "/internal/me", "/internal/where", "/internal/hello", "/internal/say", "/internal/pin", "/internal/online", "/internal/people", "/internal/maint", "/internal/homes"]);
+const INTERNAL_PATHS = new Set(["/internal/kick", "/internal/peer", "/internal/me", "/internal/where", "/internal/hello", "/internal/say", "/internal/pin", "/internal/online", "/internal/people", "/internal/maint", "/internal/homes", "/internal/statue"]);
 
 async function internal(req: Request, env: Env, path: string, ctx: ExecutionContext): Promise<Response> {
   const notFound = new Response("not found", { status: 404 });
@@ -195,6 +196,23 @@ async function internal(req: Request, env: Env, path: string, ctx: ExecutionCont
           .pinRelay(data)
           .catch((e) => {
             console.error("pin relay failed", id, e);
+            return false;
+          }),
+      ),
+    );
+    return Response.json({ sent: sent.filter(Boolean).length });
+  }
+  if (r.op === "statue") {
+    // 12/7 기부 동상: 로비 한 번 + 사람이 있는 채널마다 한 번 (고정 공지 중계 pinRelay — 받은 줄을 그 채널 모두에게 그대로 보내는 길).
+    // 기부가 몰려도 화면은 같은 v 주소로 다시 받아 CDN이 v마다 한 번만 서버에 묻는다
+    const data = statueEvent(r);
+    const ids = await lobbyStub(env).liveChannels();
+    const sent = await Promise.all(
+      ids.map((id) =>
+        channelStub(env, id)
+          .pinRelay(data)
+          .catch((e) => {
+            console.error("statue relay failed", id, e);
             return false;
           }),
       ),

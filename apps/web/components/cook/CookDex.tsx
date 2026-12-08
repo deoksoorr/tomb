@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- 캔버스로 만든 dataURL 픽셀아트라 next/image 최적화가 필요 없다 */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { foodSilhouetteUrl } from "@/game/sprites/foodArt";
 import { COOK_GRADE_LABEL, COOK_GRADES, COOK_TITLES, COOK_XP_DAILY_PER_RECIPE, cookPerkOf, cookPerkText, type CookGrade, type CookTitle } from "@/lib/cooking/catalog";
 import { madeKinds } from "@/lib/cooking/rules";
@@ -34,10 +34,22 @@ const n = (x: number) => x.toLocaleString("ko-KR");
 /** 12/4 운영자가 남의 도감을 볼 때: 그 사람 요리 기록 (lib/staffDex) */
 export type CookDexView = { xp: number; crafts: Record<string, number>; made: Record<string, number>; first: Record<string, string>; worn: string | null };
 
-export default function CookDex({ view }: { view?: CookDexView }) {
+export default function CookDex({ view, initialSel }: { view?: CookDexView; /** 12/7 요리 재료 알림에서 열 때 고른 레시피 */ initialSel?: string }) {
   const cook = useCook();
   const { me } = useMe();
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(initialSel ?? null);
+  // 12/7 알림에서 열었으면 자세히(맨 아래)가 보이게 한 번 내린다
+  const detailRef = useRef<HTMLDivElement | null>(null);
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (!initialSel || scrolled.current || !detailRef.current) return;
+    // 창이 열리며 첫 칸에 초점을 주면 맨 위로 돌아가니 조금 뒤에
+    const t = setTimeout(() => {
+      scrolled.current = true;
+      detailRef.current?.scrollIntoView({ block: "end" });
+    }, 200);
+    return () => clearTimeout(t);
+  });
   useEffect(() => {
     if (!view) void cookStore.refresh();
   }, [view]);
@@ -154,7 +166,7 @@ export default function CookDex({ view }: { view?: CookDexView }) {
       })}
 
       {pick && (
-        <div className={cx(s.detail, !pick.known && s.unknown)} role="status">
+        <div ref={detailRef} className={cx(s.detail, !pick.known && s.unknown)} role="status">
           {pick.known ? (
             <FoodIcon foodId={pick.recipe.id} size={48} />
           ) : (

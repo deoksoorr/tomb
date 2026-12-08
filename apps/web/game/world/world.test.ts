@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ridesHidden } from "./statuePlazaLayout";
 import { WHARF_BOARD } from "./fishZone";
 import {
   BOAT_MOORING,
@@ -267,7 +268,8 @@ describe("광장 놀거리 (50번: 가운데에도 상호작용)", () => {
     expect(Math.abs(PLAZA_FIRE.y - (PLAZA_RECT.y + PLAZA_RECT.h / 2))).toBeLessThan(40);
     const inPlaza = items.filter((i) => inside(PLAZA_RECT, i.x, i.y, 4));
     const kinds = new Set(inPlaza.map((i) => i.kind));
-    for (const k of ["swing", "hammock", "wish", "tree", "seesaw", "trampoline", "carousel"]) expect(kinds.has(k as never), k).toBe(true);
+    // 12/7 기부 동상 광장이 켜져 있으면 회전목마 대신 동상 관리인(portal:statue)이 있다 (statuePlazaLayout)
+    for (const k of ["swing", "hammock", "wish", "tree", "seesaw", "trampoline", ridesHidden() ? "portal" : "carousel"]) expect(kinds.has(k as never), k).toBe(true);
     expect(inPlaza.length).toBeGreaterThanOrEqual(7);
     // 광장 네 사분면 모두에 뭔가 있다
     const cx = PLAZA_RECT.x + PLAZA_RECT.w / 2;

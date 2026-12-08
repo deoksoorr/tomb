@@ -566,5 +566,7 @@ export function spendCategory(reason: string): string {
   if (reason.startsWith("lottery")) return "lottery";
   // 11/27 좌대 입장권·연장 (lib/raft — Redis는 좌대 Lua가 spend:raft로 바로 센다)
   if (reason.startsWith("raft")) return "raft";
+  // 12/7 기부 동상 (lib/statue — 돌려받을 수 없는 포인트 소각)
+  if (reason.startsWith("statue")) return "statue";
   return "other";
 }

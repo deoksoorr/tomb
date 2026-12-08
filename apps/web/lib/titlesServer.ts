@@ -30,6 +30,7 @@ import { getStyleStore, styleKey } from "./store/style";
 import { getTitleMarks, type TitleMarks } from "./store/titleMarks";
 import { getReferrals } from "./store/referrals";
 import { getTitleStats } from "./store/titleStats";
+import { getStatueStore } from "./statue/store";
 import type { EquippedItem } from "./store/types";
 import { earnedTitleIds, titleDef, titlePerk, titleRare, TITLES, type TitleFacts, type TitleMetric, type TitlePerk } from "./titles";
 import { forgetWornTitle, recallWornTitle, rememberWornTitle } from "./wornTitle";
@@ -217,7 +218,7 @@ function seasonSetMetrics(equipped: readonly EquippedItem[], now: number): Parti
 /** 칭호 사실 새로 읽기 (기억 없이) */
 async function readFacts(accountId: string, now: number): Promise<{ facts: TitleFacts; equipped: string | null }> {
   const safe = <T,>(p: Promise<T>, fb: T) => p.catch(() => fb);
-  const [forage, champ, house, rpg, sup, l, stats, holders, refs, cook] = await Promise.all([
+  const [forage, champ, house, rpg, sup, l, stats, holders, refs, cook, burn] = await Promise.all([
     safe(getForageStore().dex(accountId), null),
     safe(
       Promise.all([hall(now), testServerEnv() ? getChamp().test(accountId, now) : Promise.resolve(null)]).then(([weeks, test]) => {
@@ -247,6 +248,8 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
     safe(getReferrals().credited(accountId), 0),
     // 12/1 요리 칭호: 경험치·만든 요리 (요리 기록 HGETALL 1명령)
     safe(cookStore().stat(accountId), null),
+    // 12/7 평생 소각 칭호: 포인트 소각 레이스 평생 누적 소각량 (statue:given HGET 1명령 — 줄지 않는 값, lib/statue/store)
+    safe(getStatueStore(env.redis()).lifetime(accountId), 0),
   ]);
   const cookReached = cook ? cookTitlesReached(cook) : [];
   const dex = forage?.dex ?? {};
@@ -303,6 +306,7 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
     // 12/5 심해 평생 기록 (칭호 누적 해시에서 같이 읽는다 — 명령 추가 없음, lib/deep/feats)
     deepM: stats.deepM ?? 0,
     deepBoss: stats.deepBoss ?? 0,
+    burn,
   };
   for (const cat of DEX_CATS) metrics[`dex_${cat}`] = dexIdsOf(cat).filter(has).length;
   return {
@@ -360,6 +364,9 @@ export type TitleStatus = {
   staff?: true;
 };
 
+/** 운영자 계정이 얻은 것으로 보는 칭호: 전부 — 매니저 전용은 매니저일 때만. 12/7 운영자 「B」: 평생 소각 칭호도 확인용으로 다 열어 둔다 (운영자는 소각·순위·동상에서는 빠진다) */
+const staffTitleIds = (manager: boolean): string[] => TITLE_IDS.filter((id) => manager || id !== MANAGER_TITLE_ID);
+
 /**
  * 칭호 상태: 얻은 칭호(지금 기록으로 닿은 것 ∪ 예전에 알린 것), 새로 알릴 칭호(fresh = 얻었는데 아직 알림 창을 안 띄운 것),
  * 가방에서 아직 안 본 칭호(unseen), first = 이 계정을 처음 확인 (기능 전에 얻어 둔 칭호를 "칭호가 n개 생겼어요"로 묶어 알린다), 진행 수치
@@ -372,8 +379,8 @@ export async function titleStatus(accountId: string, now = Date.now()): Promise<
       .get(accountId, kstDay(now), now)
       .then((a) => titleOfLook(lookOf(a)))
       .catch(() => null);
-    // 운영자도 매니저 전용 칭호는 매니저로 임명됐을 때만
-    return { earned: TITLE_IDS.filter((id) => manager || id !== MANAGER_TITLE_ID), fresh: [], unseen: [], first: false, equipped, progress: {}, staff: true };
+    // 운영자도 매니저 전용 칭호는 매니저로 임명됐을 때만. 12/7 평생 소각 칭호는 빼고 (운영자 계정은 소각이 막혀 있다)
+    return { earned: staffTitleIds(manager), fresh: [], unseen: [], first: false, equipped, progress: {}, staff: true };
   }
   const { facts, marks, equipped } = await cached(accountId, now);
   const reached = new Set<string>(earnedTitleIds({ ...facts, manager }));
@@ -404,7 +411,7 @@ export async function titleStatus(accountId: string, now = Date.now()): Promise<
  */
 export async function reachedTitles(accountId: string, now = Date.now()): Promise<string[]> {
   const [staff, manager] = await Promise.all([isStaff(accountId).catch(() => false), isManager(accountId, now)]);
-  if (staff) return TITLE_IDS.filter((id) => manager || id !== MANAGER_TITLE_ID);
+  if (staff) return staffTitleIds(manager);
   const { facts } = await cached(accountId, now);
   return earnedTitleIds({ ...facts, manager });
 }

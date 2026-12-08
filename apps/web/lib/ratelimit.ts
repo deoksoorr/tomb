@@ -59,6 +59,8 @@ const LIMITS = {
   wish: { visitor: null, ip: 1000, windowSec: DAY, message: "오늘은 소원을 더 빌 수 없어요. 내일 다시 와 주세요." },
   // 행운권 판매대 사기·보기 (회차마다 한 장은 lib/store/lottery가 막고, 여기는 연타만 — 1분 창 → 메모리 한도)
   lottery: { visitor: 20, ip: 2400, windowSec: MIN, message: "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요." },
+  // 12/7 기부 동상: 기부·축복·내 순위 (lib/statue)
+  statue: { visitor: 20, ip: 2400, windowSec: MIN, message: "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.", memory: true },
   // 10번 출석 달력 받기 · 11번 선물함 받기·지우기
   calendar: { visitor: 10, ip: 1200, windowSec: MIN, message: "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요." },
   gift: { visitor: 30, ip: 2400, windowSec: MIN, message: "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요." },

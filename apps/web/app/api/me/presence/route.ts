@@ -17,6 +17,7 @@ import { STAY_TICK_MINUTES } from "@/lib/attendStay";
 import { presenceOnline } from "@/lib/presenceOnline";
 import { activeFoodBuffs } from "@/lib/cooking/service";
 import { presenceBonusOf } from "@/lib/cooking/rules";
+import { blessFx } from "@/lib/statue/service";
 import { earnRule } from "@/lib/economy";
 import { earnPointsOnly } from "@/lib/store";
 import type { PresenceResponse } from "@/lib/types";
@@ -42,8 +43,10 @@ export const POST = handler(async (req) => {
   const online = await presenceOnline(visitorId, now);
   const tick = online ? await accounts.presenceTick(visitorId, kstDay(now), now, SID_RE.test(rawSid) ? rawSid : "") : null;
   // 12/1 요리 버프 「머무르기 포인트 +10%」: 이번에 받은 기록이 있을 때만 버프를 읽는다 (명령 1개) — 오늘 기록 수로 0.5P씩 나눠 (두 번에 1P)
-  const foodRate = tick && tick.earned > 0 ? ((await activeFoodBuffs(visitorId, now)).fn.presence ?? 0) : 0;
-  const bonusAsk = tick && foodRate > 0 ? presenceBonusOf(tick.stayTicks - tick.ticks, tick.stayTicks, earnRule("presence").points, foodRate) : 0;
+  // 12/7 동상 1위 「잔치 축복」: 머무르기 포인트 +20% (요리 버프와 더한다 — 같은 나눠 주기, lib/statue)
+  const [foodRate, blessRate] = tick && tick.earned > 0 ? await Promise.all([activeFoodBuffs(visitorId, now).then((f) => f.fn.presence ?? 0), blessFx(visitorId, "presence", now)]) : [0, 0];
+  const rate = foodRate + blessRate;
+  const bonusAsk = tick && rate > 0 ? presenceBonusOf(tick.stayTicks - tick.ticks, tick.stayTicks, earnRule("presence").points, rate) : 0;
   const bonus = bonusAsk > 0 ? (await earnPointsOnly(visitorId, "presence", bonusAsk, ipHash(req)).catch((e) => (console.error("[cook] 머무르기 버프 적립 실패", e), { earned: 0 }))).earned : 0;
   const earned = (tick?.earned ?? 0) + bonus;
   // 자동 낚시: 숨은 탭에서도 오는 이 기록을 "접속해 있음" 신호로 쓴다 (끊긴 구간은 세지 않게). 실패해도 머무르기는 그대로

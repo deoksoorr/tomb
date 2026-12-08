@@ -3,6 +3,7 @@
 import { itemName } from "@tomb/protocol";
 import { useEffect, useId, useRef, useState } from "react";
 import { bridge } from "@/game/bridge";
+import { armLeave, disarmLeave, runSnap } from "@/game/runLeave";
 import { errorMessage } from "@/lib/api";
 import { dexGainText } from "../forage/autoToast";
 import { useBridgeEvent } from "@/lib/hooks/useBridge";
@@ -351,6 +352,12 @@ export default function HuntLobby({
       };
       setOutcome(null);
       setPhase("playing");
+      // 12/7 판 도중 창이 닫히면(새로고침·뒤로 가기·다른 사이트) 지금까지 상태로 「그만둔 판」을 보낸다 (game/runLeave — 판 안 [그만두기]와 같은 결과)
+      const leaveTicket = res.ticket;
+      armLeave(() => {
+        const sn = runSnap();
+        return sn?.kind === "run" && run.current?.ticket === leaveTicket ? { path: "/api/rpg/run/finish", body: { ticket: leaveTicket, result: sn.result } } : null;
+      });
       // 11/19 적정 레벨을 넘은 사냥터: 판 처음에 확성기처럼 경고 (포인트 없음)
       // 야근 빌딩은 초월 레벨마다 적정 층보다 낮은 곳에서 시작하면
       const runZone = zoneFor(difficulty, res.zone ?? cur.zone);
@@ -393,6 +400,8 @@ export default function HuntLobby({
         ...(c.dp?.gd ? { gd: c.dp.gd } : {}),
         // 12/1 판 시작 때 걸려 있던 요리 버프 (서버가 티켓에 실은 값 — 공격력·HP·치명·물약·쿨타임)
         ...(res.food ? { food: res.food } : {}),
+        // 12/7 단 칭호 사냥 공격 + (소각 칭호 — 서버가 판 시작 때 정한 값)
+        ...(res.titleAtk ? { titleAtk: res.titleAtk } : {}),
         // 11/19 이미 발견한 숨겨진 5세트 효과 (처음 켜질 때만 「발견!」)
         ...(c.sgEgg ? { sgEgg: c.sgEgg } : {}),
         // 테스트 서버 운영자 시험 드롭 (판 끝에 우두머리 자리에서 떨어진다)
@@ -435,6 +444,7 @@ export default function HuntLobby({
           : {}),
       });
     } catch (e) {
+      disarmLeave();
       setNotice(errorMessage(e));
       setPhase(outcome ? "result" : "lobby");
     }
@@ -468,6 +478,7 @@ export default function HuntLobby({
     const r = run.current;
     if (!r) return;
     run.current = null;
+    disarmLeave();
     setPhase("submitting");
     rpgApi
       .finish(r.ticket, result)

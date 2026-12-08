@@ -1,5 +1,9 @@
 import { DIFFICULTIES, HUNT_ZONES, MONSTERS, MONSTER_IDS, TOWER_ZONE_IDS, ZONE_IDS, type Difficulty, type MonsterId, type ZoneId } from "../rpg/catalog";
 import type { Rarity } from "./catalog";
+import { DS_MONSTER_IDS } from "../deep/shipMonsters";
+import { DC_MONSTER_IDS } from "../deep/coralMonsters";
+import { DV_MONSTER_IDS } from "../deep/diveMonsters";
+import { DT_MONSTER_IDS } from "../deep/trenchMonsters";
 
 // 도감의 「몬스터」 칸 (11/16): 사냥터·야근 빌딩에서 처음 쓰러뜨린 몬스터를 등록한다.
 // 기록은 낚시·채집 도감과 같은 해시(forage:{a}:dex)의 n:{몬스터 id}·first:{몬스터 id} (처치 수·처음 잡은 날).
@@ -15,10 +19,42 @@ export type MobGroup = { zone: ZoneId; name: string; tower: boolean; difficulty:
 
 const ZONE_ORDER: readonly ZoneId[] = [...ZONE_IDS, ...TOWER_ZONE_IDS];
 /**
- * 도감에 싣는 몬스터: 12/5 달물결 심해 몬스터(ds_)는 사냥터 묶음이 없어 빼 둔다 (잡은 기록은 캐릭터 저장 칸 dp.mb에 따로 남긴다 —
- * 2단계 수족관 미니어처·도감 「달물결 심해」 묶음에서 쓴다)
+ * 사냥터·야근 빌딩 몬스터 (도감 칸 기준 — 칭호 「몬스터 관찰자·박사」·탭 숫자·운영자 통계가 이 목록만 센다).
+ * 12/5 달물결 심해 몬스터(ds_)는 사냥터 묶음이 없어 여기서 빼고, 12/7부터 아래 「달물결 심해」 묶음(DEEP_MOB_GROUPS)으로 따로 싣는다
  */
 const DEX_MONSTER_IDS: readonly MonsterId[] = MONSTER_IDS.filter((id) => !id.startsWith("ds_"));
+
+// ── 12/7 달물결 심해 묶음 (몬스터 칸 맨 아래 — 칭호 기준 밖의 덤) ──
+// 처음 잡으면 등록·처음 등록 보상, 처치 수는 판 끝 서버(lib/deep/huntKills recordDeepRun → recordMobKills). 배포 전에 잡은 것(dp.mb)은 도감을 처음 읽을 때 등록으로 옮긴다 (lib/forage/service).
+// 잠긴 보물 상자(ds_dv_chest)·야근 연장 결재서(ds_ot_paper)는 부수는 물건이라 싣지 않는다 (사냥 처치·수족관 미니어처와 같다)
+export type DeepMobZone = "ship" | "maze" | "dive" | "boss";
+export type DeepMobGroup = { zone: DeepMobZone; name: string; ids: MonsterId[] };
+const DEEP_ZONE_NAME: Record<DeepMobZone, string> = { ship: "침몰한 회사 유람선", maze: "산호 미로", dive: "심해 잠수", boss: "해구의 결재권자" };
+const DEEP_ZONE_MOBS: Record<DeepMobZone, readonly MonsterId[]> = {
+  ship: [...DS_MONSTER_IDS],
+  maze: [...DC_MONSTER_IDS],
+  dive: DV_MONSTER_IDS.filter((id) => id !== "ds_dv_chest"),
+  boss: DT_MONSTER_IDS.filter((id) => id !== "ds_ot_paper"),
+};
+/** 심해 몬스터 자리 (층 보스·대왕문어·결재권자 = 우두머리, 100m 수문장 = 중간 우두머리, 금테로 나오는 팀장 = 정예, 결재권자가 부르는 서류 유령 = 졸개) */
+const DEEP_ROLE: Partial<Record<MonsterId, MobRole>> = {
+  ds_lifeguard: "boss",
+  ds_janitor: "boss",
+  ds_bujang: "boss",
+  ds_octo_king: "boss",
+  ds_kyul: "boss",
+  ds_warden: "mid",
+  ds_barnacle_lead: "elite",
+  ds_puffer_lead: "elite",
+  ds_wait_ghost: "minion",
+};
+const DEEP_ZONE_OF = new Map<MonsterId, DeepMobZone>(
+  (Object.keys(DEEP_ZONE_MOBS) as DeepMobZone[]).flatMap((z) => DEEP_ZONE_MOBS[z].map((id) => [id, z] as const)),
+);
+/** 그 심해 몬스터가 나오는 곳 (심해 몬스터가 아니면 null) */
+export const deepMobZone = (id: string): DeepMobZone | null => DEEP_ZONE_OF.get(id as MonsterId) ?? null;
+/** 나오는 곳 이름 (「달물결 심해 · 산호 미로」 — 12/7 「달물결 심해 심해 잠수」처럼 겹쳐 읽혀 가운뎃점) */
+export const deepZoneName = (z: DeepMobZone): string => `달물결 심해 · ${DEEP_ZONE_NAME[z]}`;
 const isTower = (z: ZoneId) => (TOWER_ZONE_IDS as readonly string[]).includes(z);
 /** 야근 빌딩 테마 몬스터 id 앞자리 (sv_·mt_ …) → 테마 (우두머리 id로 정한다 — 계획 밖에서 불려 나오는 졸개도 제자리를 찾게) */
 const prefixOf = (id: string) => `${id.split("_")[0]}_`;
@@ -50,6 +86,7 @@ export const mobZoneName = (z: ZoneId): string => (isTower(z) ? `야근 빌딩 $
 
 /** 몬스터의 자리: 우두머리 > 중간 우두머리 > 정예 > 졸개 > 보통 (우두머리 동작이거나 어느 사냥터의 마지막 우두머리면 우두머리) */
 export function mobRole(id: MonsterId): MobRole {
+  if (DEEP_ZONE_OF.has(id)) return DEEP_ROLE[id] ?? "normal";
   const m = MONSTERS[id];
   const zones = mobWhere(id).map((z) => HUNT_ZONES[z]);
   if (m.behavior === "boss" || zones.some((z) => z.boss === id)) return "boss";
@@ -58,7 +95,7 @@ export function mobRole(id: MonsterId): MobRole {
   return m.minion ? "minion" : "normal";
 }
 
-/** 나오는 곳 중 가장 쉬운 난이도 (야근 빌딩은 지옥) */
+/** 나오는 곳 중 가장 쉬운 난이도 (야근 빌딩·달물결 심해는 지옥 — 나오는 사냥터가 없으면 지옥) */
 function easiest(id: MonsterId): Difficulty {
   const ds = mobWhere(id).map((z) => DIFFICULTIES.indexOf(HUNT_ZONES[z].difficulty));
   return DIFFICULTIES[ds.length ? Math.min(...ds) : DIFFICULTIES.length - 1];
@@ -67,6 +104,7 @@ function easiest(id: MonsterId): Difficulty {
 /**
  * 처음 등록 보상용 희귀도 (도감 공통 DEX_NEW_REWARD). 칸 수가 다른 칸의 네다섯 배라 보통 몬스터와 졸개는 ★1(3P),
  * 야근 빌딩 정예와 중간 우두머리는 ★2(6P), 우두머리는 쉬움·보통 사냥터 ★3(12P), 어려움 이상과 야근 빌딩 ★4(25P).
+ * 12/7 달물결 심해도 같은 규칙 (야근 빌딩 80~130층 세기라 우두머리 ★4).
  * 칸 전체 합이 다른 도감 칸 두세 개 몫이라 ★5는 쓰지 않는다 (도감 보상 총합 상한 — lib/forage/forage.test)
  */
 export function mobRarity(id: MonsterId): Rarity {
@@ -93,7 +131,18 @@ export const MOB_DEX_IDS: readonly MonsterId[] = (() => {
   return [...grouped, ...DEX_MONSTER_IDS.filter((id) => !seen.has(id))];
 })();
 
-const MOB_SET = new Set<string>(DEX_MONSTER_IDS);
+/** 12/7 달물결 심해 묶음 (유람선 → 산호 미로 → 심해 잠수 → 결재권자, 묶음 안은 보통 → 졸개 → 정예 → 우두머리 순) */
+export const DEEP_MOB_GROUPS: readonly DeepMobGroup[] = (Object.keys(DEEP_ZONE_MOBS) as DeepMobZone[]).map((zone) => ({
+  zone,
+  name: deepZoneName(zone),
+  ids: [...DEEP_ZONE_MOBS[zone]].sort((a, b) => ROLE_ORDER[mobRole(a)] - ROLE_ORDER[mobRole(b)]),
+}));
+/** 달물결 심해 칸 (도감 칸 순서 — 칭호·탭 숫자 기준 MOB_DEX_IDS에는 넣지 않는다) */
+export const DEEP_MOB_IDS: readonly MonsterId[] = DEEP_MOB_GROUPS.flatMap((g) => g.ids);
+export const isDeepMobId = (id: string): boolean => DEEP_ZONE_OF.has(id as MonsterId);
+
+/** 도감에 기록하는 몬스터 (사냥터·야근 빌딩 + 달물결 심해 — 처치 수·처음 등록 보상) */
+const MOB_SET = new Set<string>([...DEX_MONSTER_IDS, ...DEEP_MOB_IDS]);
 export const isMobId = (id: string): id is MonsterId => MOB_SET.has(id);
 
 /** 처치 표시 (보상 없이 칸에 도장만): 100·1,000·10,000마리 */

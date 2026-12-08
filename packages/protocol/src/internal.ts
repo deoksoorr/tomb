@@ -57,10 +57,12 @@ export type InternalMaint = { op: "maint"; on: boolean; msg: string; until: numb
 export type InternalConnLog = { op: "connLog"; rows: ConnLogWire[]; exp: number };
 /** 11/26 집 목록 바뀜 (웹이 저장한 뒤). v = 바뀐 시각(ms) — 같은 채널 화면들이 같은 주소(&v=)로 다시 받아 CDN이 한 번만 서버에 묻게 */
 export type InternalHomes = { op: "homes"; ch: number; zone: HomesZone; v: number; exp: number };
+/** 12/7 기부 동상 순위·축복 바뀜 (웹이 저장한 뒤). v = 바뀐 시각(ms), bless = 1위가 축복을 내렸다. 사람이 있는 채널 모두에 statue 한 줄 */
+export type InternalStatue = { op: "statue"; v: number; bless?: true; exp: number };
 /** 12/3 실시간 서버 → 웹: 눈싸움 경기 시작 직전·끝 (arena.ts). 웹만 받는다 */
 export type InternalArenaStart = { op: "arenaStart"; exp: number } & ArenaStartBody;
 export type InternalArenaResult = { op: "arenaResult"; exp: number } & ArenaResultBody;
-export type InternalRequest = InternalKick | InternalPeer | InternalMe | InternalWhere | InternalHello | InternalSay | InternalPin | InternalOnline | InternalPeople | InternalLotteryDraw | InternalMaint | InternalConnLog | InternalHomes | InternalArenaStart | InternalArenaResult;
+export type InternalRequest = InternalKick | InternalPeer | InternalMe | InternalWhere | InternalHello | InternalSay | InternalPin | InternalOnline | InternalPeople | InternalLotteryDraw | InternalMaint | InternalConnLog | InternalHomes | InternalStatue | InternalArenaStart | InternalArenaResult;
 /** 마을 공지 한 줄 최대 길이 (확성기 60자보다 넉넉히 — 시스템이 만든 문장이라 서명만 확인한다) */
 export const INTERNAL_SAY_MAX = 200;
 const SAY_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -164,6 +166,11 @@ export async function verifyInternal(
     if (typeof r.zone !== "string" || !(HOMES_ZONES as readonly string[]).includes(r.zone)) return null;
     if (typeof r.v !== "number" || !Number.isInteger(r.v) || r.v <= 0) return null;
     return { op: "homes", ch, zone: r.zone as HomesZone, v: r.v, exp: r.exp };
+  }
+  if (r.op === "statue") {
+    if (typeof r.v !== "number" || !Number.isInteger(r.v) || r.v <= 0) return null;
+    if (r.bless !== undefined && r.bless !== true) return null;
+    return { op: "statue", v: r.v, ...(r.bless === true ? { bless: true as const } : {}), exp: r.exp };
   }
   if (r.op === "arenaStart") {
     const b = parseArenaStartBody(r);

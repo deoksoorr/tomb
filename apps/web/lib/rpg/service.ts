@@ -101,6 +101,7 @@ import { approveChairReview } from "../chairman/settle";
 import { firstReviewId, getReviewStore, topReviewId, towerReviewId, type ReviewItem, type TowerReview } from "./reviewStore";
 import type { CharacterState, DailyStats, Drop, RpgView, SoldInfo, RunFinishResponse, RunResult, RunReward, RunStartResponse } from "./types";
 import { egLifeOf } from "../deep/engraveLife";
+import { blessTExp, tExpRate } from "../statue/service";
 
 // 사냥터 서버 로직 (라우트는 세션 확인·입력 검증·레이트리밋만 하고 여기로 넘긴다).
 // 포인트는 백엔드 공용 함수(earnPoints/spendPoints)로만 움직인다. 사냥터 자체에는 포인트 장부가 없다.
@@ -408,10 +409,13 @@ export async function startRun(
   // 11/18 한 마리에게 넣을 수 있는 초당 최대 피해 (lib/rpg/dealCap) · 판 시작 때 가진 물약 — 판 끝 검사에 쓴다 (화면 말은 안 믿는다)
   // 12/1 요리 버프 (판 시작 때 걸린 것 — 공격력·스킬 쿨타임만큼 dm도 넉넉하게, lib/rpg/foodRun)
   const food = game === "hunt" ? runFoodOf((await activeFoodBuffs(acct, now)).fn, tower !== undefined) : null;
+  // 12/7 소각 칭호 「사냥 공격 +%」: 판 시작 때 단 칭호 값 (사냥터·야근 빌딩 — 판 도중 칭호를 바꿔도 그 판은 그대로, 화면은 판 시작 응답 titleAtk를 공격력에 얹는다)
+  const titleAtk = game === "hunt" ? await wornPerk(acct, now).then((p) => p.huntAtk).catch(() => 0) : 0;
+  const atkMul = foodDealMul(food) * (1 + titleAtk);
   const dm0 = game === "hunt" ? maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills, c.dp?.eg) : undefined;
-  const dm = dm0 && food ? Math.min(DEAL_MAX, Math.ceil(dm0 * foodDealMul(food))) : dm0;
+  const dm = dm0 && atkMul > 1 ? Math.min(DEAL_MAX, Math.ceil(dm0 * atkMul)) : dm0;
   // 처치 수 상한(lib/rpg/rewards killRateCeiling × gp · 야근 빌딩 towerKillRate × gp)도 같은 배율만큼 넉넉하게 (티켓 gp 상한 40 안)
-  const gpFood = food ? Math.min(40, Math.round(gp * foodDealMul(food) * 1000) / 1000) : gp;
+  const gpFood = atkMul > 1 ? Math.min(40, Math.round(gp * atkMul * 1000) / 1000) : gp;
   const pt = game === "hunt" ? heldPotions(c.potions) : undefined;
   const day = kstDay(now);
   // 11/15 야근 빌딩: 지옥 사냥만, 시작 층은 최고 기록으로 연 체크포인트 (층마다 사냥터는 정해져 있다 — 화면이 보낸 사냥터는 보지 않는다)
@@ -491,6 +495,7 @@ export async function startRun(
     // 11/15 테스트 서버 슈퍼 계정 시험 드롭 (운영 서버에서는 isSuperHunter가 늘 false)
     ...(sup && game === "hunt" ? { superDrops: true } : {}),
     ...(food ? { food } : {}),
+    ...(titleAtk > 0 ? { titleAtk } : {}),
     // 보통 판은 위에서 읽은 캐릭터를 그대로 (시작은 캐릭터를 바꾸지 않는다 — 다시 읽지 않게)
     view: await rpgView(acct, store, now, started ?? c),
   };
@@ -679,7 +684,9 @@ export async function finishRun(acct: string, token: string, result: RunResult, 
   const exp = champExpRate > 0 ? Math.round(v.exp * (1 + huntExp + foodRate + champExpRate)) : fooded;
   const tBase = t.tt ? Math.round(fooded * TRANSCEND_EXP_MUL * RUN_TIERS[t.tt].rate) : 0;
   const tChamp = t.tt ? perkExp.rate : 0;
-  const tGain = tChamp > 0 ? Math.round(fooded * TRANSCEND_EXP_MUL * RUN_TIERS[t.tt!].rate * (1 + tChamp)) : tBase;
+  const tGain0 = tChamp > 0 ? Math.round(fooded * TRANSCEND_EXP_MUL * RUN_TIERS[t.tt!].rate * (1 + tChamp)) : tBase;
+  // 12/7 동상 1위 「별빛 축복」: 초월 경험치 +10% (판 시작~끝 사이에 걸려 있었으면 — 1위 혜택·요리를 다 얹은 값에 곱한다, lib/statue)
+  const tGain = t.tt ? await blessTExp(acct, tGain0, t.t, now) : tGain0;
 
   // 12/3 이야기 3장: 별자리 1개 잇기 (3장 중일 때만 — lib/story)
   if (t.g === "stars" && v.stars?.length) await storyTick(acct, "star", 1, now);
@@ -757,9 +764,9 @@ export async function finishRun(acct: string, token: string, result: RunResult, 
       ...(titled > v.exp ? { titleExp: titled - v.exp } : {}),
       ...(fooded > titled ? { foodExp: fooded - titled } : {}),
       // 11/17 사냥왕 혜택으로 더 받은 몫 (초월 판이면 초월 EXP 몫)
-      ...(t.tt ? (tGain > tBase ? { champExp: tGain - tBase } : {}) : exp > fooded ? { champExp: exp - fooded } : {}),
+      ...(t.tt ? (tGain0 > tBase ? { champExp: tGain0 - tBase } : {}) : exp > fooded ? { champExp: exp - fooded } : {}),
       // 11/24 그 몫을 준 1위 이름 (사냥왕 · 맨주먹 협상가 · 차기 회장 — 결과 화면 꼬리표)
-      ...((t.tt ? tGain > tBase : exp > fooded) && perkExp.by ? { champBy: perkExp.by } : {}),
+      ...((t.tt ? tGain0 > tBase : exp > fooded) && perkExp.by ? { champBy: perkExp.by } : {}),
       pointsRaw,
       points: earned,
       capped: earned < pointsRaw,
@@ -1099,6 +1106,13 @@ async function settleTowerRun(
   const tPerk = perkTranscendExp(champ, chair);
   const tChamp = tPerk.rate;
   const chestP = chairChestChance(chair);
+  // 12/7 동상 1위 「별빛 축복」: 초월 경험치 +10% (판 시작~정산 사이에 걸려 있었으면 — lib/statue). 1위 혜택을 얹은 값에 곱한다
+  // 12/7 단 칭호의 초월 경험치(소각 칭호)도 같은 자리에 더한다 (lib/statue tExpRate)
+  const blessT = await tExpRate(acct, start, now);
+  const towerT = (x: number) => {
+    const c = tChamp > 0 ? Math.round(x * (1 + tChamp)) : x;
+    return blessT > 0 ? Math.round(c * (1 + blessT)) : c;
+  };
   // 11/19 적정 층 포인트: 판을 시작할 때(정산 전) 초월 레벨 기준
   let tAtStart = 0;
   const done = await http(
@@ -1109,7 +1123,7 @@ async function settleTowerRun(
       // 11/27 포인트를 못 받는 저층은 상자도 없다 — 포인트(towerRunPoints)와 같은 초월 레벨(tAtStart, 정산 전 저장값)
       const st: TowerSettle = towerSettle(cur, { day, week, start, floors: v.floors, floorMs: v.floorMs, suspect: !!v.suspect, tLevel: cur.tLevel });
       const settled = { ...cur, ...st.patch };
-      const g = gainTranscend(settled, tChamp > 0 ? Math.round(st.tExp * (1 + tChamp)) : st.tExp);
+      const g = gainTranscend(settled, towerT(st.tExp));
       // 11/15 상자마다 세트 장비 천장을 이어서 센다 (게임이 판 안에서 같은 순서로 센다) · 슈퍼 계정 시험 드롭(sup)
       let pity = cur.sgPity ?? 0;
       // 11/27 「탕비실 폐쇄」(60층~) 상자의 물약은 가방에 넣지 않고 판 끝에 되팔기 값으로 바로 판다 (아래 포인트 적립)
@@ -1225,7 +1239,7 @@ async function settleTowerRun(
       lostDrops: done.result.lost,
       ...(mobs?.dex ? { dexReward: mobs.dex } : {}),
       ...(mobs?.fresh.length ? { newMobs: mobs.fresh } : {}),
-      transcend: { exp: tChamp > 0 ? Math.round(st.tExp * (1 + tChamp)) : st.tExp, tier: lastTier, levelsGained: done.result.levels, tLevel: state.tLevel },
+      transcend: { exp: towerT(st.tExp), tier: lastTier, levelsGained: done.result.levels, tLevel: state.tLevel },
       ...(tChamp > 0 && Math.round(st.tExp * (1 + tChamp)) > st.tExp ? { champExp: Math.round(st.tExp * (1 + tChamp)) - st.tExp, ...(tPerk.by ? { champBy: tPerk.by } : {}) } : {}),
       tower: { start, floors: v.floors, best: st.best, newBest: st.newBest, newWeek: st.newWeek, runs: st.runs, chests: st.chests, emptyChests: st.emptyChests, titles, ...(suspect ? { suspect: true } : {}), ...(topPending ? { topPending: true } : {}) },
       ...(pioneer ? { pioneer } : {}),

@@ -5,7 +5,9 @@ import { HUNT_ZONES, MONSTER_IDS as ALL_MONSTER_IDS, MONSTERS, TOWER_ZONE_IDS, Z
 const MONSTER_IDS = ALL_MONSTER_IDS.filter((id) => !id.startsWith("ds_"));
 import { CONSTELLATIONS } from "../rpg/constellations";
 import { DEX_CATS, DEX_NEW_REWARD, dexCatOf, dexIdsOf, dexRarityOf, dexRewardOf, SPECIES } from "./catalog";
-import { MOB_DEX_IDS, MOB_GROUPS, MOB_KILLS_PER_RUN_MAX, mobKillItems, mobMarks, mobRarity, mobRole, mobWhere } from "./mobDex";
+import { DEEP_MOB_GROUPS, DEEP_MOB_IDS, deepMobZone, isMobId, MOB_DEX_IDS, MOB_GROUPS, MOB_KILLS_PER_RUN_MAX, mobKillItems, mobMarks, mobRarity, mobRole, mobWhere } from "./mobDex";
+import { DEX_REWARD_TABLE, DEX_TITLES, dexTitleNeed } from "./catalog";
+import { reachedTitleKeys } from "./dexReward";
 
 // 11/16 도감 몬스터 칸: 모든 몬스터가 한 칸씩, 사는 곳 묶음, 희귀도(처음 등록 보상), 처치 표시, 판 처치 기록 거르기
 
@@ -68,5 +70,53 @@ describe("몬스터 도감 칸", () => {
       { id: "sv_reboot", n: MOB_KILLS_PER_RUN_MAX },
     ]);
     expect(mobKillItems({})).toEqual([]);
+  });
+
+  it("12/7 달물결 심해 묶음: 물건 둘을 뺀 24종, 칭호·탭 숫자 기준 밖, 처치·보상은 같은 규칙", () => {
+    expect(DEEP_MOB_GROUPS.map((g) => [g.zone, g.ids.length])).toEqual([
+      ["ship", 9],
+      ["maze", 6],
+      ["dive", 7],
+      ["boss", 2],
+    ]);
+    expect(DEEP_MOB_IDS).toHaveLength(24);
+    expect(new Set(DEEP_MOB_IDS).size).toBe(24);
+    for (const id of DEEP_MOB_IDS) {
+      expect(id.startsWith("ds_"), id).toBe(true);
+      expect(MONSTERS[id], id).toBeTruthy();
+      expect(isMobId(id), id).toBe(true);
+      expect(dexCatOf(id), id).toBe("mob");
+      expect(deepMobZone(id), id).not.toBeNull();
+    }
+    // 물건은 도감 칸이 없다 (처치 기록도 거른다)
+    for (const id of ["ds_dv_chest", "ds_ot_paper"]) {
+      expect(isMobId(id)).toBe(false);
+      expect(dexCatOf(id)).toBeNull();
+    }
+    expect(mobKillItems({ ds_lantern: 4, ds_dv_chest: 2, ds_kyul: 1 })).toEqual([
+      { id: "ds_lantern", n: 4 },
+      { id: "ds_kyul", n: 1 },
+    ]);
+    // 칭호·탭 숫자는 사냥터·야근 빌딩 기준 그대로
+    expect(dexIdsOf("mob").some((id) => id.startsWith("ds_"))).toBe(false);
+    expect(dexTitleNeed("mob", 100)).toBe(MOB_DEX_IDS.length);
+    const allGeneral = Object.fromEntries(MOB_DEX_IDS.map((id) => [id, { n: 1 }]));
+    expect(reachedTitleKeys(allGeneral)).toContain("mob:100");
+    expect(DEX_TITLES.mob[100]).toBe("몬스터 박사");
+    // 보상 표에는 들어 전환 정산에도 센다
+    for (const id of DEEP_MOB_IDS) expect(DEX_REWARD_TABLE.some((r) => r.id === id && r.cat === "mob"), id).toBe(true);
+    // 자리·희귀도: 우두머리 ★4(25P) · 수문장 중간 우두머리·금테 팀장 정예 ★2 · 결재 대기 유령 졸개 ★1 · 나머지 보통 ★1
+    for (const id of ["ds_lifeguard", "ds_janitor", "ds_bujang", "ds_octo_king", "ds_kyul"] as const) {
+      expect(mobRole(id), id).toBe("boss");
+      expect(dexRewardOf(id), id).toBe(DEX_NEW_REWARD[4]);
+    }
+    expect(mobRole("ds_warden")).toBe("mid");
+    expect(mobRole("ds_barnacle_lead")).toBe("elite");
+    expect(mobRole("ds_puffer_lead")).toBe("elite");
+    expect(dexRewardOf("ds_warden")).toBe(DEX_NEW_REWARD[2]);
+    expect(mobRole("ds_wait_ghost")).toBe("minion");
+    expect(dexRewardOf("ds_lantern")).toBe(DEX_NEW_REWARD[1]);
+    // 묶음 안은 보통 → 정예 → 우두머리 순 (유람선 층 보스는 층 순서)
+    expect(DEEP_MOB_GROUPS[0].ids.slice(-3)).toEqual(["ds_lifeguard", "ds_janitor", "ds_bujang"]);
   });
 });

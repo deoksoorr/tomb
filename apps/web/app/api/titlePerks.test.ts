@@ -61,7 +61,7 @@ async function wear(id: string, title: TitleId | null): Promise<void> {
   forgetTitles(id);
 }
 
-const GROUPS: readonly PerkGroup[] = ["hunt", "tower", "fish", "forage", "stay", "look", "quest", "dex", "house", "champ", "cook", "none"];
+const GROUPS: readonly PerkGroup[] = ["hunt", "tower", "fish", "forage", "stay", "look", "quest", "dex", "house", "champ", "cook", "burn", "none"];
 
 describe("11/16 칭호 능력 갈래 표", () => {
   it("모든 칭호 id가 갈래 하나에 빠짐없이 (남는 id도 없다)", () => {
@@ -93,7 +93,8 @@ describe("11/16 칭호 능력 갈래 표", () => {
     // 11/28 비밀 수레 「밤의 셀렉트숍」 한 벌 칭호: 신화 능력이지만 서버에 한 사람이 아니다 (산 사람 누구나 — holder 없음)
     // 12/1 요리 「별 셋 주방장」도 신화 등급 (요리 경험치 3,000 + 전설 요리 3종 — 누구나 얻을 수 있다)
     // 12/5 운영자 전용 「서버비 내는 사람」(t_svr)은 신화지만 능력이 없어 따로 (lib/staffTitle.test)
-    expect(TITLES.filter((t) => t.grade === "mythic" && !t.holder && !t.staffOnly).map((t) => t.id).sort()).toEqual(["t_cook3000", "t_ssLounge", "t_ssPowder", "t_ssRunway", "t_ssVip", "t_ssYacht"]);
+    // 12/7 평생 소각 「태양」(100만P)도 신화 등급 (능력은 칭호마다 — app/api/burnTitles.test)
+    expect(TITLES.filter((t) => t.grade === "mythic" && !t.holder && !t.staffOnly).map((t) => t.id).sort()).toEqual(["t_burn1m", "t_cook3000", "t_ssLounge", "t_ssPowder", "t_ssRunway", "t_ssVip", "t_ssYacht"]);
     // 11/29 2차: VIP 라운지 = 의뢰 도장 · 요트 클럽 회원 = 큰 물고기 · 셀렉트숍 VIP = 가구 할인 (다섯이 모두 다른 갈래)
     expect(titlePerk("t_ssLounge")).toMatchObject({ group: "quest", questStamp: PERK_VALUES.quest.mythic, speed: GRADE_SPEED.mythic });
     expect(titlePerk("t_ssYacht")).toMatchObject({ group: "fish", bigFish: PERK_VALUES.fish.mythic, speed: GRADE_SPEED.mythic });
@@ -134,11 +135,12 @@ describe("11/16 칭호 능력 갈래 표", () => {
       house: { silver: 0.03, gold: 0.05, legend: 0.08, mythic: 0.12 },
     });
     // 동 칭호는 속도도 갈래 능력도 없다 (12/1 요리 「냄비 들고 온 유령」만 운영자 기획대로 대성공 +2%p — 속도는 없다)
-    for (const t of TITLES.filter((x) => x.grade === "bronze" && x.id !== "t_cook30")) expect(titlePerk(t.id)).toMatchObject({ group: "none", speed: 1 });
+    // 12/7 평생 소각 「성냥팔이」(동)는 운영자 확정 능력 (이동 +3% · 채집 1개 더 +3% — burnTitles.test)
+    for (const t of TITLES.filter((x) => x.grade === "bronze" && x.id !== "t_cook30" && x.group !== "burn")) expect(titlePerk(t.id)).toMatchObject({ group: "none", speed: 1 });
     expect(titlePerk("t_cook30")).toMatchObject({ group: "cook", speed: 1 });
     expect(titlePerk("t_mgr")).toMatchObject({ group: "none", speed: 1 });
     // 칭호마다 한 갈래 능력만 (나머지 칸은 0)
-    expect(titlePerk("t_fishn300")).toEqual({ group: "fish", speed: 1.02, bigFish: 0.03, discount: 0, houseDiscount: 0, huntExp: 0, towerSec: 0, rareGather: 0, stayBonus: 0, questStamp: 0, dexBonus: 0, sparkle: false, cook: NO_COOK_PERK });
+    expect(titlePerk("t_fishn300")).toEqual({ group: "fish", speed: 1.02, bigFish: 0.03, discount: 0, houseDiscount: 0, huntExp: 0, towerSec: 0, rareGather: 0, stayBonus: 0, questStamp: 0, dexBonus: 0, sparkle: false, cook: NO_COOK_PERK, huntAtk: 0, tExp: 0, gatherExtra: 0, biteWait: 0 });
     expect(titlePerk("t_gath2k")).toMatchObject({ speed: 1.03, rareGather: 0.06 });
     expect(titlePerk("t_att365")).toMatchObject({ speed: 1.04, stayBonus: 0.15 });
     expect(titlePerk("t_look3000")).toMatchObject({ discount: 0.08 });
@@ -173,8 +175,10 @@ describe("11/16 칭호 능력 갈래 표", () => {
 
   it("실시간 서버 속도 검증 여유: 가장 빠른 칭호 × 가장 빠른 타는 펫으로 달려도 달리기 × 1.5 안", () => {
     const fastestPet = Math.max(...ZOO_PETS.map((p) => p.ride?.speed ?? 1));
-    const fastestTitle = Math.max(...TITLE_IDS.map((id) => titlePerk(id).speed));
+    // 12/7 평생 소각 칭호(태양 1.10)는 따로 — 아래 줄과 burnTitles.test (화면 땅 위 배율 상한 MAX_GROUND_MUL이 자른다)
+    const fastestTitle = Math.max(...TITLE_IDS.filter((id) => TITLE_PERK_GROUP[id] !== "burn").map((id) => titlePerk(id).speed));
     expect(fastestTitle).toBe(1.06);
+    expect(RUN_SPEED * fastestPet * titlePerk("t_burn1m").speed).toBeLessThan(MAX_VALID_SPEED);
     expect(RUN_SPEED * fastestPet * fastestTitle).toBeLessThan(MAX_VALID_SPEED);
     // 갈래가 바뀌어도(신화 1위·명예가 생겨도) 공통 신화 + 1위 덧붙임까지 여유
     expect(RUN_SPEED * fastestPet * (GRADE_SPEED.mythic + PERK_VALUES.champ.mythic)).toBeLessThan(MAX_VALID_SPEED);

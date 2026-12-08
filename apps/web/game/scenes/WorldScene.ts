@@ -97,6 +97,8 @@ import { SelectShopView } from "../world/SelectShopView";
 import { MungnyangView } from "../world/MungnyangView";
 import { OfficeStallView } from "../world/OfficeStallView";
 import { ManagerView } from "../world/ManagerView";
+import { StatuePlaza } from "../world/StatuePlaza";
+import { ridesHidden, statuePlan } from "../world/statuePlazaLayout";
 import { Expressions } from "../world/Expressions";
 import { MeScreen } from "../world/MeScreen";
 import type { GameContext } from "./context";
@@ -188,6 +190,8 @@ export class WorldScene extends Phaser.Scene {
   private office!: OfficeStallView;
   /** 12/3 광장 큰 모닥불 옆 「마을 관리인」: 프롤로그 그 관리인·클립보드·이름표, 말 걸면 이야기 대화 창 (world/ManagerView) */
   private manager!: ManagerView;
+  /** 12/7 포인트 기부 동상 광장 (world/statuePlazaLayout STATUE_PLAZA_ON) */
+  private statues: StatuePlaza | null = null;
   /** 11/20 판교의 등대 (전광판 위 노멀·헬 현재 1위 이름표) */
   private lighthouse!: LighthouseView;
   /** 동물원 타는 펫 올라타기·내리기 (world/zoo/Riding) */
@@ -514,6 +518,7 @@ export class WorldScene extends Phaser.Scene {
     this.mungnyang = new MungnyangView({ scene: this, atlas: this.atlas, reduced: this.reduced, colliders: this.map.colliders });
     this.office = new OfficeStallView({ scene: this, atlas: this.atlas, reduced: this.reduced, colliders: this.map.colliders });
     this.manager = new ManagerView({ scene: this, atlas: this.atlas, reduced: this.reduced, colliders: this.map.colliders });
+    if (statuePlan()) this.statues = new StatuePlaza({ scene: this, atlas: this.atlas, reduced: this.reduced, darkness: () => this.atmos?.levels.darkness ?? 0, player: () => this.player ?? null, colliders: this.map.colliders });
     this.riding = new Riding({ player: () => this.player, net: () => this.net, remotes: () => this.remotes, toast: (m) => this.toast(m) });
     this.fight = new SnowFight({
       scene: this,
@@ -771,6 +776,8 @@ export class WorldScene extends Phaser.Scene {
           noteHomes(m);
           bridge.emit("homes:changed", m);
         },
+        // 12/7 기부 동상 순위·축복 바뀜 (어느 맵에 있든 — lib/statue/client가 판을 다시 받는다)
+        onStatue: (m) => bridge.emit("statue:changed", m),
         onMeStale: () => bridge.emit("me:stale"),
         onFriend: (m) => bridge.emit("friend:presence", m),
         onSquirrels: (m) => bridge.emit("fx:squirrels", m),
@@ -1991,7 +1998,7 @@ export class WorldScene extends Phaser.Scene {
       case "bumper":
         return at(items.filter((o) => o.kind === "bumper"), "범퍼카장");
       case "sky":
-        return at(items.filter((o) => o.kind === "ferris" || o.kind === "balloon"), "관람차·열기구");
+        return at(items.filter((o) => o.kind === "ferris" || o.kind === "balloon"), ridesHidden() ? "열기구" : "관람차·열기구");
       case "campfire":
         return { goals: FURNITURE.filter((f) => !!f.campfire).map((f) => ({ x: f.x, y: f.y + (f.facing === DIR.up ? -10 : 10), r: 18 })), label: "모닥불" };
       default:
@@ -2334,6 +2341,8 @@ export class WorldScene extends Phaser.Scene {
     this.manager.setHidden(!!this.prologue);
     this.manager.update(now);
     this.manager.scaleLabels(s);
+    this.statues?.update(now);
+    this.statues?.scaleLabels(s);
     this.lighthouse.scaleLabels(s);
 
     for (const r of this.remotes.values()) {
@@ -2417,6 +2426,7 @@ export class WorldScene extends Phaser.Scene {
       this.mungnyang.addLights(lit);
       this.office.addLights(lit);
       this.manager.addLights(lit);
+      this.statues?.addLights(lit);
       this.arenaView?.addLights(lit); // 12/3 눈싸움장 등불·얼음판 번진 빛
       this.lighthouse.addLights(lit); // 11/20 등대 빛 웅덩이
     }
@@ -2799,6 +2809,7 @@ export class WorldScene extends Phaser.Scene {
     this.mungnyang?.destroy();
     this.office?.destroy();
     this.manager?.destroy();
+    this.statues?.destroy();
     this.trip?.destroy();
     for (const u of this.unsubs) u();
     this.unsubs.length = 0;

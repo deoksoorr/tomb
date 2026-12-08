@@ -475,6 +475,11 @@ export class ChairmanFight {
     return !this.briefing;
   }
 
+  /** 12/7 무적(시험)을 켠 판 (개발 서버만 — 창이 닫힐 때 보내는 결과도 연습 판으로, game/runLeave) */
+  get godRun(): boolean {
+    return GOD_OK && this.godUsed;
+  }
+
   // ───────── 실제 시간 (HuntScene.step 맨 앞) ─────────
 
   /** 실제 delta(ms) → 게임에 흘릴 delta (브리핑 0, 처음 보는 기술 0.3배, 죽음 느리게) */

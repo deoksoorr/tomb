@@ -20,6 +20,8 @@ import { grantDeepCos } from "./cosDrop";
 import { deepCosDrop } from "./cosRules";
 import { deepRunDone } from "./rules";
 import { deepCheckDm } from "./power";
+import { blessTExp } from "../statue/service";
+import { recordDeepRun } from "./huntKills";
 
 // 12/5 달물결 심해 「산호 미로」 판 끝 (lib/deep/service finishDeep이 행선지가 산호 미로면 여기로 넘긴다 — 티켓 검사·한 번만 쓰기는 거기서 끝났다).
 // 검증(lib/deep/coralRules checkCoralFinish) → 캐릭터 저장 한 번(물약·초월 경험치·진주·드롭·잡은 몬스터·판 수) → 포인트 적립.
@@ -87,7 +89,8 @@ export async function finishCoral(acct: string, t: Ticket, result: CoralResult, 
   // 12/6 슬롯 각인 「심해 진주 획득」 (lib/deep/engrave egPearls)
   const pearls = egPearls(reward ? coralPearls(t.s, held) : 0, (await egLifeOf(acct, now)).pearl);
   const pointsRaw = reward ? coralPoints(held, boss) : 0;
-  const tExp = coralTExp(held, boss, reward);
+  // 12/7 동상 1위 「별빛 축복」: 초월 경험치 +10% (판 시작~끝 사이에 걸려 있었으면 — lib/statue)
+  const tExp = await blessTExp(acct, coralTExp(held, boss, reward), t.t, now);
   const dropSeed = reward ? await dropSeedOf(t.n) : 0;
   const drops = reward && held > 0 ? coralDrops(dropSeed, held, boss) : [];
   // 동료 물고기: 보상 판마다 한 번 굴림 (한 판 최대 한 마리 — 처음이면 기본색, 있으면 비늘 +1)
@@ -114,6 +117,8 @@ export async function finishCoral(acct: string, t: Ticket, result: CoralResult, 
   const mate = fish ? await grantMateFish(acct, fish, now).catch(() => undefined) : undefined;
   const earned = pointsRaw > 0 ? (await earnPointsOnly(acct, "hunt", pointsRaw, ipHash)).earned : 0;
   if (earned > 0 || held > 0) await store.addDaily(acct, day, { points: earned, runs: 1 });
+  // 12/7 잡은 몬스터는 「사냥 처치」(주간 레이스·랭킹·칭호)에도 — 야근 빌딩과 같은 길 (lib/deep/huntKills)
+  const dexOut = await recordDeepRun(acct, result.kills, now, ipHash);
   const st = done.state;
   const res: DeepFinishResponse = {
     ok: true,
@@ -129,6 +134,7 @@ export async function finishCoral(acct: string, t: Ticket, result: CoralResult, 
       practice: !reward,
       ...(mate ? { mate } : {}),
       ...(cos ? { cos } : {}),
+      ...dexOut,
     },
     pearls: st.dp?.pr ?? 0,
     seals: st.dp?.sl ?? 0,

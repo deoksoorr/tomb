@@ -1,5 +1,6 @@
 import { spotSeatId } from "@tomb/protocol";
 import type { Interactable, Rect } from "./layout";
+import { ridesHidden } from "./statuePlazaLayout";
 
 // 광장 놀거리 (50번) — 순수 데이터와 연출 수식. 그림·소리는 PlazaRides.ts, 조각배는 BoatRide.ts.
 //  - 소원 분수: 광장 북쪽 입구. 여럿이 같이 쓴다 (1인 자리 아님) → E로 동전 던지기 창 (서버 /api/plaza/wish)
@@ -293,7 +294,8 @@ export function rideInteractables(): Interactable[] {
       out.push({ id: `seesaw:${s.x}:${s.y}:${i}`, kind: "seesaw", x: p.x + (i ? 4 : -4), y: p.y + 3, r: 12, ax: p.x, ay: p.y, label: "시소 타기" }),
     );
   for (const t of TRAMPOLINES) out.push({ id: `trampoline:${t.x}:${t.y}`, kind: "trampoline", x: t.x, y: t.y + 6, r: 16, ax: t.x, ay: t.y, label: "트램펄린 뛰기" });
-  for (const c of CAROUSELS)
+  // 12/7 기부 동상 광장(statuePlazaLayout STATUE_PLAZA_ON)이 켜져 있으면 회전목마는 숨긴다 (statuePlazaLayout)
+  for (const c of ridesHidden() ? [] : CAROUSELS)
     out.push({ id: `carousel:${c.x}:${c.y}`, kind: "carousel", x: c.x, y: c.y + CAROUSEL_RY + 12, r: 22, ax: c.x, ay: c.y + CAROUSEL_RY + 12, label: "회전목마 타기" });
   return out;
 }
@@ -313,7 +315,7 @@ export function rideSpotIds(o: Pick<Interactable, "kind" | "ax" | "ay" | "id">):
 export function rideColliders(): Rect[] {
   const out: Rect[] = [{ x: WISH_FOUNTAIN.x - 22, y: WISH_FOUNTAIN.y - 12, w: 44, h: 12 }];
   for (const s of SEESAWS) out.push({ x: s.x - 3, y: s.y - 3, w: 6, h: 3 });
-  for (const c of CAROUSELS) out.push({ x: c.x - 3, y: c.y - 3, w: 6, h: 3 });
+  for (const c of ridesHidden() ? [] : CAROUSELS) out.push({ x: c.x - 3, y: c.y - 3, w: 6, h: 3 });
   return out;
 }
 

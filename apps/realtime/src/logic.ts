@@ -11,6 +11,7 @@ import {
   publicMaint,
   verifyMaintRead,
   type InternalHomes,
+  type InternalStatue,
   type InternalPin,
   type InternalSay,
   type MaintState,
@@ -159,6 +160,13 @@ export function sayRelay(r: Pick<InternalSay, "id" | "name" | "text" | "at" | "r
 export function pinEvent(r: Pick<InternalPin, "scope" | "ch" | "pin">): string {
   const ch = r.scope === "all" ? 0 : r.ch;
   return encodeEvent({ t: "megaPin", scope: r.scope, ch, pin: r.pin ? { scope: r.scope, ch, text: r.pin.text, name: r.pin.name, at: r.pin.at } : null });
+}
+
+// ── 12/7 기부 동상 바뀜 (/internal/statue) ──
+
+/** 웹이 알린 동상 순위·축복 바뀜을 채널에 보낼 statue 이벤트로 (화면이 같은 v로 /api/statue를 다시 받는다) */
+export function statueEvent(r: Pick<InternalStatue, "v" | "bless">): string {
+  return encodeEvent({ t: "statue", v: r.v, ...(r.bless ? { bless: true } : {}) });
 }
 
 // ── 11/26 집 목록 바뀜 (/internal/homes) ──

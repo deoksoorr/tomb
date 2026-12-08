@@ -13,6 +13,8 @@ export type PotItem = {
   at?: number;
   /** 끝나는 시각 (ms) */
   until: number;
+  /** 12/7 줄 앞 작은 그림 (축복 = 왕관) */
+  icon?: "crown";
 };
 
 const sources = new Map<string, readonly PotItem[]>();

@@ -1,3 +1,5 @@
+import { runAfter } from "@/lib/analyticsService";
+import { statueLookChanged } from "@/lib/statue/service";
 import { env } from "@/lib/env";
 import { handler, HttpError, json } from "@/lib/http";
 import { rateLimit } from "@/lib/ratelimit";
@@ -18,5 +20,7 @@ export const POST = handler(async (req) => {
   if (!(await accounts.unequip(visitorId, slot, now))) throw new HttpError(409, "NO_ITEM", "그 부위에 입은 게 없어요.");
   const me = await loadMe(accounts, visitorId, now);
   await recordLook(visitorId, me, { now }); // 꾸미기 랭킹 점수
+  // 12/7 동상(1·2·3위)이면 바뀐 옷을 모든 채널 동상에 바로 (lib/statue)
+  runAfter(() => statueLookChanged(visitorId, now).catch(() => undefined));
   return json<WearResponse>({ me, lookGrant: await lookGrant(env.joinSecret(), visitorId, lookOf(me), now, me) });
 });

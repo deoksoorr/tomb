@@ -82,7 +82,15 @@ export default function OnlinePanel({ toast, onAuthLost, version, onFindMember }
   const r = load.data;
   const [sort, setSort] = useState<Sort>("session");
   const [pick, setPick] = useState<{ accountId: string; name: string | null } | null>(null);
-  const rows = useMemo(() => (r ? [...r.rows].sort(SORT_FN[sort]) : []), [r, sort]);
+  // 12/7 채널 고르기 (명단은 원래 모든 채널 — 고른 채널이 비면 전체로)
+  const [chPick, setChPick] = useState<number | null>(null);
+  const chCounts = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const p of r?.rows ?? []) m.set(p.ch, (m.get(p.ch) ?? 0) + 1);
+    return [...m].sort((a, b) => a[0] - b[0]);
+  }, [r]);
+  const onlyCh = chPick !== null && chCounts.some(([ch]) => ch === chPick) ? chPick : null;
+  const rows = useMemo(() => (r ? r.rows.filter((p) => onlyCh === null || p.ch === onlyCh).sort(SORT_FN[sort]) : []), [r, sort, onlyCh]);
   const now = r?.at ?? 0;
   const s = r?.stats;
 
@@ -95,6 +103,17 @@ export default function OnlinePanel({ toast, onAuthLost, version, onFindMember }
             {SORTS.map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={ops.muted}>
+          채널{" "}
+          <select className={ui.input} value={onlyCh ?? ""} onChange={(e) => setChPick(e.target.value ? Number(e.target.value) : null)} aria-label="채널 고르기">
+            <option value="">전체 채널 {r ? `${r.rows.length}명` : ""}</option>
+            {chCounts.map(([ch, n]) => (
+              <option key={ch} value={ch}>
+                {ch}채널 {n}명
               </option>
             ))}
           </select>

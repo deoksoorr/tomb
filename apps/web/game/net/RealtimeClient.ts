@@ -21,8 +21,10 @@ import {
   parseS2C,
   parseMegaPinMsg,
   parseHomesMsg,
+  parseStatueMsg,
   type MegaPinMsg,
   type HomesMsg,
+  type StatueMsg,
   pickChannel,
   type ActKind,
   type AwayPlace,
@@ -176,6 +178,8 @@ export type NetCallbacks = {
   onMegaPin?(m: MegaPinMsg): void;
   /** 11/26 이 채널의 zone 집 목록이 바뀌었다 (누가 분양·외관·디자인·앞마당·넓히기) → 같은 v로 다시 받는다 */
   onHomes?(m: HomesMsg): void;
+  /** 12/7 기부 동상 순위·축복 바뀜 (사람이 있는 채널 모두) */
+  onStatue?(m: StatueMsg): void;
   /**
    * 11/15 맵을 옮겼다 (switchMap의 답). map = 서버가 정한 지금 맵 (허락이 없으면 옮기기 전 맵 그대로),
    * peers·seats = 그 맵 사람(나 빼고)과 그 사람들이 앉은 자리
@@ -216,7 +220,7 @@ export type NetCallbacks = {
 export type ChatMeta = { name?: string; staff?: true; mgr?: true; /** 11/17 사냥 중이면 "hunt" */ m?: ChatPlace; /** 11/20 서버가 실은 닉네임 꾸미기 id (다른 맵 사람) */ ns?: string[]; /** 11/22 새싹(새 이웃)이 쓴 줄 */ nb?: true };
 
 /** 맵이 바뀌어도 늘 처음 콜백(월드)이 받는 것: 계정·친구·확성기·내 몸 모양·고블린 보상 */
-const GLOBAL_CALLBACKS = ["onMegaphone", "onMegaPin", "onHomes", "onMeStale", "onFriend", "onSelfBody", "onGoblinGrant", "onSquirrels", "onSquirrelsWait"] as const;
+const GLOBAL_CALLBACKS = ["onMegaphone", "onMegaPin", "onHomes", "onStatue", "onMeStale", "onFriend", "onSelfBody", "onGoblinGrant", "onSquirrels", "onSquirrelsWait"] as const;
 /** 맵 옮기기 답을 기다리는 시간 */
 const MAP_REPLY_MS = 4000;
 /** 맵 옮기기 답이 없을 때 다시 보내는 횟수 (서버는 맵 요청을 1초에 한 번만 받는다 — MAP_REPLY_MS 간격이면 넉넉하다) */
@@ -1335,6 +1339,11 @@ export class RealtimeClient {
         case "homes": {
           const h = parseHomesMsg(m as unknown as Record<string, unknown>);
           if (h) this.cb.onHomes?.(h);
+          break;
+        }
+        case "statue": {
+          const st = parseStatueMsg(m as unknown as Record<string, unknown>);
+          if (st) this.cb.onStatue?.(st);
           break;
         }
         case "me":

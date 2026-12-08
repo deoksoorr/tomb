@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ridesHidden } from "./statuePlazaLayout";
 import { BOAT_SEATS, BOATS, boatKind, DIR, DUCK_DOCK, DUCK_POND, DUCK_SIDE_SEAT, FERRY_DOCK, FURNITURE, LAKE, PONDS, seatSlot, spotSeatId, SPOT_KINDS, type DirId } from "@tomb/protocol";
 import { BOAT_BACK_SEAT_Y } from "../sprites/rideProps";
 import { boatFacing, boatWater, DUCK_SPEED, duckBump, duckWater, FACING_MIN_SPEED, joinSeat, JOIN_REACH, pickBoatSeat, seatDelta, shorePoint, stepBoat, ROW_SPEED, type BoatPresence } from "../logic/boat";
@@ -58,17 +59,21 @@ describe("광장 놀거리 자리", () => {
 
   it("상호작용: 분수·시소 2·트램펄린·회전목마가 있고, 각 자리는 서버가 아는 1인 자리 id", () => {
     const items = rideInteractables();
-    for (const k of ["wish", "seesaw", "trampoline", "carousel"]) expect(items.some((i) => i.kind === k), k).toBe(true);
+    // 12/7 기부 동상 광장이 켜져 있으면 회전목마는 숨긴다 (statuePlazaLayout)
+    for (const k of ["wish", "seesaw", "trampoline", ...(ridesHidden() ? [] : ["carousel"])]) expect(items.some((i) => i.kind === k), k).toBe(true);
+    if (ridesHidden()) expect(items.some((i) => i.kind === "carousel")).toBe(false);
     expect(items.filter((i) => i.kind === "seesaw").length).toBe(2 * SEESAWS.length);
     for (const i of items) {
       for (const id of rideSpotIds(i)) expect(seatSlot(id)?.kind).toBe(i.kind);
       expect(interactables().some((x) => x.id === i.id)).toBe(true);
     }
-    const carousel = items.find((i) => i.kind === "carousel")!;
-    expect(rideSpotIds(carousel).length).toBe(4);
-    expect(new Set(rideSpotIds(carousel)).size).toBe(4);
-    // 회전목마 탑승 자리(입구)에서 서버 판정 거리(40) 안에 모든 목마가 있다
-    for (const p of carouselSeats(CAROUSELS[0])) expect(Math.hypot(p.x - carousel.x, p.y - carousel.y)).toBeLessThanOrEqual(40);
+    const carousel = items.find((i) => i.kind === "carousel");
+    if (carousel) {
+      expect(rideSpotIds(carousel).length).toBe(4);
+      expect(new Set(rideSpotIds(carousel)).size).toBe(4);
+      // 회전목마 탑승 자리(입구)에서 서버 판정 거리(40) 안에 모든 목마가 있다
+      for (const p of carouselSeats(CAROUSELS[0])) expect(Math.hypot(p.x - carousel.x, p.y - carousel.y)).toBeLessThanOrEqual(40);
+    }
     expect(Math.hypot(WISH_FOUNTAIN.x - 720, WISH_FOUNTAIN.y - 300)).toBe(0); // 모닥불 광장 북쪽 입구
   });
 

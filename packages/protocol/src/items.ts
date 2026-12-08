@@ -1551,6 +1551,12 @@ export const TITLE_IDS = [
   "t_dpBossKill",
   // 12/5 운영자 전용 「서버비 내는 사람」 (운영자 계정만 얻은 것으로 — 골라 끼는 칭호, 머리 위 강제 표시 없음. web lib/titles staffOnly)
   "t_svr",
+  // 12/7 포인트 소각 레이스 평생 소각 칭호 (1만 · 5만 · 10만 · 50만 · 100만P — 한 번 얻으면 남는다. 판은 불타는 판, web lib/titles BURN_TITLES · lib/burnTitle)
+  "t_burn10k",
+  "t_burn50k",
+  "t_burn100k",
+  "t_burn500k",
+  "t_burn1m",
 ] as const;
 export type TitleId = (typeof TITLE_IDS)[number];
 const titleSet = new Set<string>(TITLE_IDS);

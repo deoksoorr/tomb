@@ -133,6 +133,8 @@ export const LANDMARK_COLOR: Record<Landmark["kind"], string> = {
   board: "#d8a868",
   fishmonger: "#c89a60",
   collector: "#e0c080",
+  // 12/7 기부 동상 광장: 금빛
+  statue: "#ffd84a",
 };
 
 /** 관람차 아이콘 (미니맵 px, 가운데 기준 — 동그란 바퀴 + 다리) */

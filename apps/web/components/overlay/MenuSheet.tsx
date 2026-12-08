@@ -10,6 +10,7 @@ import PixelIcon, { type IconName } from "../ui/PixelIcon";
 import ui from "../ui/ui.module.css";
 import styles from "./MenuSheet.module.css";
 import TodayFacts from "./TodayFacts";
+import { useKingMenu } from "./KingBless";
 
 export type MenuTarget =
   | "bury"
@@ -38,7 +39,9 @@ export type MenuTarget =
   /** 11/19 촬영 모드 */
   | "photo"
   /** 11/26 설정 (PC: 이 메뉴·Esc. 터치는 위쪽 줄 ⚙ 단추라 메뉴에는 없다) */
-  | "settings";
+  | "settings"
+  /** 12/7 동상 1위 축복 내리기 (지금 1위에게만 — KingBless useKingMenu) */
+  | "bless";
 
 type Props = {
   canBury: boolean;
@@ -109,6 +112,7 @@ export default function MenuSheet({
 }: Props) {
   // 운영자 계정은 출석 도장을 받지 않는다 → 출석 달력 칸을 뺀다
   const staff = !!useMe().me?.staff;
+  const kingMenu = useKingMenu();
   const entries: Entry[] = [
     { target: "say", icon: "chat", label: "표현 (T)", desc: "이모티콘·손 흔들기로 인사하기" },
     { target: "favs", icon: "spark", label: "즐겨찾기 표현 (Y)", desc: "별 표시한 표현을 바로 보내기" },
@@ -118,6 +122,17 @@ export default function MenuSheet({
     { target: "quests", icon: "board", label: "의뢰 보기", desc: "오늘의 의뢰 구경하기" },
     { target: "housing", icon: "house", label: "집", desc: "내 집 분양받고 꾸미기" },
     ...(canPhoto ? [{ target: "photo" as const, icon: "camera" as const, label: "촬영 모드 (K)", desc: "단추를 숨기고 사진 찍기" }] : []),
+    ...(kingMenu
+      ? [
+          {
+            target: "bless" as const,
+            icon: "crown" as const,
+            label: "축복 내리기",
+            desc: kingMenu.desc,
+            redDot: kingMenu.ready,
+          },
+        ]
+      : []),
     ...(fireworkCount > 0
       ? [{ target: "fireworks" as const, icon: "spark" as const, label: staff ? "폭죽 쏘기 (G)" : "폭죽 쏘기", desc: "채널 하늘에 불꽃 한 발", badge: countLabel(fireworkCount) }]
       : []),

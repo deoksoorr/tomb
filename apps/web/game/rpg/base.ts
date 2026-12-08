@@ -1,6 +1,7 @@
 import * as Phaser from "phaser";
 import type { RpgAction, RpgHud, RpgPlay, RunResult } from "@/lib/rpg/types";
 import { bridge } from "../bridge";
+import { clearRunSnap, setRunSnap, type RunSnap } from "../runLeave";
 import type { GlyphAtlas } from "../text/GlyphAtlas";
 import { RpgSfx } from "./sfx";
 
@@ -80,6 +81,8 @@ export abstract class RpgScene extends Phaser.Scene {
       bridge.on("rpg:pause", ({ paused }) => this.setPaused(paused)),
       bridge.on("rpg:quit", () => this.finish(true)),
     ];
+    // 12/7 판 도중 창이 닫히면 보낼 「그만둔 판」 결과 (game/runLeave — 판을 연 쪽이 티켓을 붙여 보낸다)
+    setRunSnap(this.snapFn);
     this.scale.on(Phaser.Scale.Events.RESIZE, this.onResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanupCommon, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, this.cleanupCommon, this);
@@ -95,7 +98,14 @@ export abstract class RpgScene extends Phaser.Scene {
     window.removeEventListener("blur", this.clearKeys);
     this.scale.off(Phaser.Scale.Events.RESIZE, this.onResize, this);
     for (const off of this.offs.splice(0)) off();
+    clearRunSnap(this.snapFn);
     this.sfx?.destroy();
+  }
+
+  private readonly snapFn = (): RunSnap | null => this.leaveSnap();
+  /** 12/7 지금 그만두면 보낼 결과 (부작용 없이 — [그만두기] rpg:quit → finish(true)와 같은 모양). 이미 끝났으면 null */
+  protected leaveSnap(): RunSnap | null {
+    return this.ended ? null : { kind: "run", result: this.result() };
   }
 
   private readonly clearKeys = () => {

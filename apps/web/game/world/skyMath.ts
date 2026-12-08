@@ -14,6 +14,7 @@ import {
   type FerrisSeat,
 } from "@tomb/protocol";
 import type { Interactable, Rect } from "./layout";
+import { ridesHidden } from "./statuePlazaLayout";
 
 // 놀이기구 2 (관람차·열기구) — 순수 데이터와 수식. 그림·탑승·소리는 SkyRides.ts, 탑승 중 옆에서 본 2D 장면은 SkyStage.ts.
 //  - 관람차: 칸 위치 = 서버 시계로 돈다 (회전목마처럼 따로 주고받지 않는다). 탄 사람은 자기 칸이 한 바퀴 돌아 내려오면 내린다
@@ -368,8 +369,9 @@ export function balloonRouteS(s: BalloonState): number {
 
 // ── 상호작용·충돌 (layout.ts가 더한다) ──
 export function skyInteractables(): Interactable[] {
+  // 12/7 기부 동상 광장(statuePlazaLayout STATUE_PLAZA_ON)이 켜져 있으면 관람차는 숨긴다 (statuePlazaLayout)
   return [
-    { id: "ferris:wheel", kind: "ferris", x: FERRIS_BOARD.x, y: FERRIS_BOARD.y + 2, r: 22, ax: FERRIS_BOARD.x, ay: FERRIS_BOARD.y, label: "관람차 타기" },
+    ...(ridesHidden() ? [] : [{ id: "ferris:wheel", kind: "ferris", x: FERRIS_BOARD.x, y: FERRIS_BOARD.y + 2, r: 22, ax: FERRIS_BOARD.x, ay: FERRIS_BOARD.y, label: "관람차 타기" } as Interactable]),
     { id: "balloon:pad", kind: "balloon", x: BALLOON_PAD.x, y: BALLOON_PAD.y + 10, r: 20, ax: BALLOON_PAD.x, ay: BALLOON_PAD.y + 10, label: "열기구 타기" },
   ];
 }
@@ -377,9 +379,13 @@ export function skyInteractables(): Interactable[] {
 /** 관람차 다리·받침, 출발장 팻말 기둥 (점프로 못 넘는다). 칸·바구니 자리 위에는 충돌이 없다 */
 export function skyColliders(): Rect[] {
   return [
-    { x: FERRIS.x - 26, y: FERRIS.y - 5, w: 9, h: 5 },
-    { x: FERRIS.x + 17, y: FERRIS.y - 5, w: 9, h: 5 },
-    { x: FERRIS.x - 8, y: FERRIS.y - 4, w: 16, h: 4 },
+    ...(ridesHidden()
+      ? []
+      : [
+          { x: FERRIS.x - 26, y: FERRIS.y - 5, w: 9, h: 5 },
+          { x: FERRIS.x + 17, y: FERRIS.y - 5, w: 9, h: 5 },
+          { x: FERRIS.x - 8, y: FERRIS.y - 4, w: 16, h: 4 },
+        ]),
     { x: BALLOON_PAD.x + 22, y: BALLOON_PAD.y - 3, w: 4, h: 3 },
   ];
 }

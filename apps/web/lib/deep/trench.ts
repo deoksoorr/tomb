@@ -17,6 +17,8 @@ import { seeded } from "../rpg/formulas";
 import { addDeepGear, egLifeOf, egPearls, grantMateFish, rollDeepGearMany, rollMateFish, type MateGrant } from "./rewards";
 import { grantDeepCos } from "./cosDrop";
 import { deepCosDrop } from "./cosRules";
+import { blessTExp } from "../statue/service";
+import { recordDeepRun } from "./huntKills";
 
 // 12/5 달물결 심해 「해구의 결재권자」 서버 (lib/deep/service가 판 시작·끝에서 이쪽으로 넘긴다 — 길은 다른 심해 판과 같다).
 //  시작: 보스 체력(5,000만 고정 — 티켓에 싣는다) + 판 안 오른쪽 위 주간 순위 칸 (위 5줄 · 내 기록)
@@ -125,7 +127,8 @@ export async function finishTrench(acct: string, t: Ticket, result: TrenchResult
   const loot = reward ? trenchLoot(damage, result) : { boxes: [], pearls: 0, seals: 0, gearChances: [] };
   // 12/6 슬롯 각인 「심해 진주 획득」 (lib/deep/engrave egPearls — 다른 행선지와 같은 함수)
   const pearls = egPearls(loot.pearls, (await egLifeOf(acct, now)).pearl);
-  const tExp = trenchTExp(result.durationMs, reward);
+  // 12/7 동상 1위 「별빛 축복」: 초월 경험치 +10% (판 시작~끝 사이에 걸려 있었으면 — lib/statue)
+  const tExp = await blessTExp(acct, trenchTExp(result.durationMs, reward), t.t, now);
   // 잠수 장비 (lib/deep/rewards rollDeepGearMany, 판 드롭 시드로 판당 최대 2개) · 동료 물고기 바다거북 0.5% (보상 판)
   const gr = seeded((dropSeed ^ 0x6b79756c) >>> 0);
   const specs = loot.gearChances.length ? rollDeepGearMany(gr, loot.gearChances) : [];
@@ -161,6 +164,8 @@ export async function finishTrench(acct: string, t: Ticket, result: TrenchResult
   const pts = reward ? trenchPoints(damage, killed, trenchHoldSeals({ durationMs: result.durationMs, died: !!result.died, quit: !!result.quit, killed })) : { boxes: 0, survive: 0, kill: 0, total: 0 };
   const earned = pts.total > 0 ? (await earnPointsOnly(acct, "hunt", pts.total, ipHash)).earned : 0;
   if (damage > 0 || earned > 0) await store.addDaily(acct, day, { points: earned, runs: 1 });
+  // 12/7 부하 유령 처치 + 결재권자 처치 1은 「사냥 처치」(주간 레이스·랭킹·칭호)에도 (야근 연장 결재서는 물건이라 빼고 — lib/deep/huntKills)
+  const dexOut = await recordDeepRun(acct, result.kills, now, ipHash, killed ? "ds_kyul" : undefined);
   const st = done.state;
   const rw: DeepReward = {
     floors: 0,
@@ -173,6 +178,7 @@ export async function finishTrench(acct: string, t: Ticket, result: TrenchResult
     drops: cos ? [...drops, deepCosDrop(cos)] : drops,
     practice: !reward,
     ...(cos ? { cos } : {}),
+    ...dexOut,
   };
   return {
     res: {

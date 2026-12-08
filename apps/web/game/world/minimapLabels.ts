@@ -1,4 +1,5 @@
 import type { MapId } from "@tomb/protocol";
+import { ridesHidden } from "./statuePlazaLayout";
 
 // 11/25 운영자 「길치 이슈」: 지도에 장소 이름표 (순수 계산 — DOM 없이 테스트해요).
 // 어떤 장소에 무슨 이름을 붙일지(MAP_LABELS)와, 지도 크기에 맞춰 이름표끼리 겹치지 않게 자리를 고르는 일(placeLabels).
@@ -38,7 +39,8 @@ export const MAP_LABELS: Record<MapId, Readonly<Record<string, MapLabel>>> = {
     fish: { text: "낚시 잔교", group: "place", pri: 4 },
     dock: { text: "나루터", group: "place", pri: 4 },
     arena: { text: "눈싸움장", group: "place", pri: 2 },
-    ferris: { text: "관람차", group: "place", pri: 4 },
+    // 12/7 동상 광장이 켜져 있으면 관람차 대신 동상 광장 (layout LANDMARKS와 같은 스위치 — statuePlazaLayout)
+    ...(ridesHidden() ? { statue: { text: "동상 광장", group: "place", pri: 3 } as MapLabel } : { ferris: { text: "관람차", group: "place", pri: 4 } as MapLabel }),
     haunt: { text: "귀신의집", group: "place", pri: 4 },
     wish: { text: "소원 분수", group: "place", pri: 4 },
     lighthouse: { text: "판교의 등대", group: "place", pri: 4 },

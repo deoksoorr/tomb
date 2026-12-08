@@ -321,6 +321,8 @@ export type S2C =
   | { t: "tpNo"; why: StaffTpDenyWhy }
   // ── 11/26 집 목록 바뀜 (/internal/homes — 옛 클라이언트는 모르는 t라 버린다) ──
   | HomesMsg
+  // ── 12/7 기부 동상 순위·축복 바뀜 (/internal/statue — 사람이 있는 채널 모두. 옛 클라이언트는 모르는 t라 버린다) ──
+  | StatueMsg
   // ── 12/3 눈싸움 배틀존 (마을 사람에게. 옛 클라이언트는 모르는 t라 버린다) ──
   /** 줄 서기 게시판 (바뀔 때 마을 모두에게, 마을에 들어올 때 받는 사람에게). busy = 경기·준비 확인 중 */
   | { t: "arBoard"; q: ArenaQEntry[]; busy: boolean }
@@ -368,6 +370,18 @@ export function parseHomesMsg(m: Record<string, unknown>): HomesMsg | null {
   if (typeof m.zone !== "string" || !(HOMES_ZONES as readonly string[]).includes(m.zone)) return null;
   if (typeof m.v !== "number" || !Number.isInteger(m.v) || m.v <= 0) return null;
   return { t: "homes", zone: m.zone as HomesZone, v: m.v };
+}
+
+// ── 12/7 기부 동상 (마을 광장 1·2·3위 동상 · 1위 축복) ──
+// 기부로 1·2·3위(이름·점수·순서)가 바뀌거나 1위가 축복을 내리면 웹이 /internal/statue로 알리고, 실시간 서버가 사람이 있는 채널 모두에 statue 한 줄.
+// 화면은 같은 주소(/api/statue?v=)로 다시 받는다 (CDN이 v마다 한 번만 서버에 묻는다). bless = 축복을 내린 알림 (받았는지는 화면이 /api/statue/me로 본다)
+
+/** 동상 순위·축복이 바뀌었다. v = 바뀐 시각(ms) */
+export type StatueMsg = { t: "statue"; v: number; bless?: true };
+/** 받은 statue 검증 (클라이언트 수신용). 모양이 틀리면 null */
+export function parseStatueMsg(m: Record<string, unknown>): StatueMsg | null {
+  if (typeof m.v !== "number" || !Number.isInteger(m.v) || m.v <= 0) return null;
+  return { t: "statue", v: m.v, ...(m.bless === true ? { bless: true as const } : {}) };
 }
 
 // ── 11/17 확성기 창 고정 공지 (운영자) ──

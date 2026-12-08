@@ -18,6 +18,8 @@ import { bridge } from "../bridge";
 import { DEEP_SET_INDEX } from "@/lib/deep/diveGear";
 import { itemOfSpec, sgName } from "@/lib/rpg/setGear";
 import { deepCosText, type DeepCosDrop } from "@/lib/deep/cosRules";
+import { dexGainText } from "@/components/forage/autoToast";
+import type { DexGain } from "@/lib/forage/types";
 
 // 12/6 달물결 심해 결과 창 공통 틀 — 운영자 「모든 사냥터 UI는 기존이랑 같아야」: 일반 사냥터 결과 창(components/rpg/HuntLobby ResultView)과 같은 배치.
 //   제목 큰 글 · 보상 세 칸 · (안내 줄) · 판 기록 칸 · [주운 것 | 잡은 몬스터] 두 칸 · 초월 EXP 막대 · 아래 버튼 셋 [한 판 더]·[행선지로]·[바닷가로 나가기]
@@ -43,6 +45,8 @@ export type DeepResultFrameProps = {
   /** 몬스터별 처치 (「잡은 몬스터」 칸) · 우두머리 표시할 몬스터 */
   kills?: Partial<Record<string, number>>;
   bossIds?: readonly string[];
+  /** 12/7 몬스터 도감 「달물결 심해」에 처음 올린 몬스터 · 처음 등록 보상 (판 보상 그대로 넘긴다 — 일반 사냥 결과 창의 한 줄과 같다) */
+  dex?: { newMobs?: string[]; dexReward?: DexGain } | null;
   /** [한 판 더] 글 (남은 보상 판이 없으면 「한 판 더 (초월 경험치 절반)」 등) */
   retryLabel?: string;
 };
@@ -119,6 +123,13 @@ export default function DeepResultFrame(p: DeepResultFrameProps) {
             </div>
           ) : null}
           {p.notes}
+          {/* 12/7 몬스터 도감에 처음 등록한 심해 몬스터 (components/rpg/HuntLobby 결과 창과 같은 줄) */}
+          {p.dex?.newMobs && p.dex.newMobs.length > 0 && (
+            <p className={ui.hint} role="status">
+              새 몬스터 {p.dex.newMobs.length}종을 도감에 올렸어요 ({p.dex.newMobs.map((id) => MONSTERS[id as MonsterId]?.name ?? id).join(", ")}).{" "}
+              {dexGainText(p.dex.dexReward)}
+            </p>
+          )}
           <dl className={rs.runStats}>
             {p.stats.map(([k, v]) => (
               <div key={k}>

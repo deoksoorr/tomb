@@ -31,21 +31,30 @@
   max-width: min(340px, var(--pop-max, 340px));
 }
 
-/* 칩 줄: 한 줄 고정 높이, 넘치면 옆으로 밀어 본다 (줄바꿈 안 함). 스크롤 막대는 숨긴다 */
+/* 칩 줄. 12/7 운영자 「그냥 다 보여 주는 게 낫지」: 위 줄 아래에 둘 때는 넘치면 다음 줄로 내린다 (옆으로 밀기·오른쪽 흐림 없이 다 보이게).
+   칩의 빨간 점(오른쪽 위로 3px 나감)·받을 것 금테(2px)가 잘리지 않게 위·오른쪽·왼쪽 여유 (왼쪽은 음수 margin으로 칩 자리 그대로) */
 .strip {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 6px;
-  max-width: 100%;
-  height: calc(var(--strip-h) + 4px);
-  padding-top: 4px;
+  max-width: calc(100% + 2px);
+  margin-left: -2px;
+  padding: 4px 4px 0 2px;
+  pointer-events: auto;
+}
+
+/* 위 줄 안(data-inline)에서는 한 줄 고정 높이 — TopLeftCluster가 칩이 다 들어갈 때만 여기에 둔다 (넘치면 위 줄 아래로 내려 위처럼 줄바꿈) */
+.cluster[data-inline] .strip {
+  flex-wrap: nowrap;
+  /* 아래 2px: 받을 것 금테 아랫줄이 잘리지 않게 (칩 자리는 그대로) */
+  height: calc(var(--strip-h) + 6px);
+  padding-bottom: 2px;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   touch-action: pan-x;
-  pointer-events: auto;
 }
 
 .strip::-webkit-scrollbar {
@@ -89,6 +98,11 @@
 
 /* 12/3 눈싸움 배틀존 점수 칩 (경기 중에만) — 맨 앞 */
 .item[data-tl="arena"] {
+  order: 0;
+}
+
+/* 12/7 요리 재료 알림 (5초만 — 잘려 보이지 않게 앞쪽) */
+.item[data-tl="cook"] {
   order: 0;
 }
 

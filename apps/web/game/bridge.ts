@@ -1,4 +1,5 @@
-import type { AvatarDye, AwayMapId, BbqItemId, ChatPlace, BbqStand, CookShareOffer, CosmeticSlot, FishWater, GraveEventKind, HomesMsg, MapId, MegaPinMsg, QueueStatus } from "@tomb/protocol";
+import type { AvatarDye, AwayMapId, BbqItemId, ChatPlace, BbqStand, CookShareOffer, CosmeticSlot, FishWater, GraveEventKind, HomesMsg, MapId, MegaPinMsg, QueueStatus, StatueMsg } from "@tomb/protocol";
+import type { BlessFx, BlessId, StatueBoard } from "@/lib/statue/rules";
 import type { NpcId } from "@/lib/forage/catalog";
 import type { RaftStatusResponse } from "@/lib/raft/types";
 import type { NodeUrgent } from "@/lib/forage/rules";
@@ -158,7 +159,7 @@ export type GameEvents = {
   // 11/19 seasonCos = 광장 「계절 보따리상」(기간 한정 코디), seasonFurn = 「가구 보따리상」(기간 한정 가구 — 노점 그림이 나오면 월드에 세운다)
   // 11/19 mungnyang = 동물원 정문 왼쪽 「분양사 보리」(강아지·고양이 분양 — components/mungnyang)
   // 11/20 office = 야근 빌딩 오른쪽 「총무팀 문대리」(사무실 가구 — components/office)
-  "portal:open": { kind: "hunt" | "housing" | "shrine" | "telescope" | "wish" | "haunt" | "tower" | "lottery" | "seasonCos" | "seasonFurn" | "mungnyang" | "office" | "bungeo" | "selectshop"; houseId?: string; lot?: number; zone?: "sea" | "camp"; /** 11/26 캠핑장 분양 창: 말을 건 분양 NPC가 파는 종류 하나 (caravan 언젠가 씨 · pension 소슬댁 · rural 순이 할머니) */ camp?: "caravan" | "pension" | "rural"; /** 11/23 붕어빵 수레 · 11/29 셀렉트숍: 말을 건 맵·자리 (서버가 수레 가까이인지 본다) */ at?: { map: MapId; x: number; y: number } };
+  "portal:open": { kind: "hunt" | "housing" | "shrine" | "telescope" | "wish" | "haunt" | "tower" | "lottery" | "seasonCos" | "seasonFurn" | "mungnyang" | "office" | "bungeo" | "selectshop" | "statue"; houseId?: string; lot?: number; zone?: "sea" | "camp"; /** 11/26 캠핑장 분양 창: 말을 건 분양 NPC가 파는 종류 하나 (caravan 언젠가 씨 · pension 소슬댁 · rural 순이 할머니) */ camp?: "caravan" | "pension" | "rural"; /** 11/23 붕어빵 수레 · 11/29 셀렉트숍: 말을 건 맵·자리 (서버가 수레 가까이인지 본다) */ at?: { map: MapId; x: number; y: number } };
   /** 11/16 포구 오두막이 바뀌었다 (분양·겉모습·넓히기·이름) → 바닷가 장면이 오두막을 다시 받아 그린다 (myHouseId = 내 오두막 — 문패 「(내 집)」) */
   "sea:cottages": { myHouseId: string | null };
   /** 11/16 바닷가에서 그 오두막 터 앞으로 (내 집 가기) */
@@ -197,6 +198,8 @@ export type GameEvents = {
   "megaphone:pin": MegaPinMsg;
   /** 11/26 지금 채널의 zone 집 목록이 바뀌었다 (실시간 서버 /internal/homes) → 마을·포구·캠핑장 집 그림이 같은 v로 다시 받는다 */
   "homes:changed": HomesMsg;
+  /** 12/7 기부 동상 순위·축복이 바뀌었다 (실시간 statue — lib/statue/client가 판을 다시 받는다) */
+  "statue:changed": StatueMsg;
   /** 상점 맵에 들어감/나옴 (UI가 HUD 일부를 바꿀 때) */
   "scene:changed": {
     scene: "world" | "shop" | "hunt" | "minigame" | "house";
@@ -479,6 +482,10 @@ export type UiEvents = {
   "me:chair": { perk: ChairPerk | null };
   /** 12/1 내 요리 버프 (sticky — 요리 API 응답이 알린다, lib/cooking/client). 기능 버프 「이동 속도 +10%」는 Player가 마을·캠핑장 걸음에 얹는다 */
   "me:cookBuffs": { buffs: ActiveBuff[] };
+  /** 12/7 광장 기부 동상 판 (lib/statue/client → game/world/StatuePlaza) */
+  "statue:board": StatueBoard;
+  /** 12/7 내게 걸린 동상 1위 축복 (걸음 축복 = 이동 속도 — game/entities/Player). 없으면 null */
+  "me:bless": { buff: BlessId; until: number; kind: BlessFx; value: number } | null;
   /** 12/1 먹은 뒤 걸린 꾸미기 버프 증서 (실시간 서버로 보낸다 — 같은 맵 사람에게도 보이게) */
   "cook:grant": { grant: string };
   /** 12/4 모닥불 옆에서 먹은 뒤 나눔 증서 (실시간 서버로 보낸다 — 그 모닥불 옆 이웃에게만 간다) */
@@ -495,6 +502,8 @@ export type UiEvents = {
   "sprout:tip": { x: number; y: number; tap?: boolean } | null;
   /** 실시간 서버: 서버에서 내 계정(포인트·선물함)이 바뀌었다(관리자 지급 등) → UI가 내 정보·선물함을 다시 받는다 */
   "me:stale": undefined;
+  /** 12/7 칭호를 새로 얻었을 수 있다 (포인트 소각으로 평생 소각 칭호 단계를 넘음 — 서버 응답 burnTitles) → 칭호 알림이 곧바로 확인한다 */
+  "titles:check": undefined;
   /** 시점을 내 캐릭터로 되돌리고 다시 따라가기 */
   "camera:recenter": undefined;
   /** 줌 버튼(모바일 등). delta>0 확대, <0 축소. 휠과 같은 단계로 움직인다 */
@@ -607,7 +616,8 @@ export type UiEvents = {
   /** 11/15 긴급 의뢰 현판 (sticky, null = 없음): 버스 정류장 마당 긴급 의뢰 현판에 서버 전체 막대를 그린다. frac = 낸 수 ÷ (목표 × 1.5), stage = 닿은 단계 */
   "urgent:board": { live: boolean; frac: number; stage: number; fest: boolean } | null;
   /** 도감 열기 (UI 안에서 쓴다: HUD 버튼·메뉴·남의 도감) */
-  "forage:dex": { accountId?: string; peer?: { sid: number; ch?: number; room?: string }; name?: string | null };
+  /** 12/7 cook = 레시피 도감 [요리] 칸을 그 레시피를 고른 채 연다 (요리 재료 알림) */
+  "forage:dex": { accountId?: string; peer?: { sid: number; ch?: number; room?: string }; name?: string | null; cook?: string };
   /** 채널 이동 창: 지금 채널에 있는 사람들 닉네임을 달라 (월드가 peers:list로 답한다) */
   "peers:ask": undefined;
   /** 즐겨찾기 표현 원형 목록(U 키)이 열렸다/닫혔다. 열려 있는 동안 게임이 내 캐릭터 화면 위치를 me:screen으로 알린다 */
@@ -773,6 +783,8 @@ const STICKY = new Set<keyof AllEvents>([
   "staff:selectMark",
   "me:chair",
   "me:cookBuffs",
+  "statue:board",
+  "me:bless",
   "me:dex",
   "me:sprout",
   "whisper:online",

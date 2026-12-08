@@ -1,17 +1,81 @@
 import * as Phaser from "phaser";
 import { mateFxOf } from "@/lib/deep/mates";
-import { champAuraOn, CHAT_SHOW_MS, type ArenaTeam, dexBadgeCats, DIR, isChampBits, isChampValue, isNameSlot, itemById, ridePetOfLook, sanitizeDye, SNOW_FACE_MS, SNOW_WOBBLE_MS, titleOfLook, type ActKind, type CookFx, type DirId, type StateName } from "@tomb/protocol";
+import {
+  champAuraOn,
+  CHAT_SHOW_MS,
+  type ArenaTeam,
+  dexBadgeCats,
+  DIR,
+  isChampBits,
+  isChampValue,
+  isNameSlot,
+  itemById,
+  ridePetOfLook,
+  sanitizeDye,
+  SNOW_FACE_MS,
+  SNOW_WOBBLE_MS,
+  titleOfLook,
+  type ActKind,
+  type CookFx,
+  type DirId,
+  type StateName,
+} from "@tomb/protocol";
 import { hasNameStyle, nameColorSpec, nameStyleRef } from "@/lib/nameStyle";
 import { headTitle, titlePerk, VIP_NAMEPLATE_TITLE } from "@/lib/titles";
-import { addCanvasTexture, avatarActAnimKey, avatarAnimKey, avatarFrame, avatarTexLedger, ensureAvatarTexture, TEX } from "../assets/manifest";
-import { DEPTH, LABEL_ME, LABEL_OTHER, prefersReducedMotion, SIT_IDLE_MS } from "../config";
-import { AV_H, AV_ORIGIN_Y, AV_W, avatarArtTop, avatarColorSpec, BODY_METRICS, bodyOf, faceAnchor, handAnchor, specDye, waterSink, type AppearanceChange } from "../sprites/avatar";
+import {
+  addCanvasTexture,
+  avatarActAnimKey,
+  avatarAnimKey,
+  avatarFrame,
+  avatarTexLedger,
+  ensureAvatarTexture,
+  TEX,
+} from "../assets/manifest";
+import {
+  DEPTH,
+  LABEL_ME,
+  LABEL_OTHER,
+  prefersReducedMotion,
+  SIT_IDLE_MS,
+} from "../config";
+import {
+  AV_H,
+  AV_ORIGIN_Y,
+  AV_W,
+  avatarArtTop,
+  avatarColorSpec,
+  BODY_METRICS,
+  bodyOf,
+  faceAnchor,
+  handAnchor,
+  specDye,
+  waterSink,
+  type AppearanceChange,
+} from "../sprites/avatar";
 import { CosmeticFxView } from "./CosmeticFxView";
 import { DyeFxView } from "./DyeFxView";
 import { bodyFx, riderBobs, riderLift } from "../sprites/cosmeticFx";
 import type { EmoteIcon } from "../sprites/emotes";
-import { HAMMOCK_H, HAMMOCK_W, hammockLieKey, hammockLieSheet, lieFrameOf, LIE_ORIGIN_X, LIE_ORIGIN_Y, type HammockSkin } from "../sprites/hammockArt";
-import { INDOOR_POSE_PERIOD, indoorPoseKey, indoorPoseSheet, isIndoorPose, POSE_H, POSE_W, type IndoorPose, type LieCover } from "../sprites/indoorPose";
+import {
+  HAMMOCK_H,
+  HAMMOCK_W,
+  hammockLieKey,
+  hammockLieSheet,
+  lieFrameOf,
+  LIE_ORIGIN_X,
+  LIE_ORIGIN_Y,
+  type HammockSkin,
+} from "../sprites/hammockArt";
+import {
+  INDOOR_POSE_PERIOD,
+  indoorPoseKey,
+  indoorPoseSheet,
+  isIndoorPose,
+  POSE_H,
+  POSE_W,
+  type IndoorPose,
+  type LieCover,
+} from "../sprites/indoorPose";
 import { FONT_KEY, FONT_PX, type GlyphAtlas } from "../text/GlyphAtlas";
 import { wrapChat } from "../logic/chatWrap";
 import { SpeechBubble } from "./SpeechBubble";
@@ -107,7 +171,16 @@ export class AvatarView {
    * 씬의 겹침 풀기(stackLabels)가 lift(위로 비킬 목표)를 적어 두면 다음 sync가 묶음 전체를 그만큼 부드럽게 올린다
    * → 이름 글자만 따로 밀려 바탕판이 빈 채로 남는 일이 없다
    */
-  readonly unit: LabelUnit = { x: 0, y: 0, w: 0, h: 0, tw: 0, th: 0, pin: false, lift: 0 };
+  readonly unit: LabelUnit = {
+    x: 0,
+    y: 0,
+    w: 0,
+    h: 0,
+    tw: 0,
+    th: 0,
+    pin: false,
+    lift: 0,
+  };
   /** 지금 실제로 올라가 있는 양 (unit.lift를 부드럽게 따라간다) */
   private liftNow = 0;
   private bubble: Phaser.GameObjects.Image | null = null;
@@ -197,7 +270,13 @@ export class AvatarView {
    * ox = 앵커에서 옆으로(회전목마), lift = 위로 띄우는 높이, depth = 그릴 순서 (null이면 그대로). 논리 위치는 그대로다.
    * dir = 보는 방향을 덮어쓴다(시소: 마주 보는 옆모습), alt = 잠깐 다른 자세 프레임(시소에서 땅을 찰 때 무릎 굽힘)
    */
-  ride: { ox: number; lift: number; depth: number | null; dir?: DirId; alt?: StateName | null } | null = null;
+  ride: {
+    ox: number;
+    lift: number;
+    depth: number | null;
+    dir?: DirId;
+    alt?: StateName | null;
+  } | null = null;
   private altFrame = -1;
   /** 동물원 타는 펫: 착용한 펫이 타는 펫이면 그 id, 올라타 있는지 (실시간 서버 ride 또는 내 캐릭터) */
   private mountPet: string | null = null;
@@ -322,7 +401,11 @@ export class AvatarView {
       ledger.onRemoved((k) => lieTops.delete(k));
     }
     // 마을 시간대·날씨 색조는 캐릭터에 절반만 (world/worldTint — 꾸미기 연출·펫도 같이)
-    this.sprite = markCharTint(scene.add.sprite(x, y, this.texKey, avatarFrame("idle", DIR.down)).setOrigin(0.5, AV_ORIGIN_Y));
+    this.sprite = markCharTint(
+      scene.add
+        .sprite(x, y, this.texKey, avatarFrame("idle", DIR.down))
+        .setOrigin(0.5, AV_ORIGIN_Y),
+    );
     this.baseOriginX = this.sprite.displayOriginX;
     this.baseOriginY = this.sprite.displayOriginY;
     this.walkX = x;
@@ -341,7 +424,12 @@ export class AvatarView {
 
   private retexture(): void {
     if (this.texHeld) return;
-    const base = ensureAvatarTexture(this.scene, this.color, this.look, this.body);
+    const base = ensureAvatarTexture(
+      this.scene,
+      this.color,
+      this.look,
+      this.body,
+    );
     if (base !== this.baseKey) {
       // 11/22 새 시트를 잡고 옛 시트를 놓는다 (옛 시트는 아무도 안 쓰면 원장이 잠깐 뒤 지운다)
       const ledger = avatarTexLedger(this.scene.game);
@@ -354,7 +442,25 @@ export class AvatarView {
     const ck = this.cook?.colorKey ?? null;
     // 12/3 요리 재미 버프 「그림자가 사라져요」: 발밑 그림자 줄을 지운 변형 시트 (몸 색 버프가 같이 걸렸으면 그 위에)
     const ns = this.cook?.current.fun === "noShadow";
-    const key = ns ? ensureNoShadowSheet(this.scene, base, this.color, this.look, this.body, ck) : ck ? ensureCookSheet(this.scene, base, this.color, this.look, this.body, ck) : base;
+    const key = ns
+      ? ensureNoShadowSheet(
+          this.scene,
+          base,
+          this.color,
+          this.look,
+          this.body,
+          ck,
+        )
+      : ck
+        ? ensureCookSheet(
+            this.scene,
+            base,
+            this.color,
+            this.look,
+            this.body,
+            ck,
+          )
+        : base;
     this.cook?.holdSheet(ck || ns ? key : null);
     if (key !== this.texKey) {
       this.texKey = key;
@@ -380,7 +486,13 @@ export class AvatarView {
   /** 46번 특수 색 부위 연출을 지금 색 표기에 맞춘다 (텍스처 키는 바탕 색만 보므로 특수 표시만 바뀌어도 여기서) */
   private refreshDyeFx(): void {
     // 12/1 요리 몸 색 버프가 보이는 동안은 특수 색 연출을 쉰다 (같은 갈래 — 몸 색)
-    if (DyeFxView.wants(this.color) && !this.cook?.colorKey) (this.dyeFx ??= new DyeFxView(this.scene)).set(this.color, this.look, this.body, this.baseKey);
+    if (DyeFxView.wants(this.color) && !this.cook?.colorKey)
+      (this.dyeFx ??= new DyeFxView(this.scene)).set(
+        this.color,
+        this.look,
+        this.body,
+        this.baseKey,
+      );
     else if (this.dyeFx) {
       this.dyeFx.destroy();
       this.dyeFx = null;
@@ -442,7 +554,12 @@ export class AvatarView {
     const text = DEX_BADGE_STAR.repeat(n);
     this.atlas.ensure(text);
     if (this.dexBadge) this.dexBadge.setText(text);
-    else this.dexBadge = this.scene.add.bitmapText(0, 0, FONT_KEY, text, FONT_PX).setOrigin(0, 1).setDepth(this.label.depth).setTint(DEX_BADGE_TINT);
+    else
+      this.dexBadge = this.scene.add
+        .bitmapText(0, 0, FONT_KEY, text, FONT_PX)
+        .setOrigin(0, 1)
+        .setDepth(this.label.depth)
+        .setTint(DEX_BADGE_TINT);
   }
 
   /** 하는 중 표시 글자 (null이면 없앤다) */
@@ -455,7 +572,12 @@ export class AvatarView {
     }
     this.atlas.ensure(text);
     if (this.doingTag) this.doingTag.setText(text);
-    else this.doingTag = this.scene.add.bitmapText(0, 0, FONT_KEY, text, FONT_PX).setOrigin(0.5, 1).setDepth(this.label.depth).setTint(DOING_TINT);
+    else
+      this.doingTag = this.scene.add
+        .bitmapText(0, 0, FONT_KEY, text, FONT_PX)
+        .setOrigin(0.5, 1)
+        .setDepth(this.label.depth)
+        .setTint(DOING_TINT);
   }
 
   get dexBadgeCount(): number {
@@ -478,14 +600,20 @@ export class AvatarView {
     if (!isChampBits(next)) {
       this.champBadge?.destroy();
       this.champBadge = null;
-    } else (this.champBadge ??= new ChampBadgeView(this.scene, this.atlas, this.label.depth)).set(next);
+    } else
+      (this.champBadge ??= new ChampBadgeView(
+        this.scene,
+        this.atlas,
+        this.label.depth,
+      )).set(next);
     this.refreshAura();
   }
 
   /** 1위 오라·운영자 오라 다시 걸기 (운영자 오라가 우선, 본인이 끄면 CHAMP_AURA_OFF) */
   private refreshAura(): void {
     const staff = !!this.staffFx;
-    if (this.cfx || champAuraOn(this.champ) || staff) this.fxView().setLook(this.fxLook(), this.body, this.champ, staff);
+    if (this.cfx || champAuraOn(this.champ) || staff)
+      this.fxView().setLook(this.fxLook(), this.body, this.champ, staff);
   }
 
   /** 11/16 매니저 표시 켜기·끄기: 매니저 전용 칭호는 이 표시가 있을 때만 머리 위에 뜬다 (오라는 없다) */
@@ -519,7 +647,11 @@ export class AvatarView {
     this.bigGoal = scale > 1 ? scale : 1;
     this.bigTint = scale > 1 ? tint : null;
     if (this.bigTint !== null) {
-      this.bigGlow ??= this.scene.add.image(0, 0, TEX.glow).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.lights + 1).setVisible(false);
+      this.bigGlow ??= this.scene.add
+        .image(0, 0, TEX.glow)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(DEPTH.lights + 1)
+        .setVisible(false);
       this.bigGlow.setTint(this.bigTint);
     }
   }
@@ -565,13 +697,30 @@ export class AvatarView {
     this.wobbleSide = side < 0 ? -1 : 1;
     const f = faceAnchor(this.body, this.dirName());
     const u = h === undefined ? null : h / this.big;
-    this.snowLow = u === null || u >= f.up - 4 ? null : Math.max(3, Math.round(u));
-    this.snowFace ??= markCharTint(this.scene.add.image(0, 0, SNOWFIGHT_TEX.face("down")).setOrigin(0.5, 0.5).setVisible(false));
-    this.snowCap ??= markCharTint(this.scene.add.image(0, 0, SNOWFIGHT_TEX.cap).setOrigin(0.5, 1).setVisible(false));
+    this.snowLow =
+      u === null || u >= f.up - 4 ? null : Math.max(3, Math.round(u));
+    this.snowFace ??= markCharTint(
+      this.scene.add
+        .image(0, 0, SNOWFIGHT_TEX.face("down"))
+        .setOrigin(0.5, 0.5)
+        .setVisible(false),
+    );
+    this.snowCap ??= markCharTint(
+      this.scene.add
+        .image(0, 0, SNOWFIGHT_TEX.cap)
+        .setOrigin(0.5, 1)
+        .setVisible(false),
+    );
   }
 
   private dirName(): "down" | "left" | "right" | "up" {
-    return this.dir === DIR.left ? "left" : this.dir === DIR.right ? "right" : this.dir === DIR.up ? "up" : "down";
+    return this.dir === DIR.left
+      ? "left"
+      : this.dir === DIR.right
+        ? "right"
+        : this.dir === DIR.up
+          ? "up"
+          : "down";
   }
 
   /**
@@ -595,7 +744,8 @@ export class AvatarView {
       half = 11;
     } else if (st === "sitGround") top -= 3;
     else if (st === "sitChair") top -= 2;
-    else if (st === "swim" || st === "dive") top = Math.max(4, top - waterSink(this.body, st));
+    else if (st === "swim" || st === "dive")
+      top = Math.max(4, top - waterSink(this.body, st));
     out.top = top * this.big;
     out.half = half * this.big;
     return out;
@@ -618,12 +768,30 @@ export class AvatarView {
     const face = this.snowFace!;
     const cap = this.snowCap!;
     const t = now - this.snowAt;
-    const on = t >= 0 && t < SNOW_FACE_MS && vis && !this.lying && !this.pose && st !== "hammock" && st !== "lie" && st !== "bath" && st !== "dive";
+    const on =
+      t >= 0 &&
+      t < SNOW_FACE_MS &&
+      vis &&
+      !this.lying &&
+      !this.pose &&
+      st !== "hammock" &&
+      st !== "lie" &&
+      st !== "bath" &&
+      st !== "dive";
     if (on) {
       const s = this.sprite;
-      const d = this.dir === DIR.left ? "left" : this.dir === DIR.right ? "right" : this.dir === DIR.up ? "up" : "down";
+      const d =
+        this.dir === DIR.left
+          ? "left"
+          : this.dir === DIR.right
+            ? "right"
+            : this.dir === DIR.up
+              ? "up"
+              : "down";
       const f = faceAnchor(this.body, d);
-      const key = SNOWFIGHT_TEX.face(d === "left" || d === "right" ? "side" : d);
+      const key = SNOWFIGHT_TEX.face(
+        d === "left" || d === "right" ? "side" : d,
+      );
       if (face.texture.key !== key) face.setTexture(key);
       const tail = Math.max(0, t - (SNOW_FACE_MS - 500)) / 500;
       const drop = st === "sitGround" ? 3 : st === "sitChair" ? 2 : 0;
@@ -632,19 +800,36 @@ export class AvatarView {
       const sin = Math.sin(a);
       const bx = s.x - this.poseDx;
       const by = s.y - this.hop - this.poseDy;
-      const at = (ox: number, oy: number, img: Phaser.GameObjects.Image, slide: number) =>
-        img.setPosition(Math.round(bx + (ox * cos - oy * sin) * this.big), Math.round(by + (ox * sin + oy * cos) * this.big) + slide);
+      const at = (
+        ox: number,
+        oy: number,
+        img: Phaser.GameObjects.Image,
+        slide: number,
+      ) =>
+        img.setPosition(
+          Math.round(bx + (ox * cos - oy * sin) * this.big),
+          Math.round(by + (ox * sin + oy * cos) * this.big) + slide,
+        );
       const depth = (this.depthOverride ?? s.y) + 0.3;
       const alpha = this.fade * (1 - tail);
       // 몸에 맞았으면 그 높이 몸 가운데에 (머리 위 눈은 없다)
       const low = this.snowLow;
-      at(low === null ? f.dx : Math.round(f.dx * 0.5), -((low ?? f.up) - drop), face, tail > 0.4 ? 1 : 0)
+      at(
+        low === null ? f.dx : Math.round(f.dx * 0.5),
+        -((low ?? f.up) - drop),
+        face,
+        tail > 0.4 ? 1 : 0,
+      )
         .setFlipX(d === "left")
         .setScale(this.big)
         .setAngle(s.angle)
         .setDepth(depth)
         .setAlpha(alpha);
-      at(Math.round(f.dx * 0.4), -(f.top - drop) + 1, cap, 0).setScale(this.big).setAngle(s.angle).setDepth(depth).setAlpha(alpha);
+      at(Math.round(f.dx * 0.4), -(f.top - drop) + 1, cap, 0)
+        .setScale(this.big)
+        .setAngle(s.angle)
+        .setDepth(depth)
+        .setAlpha(alpha);
     }
     if (face.visible !== on) face.setVisible(on);
     const capOn = on && this.snowLow === null;
@@ -683,7 +868,11 @@ export class AvatarView {
       return;
     }
     this.atlas.ensure(FRIEND_HEART);
-    this.friendMark = this.scene.add.bitmapText(0, 0, FONT_KEY, FRIEND_HEART, FONT_PX).setOrigin(1, 1).setDepth(this.label.depth).setTint(FRIEND_TINT);
+    this.friendMark = this.scene.add
+      .bitmapText(0, 0, FONT_KEY, FRIEND_HEART, FONT_PX)
+      .setOrigin(1, 1)
+      .setDepth(this.label.depth)
+      .setTint(FRIEND_TINT);
   }
 
   get friend(): boolean {
@@ -704,7 +893,11 @@ export class AvatarView {
       this.sproutBox.on = false;
       return;
     }
-    this.sproutImg ??= this.scene.add.image(0, 0, ensureSproutTexture(this.scene)).setOrigin(0, 1).setDepth(this.label.depth).setVisible(false);
+    this.sproutImg ??= this.scene.add
+      .image(0, 0, ensureSproutTexture(this.scene))
+      .setOrigin(0, 1)
+      .setDepth(this.label.depth)
+      .setVisible(false);
   }
 
   /** 지금 새싹으로 보이는지 (채팅 줄 표시) */
@@ -715,22 +908,35 @@ export class AvatarView {
   /** 지금 새싹 그림 윗변 가운데 (월드 단위, 말풍선이 따라간다). 안 보이거나 새싹이 끝났으면 null */
   get sproutAnchor(): { x: number; y: number } | null {
     const b = this.sproutBox;
-    return b.on && this.sproutImg?.visible ? { x: b.x + b.w / 2, y: b.y } : null;
+    return b.on && this.sproutImg?.visible
+      ? { x: b.x + b.w / 2, y: b.y }
+      : null;
   }
 
   /** 월드 좌표가 새싹 그림 위인지 (마우스 올림·누름, 1px 넉넉히). 맞으면 그림 자리 (월드 단위) */
-  sproutAt(wx: number, wy: number): { x: number; y: number; w: number; h: number } | null {
+  sproutAt(
+    wx: number,
+    wy: number,
+  ): { x: number; y: number; w: number; h: number } | null {
     const b = this.sproutBox;
     if (!b.on || !this.sproutImg?.visible) return null;
     const pad = b.w / SPROUT_W;
-    return wx >= b.x - pad && wx <= b.x + b.w + pad && wy >= b.y - pad && wy <= b.y + b.h + pad ? b : null;
+    return wx >= b.x - pad &&
+      wx <= b.x + b.w + pad &&
+      wy >= b.y - pad &&
+      wy <= b.y + b.h + pad
+      ? b
+      : null;
   }
 
   /**
    * 11/22 꾸미기 목록과 염색·몸 모양을 한 번에 바꾼다 (look 이벤트·내 착용 증서). 시트는 마지막에 한 장만 만든다
    * — 예전엔 setLook이 옛 색으로 한 장, setColor가 새 색으로 또 한 장 만들어 염색한 옷을 입을 때 폰에서 두 번 멈칫했다
    */
-  changeLook(look: readonly string[] | null, extra: AppearanceChange | undefined): void {
+  changeLook(
+    look: readonly string[] | null,
+    extra: AppearanceChange | undefined,
+  ): void {
     this.texHeld = true;
     try {
       if (look) this.setLook(look);
@@ -745,7 +951,8 @@ export class AvatarView {
   applyAppearance(extra: AppearanceChange | undefined): void {
     if (!extra) return;
     if (typeof extra.body === "string") this.setBody(extra.body);
-    if (extra.dye !== undefined) this.setColor(avatarColorSpec(this.colorSpec, sanitizeDye(extra.dye)));
+    if (extra.dye !== undefined)
+      this.setColor(avatarColorSpec(this.colorSpec, sanitizeDye(extra.dye)));
     if (typeof extra.champ === "number") this.setChamp(extra.champ);
     if (typeof extra.mgr === "number") this.setMgr(extra.mgr === 1);
   }
@@ -757,9 +964,16 @@ export class AvatarView {
     this.body = b;
     this.shoulder = BODY_METRICS[b].shoulder;
     // 11/15 수집가 유령은 채집 등불을 들고 있다 (밤 빛)
-    this.lantern = this.look.includes("hand_lantern") || this.look.includes("hand_lantern_blue") || this.look.includes("q_hat_miner") || this.look.includes("q_hand_wishlamp") || b === "collector" || mateFxOf(this.look).nightGlow;
+    this.lantern =
+      this.look.includes("hand_lantern") ||
+      this.look.includes("hand_lantern_blue") ||
+      this.look.includes("q_hat_miner") ||
+      this.look.includes("q_hand_wishlamp") ||
+      b === "collector" ||
+      mateFxOf(this.look).nightGlow;
     // 25번 프리미엄 외형 등급 연출은 몸에 딸린다 (다른 사람 화면에서도 몸 id로 똑같이)
-    if (this.cfx || bodyFx(b)) this.fxView().setLook(this.fxLook(), b, this.champ, !!this.staffFx);
+    if (this.cfx || bodyFx(b))
+      this.fxView().setLook(this.fxLook(), b, this.champ, !!this.staffFx);
     this.relayout();
     this.retexture();
   }
@@ -768,8 +982,18 @@ export class AvatarView {
   private relayout(): void {
     this.artTop = avatarArtTop(this.body, this.look);
     // 12/3 요리 대두·요리사 모자: 변형 시트의 머리가 높아진 만큼
-    if (this.cook?.colorKey) this.artTop = this.cook.sheetArtTop(this.color, this.look, this.body, this.artTop);
-    this.labelGap = Math.max(this.artTop, this.cfx?.labelTop(this.artTop, this.shoulder) ?? 0) + 2;
+    if (this.cook?.colorKey)
+      this.artTop = this.cook.sheetArtTop(
+        this.color,
+        this.look,
+        this.body,
+        this.artTop,
+      );
+    this.labelGap =
+      Math.max(
+        this.artTop,
+        this.cfx?.labelTop(this.artTop, this.shoulder) ?? 0,
+      ) + 2;
   }
 
   get bodyId(): string {
@@ -867,7 +1091,11 @@ export class AvatarView {
 
   /** 이 자세에서 타는 펫 위에 앉아 보이는지 (서 있기·걷기·달리기·점프만 — 앉기·물·놀이기구는 내린 모습) */
   private mountedIn(st: StateName): boolean {
-    return this.riding && this.mountPet !== null && (st === "idle" || st === "walk" || st === "run" || st === "jump");
+    return (
+      this.riding &&
+      this.mountPet !== null &&
+      (st === "idle" || st === "walk" || st === "run" || st === "jump")
+    );
   }
 
   /**
@@ -903,19 +1131,41 @@ export class AvatarView {
       for (const a of this.aura) a.destroy();
       this.aura = [];
     } else if (fl.includes("aura_firefly") && !this.aura.length)
-      for (let i = 0; i < 3; i++) this.aura.push(this.scene.add.image(0, 0, TEX.firefly).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.fireflies + 1).setVisible(vis));
+      for (let i = 0; i < 3; i++)
+        this.aura.push(
+          this.scene.add
+            .image(0, 0, TEX.firefly)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(DEPTH.fireflies + 1)
+            .setVisible(vis),
+        );
     if (!fl.includes("aura_fog") && this.fog.length) {
       for (const f of this.fog) f.destroy();
       this.fog = [];
     } else if (fl.includes("aura_fog") && !this.fog.length)
-      for (let i = 0; i < 3; i++) this.fog.push(markCharTint(this.scene.add.image(0, 0, TEX.glow).setTint(0xa8c8f0).setAlpha(0.22).setScale(0.42, 0.14).setVisible(vis)));
+      for (let i = 0; i < 3; i++)
+        this.fog.push(
+          markCharTint(
+            this.scene.add
+              .image(0, 0, TEX.glow)
+              .setTint(0xa8c8f0)
+              .setAlpha(0.22)
+              .setScale(0.42, 0.14)
+              .setVisible(vis),
+          ),
+        );
     if (!fl.includes("feet_flowers") && this.flowers.length) {
       for (const f of this.flowers) f.destroy();
       this.flowers = [];
       this.flowerBorn = [];
     } else if (fl.includes("feet_flowers") && !this.flowers.length) {
       for (let i = 0; i < FLOWER_POOL; i++) {
-        this.flowers.push(this.scene.add.image(0, 0, TEX.avFootFlower, i % 3).setDepth(DEPTH.decal + 2).setVisible(false));
+        this.flowers.push(
+          this.scene.add
+            .image(0, 0, TEX.avFootFlower, i % 3)
+            .setDepth(DEPTH.decal + 2)
+            .setVisible(false),
+        );
         this.flowerBorn.push(-Infinity);
       }
     }
@@ -932,7 +1182,19 @@ export class AvatarView {
   }
 
   private applyFxLook(): void {
-    if (this.cfx || this.look.length || bodyFx(this.body) || champAuraOn(this.champ) || !!this.staffFx) this.fxView().setLook(this.fxLook(), this.body, this.champ, !!this.staffFx);
+    if (
+      this.cfx ||
+      this.look.length ||
+      bodyFx(this.body) ||
+      champAuraOn(this.champ) ||
+      !!this.staffFx
+    )
+      this.fxView().setLook(
+        this.fxLook(),
+        this.body,
+        this.champ,
+        !!this.staffFx,
+      );
   }
 
   /** 꾸미기 착용 변경 (바로 반영) */
@@ -944,7 +1206,13 @@ export class AvatarView {
     this.look = look.slice();
     // 11/15 광부 헬멧 이마 등불 · 수집가 유령 채집 등불도 밤에 둘레를 밝힌다
     // 12/5 동료 물고기 「형광펜 해파리」: 밤에 내 둘레가 은은하게 밝아진다 (손등불과 같은 빛 반경 — lib/deep/mates)
-    this.lantern = look.includes("hand_lantern") || look.includes("hand_lantern_blue") || look.includes("q_hat_miner") || look.includes("q_hand_wishlamp") || this.body === "collector" || mateFxOf(look).nightGlow;
+    this.lantern =
+      look.includes("hand_lantern") ||
+      look.includes("hand_lantern_blue") ||
+      look.includes("q_hat_miner") ||
+      look.includes("q_hand_wishlamp") ||
+      this.body === "collector" ||
+      mateFxOf(look).nightGlow;
     const mount = ridePetOfLook(look);
     if (mount !== this.mountPet) {
       this.mountPet = mount;
@@ -961,14 +1229,26 @@ export class AvatarView {
     const wantAura = fl.includes("aura_firefly");
     if (wantAura && !this.aura.length) {
       for (let i = 0; i < 3; i++) {
-        this.aura.push(this.scene.add.image(0, 0, TEX.firefly).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.fireflies + 1).setVisible(vis));
+        this.aura.push(
+          this.scene.add
+            .image(0, 0, TEX.firefly)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(DEPTH.fireflies + 1)
+            .setVisible(vis),
+        );
       }
     } else if (!wantAura && this.aura.length) {
       for (const a of this.aura) a.destroy();
       this.aura = [];
     }
     if (look.includes("hat_halo")) {
-      this.haloGlow ??= this.scene.add.image(0, 0, TEX.glow).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffe27a).setScale(0.28).setDepth(DEPTH.lights + 2).setVisible(vis);
+      this.haloGlow ??= this.scene.add
+        .image(0, 0, TEX.glow)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(0xffe27a)
+        .setScale(0.28)
+        .setDepth(DEPTH.lights + 2)
+        .setVisible(vis);
     } else {
       this.haloGlow?.destroy();
       this.haloGlow = null;
@@ -977,7 +1257,13 @@ export class AvatarView {
       if (!this.pet) {
         this.petX = this.sprite.x + 10;
         this.petY = this.sprite.y;
-        this.pet = markCharTint(this.scene.add.image(this.petX, this.petY, TEX.avPetGhost).setOrigin(0.5, 1).setAlpha(0.72).setVisible(vis));
+        this.pet = markCharTint(
+          this.scene.add
+            .image(this.petX, this.petY, TEX.avPetGhost)
+            .setOrigin(0.5, 1)
+            .setAlpha(0.72)
+            .setVisible(vis),
+        );
       }
     } else {
       this.pet?.destroy();
@@ -986,7 +1272,16 @@ export class AvatarView {
     if (fl.includes("aura_fog")) {
       if (!this.fog.length)
         for (let i = 0; i < 3; i++)
-          this.fog.push(markCharTint(this.scene.add.image(0, 0, TEX.glow).setTint(0xa8c8f0).setAlpha(0.22).setScale(0.42, 0.14).setVisible(vis)));
+          this.fog.push(
+            markCharTint(
+              this.scene.add
+                .image(0, 0, TEX.glow)
+                .setTint(0xa8c8f0)
+                .setAlpha(0.22)
+                .setScale(0.42, 0.14)
+                .setVisible(vis),
+            ),
+          );
     } else if (this.fog.length) {
       for (const f of this.fog) f.destroy();
       this.fog = [];
@@ -994,7 +1289,12 @@ export class AvatarView {
     if (fl.includes("feet_flowers")) {
       if (!this.flowers.length) {
         for (let i = 0; i < FLOWER_POOL; i++) {
-          this.flowers.push(this.scene.add.image(0, 0, TEX.avFootFlower, i % 3).setDepth(DEPTH.decal + 2).setVisible(false));
+          this.flowers.push(
+            this.scene.add
+              .image(0, 0, TEX.avFootFlower, i % 3)
+              .setDepth(DEPTH.decal + 2)
+              .setVisible(false),
+          );
           this.flowerBorn.push(-Infinity);
         }
         this.walkX = this.sprite.x;
@@ -1007,9 +1307,19 @@ export class AvatarView {
       this.flowerBorn = [];
     }
     // 착용하면 가끔 머리 위에서 작게 반짝 (움직임 줄이기 설정이면 없음). 닉네임 꾸미기만 했으면 몸에는 반짝이지 않는다
-    if (look.some((id) => itemById(id)?.kind === "cosmetic" && !isNameSlot(itemById(id)?.slot)) && !this.reduced) {
+    if (
+      look.some(
+        (id) =>
+          itemById(id)?.kind === "cosmetic" && !isNameSlot(itemById(id)?.slot),
+      ) &&
+      !this.reduced
+    ) {
       if (!this.sparkle) {
-        this.sparkle = this.scene.add.image(0, 0, TEX.spark).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.lights + 3).setVisible(false);
+        this.sparkle = this.scene.add
+          .image(0, 0, TEX.spark)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(DEPTH.lights + 3)
+          .setVisible(false);
         this.sparkleAt = 0;
       }
     } else {
@@ -1027,7 +1337,9 @@ export class AvatarView {
     this.wornTitle = id;
     // 11/16 1위·명예 갈래 칭호: 반짝이는 발자국 (매니저 전용 칭호는 능력이 없어 매니저 표시와 상관없다)
     // 11/16 발 칸 꾸미기(발자국 아이템)를 끼고 있으면 그 발자국만 보이게 별가루는 쉰다 (setLook이 look을 먼저 바꾸고 여기를 부른다)
-    const feet = this.look.some((i) => itemById(i)?.slot === "feet") || !!this.cook?.current.foot;
+    const feet =
+      this.look.some((i) => itemById(i)?.slot === "feet") ||
+      !!this.cook?.current.foot;
     const spark = !this.reduced && !feet && titlePerk(id).sparkle;
     if (spark) this.titleSparkle ??= new TitleSparkle(this.scene);
     else if (this.titleSparkle) {
@@ -1036,7 +1348,8 @@ export class AvatarView {
     }
     const t = headTitle(id, this.mgr);
     const vip = !!t && t.id === VIP_NAMEPLATE_TITLE;
-    if (vip) this.vipPlate ??= new VipNamePlate(this.scene, this.label, this.reduced);
+    if (vip)
+      this.vipPlate ??= new VipNamePlate(this.scene, this.label, this.reduced);
     else if (this.vipPlate) {
       this.vipPlate.destroy();
       this.vipPlate = null;
@@ -1046,9 +1359,13 @@ export class AvatarView {
       this.titleView = null;
       return;
     }
-    (this.titleView ??= new TitleView(this.scene, this.atlas, this.label.depth, this.reduced)).set(t);
+    (this.titleView ??= new TitleView(
+      this.scene,
+      this.atlas,
+      this.label.depth,
+      this.reduced,
+    )).set(t);
   }
-
 
   /** 닉네임 꾸미기 (착용 목록에서 이름 글자·이름표 바탕판). 없으면 원래 이름표 색으로 */
   private setNameStyle(look: readonly string[]): void {
@@ -1061,7 +1378,12 @@ export class AvatarView {
       this.nameFx = null;
       return;
     }
-    this.nameFx ??= new NameStyleView(this.scene, this.label, this.isMe, this.reduced);
+    this.nameFx ??= new NameStyleView(
+      this.scene,
+      this.label,
+      this.isMe,
+      this.reduced,
+    );
     this.nameFx.set(ref.color, ref.plate, !!ref.bell);
   }
 
@@ -1076,7 +1398,8 @@ export class AvatarView {
     // 11/26 장면이 내려가면 Phaser가 화면 목록(스프라이트)을 먼저 지우고 장면 정리(배·카약에서 내리기 등)가 뒤에 온다 — 지운 그림은 건드리지 않는다
     if (!this.sprite.scene) return;
     const sitting = state === "sitGround" || state === "sitChair";
-    if (sitting && !(this.state === "sitGround" || this.state === "sitChair")) this.sitSince = now || 1;
+    if (sitting && !(this.state === "sitGround" || this.state === "sitChair"))
+      this.sitSince = now || 1;
     if (!sitting) this.sitSince = 0;
     this.state = state;
     this.dir = dir;
@@ -1101,7 +1424,18 @@ export class AvatarView {
       return;
     }
     // 놀거리가 잠깐 다른 자세 프레임을 쓰는 중 (sync가 고른다)
-    if (this.altFrame >= 0 && this.ride?.alt && (state === "seesaw" || state === "carousel" || state === "trampoline" || state === "boat" || state === "ferris" || state === "balloon" || state === "bumper")) return;
+    if (
+      this.altFrame >= 0 &&
+      this.ride?.alt &&
+      (state === "seesaw" ||
+        state === "carousel" ||
+        state === "trampoline" ||
+        state === "boat" ||
+        state === "ferris" ||
+        state === "balloon" ||
+        state === "bumper")
+    )
+      return;
     this.altFrame = -1;
     if (state === "swing") {
       // 그네 프레임은 진자 위상에 맞춰 sync에서 고른다
@@ -1138,8 +1472,17 @@ export class AvatarView {
   private lieDown(): void {
     const key = hammockLieKey(this.baseKey, this.hammockSkin);
     if (!this.scene.textures.exists(key)) {
-      const lie = hammockLieSheet(this.body, this.color, this.look, this.hammockSkin);
-      addCanvasTexture(this.scene, key, { canvas: lie.grid.toCanvas(), frameW: HAMMOCK_W, frameH: HAMMOCK_H });
+      const lie = hammockLieSheet(
+        this.body,
+        this.color,
+        this.look,
+        this.hammockSkin,
+      );
+      addCanvasTexture(this.scene, key, {
+        canvas: lie.grid.toCanvas(),
+        frameW: HAMMOCK_W,
+        frameH: HAMMOCK_H,
+      });
       lieTops.set(key, lie.top);
     }
     if (this.lying && this.lieKey === key) return;
@@ -1158,7 +1501,17 @@ export class AvatarView {
     if (this.lying) this.getUp("idle", this.dir);
     const key = indoorPoseKey(this.baseKey, kind, this.lieCover);
     if (!this.scene.textures.exists(key)) {
-      addCanvasTexture(this.scene, key, { canvas: indoorPoseSheet(kind, this.body, this.color, this.look, this.lieCover).toCanvas(), frameW: POSE_W, frameH: POSE_H });
+      addCanvasTexture(this.scene, key, {
+        canvas: indoorPoseSheet(
+          kind,
+          this.body,
+          this.color,
+          this.look,
+          this.lieCover,
+        ).toCanvas(),
+        frameW: POSE_W,
+        frameH: POSE_H,
+      });
     }
     if (this.pose === kind && this.sprite.texture.key === key) return;
     this.pose = kind;
@@ -1175,7 +1528,10 @@ export class AvatarView {
     this.pose = null;
     this.lying = false;
     this.anim = "";
-    this.sprite.setTexture(this.texKey, avatarFrame(state === "swing" ? "swing" : "idle", dir));
+    this.sprite.setTexture(
+      this.texKey,
+      avatarFrame(state === "swing" ? "swing" : "idle", dir),
+    );
     this.applyOrigin();
   }
 
@@ -1202,8 +1558,25 @@ export class AvatarView {
     // 11/16 등대 등불 켜기: 몸짓 없이 (바닷가 장면이 불빛을 켠다)
     if (kind === "lamp") return;
     const s = this.state;
-    if (s === "swim" || s === "dive" || s === "hang" || s === "swing" || s === "hammock" || s === "sitGround" || s === "sitChair" || s === "jump") return;
-    if (s === "boat" || s === "seesaw" || s === "trampoline" || s === "carousel" || s === "bumper") return;
+    if (
+      s === "swim" ||
+      s === "dive" ||
+      s === "hang" ||
+      s === "swing" ||
+      s === "hammock" ||
+      s === "sitGround" ||
+      s === "sitChair" ||
+      s === "jump"
+    )
+      return;
+    if (
+      s === "boat" ||
+      s === "seesaw" ||
+      s === "trampoline" ||
+      s === "carousel" ||
+      s === "bumper"
+    )
+      return;
     if (isIndoorPose(s)) return;
     if (this.mountedIn(s)) return; // 타는 펫 위에서는 몸짓 없이 이모티콘만
     const act = kind === "cheer" || kind === "splash" ? "cheer" : "wave";
@@ -1226,9 +1599,16 @@ export class AvatarView {
     if (h !== prev) this.applyOrigin();
     // 12/3 요리 재미 버프 「그림자가 사라져요」면 점프 그림자도 없다
     if (h > 0.01 && this.cook?.current.fun !== "noShadow") {
-      if (!this.shadow) this.shadow = this.scene.add.image(0, 0, TEX.shadow).setOrigin(0.5, 0.5);
+      if (!this.shadow)
+        this.shadow = this.scene.add
+          .image(0, 0, TEX.shadow)
+          .setOrigin(0.5, 0.5);
       // 11/16 바베큐로 커졌으면 그림자도 커진 몸만큼
-      this.shadow.setPosition(s.x, s.y - 1).setScale(shadowScale * this.big).setDepth(s.depth - 0.5).setVisible(s.visible);
+      this.shadow
+        .setPosition(s.x, s.y - 1)
+        .setScale(shadowScale * this.big)
+        .setDepth(s.depth - 0.5)
+        .setVisible(s.visible);
     } else if (this.shadow) {
       this.shadow.destroy();
       this.shadow = null;
@@ -1237,8 +1617,16 @@ export class AvatarView {
   }
 
   private applyOrigin(): void {
-    if (this.lying) this.sprite.setDisplayOrigin(LIE_ORIGIN_X + this.poseDx, LIE_ORIGIN_Y + this.hop + this.poseDy);
-    else this.sprite.setDisplayOrigin(this.baseOriginX + this.poseDx, this.baseOriginY + this.hop + this.poseDy);
+    if (this.lying)
+      this.sprite.setDisplayOrigin(
+        LIE_ORIGIN_X + this.poseDx,
+        LIE_ORIGIN_Y + this.hop + this.poseDy,
+      );
+    else
+      this.sprite.setDisplayOrigin(
+        this.baseOriginX + this.poseDx,
+        this.baseOriginY + this.hop + this.poseDy,
+      );
   }
 
   /**
@@ -1289,7 +1677,9 @@ export class AvatarView {
 
   /** 지금 떠 있는 자유 채팅 글 (신고에 붙인다). 없거나 다른 말풍선으로 바뀌었으면 null */
   chatText(now: number): string | null {
-    return this.chatShown && now < this.chatShown.until ? this.chatShown.text : null;
+    return this.chatShown && now < this.chatShown.until
+      ? this.chatShown.text
+      : null;
   }
 
   /** 이모티콘 (손 흔들기·환호·헌화·5번 이모티콘 판): 말풍선 자리에 크게 잠깐 (ms 없으면 기본 길이) */
@@ -1312,13 +1702,17 @@ export class AvatarView {
 
   /** 지금 떠 있는 말풍선 (겹침 풀기용, 없으면 null) */
   speechAt(now: number): SpeechBubble | null {
-    return this.speech && this.speech.active(now) && this.sprite.visible ? this.speech : null;
+    return this.speech && this.speech.active(now) && this.sprite.visible
+      ? this.speech
+      : null;
   }
 
   /** 라벨·말풍선·depth·상태 연출·꾸미기를 스프라이트에 맞춘다 (보이는 아바타만 매 프레임) */
   sync(now: number, labelScale: number): void {
     const s = this.sprite;
-    const dt = this.lastNow ? Math.min(100, Math.max(0, now - this.lastNow)) : 16;
+    const dt = this.lastNow
+      ? Math.min(100, Math.max(0, now - this.lastNow))
+      : 16;
     this.lastNow = now;
     if (now >= this.gestureUntil && this.gestureUntil) {
       this.gestureUntil = 0;
@@ -1331,8 +1725,18 @@ export class AvatarView {
     if (ck && ck.refresh(Date.now())) this.cookChanged();
     const st = this.state;
     const ckSize = ck ? ck.size : NO_SIZE;
-    const walkOn = !!ck && (st === "idle" || st === "walk" || st === "run" || st === "jump") && !this.mountedIn(st);
-    const wp = walkOn ? ck!.walk(now, st === "walk" || st === "run", st === "run", this.dir === DIR.right ? 1 : this.dir === DIR.left ? -1 : 0) : NO_WALK;
+    const walkOn =
+      !!ck &&
+      (st === "idle" || st === "walk" || st === "run" || st === "jump") &&
+      !this.mountedIn(st);
+    const wp = walkOn
+      ? ck!.walk(
+          now,
+          st === "walk" || st === "run",
+          st === "run",
+          this.dir === DIR.right ? 1 : this.dir === DIR.left ? -1 : 0,
+        )
+      : NO_WALK;
 
     // ── 상태 연출 ──
     if (st === "hang") {
@@ -1345,7 +1749,8 @@ export class AvatarView {
       const sn = Math.sin(ph);
       this.setPose(0, -Math.round(sn * (this.reduced ? 1 : SWING_AMP)));
       const sc = Math.round((1 + (this.reduced ? 0.02 : 0.07) * sn) * 50) / 50;
-      if (s.scaleX !== sc * ckSize.sx || s.scaleY !== sc * ckSize.sy) s.setScale(sc * ckSize.sx, sc * ckSize.sy);
+      if (s.scaleX !== sc * ckSize.sx || s.scaleY !== sc * ckSize.sy)
+        s.setScale(sc * ckSize.sx, sc * ckSize.sy);
       const f = sn > 0 ? 0 : 1;
       if (f !== this.swingFrame && now >= this.gestureUntil) {
         this.swingFrame = f;
@@ -1354,14 +1759,32 @@ export class AvatarView {
     } else if (st === "hammock") {
       // 11/15: 해먹이 좌우로 흔들린다 (천·줄·몸이 함께 −2..2px, 기둥은 WorldMap이 남긴 소품 그대로) + 몸이 천천히 1px 가라앉았다 올라온다
       this.setPose(0, 0);
-      const sway = this.reduced ? 0 : Math.round(Math.sin(((now % HAMMOCK_SWAY_PERIOD) / HAMMOCK_SWAY_PERIOD) * Math.PI * 2) * 2);
-      const breath = this.reduced ? 0 : Math.sin(((now % LIE_PERIOD) / LIE_PERIOD) * Math.PI * 2) > 0.2 ? 1 : 0;
+      const sway = this.reduced
+        ? 0
+        : Math.round(
+            Math.sin(
+              ((now % HAMMOCK_SWAY_PERIOD) / HAMMOCK_SWAY_PERIOD) * Math.PI * 2,
+            ) * 2,
+          );
+      const breath = this.reduced
+        ? 0
+        : Math.sin(((now % LIE_PERIOD) / LIE_PERIOD) * Math.PI * 2) > 0.2
+          ? 1
+          : 0;
       const f = lieFrameOf(sway, breath);
       if (this.lying && f !== this.lieFrame) {
         this.lieFrame = f;
         s.setFrame(f);
       }
-    } else if (st === "boat" || st === "seesaw" || st === "trampoline" || st === "carousel" || st === "ferris" || st === "balloon" || st === "bumper") {
+    } else if (
+      st === "boat" ||
+      st === "seesaw" ||
+      st === "trampoline" ||
+      st === "carousel" ||
+      st === "ferris" ||
+      st === "balloon" ||
+      st === "bumper"
+    ) {
       // 놀거리 연출은 씬이 정해 준다 (회전목마는 앵커 둘레를 돌고, 트램펄린은 통통, 시소는 오르락내리락, 배는 물결에 살짝)
       const r = this.ride;
       this.setPose(r ? -Math.round(r.ox) : 0, r ? Math.round(r.lift) : 0);
@@ -1372,7 +1795,8 @@ export class AvatarView {
         this.anim = "";
         this.apply(st, r.dir, now);
       }
-      const alt = r?.alt && now >= this.gestureUntil ? avatarFrame(r.alt, this.dir) : -1;
+      const alt =
+        r?.alt && now >= this.gestureUntil ? avatarFrame(r.alt, this.dir) : -1;
       if (alt >= 0) {
         if (alt !== this.altFrame) {
           this.altFrame = alt;
@@ -1395,66 +1819,138 @@ export class AvatarView {
       }
     } else if (this.mountedIn(st)) {
       // 타는 펫 등 위로 들어 올린다 (걸으면 발걸음에 맞춰 1px 출렁 — 미끄러지는 잉어는 몸이 그대로라 출렁이지 않는다)
-      const bob = (st === "walk" || st === "run") && !this.reduced && riderBobs(this.mountPet) ? Math.floor(now / (st === "run" ? 90 : 140)) % 2 : 0;
+      const bob =
+        (st === "walk" || st === "run") &&
+        !this.reduced &&
+        riderBobs(this.mountPet)
+          ? Math.floor(now / (st === "run" ? 90 : 140)) % 2
+          : 0;
       this.setPose(0, riderLift(this.mountPet) + bob);
     } else this.setPose(wp.dx, wp.dy);
-    if (this.altFrame >= 0 && st !== "boat" && st !== "seesaw" && st !== "trampoline" && st !== "carousel" && st !== "ferris" && st !== "balloon" && st !== "bumper") this.altFrame = -1;
+    if (
+      this.altFrame >= 0 &&
+      st !== "boat" &&
+      st !== "seesaw" &&
+      st !== "trampoline" &&
+      st !== "carousel" &&
+      st !== "ferris" &&
+      st !== "balloon" &&
+      st !== "bumper"
+    )
+      this.altFrame = -1;
     // 11/15 취기 2↑: 걸을 때 몸이 좌우로 휘청 (발 위치·이동은 그대로, 움직임 줄이기면 작게)
-    const sway = this.drunk >= 2 && (st === "walk" || st === "run") ? (this.reduced ? 2 : this.drunk >= 3 ? 7 : 4.5) * Math.sin(now / (st === "run" ? 120 : 170)) : 0;
+    const sway =
+      this.drunk >= 2 && (st === "walk" || st === "run")
+        ? (this.reduced ? 2 : this.drunk >= 3 ? 7 : 4.5) *
+          Math.sin(now / (st === "run" ? 120 : 170))
+        : 0;
     // 11/18 눈싸움: 맞으면 발을 축으로 한쪽으로 휘청했다가 되돌아온다 (줄어드는 흔들림, 움직임 줄이기면 작게)
     const wt = now - this.snowAt;
     // 앉거나 탄 사람은 휘청 없이 (자리에서 떨어뜨리지 않는다 — 퍽·눈만)
-    const steady = st === "idle" || st === "walk" || st === "run" || st === "jump";
-    const wob = steady && !this.mountedIn(st) && wt >= 0 && wt < SNOW_WOBBLE_MS ? this.wobbleSide * (this.reduced ? 3 : 11) * Math.sin((wt / SNOW_WOBBLE_MS) * Math.PI * 2.5) * (1 - wt / SNOW_WOBBLE_MS) : 0;
+    const steady =
+      st === "idle" || st === "walk" || st === "run" || st === "jump";
+    const wob =
+      steady && !this.mountedIn(st) && wt >= 0 && wt < SNOW_WOBBLE_MS
+        ? this.wobbleSide *
+          (this.reduced ? 3 : 11) *
+          Math.sin((wt / SNOW_WOBBLE_MS) * Math.PI * 2.5) *
+          (1 - wt / SNOW_WOBBLE_MS)
+        : 0;
     const angle = sway + wob + wp.angle;
     if (s.angle !== angle) s.setAngle(angle);
     // 11/15 바베큐로 커진 배율 (부드럽게 커지고 줄어든다)
     // 12/3 요리 「커짐」도 같은 배율 (둘 다면 큰 쪽)
     const bigTo = ck ? Math.max(this.bigGoal, ck.grow) : this.bigGoal;
     if (this.big !== bigTo) {
-      this.big += (bigTo - this.big) * Math.min(1, dt / (this.reduced ? 60 : 260));
+      this.big +=
+        (bigTo - this.big) * Math.min(1, dt / (this.reduced ? 60 : 260));
       if (Math.abs(this.big - bigTo) < 0.005) this.big = bigTo;
     }
     // 12/1 요리 몸 크기·걸음걸이 (발바닥 원점 기준이라 발은 그대로 땅에)
     const gx = this.big * ckSize.sx * wp.sx;
     const gy = this.big * ckSize.sy * wp.sy;
-    if (st !== "swing" && (s.scaleX !== gx || s.scaleY !== gy)) s.setScale(gx, gy);
+    if (st !== "swing" && (s.scaleX !== gx || s.scaleY !== gy))
+      s.setScale(gx, gy);
     /** 세로 배율 (이름표·몸 꼭대기 높이) */
     const ky = this.big * ckSize.sy;
 
     s.setDepth(this.depthOverride ?? s.y);
     const sitLift = st === "sitGround" ? 3 : st === "sitChair" ? 1 : 0;
     // 물에 잠긴 만큼 이름표도 내린다
-    const waterDrop = st === "swim" || st === "dive" ? waterSink(this.body, st) : 0;
+    const waterDrop =
+      st === "swim" || st === "dive" ? waterSink(this.body, st) : 0;
     // 해먹에 누우면 머리 꼭대기 = 누운 몸 맨 윗줄 (그 2px 위에 이름표)
-    const headY = st === "hammock" && this.lying ? s.y - LIE_ORIGIN_Y + (lieTops.get(this.lieKey) ?? 8) - 2 + this.labelGap : s.y - this.hop - this.poseDy;
+    const headY =
+      st === "hammock" && this.lying
+        ? s.y -
+          LIE_ORIGIN_Y +
+          (lieTops.get(this.lieKey) ?? 8) -
+          2 +
+          this.labelGap
+        : s.y - this.hop - this.poseDy;
     // 매달리기는 두 팔이 머리 위로 올라가 그만큼 더 띄운다
     const armsUp = st === "hang" ? 3 : 0;
     // 24번 벤치 상태 아이콘이 있으면 머리와 이름표 사이에 끼운다 (그만큼 이름표를 올린다)
     // 11/15 바베큐로 커지면 (몸·날개·우산 중 가장 높은 꼭대기)가 커진 만큼 더 올린다 → 칭호·1위 배지·말풍선도 이름표를 따라 올라간다
     // 11/16 앉아서 낮아진 머리도 커진 만큼 (원래 크기에선 그대로)
     const sitLiftB = ky === 1 ? sitLift : Math.round(sitLift * ky);
-    const labelY = headY - this.labelGap + sitLiftB + waterDrop - armsUp - Math.round((ky - 1) * (this.labelGap - 2));
+    const labelY =
+      headY -
+      this.labelGap +
+      sitLiftB +
+      waterDrop -
+      armsUp -
+      Math.round((ky - 1) * (this.labelGap - 2));
     // 오라(착용·전용)를 그릴 몸 자리 — 모든 자세에서 보이게 (auraFrame)
-    const af = this.auraFrame(st, s.y, headY, labelY, waterDrop, sitLiftB, armsUp);
+    const af = this.auraFrame(
+      st,
+      s.y,
+      headY,
+      labelY,
+      waterDrop,
+      sitLiftB,
+      armsUp,
+    );
     const moodLift = this.moodFx?.lift(st) ?? 0;
     // 12/1 요리 머리 위 아이콘: 머리와 이름표 사이 (벤치 상태 아이콘이 있으면 그것이 먼저 — 요리 아이콘은 쉰다).
     // 땅에 앉아도 이름표·아이콘을 내리지 않는다 (내리면 후광·우산 같은 높은 머리와 겹친다 — 시안 잘림 검사 규칙)
-    const ckHeadOn = !!ck && !moodLift && ck.headLift > 0 && st !== "dive" && st !== "hammock" && st !== "hang" && st !== "swing" && st !== "lie" && st !== "bath" && !this.lying;
+    const ckHeadOn =
+      !!ck &&
+      !moodLift &&
+      ck.headLift > 0 &&
+      st !== "dive" &&
+      st !== "hammock" &&
+      st !== "hang" &&
+      st !== "swing" &&
+      st !== "lie" &&
+      st !== "bath" &&
+      !this.lying;
     const ckDrop = ckHeadOn && st === "sitGround" ? sitLiftB : 0;
     const ckLift = ckHeadOn ? ck!.headLift + ckDrop : 0;
     // 겹침 풀기 목표(unit.lift)를 부드럽게 따라간다 — 이름표에 붙는 것(바탕판·칭호·배지·말풍선)은 모두 아래에서 이름표 자리 기준으로 놓이므로 함께 움직인다
     const liftGoal = this.unit.lift;
     if (this.liftNow !== liftGoal) {
-      this.liftNow = this.reduced || Math.abs(liftGoal - this.liftNow) < 0.5 ? liftGoal : this.liftNow + (liftGoal - this.liftNow) * Math.min(1, dt / LABEL_LIFT_MS);
+      this.liftNow =
+        this.reduced || Math.abs(liftGoal - this.liftNow) < 0.5
+          ? liftGoal
+          : this.liftNow +
+            (liftGoal - this.liftNow) * Math.min(1, dt / LABEL_LIFT_MS);
     }
     const baseLabelY = labelY - moodLift - ckLift;
-    this.label.setPosition(Math.round(st === "hammock" ? s.x : s.x - this.poseDx), baseLabelY - Math.round(this.liftNow));
+    this.label.setPosition(
+      Math.round(st === "hammock" ? s.x : s.x - this.poseDx),
+      baseLabelY - Math.round(this.liftNow),
+    );
     // 11/22 새싹: 끝나는 시각이 지나면 저절로 없앤다. 있으면 [새싹 이름] 묶음이 머리 가운데 오게 이름을 (새싹 + 간격)의 절반만큼 오른쪽으로
     if (this.sproutUntil && Date.now() >= this.sproutUntil) this.setSprout(0);
-    this.rowShift = this.sproutImg ? Math.round((SPROUT_W + SPROUT_GAP) / 2) * labelScale : 0;
+    this.rowShift = this.sproutImg
+      ? Math.round((SPROUT_W + SPROUT_GAP) / 2) * labelScale
+      : 0;
     if (this.rowShift) this.label.x += this.rowShift;
-    if (this.shadow) this.shadow.setPosition(s.x, s.y - 1).setDepth((this.depthOverride ?? s.y) - 0.5);
+    if (this.shadow)
+      this.shadow
+        .setPosition(s.x, s.y - 1)
+        .setDepth((this.depthOverride ?? s.y) - 0.5);
     if (this.label.scaleX !== labelScale) this.label.setScale(labelScale);
     const vis = s.visible;
     if (this.bigGlow) {
@@ -1462,18 +1958,38 @@ export class AvatarView {
       const on = this.bigTint !== null && this.big > 1.01;
       if (on) {
         const pulse = this.reduced ? 1 : 0.8 + 0.2 * Math.sin(now / 260);
-        this.bigGlow.setPosition(s.x, s.y - 9 * this.big).setScale(0.42 * this.big).setAlpha(0.32 * this.fade * pulse);
+        this.bigGlow
+          .setPosition(s.x, s.y - 9 * this.big)
+          .setScale(0.42 * this.big)
+          .setAlpha(0.32 * this.fade * pulse);
       }
-      if (this.bigGlow.visible !== (vis && on)) this.bigGlow.setVisible(vis && on);
+      if (this.bigGlow.visible !== (vis && on))
+        this.bigGlow.setVisible(vis && on);
     }
     if (this.blush) {
       // 11/15 취기 1↑: 볼 홍조 (뒷모습·누운 자세에는 없다). 옆모습은 한쪽 볼만 보이게 살짝 비켜 놓는다
-      const on = this.drunk > 0 && vis && this.dir !== DIR.up && st !== "hammock" && st !== "lie" && st !== "bath" && st !== "dive";
+      const on =
+        this.drunk > 0 &&
+        vis &&
+        this.dir !== DIR.up &&
+        st !== "hammock" &&
+        st !== "lie" &&
+        st !== "bath" &&
+        st !== "dive";
       if (on) {
-        const side = this.dir === DIR.left ? -3 : this.dir === DIR.right ? 3 : 0;
+        const side =
+          this.dir === DIR.left ? -3 : this.dir === DIR.right ? 3 : 0;
         this.blush
           // 11/22 앉으면 머리가 sitLift만큼 내려간다 → 볼도 그만큼 내린다 (예전엔 더해서 눈썹까지 올라갔다)
-          .setPosition(Math.round(s.x - this.poseDx + side * this.big), Math.round(s.y - this.hop - this.poseDy - (this.shoulder + 3 - sitLift) * this.big))
+          .setPosition(
+            Math.round(s.x - this.poseDx + side * this.big),
+            Math.round(
+              s.y -
+                this.hop -
+                this.poseDy -
+                (this.shoulder + 3 - sitLift) * this.big,
+            ),
+          )
           .setScale(this.big)
           .setAngle(s.angle)
           .setCrop(side < 0 ? 0 : side > 0 ? 8 : 0, 0, side === 0 ? 11 : 3, 3)
@@ -1483,8 +1999,23 @@ export class AvatarView {
       if (this.blush.visible !== on) this.blush.setVisible(on);
     }
     if (this.snowFace && this.snowCap) this.syncSnowFace(now, st, vis);
-    this.trail?.sync(now, s, (st === "walk" || st === "run") && !this.mountedIn(st), vis, this.fade, this.big);
-    this.titleSparkle?.sync(now, s.x, s.y, s.depth, (st === "walk" || st === "run") && !this.mountedIn(st), vis, this.fade);
+    this.trail?.sync(
+      now,
+      s,
+      (st === "walk" || st === "run") && !this.mountedIn(st),
+      vis,
+      this.fade,
+      this.big,
+    );
+    this.titleSparkle?.sync(
+      now,
+      s.x,
+      s.y,
+      s.depth,
+      (st === "walk" || st === "run") && !this.mountedIn(st),
+      vis,
+      this.fade,
+    );
     const bx = s.x - this.poseDx;
     const fa = this.fade;
     // 11/15 크게 커진 몸 바로 뒤(위쪽)에 다른 사람이 서 있으면 몸을 반투명하게 → 가려진 사람이 보인다
@@ -1506,20 +2037,38 @@ export class AvatarView {
     // 닉네임 꾸미기 (바탕판이 있으면 옆 표시·위 배지를 그만큼 비켜 놓는다)
     this.nameFx?.sync(now, labelScale, vis, fa);
     // 11/29 금 도금 이름표 (닉네임 바탕판을 쓰고 있으면 그 판이 먼저 — 판 두 장이 겹치지 않게)
-    this.vipPlate?.sync(now, labelScale, vis && !((this.nameFx?.topLift(1) ?? 0) > 0), fa);
+    this.vipPlate?.sync(
+      now,
+      labelScale,
+      vis && !((this.nameFx?.topLift(1) ?? 0) > 0),
+      fa,
+    );
     const side = this.nameFx?.sidePad(labelScale) ?? 0;
     if (this.dexBadge) {
       const l = this.label;
-      if (this.dexBadge.scaleX !== labelScale) this.dexBadge.setScale(labelScale);
-      this.dexBadge.setPosition(Math.round(l.x + l.width / 2 + 2 * labelScale + side), l.y).setAlpha(fa).setVisible(vis && l.visible);
+      if (this.dexBadge.scaleX !== labelScale)
+        this.dexBadge.setScale(labelScale);
+      this.dexBadge
+        .setPosition(Math.round(l.x + l.width / 2 + 2 * labelScale + side), l.y)
+        .setAlpha(fa)
+        .setVisible(vis && l.visible);
     }
     // 11/22 새싹은 이름표(바탕판) 바로 왼쪽, 친구 하트는 그 바깥: [♥][새싹][이름]
-    const sproutLeft = this.sproutImg ? this.placeSprout(labelScale, side, vis, fa) : null;
+    const sproutLeft = this.sproutImg
+      ? this.placeSprout(labelScale, side, vis, fa)
+      : null;
     if (this.friendMark) {
       const l = this.label;
-      if (this.friendMark.scaleX !== labelScale) this.friendMark.setScale(labelScale);
-      const right = sproutLeft !== null ? sproutLeft - SPROUT_GAP * labelScale : l.x - l.width / 2 - 2 * labelScale - side;
-      this.friendMark.setPosition(Math.round(right), l.y).setAlpha(fa).setVisible(vis && l.visible);
+      if (this.friendMark.scaleX !== labelScale)
+        this.friendMark.setScale(labelScale);
+      const right =
+        sproutLeft !== null
+          ? sproutLeft - SPROUT_GAP * labelScale
+          : l.x - l.width / 2 - 2 * labelScale - side;
+      this.friendMark
+        .setPosition(Math.round(right), l.y)
+        .setAlpha(fa)
+        .setVisible(vis && l.visible);
     }
     if (this.shadow && this.shadow.alpha !== fa) this.shadow.setAlpha(fa);
 
@@ -1532,7 +2081,13 @@ export class AvatarView {
       // 앞쪽은 예전처럼 밤 어둠 위(반딧불 층), 뒤쪽은 몸 뒤
       // 모든 자세에서: 보이는 몸 가운데 높이 (물에 잠기거나 누우면 그 높이로, 잠수 중엔 은은하게)
       this.aura[i]
-        .setPosition(bx + Math.cos(a) * 10, af.base - Math.min(9, (af.base - af.top) * 0.5) + z * 3 + Math.sin(a * 2 + i) * 2)
+        .setPosition(
+          bx + Math.cos(a) * 10,
+          af.base -
+            Math.min(9, (af.base - af.top) * 0.5) +
+            z * 3 +
+            Math.sin(a * 2 + i) * 2,
+        )
         .setAlpha(blink * af.dim * (z < 0 ? 0.55 + 0.45 * (1 + z) : 1))
         .setScale(z < 0 ? 1 + 0.22 * z : 1)
         .setDepth(z < 0 ? d - 0.2 : DEPTH.fireflies + 1);
@@ -1549,10 +2104,26 @@ export class AvatarView {
           x: bx,
           y: s.y - this.hop - this.poseDy,
           dir: d,
-          hand: handAnchor(this.body, d === DIR.left ? "left" : d === DIR.right ? "right" : d === DIR.up ? "up" : "down"),
+          hand: handAnchor(
+            this.body,
+            d === DIR.left
+              ? "left"
+              : d === DIR.right
+                ? "right"
+                : d === DIR.up
+                  ? "up"
+                  : "down",
+          ),
           depth: this.depthOverride ?? s.y,
           moving: st === "walk" || st === "run",
-          hidden: st === "dive" || st === "swim" || st === "hammock" || st === "hang" || st === "lie" || st === "bath" || st === "swing",
+          hidden:
+            st === "dive" ||
+            st === "swim" ||
+            st === "hammock" ||
+            st === "hang" ||
+            st === "lie" ||
+            st === "bath" ||
+            st === "swing",
           reduced: this.reduced,
           // 11/16 바베큐로 커지면 발밑 안개도 몸과 같이 (손 자리도 커진 몸 기준)
           scale: this.big,
@@ -1573,15 +2144,39 @@ export class AvatarView {
           moving: st === "walk" || st === "run",
           // 11/22 작은 날개는 달리면 빨리 파닥인다 (예전 AvatarView 그대로)
           running: st === "run",
-          hidden: st === "dive" || st === "hammock" || st === "swim" || st === "hang" || st === "lie" || st === "bath",
+          hidden:
+            st === "dive" ||
+            st === "hammock" ||
+            st === "swim" ||
+            st === "hang" ||
+            st === "lie" ||
+            st === "bath",
           // 11/15 바베큐로 커지면 날개·꾸미기 연출 자리도 커진 몸에 맞춘다
           artTop: Math.round(this.artTop * this.big),
           shoulder: Math.round(this.shoulder * this.big),
           // 11/16 몸에 붙은 그림(날개·우산·풍선·연)도 그만큼 키운다 (artTop·shoulder는 이미 배율이 들어간 값)
           scale: this.big,
-          hand: handAnchor(this.body, d === DIR.left ? "left" : d === DIR.right ? "right" : d === DIR.up ? "up" : "down"),
+          hand: handAnchor(
+            this.body,
+            d === DIR.left
+              ? "left"
+              : d === DIR.right
+                ? "right"
+                : d === DIR.up
+                  ? "up"
+                  : "down",
+          ),
           // 11/19 입김 오라가 입 자리에서 나오게
-          face: faceAnchor(this.body, d === DIR.left ? "left" : d === DIR.right ? "right" : d === DIR.up ? "up" : "down"),
+          face: faceAnchor(
+            this.body,
+            d === DIR.left
+              ? "left"
+              : d === DIR.right
+                ? "right"
+                : d === DIR.up
+                  ? "up"
+                  : "down",
+          ),
           // 11/20 손 흔드는 동안 (한 벌 덤 하트)
           wave: now - this.waveAt < ACT_MS ? now - this.waveAt : undefined,
           reduced: this.reduced,
@@ -1601,20 +2196,67 @@ export class AvatarView {
       );
     }
 
-    this.moodFx?.sync(now, bx, s.y, labelY, this.dir, this.body, this.depthOverride ?? s.y, st, vis, this.big);
+    this.moodFx?.sync(
+      now,
+      bx,
+      s.y,
+      labelY,
+      this.dir,
+      this.body,
+      this.depthOverride ?? s.y,
+      st,
+      vis,
+      this.big,
+    );
     if (ck) {
       // 손 흔들기·환호(두 팔이 머리 위로)·꽃 놓기 몸짓 동안은 아이콘만 잠깐 숨긴다 (자리는 그대로 — 이름표가 오르내리지 않게)
-      ck.syncHead(now, bx, labelY - ckDrop, ckHeadOn && vis && now >= this.gestureUntil, fa);
-      const hidden = st === "dive" || st === "hammock" || st === "swim" || st === "hang" || st === "lie" || st === "bath";
+      ck.syncHead(
+        now,
+        bx,
+        labelY - ckDrop,
+        ckHeadOn && vis && now >= this.gestureUntil,
+        fa,
+      );
+      const hidden =
+        st === "dive" ||
+        st === "hammock" ||
+        st === "swim" ||
+        st === "hang" ||
+        st === "lie" ||
+        st === "bath";
       ck.sync(
-        { now, x: bx, feet: headY, ground: s.y, top: headY - Math.round(this.artTop * ky) + sitLiftB, depth: this.depthOverride ?? s.y, dir: this.dir, moving: (st === "walk" || st === "run") && !this.mountedIn(st), hidden, k: this.big },
+        {
+          now,
+          x: bx,
+          feet: headY,
+          ground: s.y,
+          top: headY - Math.round(this.artTop * ky) + sitLiftB,
+          depth: this.depthOverride ?? s.y,
+          dir: this.dir,
+          moving: (st === "walk" || st === "run") && !this.mountedIn(st),
+          hidden,
+          k: this.big,
+        },
         vis,
         fa,
       );
       // 12/3 요리 재미 버프 「앉으면 김」: 땅·의자에 앉아 있는 동안 머리 양옆에서 김이 모락모락
-      const steamOn = ck.current.fun === "sitSteam" && (st === "sitGround" || st === "sitChair") && !this.lying && vis;
+      const steamOn =
+        ck.current.fun === "sitSteam" &&
+        (st === "sitGround" || st === "sitChair") &&
+        !this.lying &&
+        vis;
       if (steamOn) this.sitSteam ??= new SitSteamView(this.scene, this.reduced);
-      this.sitSteam?.sync(now, bx, headY - Math.round(this.artTop * ky) + sitLiftB, this.depthOverride ?? s.y, ky, this.dir === DIR.right ? 1 : this.dir === DIR.left ? -1 : 0, steamOn, fa);
+      this.sitSteam?.sync(
+        now,
+        bx,
+        headY - Math.round(this.artTop * ky) + sitLiftB,
+        this.depthOverride ?? s.y,
+        ky,
+        this.dir === DIR.right ? 1 : this.dir === DIR.left ? -1 : 0,
+        steamOn,
+        fa,
+      );
     }
 
     const speaking = !!this.speech?.active(now);
@@ -1622,7 +2264,10 @@ export class AvatarView {
     // 주간 1위 배지가 있으면 이름표 위에 얹고, 말풍선은 그 위로
     // 이름표 위로 쌓기: (바탕판 여백) → 칭호 → 주간 1위 배지 → 말풍선.
     // 칭호가 있으면 보이는 간격을 모두 TITLE_GAP으로 맞춘다: 이름표(바탕판이 있으면 판 윗변, 그냥 글자면 글자 윗선) ↔ 칭호 글자 ↔ 1위 배지 판·말풍선
-    let lift = this.nameFx?.topLift(labelScale) || this.vipPlate?.topLift(labelScale) || 0;
+    let lift =
+      this.nameFx?.topLift(labelScale) ||
+      this.vipPlate?.topLift(labelScale) ||
+      0;
     let labelTop: number;
     if (this.titleView) {
       const t = this.titleView;
@@ -1631,24 +2276,50 @@ export class AvatarView {
       const pad = this.atlas.inkPad;
       // 12/5 v2 칭호 판: 판 아래 끝이 이름표 글자 윗선 TITLE_PLATE_GAP 위 (갈래마다 판 높이가 달라도 겹치지 않게), 위로 쌓는 것도 판 맨 위에서 같은 간격
       const plate = t.isPlate;
-      const gap = (plate ? TITLE_PLATE_GAP + t.padBelow : TITLE_GAP + t.padY) * sc;
+      const gap =
+        (plate ? TITLE_PLATE_GAP + t.padBelow : TITLE_GAP + t.padY) * sc;
       const gapUp = plate ? TITLE_PLATE_GAP * sc : gap;
       const cellTop = this.label.y - this.label.height;
       const visibleTop = cellTop - (lift > 0 ? lift : -pad.top * sc);
       const titleBottom = visibleTop - gap + pad.bottom * sc;
-      t.place(Math.round(this.label.x - this.rowShift), Math.round(titleBottom), sc, vis && this.label.visible, fa, now);
+      t.place(
+        Math.round(this.label.x - this.rowShift),
+        Math.round(titleBottom),
+        sc,
+        vis && this.label.visible,
+        fa,
+        now,
+      );
       const titleInkTop = titleBottom - t.height + pad.top * sc;
       const titleTop = titleInkTop - (plate ? t.padAbove * sc : 0);
       // 1위 배지 판 아랫변 = 칭호 윗선(판이면 판 맨 위) − 간격 (ChampBadgeView: 판 아랫변 = 칸 위 − 1px − lift)
       lift = cellTop - sc - (titleTop - gapUp);
-      labelTop = this.champBadge ? this.champBadge.sync(this.label, sc, vis, fa, now, this.reduced, lift) : titleTop - gapUp + sc;
-    } else labelTop = this.champBadge ? this.champBadge.sync(this.label, labelScale, vis, fa, now, this.reduced, lift) : this.label.y - this.label.height - lift;
+      labelTop = this.champBadge
+        ? this.champBadge.sync(this.label, sc, vis, fa, now, this.reduced, lift)
+        : titleTop - gapUp + sc;
+    } else
+      labelTop = this.champBadge
+        ? this.champBadge.sync(
+            this.label,
+            labelScale,
+            vis,
+            fa,
+            now,
+            this.reduced,
+            lift,
+          )
+        : this.label.y - this.label.height - lift;
     // 11/19 촬영 모드에서 이름표를 껐으면 말풍선·상태 표시는 이름표·칭호 자리 대신 머리 바로 위에 (붕 떠 보였다)
     if (photoNamesHidden()) labelTop = baseLabelY;
     if (this.doingTag) {
       const d = this.doingTag;
       if (d.scaleX !== labelScale) d.setScale(labelScale);
-      d.setPosition(Math.round(this.label.x - this.rowShift), Math.round(labelTop - labelScale)).setAlpha(fa).setVisible(vis && this.label.visible);
+      d.setPosition(
+        Math.round(this.label.x - this.rowShift),
+        Math.round(labelTop - labelScale),
+      )
+        .setAlpha(fa)
+        .setVisible(vis && this.label.visible);
       labelTop -= d.height + labelScale;
     }
     this.measureUnit(baseLabelY, labelTop, labelScale, side);
@@ -1656,16 +2327,41 @@ export class AvatarView {
       // 12/3 요리 재미 버프 「말풍선 테」 (하트·얼음·불꽃 — 같은 것이면 그대로)
       this.speech.setDeco(bubbleDecoOf(ck?.current.fun), this.reduced);
       // 12/6 옆으로 비킬 때(사냥 판 위 HUD) 피할 반 너비: 이름표·칭호, 폰 사냥 머리 위 막대(46px) 자리
-      const tw = this.titleView?.text.visible ? this.titleView.text.width / 2 : 0;
-      const half = Math.max(this.label.width / 2 + Math.abs(this.rowShift), tw, 24 * labelScale);
-      this.speech.place(this.label.x - this.rowShift, labelTop - labelScale, labelScale, now, vis, half);
+      const tw = this.titleView?.text.visible
+        ? this.titleView.text.width / 2
+        : 0;
+      const half = Math.max(
+        this.label.width / 2 + Math.abs(this.rowShift),
+        tw,
+        24 * labelScale,
+      );
+      this.speech.place(
+        this.label.x - this.rowShift,
+        labelTop - labelScale,
+        labelScale,
+        now,
+        vis,
+        half,
+      );
     }
     // 벤치 상태를 고르면 기본 "…"은 띄우지 않는다
-    const longSit = !speaking && !this.mood && this.sitSince > 0 && now - this.sitSince > SIT_IDLE_MS;
+    const longSit =
+      !speaking &&
+      !this.mood &&
+      this.sitSince > 0 &&
+      now - this.sitSince > SIT_IDLE_MS;
     if (longSit) {
       if (!this.bubble) {
-        this.bubble = this.scene.add.image(0, 0, TEX.bubble).setOrigin(0.5, 1).setDepth(DEPTH.bubble).setAlpha(0);
-        this.scene.tweens.add({ targets: this.bubble, alpha: 1, duration: 600 });
+        this.bubble = this.scene.add
+          .image(0, 0, TEX.bubble)
+          .setOrigin(0.5, 1)
+          .setDepth(DEPTH.bubble)
+          .setAlpha(0);
+        this.scene.tweens.add({
+          targets: this.bubble,
+          alpha: 1,
+          duration: 600,
+        });
       }
       // 이름표 바로 위에 띄운다 (이름표는 화면 픽셀 크기라 줌에 따라 월드 높이가 바뀐다)
       const bob = Math.sin(now / 600) > 0.5 ? 1 : 0;
@@ -1681,7 +2377,12 @@ export class AvatarView {
    * 11/22 새싹 그림을 이름표(바탕판 포함) 바로 왼쪽, 글자 잉크 높이 가운데에 놓고 그 왼쪽 끝(월드 x)을 돌려준다.
    * 화면 픽셀 격자에 맞춘다 — 폰 줌 3.5처럼 정수가 아닌 줌에서 반 픽셀 어긋나 잎 픽셀이 빠지거나 두꺼워지지 않게
    */
-  private placeSprout(sc: number, side: number, vis: boolean, fa: number): number {
+  private placeSprout(
+    sc: number,
+    side: number,
+    vis: boolean,
+    fa: number,
+  ): number {
     const img = this.sproutImg!;
     const l = this.label;
     if (img.scaleX !== sc) img.setScale(sc);
@@ -1715,16 +2416,28 @@ export class AvatarView {
    * 이름표 묶음을 잰다 (겹침 풀기용, 월드 단위). baseLabelY = 비키기 전 이름표 아랫변, labelTop = 지금 묶음 꼭대기(말풍선 아래).
    * 이름 줄 = 글자 + 바탕판 여백 + 옆 표시(친구 하트·도감 별), 윗칸 = 칭호·1위 배지·하는 일
    */
-  private measureUnit(baseLabelY: number, labelTop: number, sc: number, side: number): void {
+  private measureUnit(
+    baseLabelY: number,
+    labelTop: number,
+    sc: number,
+    side: number,
+  ): void {
     const u = this.unit;
     const l = this.label;
     const plate = this.nameFx?.topLift(sc) ?? 0;
     // 11/22 새싹이 있으면 왼쪽에 (새싹 + 간격)이 더 붙고 묶음 가운데는 이름을 밀기 전 자리 → 가운데에서 먼 쪽 기준으로 잰다
     const sprout = this.sproutImg ? (SPROUT_W + SPROUT_GAP) * sc : 0;
-    const leftMark = sprout + (this.friendMark ? this.friendMark.width + (sprout ? SPROUT_GAP * sc : 2 * sc) : 0);
+    const leftMark =
+      sprout +
+      (this.friendMark
+        ? this.friendMark.width + (sprout ? SPROUT_GAP * sc : 2 * sc)
+        : 0);
     const rightMark = this.dexBadge ? this.dexBadge.width + 2 * sc : 0;
     const cx = l.x - this.rowShift;
-    const half = Math.max(l.x - cx + l.width / 2 + side + sc + leftMark, cx - l.x + l.width / 2 + side + sc + rightMark);
+    const half = Math.max(
+      l.x - cx + l.width / 2 + side + sc + leftMark,
+      cx - l.x + l.width / 2 + side + sc + rightMark,
+    );
     u.x = cx;
     u.y = baseLabelY + plate;
     u.w = 2 * half;
@@ -1756,14 +2469,34 @@ export class AvatarView {
    * 수영·잠수는 수면에 고리를 띄우고 잠긴 만큼 몸 꼭대기를 내린다(잠수 중엔 은은하게), 해먹·눕기·욕조는 누운 몸 높이,
    * 매달리기·점프·놀이기구·타는 펫은 들어 올린 몸 아래(headY), 앉기는 낮아진 머리에 맞춘다
    */
-  private auraFrame(st: StateName, y: number, headY: number, labelY: number, waterDrop: number, sitLift: number, armsUp: number): { base: number; top: number; dim: number; wide?: number } {
+  private auraFrame(
+    st: StateName,
+    y: number,
+    headY: number,
+    labelY: number,
+    waterDrop: number,
+    sitLift: number,
+    armsUp: number,
+  ): { base: number; top: number; dim: number; wide?: number } {
     // 11/15 바베큐로 커지면 몸 꼭대기도 그만큼 높다 (12/1 요리 몸 크기 버프도)
-    const artTop = Math.round(this.artTop * this.big * (this.cook ? this.cook.size.sy : 1));
-    if (st === "swim" || st === "dive") return { base: y - WATER_LINE, top: headY - artTop + waterDrop, dim: st === "dive" ? 0.45 : 1 };
+    const artTop = Math.round(
+      this.artTop * this.big * (this.cook ? this.cook.size.sy : 1),
+    );
+    if (st === "swim" || st === "dive")
+      return {
+        base: y - WATER_LINE,
+        top: headY - artTop + waterDrop,
+        dim: st === "dive" ? 0.45 : 1,
+      };
     // 타는 펫에 올라탔으면 펫 발밑(땅, 점프하면 같이)을 발밑 줄로, 펫과 사람 전체를 감싸게 넓게 (옆모습은 펫이 길다)
     if (this.mountedIn(st)) {
       const side = this.dir === DIR.left || this.dir === DIR.right;
-      return { base: y - this.hop, top: headY - artTop, dim: 1, wide: side ? 1.75 : 1.3 };
+      return {
+        base: y - this.hop,
+        top: headY - artTop,
+        dim: 1,
+        wide: side ? 1.75 : 1.3,
+      };
     }
     if (st === "hammock" || st === "lie" || st === "bath") {
       const top = labelY + 2;
@@ -1792,7 +2525,9 @@ export class AvatarView {
     if (st === "dive") {
       if (!this.bubbles.length)
         for (let i = 0; i < BUBBLES; i++) {
-          this.bubbles.push(this.scene.add.image(0, 0, TEX.avBubble).setVisible(false));
+          this.bubbles.push(
+            this.scene.add.image(0, 0, TEX.avBubble).setVisible(false),
+          );
           this.bubbleBorn.push(-Infinity);
           this.bubbleX.push(0);
         }
@@ -1810,7 +2545,10 @@ export class AvatarView {
           if (b.visible) b.setVisible(false);
           continue;
         }
-        b.setPosition(this.bubbleX[i] + Math.sin(u * 9) * 0.6, y - WATER_LINE - 1 - u * 12)
+        b.setPosition(
+          this.bubbleX[i] + Math.sin(u * 9) * 0.6,
+          y - WATER_LINE - 1 - u * 12,
+        )
           .setAlpha(1 - u)
           .setDepth(this.sprite.depth + 0.2)
           .setVisible(vis);
@@ -1823,7 +2561,14 @@ export class AvatarView {
     }
   }
 
-  private syncCosmetics(now: number, dt: number, x: number, headY: number, vis: boolean, af: { base: number; top: number; dim: number; wide?: number }): void {
+  private syncCosmetics(
+    now: number,
+    dt: number,
+    x: number,
+    headY: number,
+    vis: boolean,
+    af: { base: number; top: number; dim: number; wide?: number },
+  ): void {
     const s = this.sprite;
     const st = this.state;
     const wet = st === "swim" || st === "dive";
@@ -1832,13 +2577,29 @@ export class AvatarView {
       const pulse = this.reduced ? 0.45 : 0.38 + 0.14 * Math.sin(now / 500);
       // 후광 고리는 그림 맨 위 (물에 들어가면 가라앉은 만큼 내려간다)
       const sink = wet ? waterSink(this.body, st) : 0;
-      const sitDrop = Math.round((st === "sitGround" ? 3 : st === "sitChair" ? 1 : 0) * this.big);
-      this.haloGlow.setPosition(x, headY - Math.round(this.artTop * this.big) + 1 + sink + sitDrop).setAlpha(pulse).setVisible(vis && st !== "dive" && st !== "hammock");
-      if (this.haloGlow.scaleX !== 0.28 * this.big) this.haloGlow.setScale(0.28 * this.big); // 11/16 커지면 후광 빛도 같이
+      const sitDrop = Math.round(
+        (st === "sitGround" ? 3 : st === "sitChair" ? 1 : 0) * this.big,
+      );
+      this.haloGlow
+        .setPosition(
+          x,
+          headY - Math.round(this.artTop * this.big) + 1 + sink + sitDrop,
+        )
+        .setAlpha(pulse)
+        .setVisible(vis && st !== "dive" && st !== "hammock");
+      if (this.haloGlow.scaleX !== 0.28 * this.big)
+        this.haloGlow.setScale(0.28 * this.big); // 11/16 커지면 후광 빛도 같이
     }
     if (this.pet) {
       // 몸 뒤쪽으로 조금 떨어져 느긋하게 따라온다
-      const back = this.dir === DIR.left ? [12, -1] : this.dir === DIR.right ? [-12, -1] : this.dir === DIR.up ? [7, 5] : [-9, -5];
+      const back =
+        this.dir === DIR.left
+          ? [12, -1]
+          : this.dir === DIR.right
+            ? [-12, -1]
+            : this.dir === DIR.up
+              ? [7, 5]
+              : [-9, -5];
       const k = 1 - Math.exp(-dt / 240);
       this.petX += (s.x + back[0] - this.petX) * k;
       this.petY += (s.y + back[1] - this.petY) * k;
@@ -1855,8 +2616,12 @@ export class AvatarView {
       if (now >= this.sparkleAt + SPARKLE_EVERY_MS) {
         this.sparkleAt = now + Math.random() * 600;
         const head = this.look.some((id) => id.startsWith("hat_"));
-        const top = Math.round((head ? this.artTop - 2 : this.artTop * 0.55) * this.big);
-        this.sparkle.setData("dx", Math.round((Math.random() - 0.5) * 12)).setData("dy", top - Math.round(Math.random() * 3));
+        const top = Math.round(
+          (head ? this.artTop - 2 : this.artTop * 0.55) * this.big,
+        );
+        this.sparkle
+          .setData("dx", Math.round((Math.random() - 0.5) * 12))
+          .setData("dy", top - Math.round(Math.random() * 3));
       }
       const u = (now - this.sparkleAt) / SPARKLE_MS;
       const on = u >= 0 && u < 1 && vis && st !== "dive";
@@ -1864,7 +2629,10 @@ export class AvatarView {
         const k = Math.sin(u * Math.PI);
         const sink = wet ? waterSink(this.body, st) : 0;
         this.sparkle
-          .setPosition(x + (this.sparkle.getData("dx") as number) * this.big, headY - (this.sparkle.getData("dy") as number) + sink)
+          .setPosition(
+            x + (this.sparkle.getData("dx") as number) * this.big,
+            headY - (this.sparkle.getData("dy") as number) + sink,
+          )
           .setScale((0.6 + 0.5 * k) * this.big)
           .setAlpha(0.9 * k)
           .setVisible(true);
@@ -1874,7 +2642,10 @@ export class AvatarView {
       const a = now / 1800 + i * 2.1;
       this.fog[i]
         // 모든 자세에서: 발밑 줄(물이면 수면, 매달리면 몸 아래)에 깔린다
-        .setPosition(x + Math.cos(a) * 6 * this.big, af.base - 1 + Math.sin(a * 1.4) * 1.5 * this.big)
+        .setPosition(
+          x + Math.cos(a) * 6 * this.big,
+          af.base - 1 + Math.sin(a * 1.4) * 1.5 * this.big,
+        )
         .setScale(0.42 * this.big, 0.14 * this.big)
         .setAlpha((0.18 + 0.06 * Math.sin(now / 700 + i)) * af.dim)
         .setDepth(depth + 0.03)
@@ -1890,7 +2661,10 @@ export class AvatarView {
           this.flowerBorn[i] = now;
           this.flowers[i]
             .setFrame(Math.floor(Math.random() * 3))
-            .setPosition(Math.round(s.x + (Math.random() - 0.5) * 6), Math.round(s.y - 1 + (Math.random() - 0.5) * 2))
+            .setPosition(
+              Math.round(s.x + (Math.random() - 0.5) * 6),
+              Math.round(s.y - 1 + (Math.random() - 0.5) * 2),
+            )
             .setAlpha(1);
         }
       } else this.walked = 0;
@@ -1958,7 +2732,8 @@ export class AvatarView {
       }
       if (v === this || v.scene !== this.scene || v.big >= this.big) continue;
       const o = v.sprite;
-      if (o.visible && o.y < s.y && o.y > top + 6 && Math.abs(o.x - s.x) < half) return true;
+      if (o.visible && o.y < s.y && o.y > top + 6 && Math.abs(o.x - s.x) < half)
+        return true;
     }
     return false;
   }
@@ -2028,7 +2803,8 @@ export class AvatarView {
     for (const b of this.bubbles) b.destroy();
     this.bubbles = [];
     // 11/22 시트를 놓는다 (장면이 끝나 게임이 없으면 원장도 없다)
-    if (this.heldKey && this.scene.game) avatarTexLedger(this.scene.game).release(this.heldKey);
+    if (this.heldKey && this.scene.game)
+      avatarTexLedger(this.scene.game).release(this.heldKey);
     this.heldKey = null;
   }
 }

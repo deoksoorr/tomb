@@ -68,6 +68,20 @@ export default function SettingsDialog({ onLeave, onLoggedOut, onOpenMe, onClose
           </div>
         </section>
 
+        {/* 12/7 요리 재료 알림 (components/cook/cookAlertStore — 기본 켜짐) */}
+        <section className={styles.section} aria-label="알림">
+          <p className={styles.caption}>알림</p>
+          <div className={styles.toggles}>
+            <Toggle
+              label="요리 재료 알림"
+              desc="아는 요리의 재료가 다 모이거나 1개만 모자라면 짧게 알려 줘요."
+              on={settings.cookAlert}
+              onChange={(v) => deviceSettings.set({ cookAlert: v })}
+              name="cookAlert"
+            />
+          </div>
+        </section>
+
         {/* 12/01 폰: 위쪽 줄 [음악] 단추를 여기로 (한 번 정하면 잘 안 바꾼다 — 운영자 「상단이 깔끔해야」) */}
         {coarse && (
           <section className={styles.section} aria-label="음악">

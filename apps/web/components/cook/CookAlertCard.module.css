@@ -1,0 +1,89 @@
+/* 12/7 요리 재료 알림 카드 (데스크톱 왼쪽 위 칸 흐름 — 새 개발자 노트 카드 DevNoteCard.module.css 모양에 덧씌움).
+   제목·얻는 곳은 두 줄까지 감싼다 (말줄임으로 재료 이름이 잘리지 않게), 목록은 카드 안 아래로 */
+.card {
+  flex-direction: column;
+  width: min(272px, calc(100vw / var(--uz) - 2 * var(--gutter)));
+}
+
+.main {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.open {
+  align-items: center;
+}
+
+.icon {
+  align-self: center;
+}
+
+.title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+.where {
+  color: #5d5a50;
+  font-size: 11px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.more {
+  color: #8a6c10;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.list {
+  display: grid;
+  gap: 2px;
+  max-height: 220px;
+  margin: 0;
+  padding: 0 6px 6px;
+  overflow-y: auto;
+  list-style: none;
+  border-top: 1px solid #ece8dc;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 5px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: #f6f2e6;
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--candle);
+  outline-offset: -2px;
+}
+
+.rowText {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rowTitle {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.rowTitle[data-kind="near"] {
+  color: #6b5410;
+}

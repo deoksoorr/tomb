@@ -1,7 +1,7 @@
 import { STAFF_TP_GONE_MSG, type InternalPerson } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
 import { FRIEND_BIG_MSG } from "./friendRoute";
-import { filterPeople, findPerson, insideLabel, otherMapNames, staffPeopleOf, staffTpPlan, staffWhereText } from "./staffPeople";
+import { channelCounts, channelPlaceNames, filterPeople, findPerson, groupByChannel, insideLabel, otherMapNames, staffPeopleOf, staffTpBlockedText, staffTpPlan, staffWhereText } from "./staffPeople";
 
 // 11/20 운영자 「접속 중인 사람」·순간이동 계획
 
@@ -44,6 +44,36 @@ describe("목록 문구·검색", () => {
     expect(insideLabel({ place: "bus", map: "camp" })).toBe("버스 안");
     expect(insideLabel({ place: "hunt" })).toBe("사냥터");
     expect(insideLabel({})).toBe("실내");
+  });
+});
+
+describe("12/7 모든 채널 묶어 보기", () => {
+  const list = staffPeopleOf([...all, { visitorId: "e", ch: 3, sid: 2, name: "사냥꾼", x: 0, y: 0, inside: true, place: "hunt" }], "me");
+  it("채널마다 인원 (사람 있는 채널만, 번호 순)", () => {
+    expect(channelCounts(list)).toEqual([
+      { ch: 1, n: 3 },
+      { ch: 2, n: 1 },
+      { ch: 3, n: 1 },
+    ]);
+  });
+  it("채널별 묶음은 목록 순서 그대로", () => {
+    expect(groupByChannel(list).map((g) => [g.ch, g.people.map((p) => p.name)])).toEqual([
+      [1, ["가람", "구름", "바다 소년"]],
+      [2, ["별"]],
+      [3, ["사냥꾼"]],
+    ]);
+  });
+  it("실내면 줄에 순간이동 못 하는 까닭", () => {
+    expect(list.map(staffTpBlockedText)).toEqual([null, "마을 집 안에 있어 순간이동은 못 해요", null, null, "사냥터에 있어 순간이동은 못 해요"]);
+  });
+  it("채널 창 다른 채널 카드: 그 채널 사람을 곳마다 전부", () => {
+    expect(channelPlaceNames(list, 1)).toEqual([
+      { label: "기억숲 마을", names: ["가람"] },
+      { label: "기억숲 마을 집 안", names: ["구름"] },
+      { label: "달물결 포구", names: ["바다 소년"] },
+    ]);
+    expect(channelPlaceNames(list, 3)).toEqual([{ label: "사냥터", names: ["사냥꾼"] }]);
+    expect(channelPlaceNames(list, 4)).toEqual([]);
   });
 });
 

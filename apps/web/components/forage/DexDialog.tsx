@@ -105,7 +105,7 @@ function hints(sp: Species): string[] {
   return out;
 }
 
-export default function DexDialog({ accountId, peer, name, onClose }: { accountId?: string; peer?: DexPeer; name?: string | null; onClose: () => void }) {
+export default function DexDialog({ accountId, peer, name, cook, onClose }: { accountId?: string; peer?: DexPeer; name?: string | null; cook?: string; onClose: () => void }) {
   const mine = !accountId && !peer;
   const peerKey = peer ? `${peer.ch ?? ""}:${peer.room ?? ""}:${peer.sid}` : "";
   const { state } = useForage();
@@ -113,7 +113,8 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
   const [error, setError] = useState<string | null>(null);
   const [cat, setCat] = useState<DexCat>("fish");
   // 12/1 [요리] 칸 (내 도감 · 12/4 운영자가 보는 남의 도감 — components/cook/CookDex)
-  const [cookTab, setCookTab] = useState(false);
+  // 12/7 요리 재료 알림에서 열면 [요리] 칸 그 레시피
+  const [cookTab, setCookTab] = useState(!!cook && !accountId && !peer);
   // 12/2 [이야기]: 프롤로그 다시 보기
   const [storyTab, setStoryTab] = useState(false);
   // 12/5 [동료 물고기] (달물결 심해 — 내 도감만, components/deep/MateDex)
@@ -334,7 +335,7 @@ export default function DexDialog({ accountId, peer, name, onClose }: { accountI
             </div>
           ) : cookTab ? (
             <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-cook`}>
-              {mine ? <CookDex /> : staff ? <CookDex view={staff.cook} /> : staffWait}
+              {mine ? <CookDex initialSel={cook} /> : staff ? <CookDex view={staff.cook} /> : staffWait}
             </div>
           ) : (
             <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-${cat}`}>

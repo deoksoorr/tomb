@@ -1,3 +1,4 @@
+import { DEEP_MOB_IDS } from "./mobDex";
 import { describe, expect, it } from "vitest";
 import { FISHING_SPOTS, fishingSpotById, seatSlot, SEATS, spotKindOfState, STATE, DIR } from "@tomb/protocol";
 import { forageIconGrid, isForageIcon } from "@/game/sprites/forageIcons";
@@ -222,7 +223,8 @@ describe("카탈로그", () => {
     expect(dexCatOf("없는_종")).toBeNull();
     expect(dexRewardLabel(CONSTELLATIONS.find((c) => c.rarity === 5)!.id)).toBe("★5 · 50P");
     // 표에 모든 칸이 한 번씩
-    expect(DEX_REWARD_TABLE).toHaveLength(DEX_CATS.reduce((n, c) => n + dexIdsOf(c).length, 0));
+    // 12/7 몬스터 칸의 달물결 심해 묶음(칭호 기준 밖 — dexIdsOf에 없다)도 보상 표에는 든다
+    expect(DEX_REWARD_TABLE).toHaveLength(DEX_CATS.reduce((n, c) => n + dexIdsOf(c).length, 0) + DEEP_MOB_IDS.length);
     expect(new Set(DEX_REWARD_TABLE.map((r) => r.id)).size).toBe(DEX_REWARD_TABLE.length);
     // 칸별 총합은 예전 단계 보상 합(290P)과 비슷한 크기 (전체 합은 예전의 1.5배를 넘지 않게).
     // 11/16 바닷가 20종(바닷물고기·갯벌, +261P)이 더해져 1.6배까지 (하루 도감 한도는 그대로라 하루에 나가는 양은 같다)
@@ -232,7 +234,9 @@ describe("카탈로그", () => {
     // 11/26 캠핑장 36종(+367P)이 더해져 1.75배까지 (맵 도감 완성 배지 보상은 따로 — catalog DEX_MAP_REWARD 합 500P)
     // 11/26 도감 확장 84종(+1,092P, 합 4,551P)이 더해져 2.3배까지 (DEX_NEW_REWARD는 그대로 — 운영자 결정)
     expect(DEX_REWARD_TABLE.filter((r) => DEX_EXPANSION_IDS.includes(r.id)).reduce((n, r) => n + r.pts, 0)).toBe(1092);
-    expect(total).toBeLessThanOrEqual(legacy * DEX_CATS.length * 2.3);
+    // 12/7 몬스터 칸 달물결 심해 24종(+191P, 합 4,742P)이 더해져 2.4배까지 (DEX_NEW_REWARD·몬스터 희귀도 규칙은 그대로)
+    expect(DEX_REWARD_TABLE.filter((r) => DEEP_MOB_IDS.includes(r.id as (typeof DEEP_MOB_IDS)[number])).reduce((n, r) => n + r.pts, 0)).toBe(191);
+    expect(total).toBeLessThanOrEqual(legacy * DEX_CATS.length * 2.4);
     for (const c of DEX_CATS) {
       expect(DEX_TITLES[c][50]).toBeTruthy();
       expect(DEX_TITLES[c][100]).toBeTruthy();

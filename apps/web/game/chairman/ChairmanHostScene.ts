@@ -5,6 +5,7 @@ import type { RpgPlay } from "@/lib/rpg/types";
 import { bridge } from "../bridge";
 import type { GameContext } from "../scenes/context";
 import { bestOf, chairApi } from "./api";
+import { armLeave, disarmLeave, runSnap } from "../runLeave";
 import { mountChairOverlay } from "./mountOverlay";
 import { CHAIR_REFUND_MS } from "@/lib/chairman/rules";
 import type { ChairMode } from "./rules";
@@ -111,6 +112,15 @@ export class ChairmanHostScene extends Phaser.Scene {
         },
       };
       this.inRun = true;
+      // 12/7 판 도중 창이 닫히면(새로고침·뒤로 가기·다른 사이트) 판 안 [그만두기]와 같게: 싸우는 중 = 그때까지 넣은 피해·버틴 시간으로 끝 ·
+      // 업무 브리핑(시작 전) = 나가기(유료 판이면 하루 한 번 돌려받기) (game/runLeave)
+      if (!ticket.startsWith("stub-"))
+        armLeave(() => {
+          const sn = runSnap();
+          if (sn?.kind !== "chair" || this.cur?.ticket !== ticket) return null;
+          if (!sn.started) return res.practice ? null : { path: "/api/chairman/abort", body: { ticket, durationMs: 0 } };
+          return { path: "/api/chairman/finish", body: { ticket, damage: sn.damage, durationMs: sn.durationMs, ...(sn.god ? { god: true } : {}) } };
+        });
       bridge.emit("rpg:play", play);
     } catch (e) {
       bridge.emit("chairman:ui", { kind: "status", state: "error", message: errorMessage(e) });
@@ -126,6 +136,7 @@ export class ChairmanHostScene extends Phaser.Scene {
     // 11/22 결과 창: 연습 버튼으로 시작한 판만 「연습」, 무적 판은 「무적 시험」으로 따로
     const tag = { practice, ...(god ? { god: true } : {}) };
     this.cur = null;
+    disarmLeave();
     try {
       // 쓴 물약은 서버가 빼도록 같이 보낸다 (계약 밖 — 서버가 안 읽으면 무시된다)
       const extra = { ...(Object.keys(r.potionsUsed).length ? { potionsUsed: r.potionsUsed } : {}), ...(god ? { god: true } : {}) };
@@ -167,6 +178,7 @@ export class ChairmanHostScene extends Phaser.Scene {
   private async leave(): Promise<void> {
     const cur = this.cur;
     this.cur = null;
+    if (cur) disarmLeave();
     if (!cur || cur.practice) return this.exit();
     let res: Awaited<ReturnType<typeof chairApi.abort>> | undefined;
     const p = chairApi.abort(cur.ticket).then(
@@ -185,6 +197,7 @@ export class ChairmanHostScene extends Phaser.Scene {
   }
 
   private exit(): void {
+    if (this.cur) disarmLeave();
     this.cur = null;
     this.closeRun();
     this.unmount?.();

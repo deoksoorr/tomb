@@ -80,7 +80,7 @@ export default function ForageLayer() {
   const [npc, setNpc] = useState<NpcId | null>(null);
   /** 11/15 버스 정류장 마당 의뢰 게시판 (수집 의뢰판만 — NPC 창의 [의뢰] 칸과 같은 QuestBoard) */
   const [board, setBoard] = useState(false);
-  const [dex, setDex] = useState<{ accountId?: string; peer?: DexPeer; name?: string | null } | null>(null);
+  const [dex, setDex] = useState<{ accountId?: string; peer?: DexPeer; name?: string | null; cook?: string } | null>(null);
   const [gather, setGather] = useState<Gather | null>(null);
   const [insect, setInsect] = useState<Insect | null>(null);
   const [paused, setPaused] = useState(false);
@@ -327,7 +327,7 @@ export default function ForageLayer() {
       {insectDone && <InsectResultCard done={insectDone} onClose={closeInsectDone} />}
       {npc && <NpcShop npcId={npc} onClose={() => setNpc(null)} />}
       {board && <WharfBoard onClose={() => setBoard(false)} />}
-      {dex && <DexDialog accountId={dex.accountId} peer={dex.peer} name={dex.name} onClose={() => setDex(null)} />}
+      {dex && <DexDialog key={dex.cook ?? ""} accountId={dex.accountId} peer={dex.peer} name={dex.name} cook={dex.cook} onClose={() => setDex(null)} />}
     </>
   );
 }

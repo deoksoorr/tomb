@@ -19,7 +19,7 @@ import { TopLeftItem, TopLeftPop, useTopPop } from "./TopLeftCluster";
  * 읽는 곳: camp:raft:ticket · foodState(캠핑장 먹거리) · me:cookBuffs(요리 — lib/cooking/client) · lib/hud/potItems(그 밖에 새로 생기는 효과)
  */
 
-type Line = { key: string; name: string; fx?: string; desc?: string; left: number; frac: number; warn?: "soon" | "end"; raft?: number };
+type Line = { key: string; name: string; fx?: string; desc?: string; left: number; frac: number; warn?: "soon" | "end"; raft?: number; icon?: "crown" };
 
 /** 좌대 마지막 빨강 구간 */
 const RAFT_LAST_MS = 60_000;
@@ -41,6 +41,18 @@ function PotGlyph() {
       <path fill="#8a8f98" d="M1 4h6v2H1z" />
       <path fill="#b8bec8" d="M1 4h6v1H1z" />
       <path fill="#5a5f68" d="M2 6h4v1H2z" />
+    </svg>
+  );
+}
+
+/** 12/7 작은 픽셀 왕관 (동상 1위 축복 줄) */
+function CrownGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 7 7" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="#f2c94c" d="M0 1h1v1h1v1h1V1h1v2h1V2h1V1h1v5H0z" />
+      <path fill="#fff0a8" d="M0 1h1v1H0zM3 1h1v1H3zM6 1h1v1H6z" />
+      <path fill="#e2324a" d="M1 4h1v1H1zM5 4h1v1H5z" />
+      <path fill="#3a7ee0" d="M3 4h1v1H3z" />
     </svg>
   );
 }
@@ -81,7 +93,7 @@ export default function PotChip() {
   for (const x of extras) {
     if (x.until <= now) continue;
     const span = x.at ? Math.max(1, x.until - x.at) : 0;
-    lines.push({ key: `x:${x.id}`, name: x.name, fx: x.fx, left: x.until - now, frac: span ? Math.min(1, (x.until - now) / span) : 1 });
+    lines.push({ key: `x:${x.id}`, name: x.name, fx: x.fx, left: x.until - now, frac: span ? Math.min(1, (x.until - now) / span) : 1, icon: x.icon });
   }
   if (!lines.length) return null;
   const soonest = lines.reduce((a, l) => (l.left < a.left ? l : a));
@@ -94,7 +106,8 @@ export default function PotChip() {
     <>
       <TopLeftItem kind="food" overlay>
         <button type="button" className={hc.chip} style={{ "--chip-accent": soonest.warn === "end" ? "#e25a4a" : soonest.warn === "soon" ? "#ff9a4a" : "#9fe07a" } as CSSProperties} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={label}>
-          <PotGlyph />
+          {lines.some((l) => l.icon === "crown") && lines.length === 1 ? null : <PotGlyph />}
+          {lines.some((l) => l.icon === "crown") && <CrownGlyph />}
           {onlyRaft ? (
             <>
               {soonest.raft}번 <span className={hc.muted}>{Math.ceil(soonest.left / 60_000)}분</span>
@@ -113,6 +126,11 @@ export default function PotChip() {
             {lines.map((l) => (
               <li key={l.key} className={cx(hc.row, l.desc && hc.rowWrap)}>
                 <span className={hc.name}>
+                  {l.icon === "crown" && (
+                    <span className={hc.icon}>
+                      <CrownGlyph />
+                    </span>
+                  )}
                   {l.name}
                   {l.fx && <span className={hc.fx}> · {l.fx}</span>}
                 </span>

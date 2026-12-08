@@ -77,6 +77,7 @@ export default function DiveResult({ r }: { r: DeepResultEv }) {
         ["주간 레이스 심해 깊이", race],
       ]}
       drops={w?.drops ?? []}
+      dex={w}
       kills={Object.fromEntries(Object.entries(r.killsBy ?? {}).filter(([id]) => id !== DIVE_CHEST))}
       bossIds={[DIVE_WARDEN]}
     />

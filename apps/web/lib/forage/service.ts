@@ -15,6 +15,8 @@ import { earnTerms } from "../pointEvent";
 import { earnBoost } from "../store/pointEvent";
 import type { BugsResult } from "../rpg/types";
 import { recordKingCatch, takeKingCatch } from "./kingFish";
+import { isDeepMobId } from "./mobDex";
+import { getRpgStore } from "../rpg/store";
 import { CHAMP_FISH_SELL } from "../champPerks";
 import { BAG_MAX, bagCount, bagIdOf, bagSpecies, dexBadgeBits, dexIdsOf, dexMapClaimKey, gatherNodeById, gradedPrice, gradeOf, NODE_CAT, nodeWheres, npcBuys, npcById, speciesById, STACK_MAX, WATER_WHERES, type DexCat, type NpcId, type Species } from "./catalog";
 import { claimPendingDex, ensureDexSettled, payMapBadges, payNewDex, reachedTitleKeys, rewardState, titlesOf } from "./dexReward";
@@ -85,6 +87,7 @@ import type {
   ReelResponse,
   SellResponse,
 } from "./types";
+import { blessFx } from "../statue/service";
 
 // 낚시·채집·NPC 판매·도감 서버 로직 (라우트는 세션 확인·입력 검증만 하고 여기로 넘긴다).
 // 위조 방지:
@@ -131,8 +134,10 @@ function toState(acct: string, snap: Snapshot, now: number, ev: NodeUrgent | nul
  * 도감으로 닿은 칭호는 붙은 표시를 남긴다 (나중에 종이 늘어도 칭호가 그대로 남게)
  */
 async function readSnap(store: ForageStore, acct: string, now: number): Promise<Snapshot> {
-  const snap = await store.snapshot(acct, kstDay(now), nodeWindow(now));
+  let snap = await store.snapshot(acct, kstDay(now), nodeWindow(now));
   if (await ensureDexSettled(store, acct, snap.pay, now)) snap.pay = await store.dexPay(acct);
+  // 12/7 배포 전에 잡은 달물결 심해 몬스터를 몬스터 도감에 옮겼으면 (처음 등록 보상까지 낸 뒤) 다시 읽는다
+  if (await migrateDeepDex(store, acct, snap, now)) snap = { ...(await store.snapshot(acct, kstDay(now), nodeWindow(now))), pay: await store.dexPay(acct) };
   const missing = reachedTitleKeys(snap.dex).filter((k) => !snap.pay.marks.includes(k));
   if (missing.length) {
     await store.markDexTitles(acct, missing, kstDay(now));
@@ -145,6 +150,31 @@ async function readSnap(store: ForageStore, acct: string, now: number): Promise<
   });
   if (map.badges.length) snap.claims = { ...snap.claims, ...Object.fromEntries(map.badges.map((b) => [dexMapClaimKey(b.map), kstDay(now)])) };
   return snap;
+}
+
+/** 12/7 달물결 심해 도감 이관 표시 (claims — 맵 도감 배지처럼 계정당 한 번만 true) */
+export const DEEP_DEX_MIG = "mig:deepmb";
+/**
+ * 12/7 몬스터 도감 「달물결 심해」 묶음 게으른 이관: 배포 전에 잡은 심해 몬스터(캐릭터 dp.mb — 수족관 미니어처 기록)를 도감을 처음 읽을 때
+ * 「등록됨」으로 옮기고 처음 등록 보상도 준다 (계정당 한 번 — 표시를 먼저 잡은 쪽만 옮긴다). 처치 수는 배포 뒤부터라 옮긴 칸은 1마리로 시작한다.
+ * 이미 판 끝에서 등록된 몬스터는 건너뛴다. 옮긴 게 있으면 true. 실패해도 도감 읽기는 그대로 (경고만)
+ */
+async function migrateDeepDex(store: ForageStore, acct: string, snap: Snapshot, now: number): Promise<boolean> {
+  if (snap.claims[DEEP_DEX_MIG]) return false;
+  try {
+    const mb = (await getRpgStore().get(acct)).dp?.mb ?? [];
+    const ids = mb.filter((id) => isDeepMobId(id) && (snap.dex[id]?.n ?? 0) === 0);
+    const day = kstDay(now);
+    if (!(await store.claimDex(acct, DEEP_DEX_MIG, day))) return false;
+    snap.claims = { ...snap.claims, [DEEP_DEX_MIG]: day };
+    if (!ids.length) return false;
+    const isNew = await store.addKills(acct, day, ids.map((id) => ({ id, n: 1 })));
+    await dexGainOf(store, acct, ids.map((id, i) => ({ id, isNew: isNew[i] ?? false })), undefined, now);
+    return true;
+  } catch (e) {
+    console.warn("[forage] 심해 몬스터 도감 이관 실패", e);
+    return false;
+  }
 }
 
 export async function forageState(acct: string, now = Date.now(), store: ForageStore = getForageStore()): Promise<ForageState> {
@@ -245,7 +275,8 @@ export async function castLine(acct: string, spotId: string, now = Date.now(), i
   // 11/16 낚시 갈래 칭호: 큰 물고기 확률 (단 칭호는 기억에서 — lib/titlesServer wornPerk)
   // 12/1 요리 버프: 직접 낚시 대물 확률 +(칭호 큰 물고기 확률에 더한다) · 입질 대기 − (lib/cooking activeFoodBuffs — 명령 1개)
   // 12/6 슬롯 각인 생활 옵션: 낚시 대물 확률 + · 입질 대기 − (lib/deep/engraveLife — 캐릭터 읽기는 잠깐 기억)
-  const [fest, perk, food, eg] = await Promise.all([festivalOn(now), wornPerk(acct, now), activeFoodBuffs(acct, now), egLifeOf(acct, now)]);
+  // 12/7 동상 1위 「손맛 축복」: 입질 대기 −15% (요리·각인과 더한다 — lib/statue)
+  const [fest, perk, food, eg, blessBite] = await Promise.all([festivalOn(now), wornPerk(acct, now), activeFoodBuffs(acct, now), egLifeOf(acct, now), blessFx(acct, "biteWait", now)]);
   const bigUp = perk.bigFish + (food.fn.bigFish ?? 0) + eg.bigfish;
   // 11/26 물 → 뽑는 곳 (캠핑장 물은 전용 종 + 이어진 물 — catalog WATER_WHERES)
   // 12/3 요리 버프 「희귀 획득 확률 +10%」: 희귀 이상 무게 ×1.1
@@ -255,7 +286,9 @@ export async function castLine(acct: string, spotId: string, now = Date.now(), i
   // 11/16 바다 낚시: 만조 앞뒤엔 큰 놈 확률을 더 얹는다 (rules withHighTide — 시각만으로 계산, 저장소 명령 없음)
   const size = rollFishSize10(s, rand, water === "sea" ? withHighTide(bigUp, tideLevel(now)) : bigUp);
   const power = fishPower(s, size);
-  const bite = now + Math.round(biteDelayMs(rand(), cond) * (1 - (food.fn.biteWait ?? 0) - eg.bite));
+  // 12/7 소각 칭호 「입질 대기 −%」도 같은 자리에 더한다 (단 칭호 — wornPerk)
+  //  모두 더해도 원래 대기의 30% 밑으로는 줄이지 않는다
+  const bite = now + Math.round(biteDelayMs(rand(), cond) * Math.max(0.3, 1 - (food.fn.biteWait ?? 0) - eg.bite - blessBite - perk.biteWait));
   const nonce = nanoid(16);
   const payload: FishPayload = { k: "fish", sp: s.id, sz: size };
   // 아주 드물게 물고기 대신 꾸미기 (손맛·입질은 물고기 그대로 → 미리 알 수 없다). 무엇인지는 감을 때 가진 것을 보고 고른다
@@ -554,13 +587,15 @@ export async function startGather(acct: string, nodeId: string, now = Date.now()
   // 11/16 채집 갈래 칭호: 희귀 채집물 확률 (단 칭호는 기억에서 — lib/titlesServer wornPerk)
   // 12/1 요리 버프 「손 채집 1개 더」 (lib/cooking activeFoodBuffs — 명령 1개)
   // 12/6 슬롯 각인 생활 옵션: 희귀 채집 확률 + · 손 채집 하나 더 (lib/deep/engraveLife)
-  const [fest, perk, food, eg] = await Promise.all([festivalOn(now), wornPerk(acct, now), activeFoodBuffs(acct, now), egLifeOf(acct, now)]);
+  // 12/7 동상 1위 「풍년 축복」: 손 채집 1개 더 +10%p (요리·각인과 더한다 — lib/statue)
+  const [fest, perk, food, eg, blessPick] = await Promise.all([festivalOn(now), wornPerk(acct, now), activeFoodBuffs(acct, now), egLifeOf(acct, now), blessFx(acct, "gatherExtra", now)]);
   // 11/26 캠핑장 지점은 캠핑장 숲·바위 전용 종도 (catalog nodeWheres)
   // 12/3 요리 버프 「희귀 획득 확률 +10%」: 희귀 이상 무게 ×1.1 (칭호의 「희귀에서만 뽑기」와 따로)
   const rareUp = (food.fn.rareSpawn ?? 0) + eg.rare;
   const s = pickGather(candidates(NODE_CAT[n.kind], nodeWheres(n), conditionsAt(now)), rand, (x) => festWeight(x.rarity, fest) * rareSpawnMul(x, rareUp), perk.rareGather);
   if (!s) throw new HttpError(409, "NODE_EMPTY", "지금은 비어 있어요. 조금 뒤에 다시 피어나요.");
-  const items = Array.from({ length: gatherCount(n.kind, rand(), (food.fn.gatherExtra ?? 0) + eg.pick) }, () => ({ id: s.id, size: 0 }));
+  // 12/7 소각 칭호 「채집 1개 더 +%」도 같은 자리에 더한다 (단 칭호 — wornPerk)
+  const items = Array.from({ length: gatherCount(n.kind, rand(), (food.fn.gatherExtra ?? 0) + eg.pick + blessPick + perk.gatherExtra) }, () => ({ id: s.id, size: 0 }));
   const ms = GATHER_MS[n.kind];
   await begin({ k: "gather", items }, GATHER_TTL_SEC);
   const ticket = await signForageTicket(secret, { n: nonce, a: acct, k: "gather", x: n.id, t: now, w, m: ms });

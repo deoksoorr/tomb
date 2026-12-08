@@ -51,6 +51,7 @@ import {
   type BalloonState,
 } from "./skyMath";
 import { SkySound } from "./SkySound";
+import { ridesHidden } from "./statuePlazaLayout";
 import { SkyStage, type StageRider } from "./SkyStage";
 
 // 놀이기구 2: 관람차·열기구 (그림·탑승·탑승 장면·소리).
@@ -164,6 +165,8 @@ export class SkyRides {
       this.carBacks.push(scene.add.image(0, 0, SKY_TEX.carBack(c % CAR_COLORS.length)).setOrigin(0.5, 0).setDepth(FERRIS.y + 1));
       this.carFronts.push(scene.add.image(0, 0, SKY_TEX.carFront(c % CAR_COLORS.length)).setOrigin(0.5, 0).setDepth(FERRIS.y + 2));
     }
+    // 12/7 기부 동상 광장(statuePlazaLayout STATUE_PLAZA_ON)이 켜져 있으면 관람차 그림을 숨긴다 (코드는 그대로 — statuePlazaLayout)
+    if (ridesHidden()) for (const o of [this.legs, this.wheel, ...this.carBacks, ...this.carFronts]) o.setVisible(false);
     // 열기구 출발장 바닥·팻말
     scene.add.image(BALLOON_BASKET.x, BALLOON_BASKET.y + 2, SKY_TEX.pad).setDepth(DEPTH.decal + 5);
     scene.add.image(BALLOON_BASKET.x + 24, BALLOON_BASKET.y + 1, SKY_TEX.sign).setOrigin(0.5, 1).setDepth(BALLOON_BASKET.y + 1);
@@ -613,8 +616,8 @@ export class SkyRides {
   /** 밤: 관람차 꼬마전구·칸 불빛, 열기구 버너 불빛 */
   addLights(lit: Lighting): void {
     const t = this.clock();
-    lit.add(WHEEL_HUB.x, WHEEL_HUB.y, 54, 0.45);
-    for (let c = 0; c < FERRIS_CARS; c++) {
+    if (!ridesHidden()) lit.add(WHEEL_HUB.x, WHEEL_HUB.y, 54, 0.45);
+    for (let c = 0; c < (ridesHidden() ? 0 : FERRIS_CARS); c++) {
       const p = rimPoint(carAngle(c, t));
       lit.add(p.x, p.y + CAR_H / 2, 16, 0.55);
     }

@@ -48,6 +48,7 @@ import { deepScaleMon, deepTrenchHitK } from "@/lib/deep/power";
 import { autoBlock, cleanAuto, SKILL_SLOTS, startAuto, ULT_SLOT, type HotAuto } from "@/lib/rpg/hotbar";
 import { AUTO_GAP_MS, autoSpOk, ultReserve, wantsCast, type AutoCtx } from "@/lib/rpg/autoSkill";
 import { bridge } from "../bridge";
+import type { RunSnap } from "../runLeave";
 // 11/15 야근 빌딩 능력 카드 (판 안에서 쌓는 힘)
 import { CardRun, type CardHost } from "./cards/CardRun";
 import { isBossDealFloor, mainBranchOf, statPanel } from "@/lib/rpg/cards";
@@ -607,7 +608,7 @@ export class HuntScene extends RpgScene {
     // 서버 시간은 게임 시간보다 늘 길다 (멈춘 시간) → 게임 시간으로 이만큼 지난 뒤면 서버도 알려 준다 (여유 1.5초)
     this.revealAt = play.reveal && !play.testDrops?.length && !play.noDrops ? dropRevealMs(play.seed, play.difficulty, play.zone, play.tower?.start) + 1500 : Infinity;
     // 12/1 요리 버프 (판 시작 응답 food — 공격력·최대 HP·치명, lib/rpg/foodRun)
-    this.dv = withFood(withPassives(play.derived, this.mods, this.tm), play.food);
+    this.dv = withFood(withPassives(play.derived, this.mods, this.tm), play.food, play.titleAtk);
     this.dvBase = this.dv;
     this.refillDeepWard();
     this.fields = [];
@@ -4095,27 +4096,29 @@ export class HuntScene extends RpgScene {
   /** 판 끝을 game/deep에 알린다 (한 번) */
   private deepReport(quit: boolean): void {
     this.deepDone = true;
-    const r = this.deep!;
     if (quit && !this.died) {
       this.endSnap = this.result();
       this.over = true;
     }
     const end = this.deepWon ? "clear" : this.died ? "died" : quit ? "quit" : "time";
     bridge.emit("deep:hud", this.deepHud());
-    this.play.deep!.ended(
-      {
-        floors: r.cleared,
-        floorMs: [...r.floorMs],
-        durationMs: Math.round(Math.min(this.now, this.limitMs)),
-        kills: { ...this.kills },
-        died: this.died,
-        ...(quit ? { quit: true } : {}),
-        potionsUsed: { ...this.potionsUsed },
-        ...(r.vaultFloors.length ? { vaults: [...r.vaultFloors] } : {}),
-        ...(r.idFloors.length ? { idFloors: [...r.idFloors] } : {}),
-      },
-      end,
-    );
+    this.play.deep!.ended(this.shipPayload(quit), end);
+  }
+
+  /** 유람선 판 결과 (판 끝 · 12/7 창이 닫힐 때 같은 모양 — game/runLeave) */
+  private shipPayload(quit: boolean) {
+    const r = this.deep!;
+    return {
+      floors: r.cleared,
+      floorMs: [...r.floorMs],
+      durationMs: Math.round(Math.min(this.now, this.limitMs)),
+      kills: { ...this.kills },
+      died: this.died,
+      ...(quit ? { quit: true } : {}),
+      potionsUsed: { ...this.potionsUsed },
+      ...(r.vaultFloors.length ? { vaults: [...r.vaultFloors] } : {}),
+      ...(r.idFloors.length ? { idFloors: [...r.idFloors] } : {}),
+    };
   }
 
   // ── 12/5 달물결 심해 산호 미로 (game/deep/coral/CoralRun — 테마 실행부 자리에 끼워 이동·탄·몬스터 죽음을 받는다) ──
@@ -4186,29 +4189,32 @@ export class HuntScene extends RpgScene {
   /** 잠수 판 끝을 game/deep에 알린다 (한 번) — 쓰러짐·그만두기는 구조선과 같다 */
   private diveReport(quit: boolean): void {
     this.deepDone = true;
-    const r = this.dive!;
     if (quit && !this.died) {
       this.endSnap = this.result();
       this.over = true;
     }
     const surfaced = this.diveEnd === "surface" && !this.died && !quit;
     const end = surfaced ? "clear" : this.died ? "died" : quit ? "quit" : "died";
-    this.play.deep!.ended(
-      {
-        floors: 0,
-        floorMs: [],
-        durationMs: Math.round(Math.min(this.now, this.limitMs)),
-        kills: { ...this.kills },
-        died: this.died,
-        ...(quit ? { quit: true } : {}),
-        potionsUsed: { ...this.potionsUsed },
-        depth: Math.floor(r.maxDepth * 100) / 100,
-        gateMs: [...r.gateMs],
-        surfaced,
-        ...(r.devSkip ? { devSkip: true } : {}),
-      },
-      end,
-    );
+    this.play.deep!.ended(this.divePayload(quit), end);
+  }
+
+  /** 잠수 판 결과 (판 끝 · 12/7 창이 닫힐 때 같은 모양 — 쓰러짐·그만두기는 구조선) */
+  private divePayload(quit: boolean) {
+    const r = this.dive!;
+    const surfaced = this.diveEnd === "surface" && !this.died && !quit;
+    return {
+      floors: 0,
+      floorMs: [],
+      durationMs: Math.round(Math.min(this.now, this.limitMs)),
+      kills: { ...this.kills },
+      died: this.died,
+      ...(quit ? { quit: true } : {}),
+      potionsUsed: { ...this.potionsUsed },
+      depth: Math.floor(r.maxDepth * 100) / 100,
+      gateMs: [...r.gateMs],
+      surfaced,
+      ...(r.devSkip ? { devSkip: true } : {}),
+    };
   }
 
   private startCoral(): void {
@@ -4352,45 +4358,75 @@ export class HuntScene extends RpgScene {
     const end = r.killed ? "clear" : this.died ? "died" : quit ? "quit" : "time";
     bridge.emit("trench:hud", r.hud(this.cameras.main));
     r.end();
-    this.play.deep!.ended(
-      {
-        floors: 0,
-        floorMs: [],
-        // 12/6 쓰러진 판은 쓰러진 순간까지 (쓰러진 뒤 결과까지 흐른 시간으로 「3분 버팀」 인장을 받지 않게)
-        durationMs: Math.round(Math.min(this.died && r.deadAt !== null ? r.deadAt : this.now, this.limitMs)),
-        kills: Object.fromEntries(Object.entries(this.kills).filter(([id]) => id !== "ds_kyul")),
-        died: this.died,
-        ...(quit ? { quit: true } : {}),
-        potionsUsed: { ...this.potionsUsed },
-        damage: Math.round(r.damage),
-        killed: r.killed,
-      },
-      end,
-    );
+    this.play.deep!.ended(this.trenchPayload(quit), end);
+  }
+
+  /** 결재권자 판 결과 (판 끝 · 12/7 창이 닫힐 때 같은 모양 — 그때까지 넣은 피해) */
+  private trenchPayload(quit: boolean) {
+    const r = this.trench!;
+    return {
+      floors: 0,
+      floorMs: [],
+      // 12/6 쓰러진 판은 쓰러진 순간까지 (쓰러진 뒤 결과까지 흐른 시간으로 「3분 버팀」 인장을 받지 않게)
+      durationMs: Math.round(Math.min(this.died && r.deadAt !== null ? r.deadAt : this.now, this.limitMs)),
+      kills: Object.fromEntries(Object.entries(this.kills).filter(([id]) => id !== "ds_kyul")),
+      died: this.died,
+      ...(quit ? { quit: true } : {}),
+      potionsUsed: { ...this.potionsUsed },
+      damage: Math.round(r.damage),
+      killed: r.killed,
+    };
   }
 
   /** 산호 미로 판 끝을 game/deep에 알린다 (한 번) — floors·floorMs = 지킨 거점 수·점령 시각 */
   private coralReport(quit: boolean): void {
     this.deepDone = true;
-    const r = this.coral!;
     if (quit && !this.died) {
       this.endSnap = this.result();
       this.over = true;
     }
     const end = this.deepWon ? "clear" : this.died ? "died" : quit ? "quit" : "time";
-    this.play.deep!.ended(
-      {
-        floors: r.held,
-        floorMs: [...r.floorMs],
-        durationMs: Math.round(Math.min(this.now, this.limitMs)),
-        kills: { ...this.kills },
-        died: this.died,
-        ...(quit ? { quit: true } : {}),
-        potionsUsed: { ...this.potionsUsed },
-        ...(this.deepWon && r.bossMs > 0 ? { boss: true, bossMs: r.bossMs } : {}),
-      },
-      end,
-    );
+    this.play.deep!.ended(this.coralPayload(quit), end);
+  }
+
+  /** 산호 미로 판 결과 (판 끝 · 12/7 창이 닫힐 때 같은 모양 — 지킨 거점까지) */
+  private coralPayload(quit: boolean) {
+    const r = this.coral!;
+    return {
+      floors: r.held,
+      floorMs: [...r.floorMs],
+      durationMs: Math.round(Math.min(this.now, this.limitMs)),
+      kills: { ...this.kills },
+      died: this.died,
+      ...(quit ? { quit: true } : {}),
+      potionsUsed: { ...this.potionsUsed },
+      ...(this.deepWon && r.bossMs > 0 ? { boss: true, bossMs: r.bossMs } : {}),
+    };
+  }
+
+  /**
+   * 12/7 판 도중 창이 닫히면(새로고침·뒤로 가기·다른 사이트) 보낼 결과 (game/runLeave) — 부작용 없이, [그만두기](rpg:quit → finish(true))와 같은 모양.
+   * 심해 = 위 판 결과 · 회장님 독대 = 그때까지 넣은 피해·버틴 시간(브리핑 중이면 시작 전) · 사냥·야근 빌딩 = 깬 층까지(quit). 결과를 이미 보냈으면 null
+   */
+  protected leaveSnap(): RunSnap | null {
+    if (this.ended || this.deepDone) return null;
+    const quit = !this.endSnap;
+    if (this.coral) return { kind: "deep", result: this.coralPayload(quit) };
+    if (this.trench) return { kind: "deep", result: this.trenchPayload(quit) };
+    if (this.dive) return { kind: "deep", result: this.divePayload(quit) };
+    if (this.deep) return { kind: "deep", result: this.shipPayload(quit) };
+    if (this.play.deep) return null;
+    if (this.chair) {
+      if (this.chairDone) return null;
+      return { kind: "chair", started: this.chair.started, damage: Math.round(this.chair.total), durationMs: Math.round(this.now), ...(this.chair.godRun ? { god: true } : {}) };
+    }
+    const q = this.quit;
+    if (quit) this.quit = true;
+    try {
+      return { kind: "run", result: this.result() };
+    } finally {
+      this.quit = q;
+    }
   }
 
   /** 회장님(쓰러지지 않는 자리) + 싸움 실행부 */
@@ -4486,7 +4522,7 @@ export class HuntScene extends RpgScene {
     this.mods = skillMods(live);
     this.syn = {};
     for (const id of Object.keys(SYNERGY) as SkillId[]) this.syn[id] = synergyMul(id, live);
-    this.dv = withFood(withPassives(this.play.derived, this.mods, this.tm), this.play.food);
+    this.dv = withFood(withPassives(this.play.derived, this.mods, this.tm), this.play.food, this.play.titleAtk);
     this.dvBase = this.dv;
     this.hp = Math.min(this.hp, this.dv.maxHp);
     this.auto.ids = this.auto.ids.filter((id) => !this.sealed.has(id));

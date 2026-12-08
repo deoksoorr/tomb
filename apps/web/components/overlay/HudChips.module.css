@@ -132,6 +132,29 @@ div.rowBody {
   box-shadow: inset 0 0 0 1px #5a8ab8;
 }
 
+/* 12/7 요리 재료 알림 칩 (주황 표시 · 제목은 칩 줄 폭 안에서 말줄임) */
+.chipCook {
+  --chip-accent: #d9893a;
+}
+
+.chipCook .clip {
+  max-width: 250px;
+}
+
+/* 12/7 요리 재료 알림 줄 */
+.tagCook {
+  background: #33261a;
+  color: #ffc58a;
+  box-shadow: inset 0 0 0 1px #b8743a;
+}
+
+/* 줄 아래 작은 설명 (요리 재료 얻는 곳) */
+.sub {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .tagAll {
   background: #b4473e;
   color: #fff3e6;
@@ -190,6 +213,13 @@ div.rowBody {
   flex: 1 1 auto;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* 12/7 줄 앞 작은 그림 (축복 왕관) */
+.icon {
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: -2px;
 }
 
 /* 냄비 칸 한 줄: 이름 | 막대 | 시간 */

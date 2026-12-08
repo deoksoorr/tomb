@@ -220,6 +220,8 @@ export type RunStartResponse = {
   superDrops?: boolean;
   /** 12/1 판 시작 때 걸려 있던 요리 버프 (티켓 fb와 같은 값 — 화면이 판 능력치·물약·쿨타임·야근 빌딩 층 시간에 얹는다). 없으면 빠진다 */
   food?: RunFood;
+  /** 12/7 판 시작 때 단 칭호의 사냥 공격력 비율 + (소각 칭호 — 화면이 공격력에 얹는다, 서버 최대 피해 검사 dm도 같은 배율). 없으면 빠진다 */
+  titleAtk?: number;
   view: RpgView;
 };
 
@@ -363,6 +365,8 @@ export type RpgPlay = {
   };
   /** 12/1 판 시작 때 걸려 있던 요리 버프 (판 시작 응답 food 그대로 — lib/rpg/foodRun) */
   food?: RunFood;
+  /** 12/7 판 시작 때 단 칭호의 사냥 공격력 비율 + (판 시작 응답 titleAtk 그대로 — lib/rpg/foodRun withFood) */
+  titleAtk?: number;
   /** 11/15 연습 판 (초월 구간을 다 써서 드롭이 없다) — 바닥 드롭 연출을 하지 않는다 */
   noDrops?: boolean;
   /**

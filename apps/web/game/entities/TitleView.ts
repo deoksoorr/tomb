@@ -1,11 +1,53 @@
 import * as Phaser from "phaser";
 import { fillEdgeColors } from "@/lib/nameStyle";
-import { TITLE_STYLE, titleDexMark, titleFrame, titleRare, type TitleDef, type TitleFrame, type TitleGrade, type TitleRare, type TitleStyle } from "@/lib/titles";
-import { drawPlate, drawTextLayer, MYTHIC_FLOW_MS as PLATE_MYTHIC_MS, MYTHIC_TEXT_MS, LEGEND_WING_W, plateBox, plateKey, RACE_WING_W, toneMotion, toneTints, type PlateBox, type PlateGrade } from "@/lib/titlePlate";
+import {
+  TITLE_STYLE,
+  titleDexMark,
+  titleFrame,
+  titleRare,
+  type TitleDef,
+  type TitleFrame,
+  type TitleGrade,
+  type TitleRare,
+  type TitleStyle,
+} from "@/lib/titles";
+import {
+  drawPlate,
+  drawTextLayer,
+  MYTHIC_FLOW_MS as PLATE_MYTHIC_MS,
+  MYTHIC_TEXT_MS,
+  LEGEND_WING_W,
+  plateBox,
+  plateKey,
+  RACE_WING_W,
+  toneMotion,
+  toneTints,
+  type PlateBox,
+  type PlateGrade,
+} from "@/lib/titlePlate";
 import { titleLook, type TitleLook } from "@/lib/titleLook";
-import { DEPTH_TITLE_ID, ensureDepthTitleName } from "@/components/deep/deepRaceData";
+import {
+  burnBox,
+  burnDef,
+  burnKey,
+  burnOf,
+  burnMotion,
+  burnSpec,
+  burnTints,
+  drawBurnPlate,
+  type BurnTier,
+} from "@/lib/burnTitle";
+import {
+  DEPTH_TITLE_ID,
+  ensureDepthTitleName,
+} from "@/components/deep/deepRaceData";
 import { TEX } from "../assets/manifest";
-import { acquireBakedPixels, BakedShape, releaseBaked, type BakeBounds } from "../sprites/bakedShape";
+import {
+  acquireBakedPixels,
+  BakedShape,
+  releaseBaked,
+  type BakeBounds,
+} from "../sprites/bakedShape";
 import { FONT_KEY, FONT_PX, type GlyphAtlas } from "../text/GlyphAtlas";
 
 // 12/5 칭호 개편 v2 (시안 ~/Desktop/목요일작업/칭호시안/v2): 동·은·금·전설·신화 칭호는 「」 없이 칭호 판 하나 (lib/titlePlate):
@@ -45,17 +87,80 @@ import { FONT_KEY, FONT_PX, type GlyphAtlas } from "../text/GlyphAtlas";
 /** 머리 위 칭호 모양 등급: 칭호 등급(신화 포함) + 운영자 전용 */
 type ViewGrade = TitleGrade | "staff" | TitleStyle;
 
-const TINT: Record<ViewGrade, number> = { bronze: 0xe2b07a, silver: 0xe8eef8, gold: 0xffd76a, legend: 0xffffff, mythic: 0xffffff, staff: 0xffffff, manager: 0xffffff, runway: 0xffffff, powder: 0xffffff, lounge: 0xffffff, yacht: 0xffffff, vip: 0xffffff };
+const TINT: Record<ViewGrade, number> = {
+  bronze: 0xe2b07a,
+  silver: 0xe8eef8,
+  gold: 0xffd76a,
+  legend: 0xffffff,
+  mythic: 0xffffff,
+  staff: 0xffffff,
+  manager: 0xffffff,
+  runway: 0xffffff,
+  powder: 0xffffff,
+  lounge: 0xffffff,
+  yacht: 0xffffff,
+  vip: 0xffffff,
+};
 /** 11/28 셀렉트숍 칭호: 글자 색 (위·아래) · 빛줄기 · 「」 · 빛줄기 한 바퀴 ms */
-const SELECT_TEXT: Record<TitleStyle, { top: number; bot: number; hiTop: number; hiBot: number; bracket: number; ms: number }> = {
-  runway: { top: 0xfff2c4, bot: 0xe09a28, hiTop: 0xffffff, hiBot: 0xfff2c0, bracket: 0xff6a7a, ms: 2200 },
-  powder: { top: 0xffffff, bot: 0x7ad0ff, hiTop: 0xffffff, hiBot: 0xffffff, bracket: 0xbfe6ff, ms: 2600 },
-  lounge: { top: 0xfff4d8, bot: 0xd8a448, hiTop: 0xffffff, hiBot: 0xfff2c0, bracket: 0xffe08a, ms: 2200 },
-  yacht: { top: 0xffffff, bot: 0xffd060, hiTop: 0xffffff, hiBot: 0xffffff, bracket: 0x9ad8ff, ms: 2400 },
-  vip: { top: 0xfffbe8, bot: 0xf0b030, hiTop: 0xffffff, hiBot: 0xfff6d0, bracket: 0xffffff, ms: 1800 },
+const SELECT_TEXT: Record<
+  TitleStyle,
+  {
+    top: number;
+    bot: number;
+    hiTop: number;
+    hiBot: number;
+    bracket: number;
+    ms: number;
+  }
+> = {
+  runway: {
+    top: 0xfff2c4,
+    bot: 0xe09a28,
+    hiTop: 0xffffff,
+    hiBot: 0xfff2c0,
+    bracket: 0xff6a7a,
+    ms: 2200,
+  },
+  powder: {
+    top: 0xffffff,
+    bot: 0x7ad0ff,
+    hiTop: 0xffffff,
+    hiBot: 0xffffff,
+    bracket: 0xbfe6ff,
+    ms: 2600,
+  },
+  lounge: {
+    top: 0xfff4d8,
+    bot: 0xd8a448,
+    hiTop: 0xffffff,
+    hiBot: 0xfff2c0,
+    bracket: 0xffe08a,
+    ms: 2200,
+  },
+  yacht: {
+    top: 0xffffff,
+    bot: 0xffd060,
+    hiTop: 0xffffff,
+    hiBot: 0xffffff,
+    bracket: 0x9ad8ff,
+    ms: 2400,
+  },
+  vip: {
+    top: 0xfffbe8,
+    bot: 0xf0b030,
+    hiTop: 0xffffff,
+    hiBot: 0xfff6d0,
+    bracket: 0xffffff,
+    ms: 1800,
+  },
 };
 /** 움직이는 판 조각: [차례 장 수, 한 장 ms] (전구 · 촛불 · 로프·신호기·물결 · 햇살) */
-const PHASES: Partial<Record<ViewGrade, readonly [number, number]>> = { runway: [3, 160], lounge: [2, 180], yacht: [3, 220], vip: [4, 300] };
+const PHASES: Partial<Record<ViewGrade, readonly [number, number]>> = {
+  runway: [3, 160],
+  lounge: [2, 180],
+  yacht: [3, 220],
+  vip: [4, 300],
+};
 /** 반짝이 수: 라운지 기포 넷 · 요트 윤슬 셋 · VIP 모서리 다이아 넷 + 도는 금빛 둘 + 왕관 보석 하나 */
 const LOUNGE_BUBBLES = 4;
 const YACHT_GLINTS = 3;
@@ -65,9 +170,15 @@ const FLASH_MS = 2560;
 /** 얼음판 둘레 흩날리는 눈 수 · 한 번 내려오는 ms */
 const POWDER_SNOW = 6;
 const POWDER_SNOW_MS = 2600;
-const isSelectStyle = (g: ViewGrade): g is TitleStyle => g === "runway" || g === "powder" || g === "lounge" || g === "yacht" || g === "vip";
+const isSelectStyle = (g: ViewGrade): g is TitleStyle =>
+  g === "runway" ||
+  g === "powder" ||
+  g === "lounge" ||
+  g === "yacht" ||
+  g === "vip";
 /** 11/29 2차 판은 장식이 넓다 (날개·햇살·신호기·샹들리에) — 구울 영역을 넉넉히 */
-const wideOrn = (g: ViewGrade) => g === "lounge" || g === "yacht" || g === "vip";
+const wideOrn = (g: ViewGrade) =>
+  g === "lounge" || g === "yacht" || g === "vip";
 /** 매니저: 연민트·청록 글자 (위·아래) · 지나가는 크림빛 반짝임 · 「」 민트 */
 const MGR_TOP = 0xdcfff2;
 const MGR_BOT = 0x22b89c;
@@ -99,7 +210,13 @@ const STAFF_GLINT_MS = 2400;
  */
 function snapPlate(img: Phaser.GameObjects.Image): Phaser.GameObjects.Image {
   type Cam = { roundPixels: boolean; renderRoundPixels: boolean };
-  type Draw = (this: unknown, renderer: unknown, src: unknown, camera: Cam, parent?: unknown) => void;
+  type Draw = (
+    this: unknown,
+    renderer: unknown,
+    src: unknown,
+    camera: Cam,
+    parent?: unknown,
+  ) => void;
   const o = img as unknown as { renderWebGL?: Draw };
   const draw = o.renderWebGL;
   if (!draw) return img;
@@ -131,10 +248,23 @@ export class TitleView {
   private readonly edges: number[] = [];
   private step = -1;
   /** 12/5 v2 칭호 판 (동~신화, 셀렉트숍 아닌 것) */
-  private v2: { frame: TitleFrame; grade: PlateGrade; dex: boolean; rare: TitleRare | null; ink: number; box: PlateBox & { top: number }; mid: number; look: TitleLook } | null = null;
+  private v2: {
+    frame: TitleFrame;
+    grade: PlateGrade;
+    dex: boolean;
+    rare: TitleRare | null;
+    ink: number;
+    box: PlateBox & { top: number };
+    mid: number;
+    look: TitleLook;
+    burn?: BurnTier;
+  } | null = null;
   private plate: Phaser.GameObjects.Image | null = null;
   /** 빌린 판 텍스처 (차례별 — 처음 보일 때 굽는다) */
-  private plateKeys = new Map<string, { key: string; ox: number; oy: number; w: number; h: number }>();
+  private plateKeys = new Map<
+    string,
+    { key: string; ox: number; oy: number; w: number; h: number }
+  >();
   private plateShown = "";
   /** 12/5 글자 칸 윗변 − BitmapText 윗변 (줄, 배율 1 — 글자 yOffset). 판 높이 계산(padBelow·padAbove)에 쓴다 */
   private cellOff = -1;
@@ -147,28 +277,101 @@ export class TitleView {
     private depth: number,
     private readonly reduced: boolean,
   ) {
-    this.text = scene.add.bitmapText(0, 0, FONT_KEY, "", FONT_PX).setOrigin(0.5, 1).setDepth(depth);
+    this.text = scene.add
+      .bitmapText(0, 0, FONT_KEY, "", FONT_PX)
+      .setOrigin(0.5, 1)
+      .setDepth(depth);
   }
 
   /** 칭호 바꾸기 (같으면 그대로). 12/5 동~신화는 v2 칭호 판, 셀렉트숍·매니저는 예전 모양 */
   set(t: TitleDef): void {
+    // 12/7 평생 소각 칭호: 불타는 판 (lib/burnTitle)
+    const bn = burnOf(t.id);
+    if (bn) {
+      this.setBurn(bn.tier);
+      return;
+    }
     // 12/5 심해 깊이 1위 「지난주 심해 ○○m」: 이름의 기록을 아직 모르면 한 번 읽고 다시 그린다 (정의 이름이 그 자리에서 바뀐다)
     this.shownId = t.id;
     // 12/6 칭호 모습 (lib/titleLook — 옛 칭호 색·날개 복원 · 주간 1위 화려하게)
     if (t.id === DEPTH_TITLE_ID)
-      void ensureDepthTitleName().then(() => this.shownId === t.id && this.text.active && this.applyV2(t.name, t.grade as PlateGrade, titleFrame(t), titleDexMark(t), titleRare(t), titleLook(t)));
+      void ensureDepthTitleName().then(
+        () =>
+          this.shownId === t.id &&
+          this.text.active &&
+          this.applyV2(
+            t.name,
+            t.grade as PlateGrade,
+            titleFrame(t),
+            titleDexMark(t),
+            titleRare(t),
+            titleLook(t),
+          ),
+      );
     const style = TITLE_STYLE[t.id];
     if (style || t.grade === "manager") {
       this.apply(`「${t.name}」`, style ?? t.grade);
       return;
     }
-    this.applyV2(t.name, t.grade, titleFrame(t), titleDexMark(t), titleRare(t), titleLook(t));
+    this.applyV2(
+      t.name,
+      t.grade,
+      titleFrame(t),
+      titleDexMark(t),
+      titleRare(t),
+      titleLook(t),
+    );
+  }
+
+  /**
+   * 12/7 평생 소각 칭호: 불타는 판 (lib/burnTitle — set()이 소각 칭호면 부른다).
+   * 판·불·글자는 한 텍스처로 굽고 차례 장만 바꿔 보인다 (v2 판과 같은 자리 잡기 — 화면 1px = 텍스처 1px, snapPlate)
+   */
+  private setBurn(tier: number): void {
+    const d = burnDef(tier);
+    if (!d) return;
+    this.shownId = d.id;
+    const halo = burnSpec(d.tier).halo;
+    const look: TitleLook = {
+      plate: "mythic",
+      text: "mythic",
+      flow: false,
+      crestTint: false,
+      wings: false,
+      fx: { halo, sparks: "none", nSparks: 0, sparkTints: [] },
+      fxUp: 0,
+      fxDown: 0,
+      now: false,
+    };
+    this.applyV2(d.name, "mythic", "hunt", false, null, look, d.tier);
   }
 
   /** 12/5 v2 칭호 판 (글자 + 판 텍스처 + 전설·신화 빛무리·반짝이) */
-  private applyV2(label: string, grade: PlateGrade, frame: TitleFrame, dex: boolean, rare: TitleRare | null, look: TitleLook): void {
+  private applyV2(
+    label: string,
+    grade: PlateGrade,
+    frame: TitleFrame,
+    dex: boolean,
+    rare: TitleRare | null,
+    look: TitleLook,
+    burn?: BurnTier,
+  ): void {
     const v = this.v2;
-    if (v && label === this.text.text && v.grade === grade && v.frame === frame && v.dex === dex && v.rare === rare && v.look.plate === look.plate && v.look.text === look.text && v.look.flow === look.flow && v.look.crestTint === look.crestTint && v.look.wings === look.wings) return;
+    if (
+      v &&
+      v.burn === burn &&
+      label === this.text.text &&
+      v.grade === grade &&
+      v.frame === frame &&
+      v.dex === dex &&
+      v.rare === rare &&
+      v.look.plate === look.plate &&
+      v.look.text === look.text &&
+      v.look.flow === look.flow &&
+      v.look.crestTint === look.crestTint &&
+      v.look.wings === look.wings
+    )
+      return;
     // 예전 모양 장식은 치운다
     this.orn?.destroy();
     this.orn = null;
@@ -183,7 +386,17 @@ export class TitleView {
     const ink = this.atlas.measure(label);
     // 판 가운데 줄 = 이 글자들 잉크 위·아래 줄의 가운데 (시안 (i0 + i1) // 2 — 글자 칸 윗변 기준)
     const [i0, i1] = this.atlas.inkSpan(label);
-    this.v2 = { frame, grade, dex, rare, ink, box: plateBox(frame, ink, dex, rare), mid: Math.floor((i0 + i1) / 2), look };
+    this.v2 = {
+      frame,
+      grade,
+      dex,
+      rare,
+      ink,
+      box: burn ? burnBox(burn, ink) : plateBox(frame, ink, dex, rare),
+      mid: Math.floor((i0 + i1) / 2),
+      look,
+      burn,
+    };
     if (this.text.text.length) {
       const [tl, tr, bl, br] = toneTints(look.text, 1, 0, true)[0];
       this.text.setCharacterTint(0, -1, false, tl, tr, bl, br);
@@ -193,19 +406,37 @@ export class TitleView {
     const nSparks = fx.nSparks;
     while (this.sparks.length > nSparks) this.sparks.pop()!.destroy();
     while (this.sparks.length < nSparks)
-      this.sparks.push(this.scene.add.image(0, 0, TEX.spark).setBlendMode(Phaser.BlendModes.ADD).setDepth(this.depth + 0.01).setVisible(false));
+      this.sparks.push(
+        this.scene.add
+          .image(0, 0, TEX.spark)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(this.depth + 0.01)
+          .setVisible(false),
+      );
     this.sparks.forEach((sp, i) => {
       if (sp.texture.key !== TEX.spark) sp.setTexture(TEX.spark);
-      sp.setTint(fx.sparkTints[i % Math.max(1, fx.sparkTints.length)] ?? 0xffffff);
+      sp.setTint(
+        fx.sparkTints[i % Math.max(1, fx.sparkTints.length)] ?? 0xffffff,
+      );
     });
     const wantHalo = fx.halo !== 0;
-    if (wantHalo && !this.halo) this.halo = this.scene.add.image(0, 0, TEX.glow).setBlendMode(Phaser.BlendModes.ADD).setDepth(this.depth - 0.02).setVisible(false);
+    if (wantHalo && !this.halo)
+      this.halo = this.scene.add
+        .image(0, 0, TEX.glow)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(this.depth - 0.02)
+        .setVisible(false);
     if (!wantHalo && this.halo) {
       this.halo.destroy();
       this.halo = null;
     }
     this.halo?.setTint(fx.halo);
-    this.plate ??= snapPlate(this.scene.add.image(0, 0, "__WHITE").setDepth(this.depth - 0.01).setVisible(false));
+    this.plate ??= snapPlate(
+      this.scene.add
+        .image(0, 0, "__WHITE")
+        .setDepth(this.depth - 0.01)
+        .setVisible(false),
+    );
   }
 
   /** 빌린 판 텍스처를 모두 돌려준다 */
@@ -224,8 +455,6 @@ export class TitleView {
     this.plate = null;
   }
 
-
-
   private apply(label: string, grade: ViewGrade): void {
     if (label === this.text.text && grade === this.grade && !this.v2) return;
     this.clearV2();
@@ -239,7 +468,10 @@ export class TitleView {
     const nSparks =
       grade === "silver"
         ? 1
-        : grade === "gold" || grade === "staff" || grade === "manager" || grade === "runway"
+        : grade === "gold" ||
+            grade === "staff" ||
+            grade === "manager" ||
+            grade === "runway"
           ? 2
           : grade === "legend"
             ? 3
@@ -256,7 +488,13 @@ export class TitleView {
                       : 0;
     while (this.sparks.length > nSparks) this.sparks.pop()!.destroy();
     while (this.sparks.length < nSparks)
-      this.sparks.push(this.scene.add.image(0, 0, TEX.spark).setBlendMode(Phaser.BlendModes.ADD).setDepth(this.depth + 0.01).setVisible(false));
+      this.sparks.push(
+        this.scene.add
+          .image(0, 0, TEX.spark)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(this.depth + 0.01)
+          .setVisible(false),
+      );
     // 운영자 반짝이는 금·보라 번갈아 (다른 등급은 흰빛)
     // 신화 금가루는 진한 금·밝은 금 번갈아
     // 매니저 반짝이는 민트·크림 번갈아
@@ -276,13 +514,24 @@ export class TitleView {
                   : grade === "yacht"
                     ? sp.setTint(i % 2 ? 0xffffff : 0xffe08a)
                     : grade === "vip"
-                      ? sp.setTint(i < 4 ? 0xe8f6ff : i < 6 ? 0xfff0b0 : 0xffffff)
+                      ? sp.setTint(
+                          i < 4 ? 0xe8f6ff : i < 6 ? 0xfff0b0 : 0xffffff,
+                        )
                       : sp.clearTint(),
     );
     // 레드카펫 마키 둘째 반짝이는 플래시 빛무리 (spark 대신 glow 그림)
-    if (grade === "runway" && this.sparks[1]) this.sparks[1].setTexture(TEX.glow);
-    else for (const sp of this.sparks) if (sp.texture.key !== TEX.spark) sp.setTexture(TEX.spark);
-    const wantOrn = grade === "gold" || grade === "legend" || grade === "staff" || grade === "mythic" || grade === "manager" || isSelectStyle(grade);
+    if (grade === "runway" && this.sparks[1])
+      this.sparks[1].setTexture(TEX.glow);
+    else
+      for (const sp of this.sparks)
+        if (sp.texture.key !== TEX.spark) sp.setTexture(TEX.spark);
+    const wantOrn =
+      grade === "gold" ||
+      grade === "legend" ||
+      grade === "staff" ||
+      grade === "mythic" ||
+      grade === "manager" ||
+      isSelectStyle(grade);
     if (wantOrn && !this.orn) {
       this.orn = new BakedShape(this.scene, this.depth - 0.01);
       this.ornGrade = null;
@@ -292,8 +541,18 @@ export class TitleView {
       this.orn = null;
     }
     if (!PHASES[grade]) this.clearBulbs();
-    const wantHalo = grade === "legend" || grade === "staff" || grade === "mythic" || grade === "manager" || isSelectStyle(grade);
-    if (wantHalo && !this.halo) this.halo = this.scene.add.image(0, 0, TEX.glow).setBlendMode(Phaser.BlendModes.ADD).setDepth(this.depth - 0.02).setVisible(false);
+    const wantHalo =
+      grade === "legend" ||
+      grade === "staff" ||
+      grade === "mythic" ||
+      grade === "manager" ||
+      isSelectStyle(grade);
+    if (wantHalo && !this.halo)
+      this.halo = this.scene.add
+        .image(0, 0, TEX.glow)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(this.depth - 0.02)
+        .setVisible(false);
     if (!wantHalo && this.halo) {
       this.halo.destroy();
       this.halo = null;
@@ -350,7 +609,10 @@ export class TitleView {
   private inkPx(): number {
     const pad = this.atlas.inkPad;
     const sy = this.text.scaleY || 1;
-    return Math.max(1, Math.round(this.text.height / sy) - pad.top - pad.bottom);
+    return Math.max(
+      1,
+      Math.round(this.text.height / sy) - pad.top - pad.bottom,
+    );
   }
 
   /** 12/5 글자 잉크 아래 끝에서 판 아래 끝까지 (화면 px — 갈래마다 다르다: 흙더미·고드름·책갈피 …). 예전 모양은 padY */
@@ -359,26 +621,59 @@ export class TitleView {
     if (!v) return this.padY;
     // 판 아래 끝(외곽선 줄 포함) − 잉크 아래 끝 (AvatarView가 보는 잉크 아래 끝 = 글자 칸 아래 − inkPad.bottom)
     const hp = this.inkPx() + this.atlas.inkPad.top + this.atlas.inkPad.bottom;
-    return Math.max(0, this.cellOff + v.mid + v.box.y1 + 1 - (hp - this.atlas.inkPad.bottom)) + v.look.fxDown;
+    return (
+      Math.max(
+        0,
+        this.cellOff + v.mid + v.box.y1 + 1 - (hp - this.atlas.inkPad.bottom),
+      ) + v.look.fxDown
+    );
   }
 
   /** 12/5 글자 잉크 위 끝에서 판 맨 위(지붕·김·희귀 휘장 포함)까지 (화면 px). 예전 모양은 padY */
   get padAbove(): number {
     const v = this.v2;
     // 잉크 위 끝(AvatarView가 보는 글자 칸 위 + inkPad.top) − 판 맨 위
-    return v ? Math.max(0, this.atlas.inkPad.top - (this.cellOff + v.mid + v.box.top)) + v.look.fxUp : this.padY;
+    return v
+      ? Math.max(
+          0,
+          this.atlas.inkPad.top - (this.cellOff + v.mid + v.box.top),
+        ) + v.look.fxUp
+      : this.padY;
   }
 
   /** 겹침 풀기용 폭 (월드) */
   spanWidth(sc: number): number {
     const v = this.v2;
     // 12/6 주간 1위·옛 전설 판은 양옆 날개만큼 넓다
-    return v ? Math.max(this.text.width, (v.box.x1 - v.box.x0 + 1 + (v.look.plate === "race" ? 2 * RACE_WING_W + 4 : v.look.wings ? 2 * LEGEND_WING_W + 4 : 0)) * sc) : this.text.width + 8 * sc;
+    return v
+      ? Math.max(
+          this.text.width,
+          (v.box.x1 -
+            v.box.x0 +
+            1 +
+            (v.look.plate === "race"
+              ? 2 * RACE_WING_W + 4
+              : v.look.wings
+                ? 2 * LEGEND_WING_W + 4
+                : 0)) *
+            sc,
+        )
+      : this.text.width + 8 * sc;
   }
 
   /** 글자 위아래로 장식이 차지하는 높이 (화면 px): 금 등급 테두리판 줄 — 이름표·배지와의 간격에 더한다 */
   get padY(): number {
-    return this.grade === "gold" ? 3 : this.grade === "runway" ? 6 : this.grade === "powder" || this.grade === "lounge" ? 7 : this.grade === "yacht" ? 8 : this.grade === "vip" ? 10 : 0;
+    return this.grade === "gold"
+      ? 3
+      : this.grade === "runway"
+        ? 6
+        : this.grade === "powder" || this.grade === "lounge"
+          ? 7
+          : this.grade === "yacht"
+            ? 8
+            : this.grade === "vip"
+              ? 10
+              : 0;
   }
 
   /** 움직이는 조각의 depth (VIP 햇살은 판 뒤, 나머지는 판 위) */
@@ -387,7 +682,14 @@ export class TitleView {
   }
 
   /** 글자 아래 가운데를 (x, bottom)에 놓고 장식을 맞춘다 (보이는 아바타만 매 프레임) */
-  place(x: number, bottom: number, sc: number, vis: boolean, alpha: number, now: number): void {
+  place(
+    x: number,
+    bottom: number,
+    sc: number,
+    vis: boolean,
+    alpha: number,
+    now: number,
+  ): void {
     const t = this.text;
     // 12/5 v2 판: 글자 자리를 화면 정수 픽셀에 맞춘다. 폰 줌 3.5에서는 자리가 화면 x.5 px에 떨어져 글자(꼭짓점 반올림)와 판(같은 반올림)이
     //  부동소수 오차로 서로 다른 쪽으로 반올림돼 글자가 판보다 1px 위·아래로 어긋났다 (새싹 그림과 같은 방법 — AvatarView placeSprout)
@@ -426,8 +728,15 @@ export class TitleView {
       if (step !== this.step) {
         this.step = step;
         const n = t.text.length;
-        const e = fillEdgeColors(this.edges, LEGEND_BAND, n, this.reduced ? 0 : now / RAINBOW_MS, 0.7);
-        for (let i = 0; i < n; i++) t.setCharacterTint(i, 1, false, e[i], e[i + 1], e[i], e[i + 1]);
+        const e = fillEdgeColors(
+          this.edges,
+          LEGEND_BAND,
+          n,
+          this.reduced ? 0 : now / RAINBOW_MS,
+          0.7,
+        );
+        for (let i = 0; i < n; i++)
+          t.setCharacterTint(i, 1, false, e[i], e[i + 1], e[i], e[i + 1]);
       }
     }
     // 운영자: 금속빛 글자에 흰 반짝임이 왼쪽에서 오른쪽으로 지나간다 (움직임 줄이기면 반짝임 없이)
@@ -436,15 +745,26 @@ export class TitleView {
       if (step !== this.step) {
         this.step = step;
         const n = t.text.length;
-        const g = this.reduced ? -99 : ((now % STAFF_GLINT_MS) / STAFF_GLINT_MS) * (n + 6) - 3;
+        const g = this.reduced
+          ? -99
+          : ((now % STAFF_GLINT_MS) / STAFF_GLINT_MS) * (n + 6) - 3;
         for (let i = 0; i < n; i++) {
           if (i === 0 || i === n - 1) {
-            t.setCharacterTint(i, 1, false, STAFF_BRACKET, STAFF_BRACKET, STAFF_BRACKET, STAFF_BRACKET);
+            t.setCharacterTint(
+              i,
+              1,
+              false,
+              STAFF_BRACKET,
+              STAFF_BRACKET,
+              STAFF_BRACKET,
+              STAFF_BRACKET,
+            );
             continue;
           }
           const d = Math.abs(i - g);
           const top = d < 0.8 ? STAFF_GLINT_TOP : STAFF_TOP;
-          const bot = d < 0.8 ? STAFF_GLINT_BOT : d < 1.6 ? 0xffd27a : STAFF_BOT;
+          const bot =
+            d < 0.8 ? STAFF_GLINT_BOT : d < 1.6 ? 0xffd27a : STAFF_BOT;
           t.setCharacterTint(i, 1, false, top, top, bot, bot);
         }
       }
@@ -456,10 +776,20 @@ export class TitleView {
       if (step !== this.step) {
         this.step = step;
         const n = t.text.length;
-        const g = this.reduced ? -99 : ((now % MGR_GLINT_MS) / MGR_GLINT_MS) * (n + 6) - 3;
+        const g = this.reduced
+          ? -99
+          : ((now % MGR_GLINT_MS) / MGR_GLINT_MS) * (n + 6) - 3;
         for (let i = 0; i < n; i++) {
           if (i === 0 || i === n - 1) {
-            t.setCharacterTint(i, 1, false, MGR_BRACKET, MGR_BRACKET, MGR_BRACKET, MGR_BRACKET);
+            t.setCharacterTint(
+              i,
+              1,
+              false,
+              MGR_BRACKET,
+              MGR_BRACKET,
+              MGR_BRACKET,
+              MGR_BRACKET,
+            );
             continue;
           }
           const d = Math.abs(i - g);
@@ -476,10 +806,20 @@ export class TitleView {
       if (step !== this.step) {
         this.step = step;
         const n = t.text.length;
-        const band = this.reduced ? -99 : ((now % MYTHIC_FLOW_MS) / MYTHIC_FLOW_MS) * (n + 8) - 4;
+        const band = this.reduced
+          ? -99
+          : ((now % MYTHIC_FLOW_MS) / MYTHIC_FLOW_MS) * (n + 8) - 4;
         for (let i = 0; i < n; i++) {
           if (i === 0 || i === n - 1) {
-            t.setCharacterTint(i, 1, false, MYTHIC_BRACKET, MYTHIC_BRACKET, MYTHIC_BRACKET, MYTHIC_BRACKET);
+            t.setCharacterTint(
+              i,
+              1,
+              false,
+              MYTHIC_BRACKET,
+              MYTHIC_BRACKET,
+              MYTHIC_BRACKET,
+              MYTHIC_BRACKET,
+            );
             continue;
           }
           const d = Math.abs(i - band);
@@ -500,12 +840,22 @@ export class TitleView {
         const g = this.reduced ? -99 : ((now % c.ms) / c.ms) * (n + 8) - 4;
         for (let i = 0; i < n; i++) {
           if (i === 0 || i === n - 1) {
-            t.setCharacterTint(i, 1, false, c.bracket, c.bracket, c.bracket, c.bracket);
+            t.setCharacterTint(
+              i,
+              1,
+              false,
+              c.bracket,
+              c.bracket,
+              c.bracket,
+              c.bracket,
+            );
             continue;
           }
           const d = Math.abs(i - g);
-          const top = d < 1.2 ? c.hiTop : d < 2.4 ? mixRgb(c.hiTop, c.top, 0.5) : c.top;
-          const bot = d < 1.2 ? c.hiBot : d < 2.4 ? mixRgb(c.hiBot, c.bot, 0.5) : c.bot;
+          const top =
+            d < 1.2 ? c.hiTop : d < 2.4 ? mixRgb(c.hiTop, c.top, 0.5) : c.top;
+          const bot =
+            d < 1.2 ? c.hiBot : d < 2.4 ? mixRgb(c.hiBot, c.bot, 0.5) : c.bot;
           t.setCharacterTint(i, 1, false, top, top, bot, bot);
         }
       }
@@ -521,7 +871,11 @@ export class TitleView {
           this.ornW = wp;
           this.ornH = hp;
           this.ornGrade = grade;
-          this.orn.show(`to|${grade}|${wp}|${hp}`, ornamentBounds(wp, hp, wideOrn(grade)), (g) => drawOrnaments(g, grade, wp, hp, 1));
+          this.orn.show(
+            `to|${grade}|${wp}|${hp}`,
+            ornamentBounds(wp, hp, wideOrn(grade)),
+            (g) => drawOrnaments(g, grade, wp, hp, 1),
+          );
         }
         this.orn.place(x, midY, sc, alpha);
       }
@@ -541,7 +895,11 @@ export class TitleView {
         this.bulbKey = key;
         for (let p = 0; p < np; p++) {
           const b = new BakedShape(this.scene, this.depth + this.phaseDepth());
-          b.show(`to|${grade}Phase|${wp}|${hp}|${p}`, ornamentBounds(wp, hp, wideOrn(grade)), (g) => drawPhase(g, grade, wp, hp, p));
+          b.show(
+            `to|${grade}Phase|${wp}|${hp}|${p}`,
+            ornamentBounds(wp, hp, wideOrn(grade)),
+            (g) => drawPhase(g, grade, wp, hp, p),
+          );
           this.bulbs.push(b);
         }
       }
@@ -559,8 +917,42 @@ export class TitleView {
       const sel = isSelectStyle(this.grade);
       this.halo
         .setPosition(x, midY)
-        .setDisplaySize(w + (staff ? 30 : mythic ? 34 : this.grade === "vip" ? 64 : sel ? 46 : 40) * sc, inkH + (staff ? 14 : mythic ? 16 : this.grade === "vip" ? 34 : sel ? 24 : 18) * sc)
-        .setAlpha(alpha * (staff ? 0.22 + 0.2 * breathe : mythic ? 0.24 + 0.18 * breathe : this.grade === "vip" ? 0.3 + 0.16 * breathe : sel ? 0.2 + 0.14 * breathe : 0.18 + 0.16 * breathe))
+        .setDisplaySize(
+          w +
+            (staff
+              ? 30
+              : mythic
+                ? 34
+                : this.grade === "vip"
+                  ? 64
+                  : sel
+                    ? 46
+                    : 40) *
+              sc,
+          inkH +
+            (staff
+              ? 14
+              : mythic
+                ? 16
+                : this.grade === "vip"
+                  ? 34
+                  : sel
+                    ? 24
+                    : 18) *
+              sc,
+        )
+        .setAlpha(
+          alpha *
+            (staff
+              ? 0.22 + 0.2 * breathe
+              : mythic
+                ? 0.24 + 0.18 * breathe
+                : this.grade === "vip"
+                  ? 0.3 + 0.16 * breathe
+                  : sel
+                    ? 0.2 + 0.14 * breathe
+                    : 0.18 + 0.16 * breathe),
+        )
         .setVisible(vis);
     }
 
@@ -588,15 +980,28 @@ export class TitleView {
         px = x + cxs * (hw + 3 * sc);
         py = midY + cys * (hh + 3 * sc);
         a = k < 1 ? 1 - k * 0.7 : 0;
-        if (i === 0) s.setPosition(Math.round(px), Math.round(py)).setScale(sc * (1.1 + 0.5 * a)).setAlpha(alpha * a).setVisible(a > 0);
-        else s.setPosition(Math.round(px), Math.round(py)).setDisplaySize(16 * sc, 16 * sc).setAlpha(alpha * a * 0.6).setVisible(a > 0);
+        if (i === 0)
+          s.setPosition(Math.round(px), Math.round(py))
+            .setScale(sc * (1.1 + 0.5 * a))
+            .setAlpha(alpha * a)
+            .setVisible(a > 0);
+        else
+          s.setPosition(Math.round(px), Math.round(py))
+            .setDisplaySize(16 * sc, 16 * sc)
+            .setAlpha(alpha * a * 0.6)
+            .setVisible(a > 0);
         continue;
       }
       if (this.grade === "powder") {
         // 눈 덮인 얼음판: 판 둘레로 눈 여섯이 천천히 흩날려 내려온다
         const n = this.sparks.length;
-        const u = this.reduced ? (i + 0.5) / n : (now / POWDER_SNOW_MS + i / n) % 1;
-        px = x + (((i * 0.37) % 1) - 0.5) * (w + 40 * sc) + (this.reduced ? 0 : Math.sin(now / 500 + i) * 3 * sc);
+        const u = this.reduced
+          ? (i + 0.5) / n
+          : (now / POWDER_SNOW_MS + i / n) % 1;
+        px =
+          x +
+          (((i * 0.37) % 1) - 0.5) * (w + 40 * sc) +
+          (this.reduced ? 0 : Math.sin(now / 500 + i) * 3 * sc);
         py = midY - 16 * sc + u * 34 * sc;
         a = this.reduced ? 0.6 : Math.sin(u * Math.PI);
         s.setPosition(Math.round(px), Math.round(py))
@@ -608,8 +1013,13 @@ export class TitleView {
       if (this.grade === "lounge") {
         // VIP 라운지: 판 양끝 금 받침에서 샴페인 기포가 보글보글 올라간다 (양쪽 둘씩)
         const side = i < 2 ? -1 : 1;
-        const u = this.reduced ? 0.4 + (i % 2) * 0.3 : (now / 1400 + (i % 2) / 2 + (side > 0 ? 0.25 : 0)) % 1;
-        px = x + side * (w / 2 + 14 * sc) + (this.reduced ? 0 : Math.sin(now / 300 + i * 2) * 1.3 * sc);
+        const u = this.reduced
+          ? 0.4 + (i % 2) * 0.3
+          : (now / 1400 + (i % 2) / 2 + (side > 0 ? 0.25 : 0)) % 1;
+        px =
+          x +
+          side * (w / 2 + 14 * sc) +
+          (this.reduced ? 0 : Math.sin(now / 300 + i * 2) * 1.3 * sc);
         py = midY + (6 - u * 16) * sc;
         a = this.reduced ? 0.7 : Math.sin(u * Math.PI);
         s.setPosition(Math.round(px), Math.round(py))
@@ -624,7 +1034,8 @@ export class TitleView {
         const t0 = this.reduced ? i * 600 : now + i * 600;
         const k = (t0 % cyc) / cyc;
         const n = Math.floor(t0 / cyc);
-        px = x + ((((i * 0.41 + n * 0.37) % 1) + 1) % 1 - 0.5) * (w + 14 * sc);
+        px =
+          x + (((((i * 0.41 + n * 0.37) % 1) + 1) % 1) - 0.5) * (w + 14 * sc);
         py = midY + inkH / 2 + 9 * sc;
         a = this.reduced ? 0.6 : Math.sin(k * Math.PI);
         s.setPosition(Math.round(px), Math.round(py))
@@ -638,7 +1049,11 @@ export class TitleView {
         const hw = w / 2 + 9 * sc;
         const hh = inkH / 2 + 6 * sc;
         if (i < 4) {
-          const k = this.reduced ? (i === 0 ? 0.3 : 1) : ((now + i * 500) % 2000) / 500;
+          const k = this.reduced
+            ? i === 0
+              ? 0.3
+              : 1
+            : ((now + i * 500) % 2000) / 500;
           const cx = i === 0 || i === 3 ? -1 : 1;
           const cy = i < 2 ? -1 : 1;
           px = x + cx * (hw + 3 * sc);
@@ -674,7 +1089,12 @@ export class TitleView {
         const u = t0 - Math.floor(t0);
         const cyc = Math.floor(t0);
         const rx = (((i * 0.37 + cyc * 0.61) % 1) + 1) % 1;
-        px = x - w / 2 - 4 * sc + rx * (w + 8 * sc) + Math.sin(now / 520 + i) * 2 * sc;
+        px =
+          x -
+          w / 2 -
+          4 * sc +
+          rx * (w + 8 * sc) +
+          Math.sin(now / 520 + i) * 2 * sc;
         py = bottom - h - 2 * sc + u * (h + 8 * sc);
         a = this.reduced ? 0.6 : Math.sin(u * Math.PI) * 0.9;
         s.setPosition(Math.round(px), Math.round(py))
@@ -690,8 +1110,19 @@ export class TitleView {
         a = this.reduced ? 0.7 : u < 0.3 ? Math.sin((u / 0.3) * Math.PI) : 0;
       } else {
         // 둘레를 천천히 돈다 (타원)
-        const ang = (this.reduced ? 0 : now / 1400) + (i * Math.PI * 2) / this.sparks.length;
-        px = x + Math.cos(ang) * (w / 2 + (this.grade === "staff" ? 12 : this.grade === "manager" ? 15 : 6) * sc);
+        const ang =
+          (this.reduced ? 0 : now / 1400) +
+          (i * Math.PI * 2) / this.sparks.length;
+        px =
+          x +
+          Math.cos(ang) *
+            (w / 2 +
+              (this.grade === "staff"
+                ? 12
+                : this.grade === "manager"
+                  ? 15
+                  : 6) *
+                sc);
         py = midY + Math.sin(ang) * (h / 2 + 1 * sc);
         a = this.reduced ? 0.8 : 0.55 + 0.45 * Math.sin(now / 260 + i * 2);
       }
@@ -703,7 +1134,14 @@ export class TitleView {
   }
 
   /** 12/5 v2 판 자리 잡기 (원점 = 글자 잉크 가운데) */
-  private placeV2(x: number, midY: number, sc: number, vis: boolean, alpha: number, now: number): void {
+  private placeV2(
+    x: number,
+    midY: number,
+    sc: number,
+    vis: boolean,
+    alpha: number,
+    now: number,
+  ): void {
     const v = this.v2!;
     const t = this.text;
     const still = this.reduced;
@@ -713,41 +1151,91 @@ export class TitleView {
     if (img) {
       if (vis) {
         const look = v.look;
-        const motion = toneMotion(look.text);
+        const burn = v.burn;
+        const motion = burn ? burnMotion(burn) : toneMotion(look.text);
         const phases = still ? 1 : motion.phases;
-        const p = phases > 1 ? Math.floor(now / (motion.ms / phases)) % phases : 0;
+        const p =
+          phases > 1 ? Math.floor(now / (motion.ms / phases)) % phases : 0;
         // 12/5 글자도 판과 한 텍스처로 굽는다 (같은 칭호 이름·모양·등급이면 아바타끼리 같이 쓴다)
         const label = this.text.text;
-        const lk = look.now ? "" : `|${look.text}|${look.flow ? 1 : 0}|${look.crestTint ? 1 : 0}|${look.wings ? 1 : 0}`;
-        const k = `${plateKey({ ...v, grade: look.plate }, still && phases === 1 && motion.phases > 1 ? -1 : p)}${lk}|${label}`;
-        let e = this.plateKeys.get(k);
-        if (!e) {
-          // 같은 판을 다른 아바타가 이미 구웠으면 빌리고, 처음이면 지금 굽는다
-          const isStill = still || motion.phases === 1;
-          const tp = (motion.ms * Math.max(0, p)) / Math.max(1, motion.phases);
-          const pr = { frame: v.frame, grade: look.plate, flow: look.flow, crestTint: look.crestTint, wings: look.wings, ink: v.ink, dex: v.dex, rare: v.rare, t: tp, still: isStill };
-          const atlas = this.atlas;
-          e = acquireBakedPixels(this.scene, k, () => {
-            const d = drawPlate({ ...pr, pad: 2 });
-            // 글자 색: 전설 빛줄기는 판 빛줄기와 같은 한 바퀴(2.8초), 신화 무지개는 판 흐름 한 바퀴(2.4초)에 맞춰 한 바퀴
-            const n = label.length;
-            const tt = look.now && v.grade === "mythic" ? (tp * MYTHIC_TEXT_MS) / PLATE_MYTHIC_MS : tp;
-            drawTextLayer(d.canvas, atlas.glyphMasks(label), toneTints(look.text, n, tt, isStill));
-            return { w: d.canvas.w, h: d.canvas.h, ox: d.canvas.ox, oy: d.canvas.oy, data: d.canvas.bytes() };
-          });
-          this.plateKeys.set(k, e);
+        if (burn) {
+          // 12/7 소각 칭호 시안: 불타는 판 차례 장 (처음 보일 때 굽고 같은 칭호끼리 같이 쓴다)
+          const k = `${burnKey(burn, v.ink, p)}|${label}`;
+          let e = this.plateKeys.get(k);
+          if (!e) {
+            const atlas = this.atlas;
+            e = acquireBakedPixels(this.scene, k, () => {
+              const d = drawBurnPlate({
+                tier: burn,
+                ink: v.ink,
+                u: p / motion.phases,
+                still,
+              });
+              drawTextLayer(
+                d.canvas,
+                atlas.glyphMasks(label),
+                burnTints(burn, label.length, p / motion.phases, still),
+              );
+              return {
+                w: d.canvas.w,
+                h: d.canvas.h,
+                ox: d.canvas.ox,
+                oy: d.canvas.oy,
+                data: d.canvas.bytes(),
+              };
+            });
+            this.plateKeys.set(k, e);
+          }
+          this.showPlate(img, k, e, x, midY, sc, alpha);
+        } else {
+          const lk = look.now
+            ? ""
+            : `|${look.text}|${look.flow ? 1 : 0}|${look.crestTint ? 1 : 0}|${look.wings ? 1 : 0}`;
+          const k = `${plateKey({ ...v, grade: look.plate }, still && phases === 1 && motion.phases > 1 ? -1 : p)}${lk}|${label}`;
+          let e = this.plateKeys.get(k);
+          if (!e) {
+            // 같은 판을 다른 아바타가 이미 구웠으면 빌리고, 처음이면 지금 굽는다
+            const isStill = still || motion.phases === 1;
+            const tp =
+              (motion.ms * Math.max(0, p)) / Math.max(1, motion.phases);
+            const pr = {
+              frame: v.frame,
+              grade: look.plate,
+              flow: look.flow,
+              crestTint: look.crestTint,
+              wings: look.wings,
+              ink: v.ink,
+              dex: v.dex,
+              rare: v.rare,
+              t: tp,
+              still: isStill,
+            };
+            const atlas = this.atlas;
+            e = acquireBakedPixels(this.scene, k, () => {
+              const d = drawPlate({ ...pr, pad: 2 });
+              // 글자 색: 전설 빛줄기는 판 빛줄기와 같은 한 바퀴(2.8초), 신화 무지개는 판 흐름 한 바퀴(2.4초)에 맞춰 한 바퀴
+              const n = label.length;
+              const tt =
+                look.now && v.grade === "mythic"
+                  ? (tp * MYTHIC_TEXT_MS) / PLATE_MYTHIC_MS
+                  : tp;
+              drawTextLayer(
+                d.canvas,
+                atlas.glyphMasks(label),
+                toneTints(look.text, n, tt, isStill),
+              );
+              return {
+                w: d.canvas.w,
+                h: d.canvas.h,
+                ox: d.canvas.ox,
+                oy: d.canvas.oy,
+                data: d.canvas.bytes(),
+              };
+            });
+            this.plateKeys.set(k, e);
+          }
+          this.showPlate(img, k, e, x, midY, sc, alpha);
         }
-        if (this.plateShown !== k) {
-          this.plateShown = k;
-          img.setTexture(e.key);
-        }
-        if (img.scaleX !== sc) img.setScale(sc);
-        // 12/5 글자와 같은 픽셀에: Phaser는 Image 자리를 월드 좌표에서 먼저 내림(Math.floor)하고 BitmapText는 화면 꼭짓점만 반올림한다 →
-        //  판을 소수 월드 자리에 두면 줌 3~3.5에서 판이 글자보다 1~3 화면 px 위로 밀려 글자가 판 아랫테에 걸쳤다.
-        //  자리는 정수 월드로 두고 남는 소수만큼을 기준점(display origin)으로 옮겨 글자와 똑같이 화면에서만 반올림되게
-        const fx = Math.floor(x);
-        const fy = Math.floor(midY);
-        img.setPosition(fx, fy).setDisplayOrigin(e.ox - (x - fx) / sc, e.oy - (midY - fy) / sc).setAlpha(alpha);
       }
       if (img.visible !== vis) img.setVisible(vis);
     }
@@ -760,8 +1248,11 @@ export class TitleView {
       const hy = Math.min(lk.fxUp, lk.fxDown);
       this.halo
         .setPosition(x, midY + ((b.top + b.y1) / 2) * sc)
-        .setDisplaySize((b.x1 - b.x0 + (race ? 64 : 24)) * sc, (b.y1 - b.top + 2 * hy) * sc)
-        .setAlpha(alpha * (race ? 0.5 : 0.2) * breathe)
+        .setDisplaySize(
+          (b.x1 - b.x0 + (race ? 64 : 24)) * sc,
+          (b.y1 - b.top + 2 * hy) * sc,
+        )
+        .setAlpha(alpha * (race ? 0.5 : v.burn ? (v.burn >= 4 ? 0.55 : 0.35) : 0.2) * breathe)
         .setVisible(vis);
     }
     for (let i = 0; i < this.sparks.length; i++) {
@@ -778,17 +1269,54 @@ export class TitleView {
     }
   }
 
+  /** 구운 판 한 장을 보인다 (글자 잉크 가운데 = (x, midY)) */
+  private showPlate(
+    img: Phaser.GameObjects.Image,
+    k: string,
+    e: { key: string; ox: number; oy: number },
+    x: number,
+    midY: number,
+    sc: number,
+    alpha: number,
+  ): void {
+    if (this.plateShown !== k) {
+      this.plateShown = k;
+      img.setTexture(e.key);
+    }
+    if (img.scaleX !== sc) img.setScale(sc);
+    // 12/5 글자와 같은 픽셀에: Phaser는 Image 자리를 월드 좌표에서 먼저 내림(Math.floor)하고 BitmapText는 화면 꼭짓점만 반올림한다 →
+    //  판을 소수 월드 자리에 두면 줌 3~3.5에서 판이 글자보다 1~3 화면 px 위로 밀려 글자가 판 아랫테에 걸쳤다.
+    //  자리는 정수 월드로 두고 남는 소수만큼을 기준점(display origin)으로 옮겨 글자와 똑같이 화면에서만 반올림되게
+    const fx = Math.floor(x);
+    const fy = Math.floor(midY);
+    img
+      .setPosition(fx, fy)
+      .setDisplayOrigin(e.ox - (x - fx) / sc, e.oy - (midY - fy) / sc)
+      .setAlpha(alpha);
+  }
+
   /**
    * 12/6 반짝이 하나의 자리 (판 원점 기준 화면 px) · 세기 · 크기. 모두 판 둘레(box, 희귀 휘장 포함) 위·안에 중심을 둬서
    * 반짝이 그림(5px, 크기 ≤ 1)이 판 밖으로 나가도 3px 안 (= look.fxUp·fxDown — 칭호 자리에 더해 둔다)
    */
-  private lookSpark(i: number, lk: TitleLook, b: PlateBox & { top: number }, now: number): [number, number, number, number] {
+  private lookSpark(
+    i: number,
+    lk: TitleLook,
+    b: PlateBox & { top: number },
+    now: number,
+  ): [number, number, number, number] {
     const fx = lk.fx;
     const bw = b.x1 - b.x0;
     const bh = b.y1 - b.y0;
     const around = (u: number): [number, number] => {
       const d = (((u % 1) + 1) % 1) * 2 * (bw + bh);
-      return d < bw ? [b.x0 + d, b.y1] : d < bw + bh ? [b.x1, b.y1 - (d - bw)] : d < 2 * bw + bh ? [b.x1 - (d - bw - bh), b.y0] : [b.x0, b.y0 + (d - 2 * bw - bh)];
+      return d < bw
+        ? [b.x0 + d, b.y1]
+        : d < bw + bh
+          ? [b.x1, b.y1 - (d - bw)]
+          : d < 2 * bw + bh
+            ? [b.x1 - (d - bw - bh), b.y0]
+            : [b.x0, b.y0 + (d - 2 * bw - bh)];
     };
     if (fx.sparks === "race") {
       // 주간 1위: 판 둘레를 마주 보고 도는 반짝 둘 (조금 빠르게, 깜빡이며)
@@ -800,7 +1328,12 @@ export class TitleView {
       const q = now / 2400 + i / 5;
       const u = q - Math.floor(q);
       const r = (((i * 0.41 + Math.floor(q) * 0.29) % 1) + 1) % 1;
-      return [b.x0 + r * bw, b.y1 - u * (b.y1 - b.top), Math.sin(u * Math.PI) * 0.9, 1];
+      return [
+        b.x0 + r * bw,
+        b.y1 - u * (b.y1 - b.top),
+        Math.sin(u * Math.PI) * 0.9,
+        1,
+      ];
     }
     if (fx.sparks === "dust") {
       // 옛 신화 금가루: 판 안 위에서 생겨 아래로 내려앉는다
@@ -808,7 +1341,12 @@ export class TitleView {
       const q = now / 2200 + i / n;
       const u = q - Math.floor(q);
       const r = (((i * 0.37 + Math.floor(q) * 0.61) % 1) + 1) % 1;
-      return [b.x0 + 3 + r * (bw - 6), b.y0 + 1 + u * (bh - 2), Math.sin(u * Math.PI) * 0.85, 0.45 + 0.3 * Math.sin(u * Math.PI)];
+      return [
+        b.x0 + 3 + r * (bw - 6),
+        b.y0 + 1 + u * (bh - 2),
+        Math.sin(u * Math.PI) * 0.85,
+        0.45 + 0.3 * Math.sin(u * Math.PI),
+      ];
     }
     // orbit (전설): 판 둘레를 한 바퀴 도는 반짝
     const [px, py] = around(now / 3200 + i / Math.max(1, fx.nSparks));
@@ -847,7 +1385,13 @@ function ornamentBounds(w: number, h: number, wide = false): BakeBounds {
 }
 
 /** 장식 (원점 = 글자 가운데). 금: 금빛 테두리판(위아래 금줄) + 양옆 금빛 마름모, 전설: 양옆 날개, 운영자: 양옆 금줄 + 보랏빛 보석 */
-function drawOrnaments(g: Phaser.GameObjects.Graphics, grade: ViewGrade, w: number, h: number, sc: number): void {
+function drawOrnaments(
+  g: Phaser.GameObjects.Graphics,
+  grade: ViewGrade,
+  w: number,
+  h: number,
+  sc: number,
+): void {
   const u = sc;
   const half = Math.round(w / 2 + 2 * u);
   if (grade === "runway") return drawRunwayPlate(g, w, h);
@@ -868,7 +1412,9 @@ function drawOrnaments(g: Phaser.GameObjects.Graphics, grade: ViewGrade, w: numb
       g.fillStyle(0x0a0b10, 0.9).fillRect(cx - 4 * u, -5 * u, 8 * u, 10 * u);
       g.fillStyle(0x1aa890, 1).fillRect(cx - 3 * u, -4 * u, 6 * u, 8 * u);
       g.fillStyle(0xfffaf0, 1).fillRect(cx - 2 * u, -3 * u, 4 * u, 6 * u);
-      g.fillStyle(0x5fdcb8, 1).fillRect(cx - 2 * u, -u, 3 * u, u).fillRect(cx - 2 * u, u, 4 * u, u);
+      g.fillStyle(0x5fdcb8, 1)
+        .fillRect(cx - 2 * u, -u, 3 * u, u)
+        .fillRect(cx - 2 * u, u, 4 * u, u);
       g.fillStyle(0xd8f4ea, 1).fillRect(cx + u, -3 * u, u, u);
       g.fillStyle(0x0a0b10, 0.9).fillRect(cx - 2 * u, -6 * u, 4 * u, 2 * u);
       g.fillStyle(0x9af0dc, 1).fillRect(cx - u, -6 * u, 2 * u, 2 * u);
@@ -883,7 +1429,12 @@ function drawOrnaments(g: Phaser.GameObjects.Graphics, grade: ViewGrade, w: numb
       const xa = s < 0 ? x0 - len : x0;
       g.fillStyle(0x0a0b10, 0.85).fillRect(xa - u, -3 * u, len + 2 * u, 6 * u);
       g.fillStyle(0xfff4c8, 1).fillRect(xa, -2 * u, len, u);
-      g.fillStyle(0xffd04a, 1).fillRect(s < 0 ? xa - u : xa, -0.5 * u, len + u, u);
+      g.fillStyle(0xffd04a, 1).fillRect(
+        s < 0 ? xa - u : xa,
+        -0.5 * u,
+        len + u,
+        u,
+      );
       g.fillStyle(0xd08a28, 1).fillRect(xa, u, len, u);
       const cx = x0 + s * (len + 4.5 * u);
       const star = (r: number, k: number) => [
@@ -930,7 +1481,12 @@ function drawOrnaments(g: Phaser.GameObjects.Graphics, grade: ViewGrade, w: numb
       g.fillStyle(0xb98cff, 1).fillPoints(diamond(2.5 * u), true);
       g.fillStyle(0xf6ecff, 1).fillRect(cx - u, -u, u, u);
       const bx = cx + s * 7 * u;
-      g.fillStyle(0x0a0b10, 0.85).fillRect(bx - 1.5 * u, -1.5 * u, 3 * u, 3 * u);
+      g.fillStyle(0x0a0b10, 0.85).fillRect(
+        bx - 1.5 * u,
+        -1.5 * u,
+        3 * u,
+        3 * u,
+      );
       g.fillStyle(0xffe08a, 1).fillRect(bx - 0.5 * u, -0.5 * u, u, u);
     }
     return;
@@ -939,8 +1495,12 @@ function drawOrnaments(g: Phaser.GameObjects.Graphics, grade: ViewGrade, w: numb
     // 판: 어두운 금빛 바탕 + 위아래 금줄 (주간 1위 배지처럼 네모 테두리·왕관이 아니라 띠 모양)
     const ph = Math.round(h / 2 + 2 * u);
     g.fillStyle(0x2a1d08, 0.72).fillRect(-half, -ph, half * 2, ph * 2);
-    g.fillStyle(0x0a0b10, 0.8).fillRect(-half, -ph - 2 * u, half * 2, u).fillRect(-half, ph + u, half * 2, u);
-    g.fillStyle(0xffd76a, 1).fillRect(-half, -ph - u, half * 2, u).fillRect(-half, ph, half * 2, u);
+    g.fillStyle(0x0a0b10, 0.8)
+      .fillRect(-half, -ph - 2 * u, half * 2, u)
+      .fillRect(-half, ph + u, half * 2, u);
+    g.fillStyle(0xffd76a, 1)
+      .fillRect(-half, -ph - u, half * 2, u)
+      .fillRect(-half, ph, half * 2, u);
     for (const s of [-1, 1]) {
       const cx = s * (half + 4 * u);
       const diamond = (r: number) => [
@@ -982,21 +1542,46 @@ function drawOrnaments(g: Phaser.GameObjects.Graphics, grade: ViewGrade, w: numb
 }
 
 // ── 11/28 비밀 수레 「밤의 셀렉트숍」 칭호 판 (화면 px, 원점 = 글자 가운데 — 시안 검사스크립트/코디/titles.py와 같은 그림) ──
-const px1 = (g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1) => g.fillStyle(c, a).fillRect(x, y, 1, 1);
+const px1 = (
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  c: number,
+  a = 1,
+) => g.fillStyle(c, a).fillRect(x, y, 1, 1);
 function mixRgb(a: number, b: number, t: number): number {
-  const ch = (s: number) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t);
+  const ch = (s: number) =>
+    Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t);
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 /** 레드카펫 마키: 와인 벨벳 판 + 금 테 + 양끝 금 별 (전구는 drawRunwayBulbs) */
-function drawRunwayPlate(g: Phaser.GameObjects.Graphics, w: number, h: number): void {
+function drawRunwayPlate(
+  g: Phaser.GameObjects.Graphics,
+  w: number,
+  h: number,
+): void {
   const hw = Math.floor(w / 2) + 7;
   const hh = Math.floor(h / 2) + 5;
   const [x0, x1, y0, y1] = [-hw, hw, -hh, hh];
   g.fillStyle(0x0a0b10, 0.9).fillRect(x0 - 2, y0 - 2, x1 - x0 + 5, y1 - y0 + 5);
   for (let y = y0; y <= y1; y++) {
     const u = (y - y0) / Math.max(1, y1 - y0);
-    g.fillStyle(mixRgb(0x7a1430, 0x2e0612, u), 0.93).fillRect(x0, y, x1 - x0 + 1, 1);
-    if (u > 0.2 && u < 0.8) for (let x = x0; x <= x1; x++) if ((x + y * 3 + 900) % 9 === 0) px1(g, x, y, mixRgb(mixRgb(0x7a1430, 0x2e0612, u), 0x9a2440, 0.5), 0.93);
+    g.fillStyle(mixRgb(0x7a1430, 0x2e0612, u), 0.93).fillRect(
+      x0,
+      y,
+      x1 - x0 + 1,
+      1,
+    );
+    if (u > 0.2 && u < 0.8)
+      for (let x = x0; x <= x1; x++)
+        if ((x + y * 3 + 900) % 9 === 0)
+          px1(
+            g,
+            x,
+            y,
+            mixRgb(mixRgb(0x7a1430, 0x2e0612, u), 0x9a2440, 0.5),
+            0.93,
+          );
   }
   g.fillStyle(0xffe08a, 1).fillRect(x0 - 1, y0 - 1, x1 - x0 + 3, 1);
   g.fillStyle(0xc88a20, 1).fillRect(x0 - 1, y1 + 1, x1 - x0 + 3, 1);
@@ -1012,7 +1597,9 @@ function drawRunwayPlate(g: Phaser.GameObjects.Graphics, w: number, h: number): 
       [4, 0xffd060],
       [2, 0xfff6c8],
     ] as const) {
-      g.fillStyle(c, 1).fillRect(ex - r, 0, 2 * r + 1, 1).fillRect(ex, -r, 1, 2 * r + 1);
+      g.fillStyle(c, 1)
+        .fillRect(ex - r, 0, 2 * r + 1, 1)
+        .fillRect(ex, -r, 1, 2 * r + 1);
       const q = r >> 1;
       for (let k = -q; k <= q; k++) {
         px1(g, ex + k, k, c);
@@ -1032,27 +1619,55 @@ function runwayBulbs(w: number, h: number): [number, number][] {
   return out;
 }
 /** 켜진 전구 (phase = 세 칸마다 하나가 켜지는 차례) */
-function drawRunwayBulbs(g: Phaser.GameObjects.Graphics, w: number, h: number, phase: number): void {
+function drawRunwayBulbs(
+  g: Phaser.GameObjects.Graphics,
+  w: number,
+  h: number,
+  phase: number,
+): void {
   runwayBulbs(w, h).forEach(([bx, by], i) => {
     if ((i + phase) % 3) return;
-    g.fillStyle(0xffd060, 0.8).fillRect(bx - 1, by, 3, 1).fillRect(bx, by - 1, 1, 3);
+    g.fillStyle(0xffd060, 0.8)
+      .fillRect(bx - 1, by, 3, 1)
+      .fillRect(bx, by - 1, 1, 3);
     px1(g, bx, by, 0xfffbe8);
   });
 }
 /** 눈 덮인 얼음판: 밤하늘 유리판 + 윗변 소복한 눈 + 아랫변 고드름 + 양끝 눈 결정 */
-const FLAKE = ["....a....", ".a..a..a.", "..a.a.a..", "...aba...", "aaabcbaaa", "...aba...", "..a.a.a..", ".a..a..a.", "....a...."] as const;
-function drawPowderPlate(g: Phaser.GameObjects.Graphics, w: number, h: number): void {
+const FLAKE = [
+  "....a....",
+  ".a..a..a.",
+  "..a.a.a..",
+  "...aba...",
+  "aaabcbaaa",
+  "...aba...",
+  "..a.a.a..",
+  ".a..a..a.",
+  "....a....",
+] as const;
+function drawPowderPlate(
+  g: Phaser.GameObjects.Graphics,
+  w: number,
+  h: number,
+): void {
   const hw = Math.floor(w / 2) + 6;
   const hh = Math.floor(h / 2) + 4;
   const [x0, x1, y0, y1] = [-hw, hw, -hh, hh];
   g.fillStyle(0x0a0b10, 0.9).fillRect(x0 - 2, y0 - 2, x1 - x0 + 5, y1 - y0 + 5);
-  for (let y = y0; y <= y1; y++) g.fillStyle(mixRgb(0x24487a, 0x0c1a38, (y - y0) / Math.max(1, y1 - y0)), 0.92).fillRect(x0, y, x1 - x0 + 1, 1);
+  for (let y = y0; y <= y1; y++)
+    g.fillStyle(
+      mixRgb(0x24487a, 0x0c1a38, (y - y0) / Math.max(1, y1 - y0)),
+      0.92,
+    ).fillRect(x0, y, x1 - x0 + 1, 1);
   g.fillStyle(0x9ac8f0, 1).fillRect(x0 - 1, y1 + 1, x1 - x0 + 3, 1);
   g.fillStyle(0xd8eeff, 1).fillRect(x0 - 1, y0, 1, y1 - y0 + 2);
   g.fillStyle(0x7aa8d8, 1).fillRect(x1 + 1, y0, 1, y1 - y0 + 2);
   // 윗변 소복한 눈 (봉긋봉긋, 위 테두리 짙게)
   for (let x = x0 - 2; x <= x1 + 2; x++) {
-    const hgt = 2 + (Math.sin(x * 0.9) > 0.2 ? 1 : 0) + (Math.sin(x * 0.37 + 1) > 0.6 ? 1 : 0);
+    const hgt =
+      2 +
+      (Math.sin(x * 0.9) > 0.2 ? 1 : 0) +
+      (Math.sin(x * 0.37 + 1) > 0.6 ? 1 : 0);
     g.fillStyle(0xffffff, 1).fillRect(x, y0 - hgt + 2, 1, hgt - 1);
     px1(g, x, y0 - hgt + 1, 0xe4f2ff);
     px1(g, x, y0 - hgt, 0x0a1830, 0.82);
@@ -1071,7 +1686,9 @@ function drawPowderPlate(g: Phaser.GameObjects.Graphics, w: number, h: number): 
   for (const s of [-1, 1]) {
     const fx = s * (hw + 9);
     const on = new Set<string>();
-    FLAKE.forEach((r, y) => [...r].forEach((ch, x) => ch !== "." && on.add(`${x},${y}`)));
+    FLAKE.forEach((r, y) =>
+      [...r].forEach((ch, x) => ch !== "." && on.add(`${x},${y}`)),
+    );
     for (const k of on) {
       const [x, y] = k.split(",").map(Number);
       for (const [dx, dy] of [
@@ -1080,24 +1697,50 @@ function drawPowderPlate(g: Phaser.GameObjects.Graphics, w: number, h: number): 
         [0, 1],
         [0, -1],
       ])
-        if (!on.has(`${x + dx},${y + dy}`)) px1(g, fx + x + dx - 4, y + dy - 4, 0x0a1830, 0.88);
+        if (!on.has(`${x + dx},${y + dy}`))
+          px1(g, fx + x + dx - 4, y + dy - 4, 0x0a1830, 0.88);
     }
-    FLAKE.forEach((r, y) => [...r].forEach((ch, x) => ch !== "." && px1(g, fx + x - 4, y - 4, ch === "a" ? 0xbfe6ff : ch === "b" ? 0xe8f6ff : 0xffffff)));
+    FLAKE.forEach((r, y) =>
+      [...r].forEach(
+        (ch, x) =>
+          ch !== "." &&
+          px1(
+            g,
+            fx + x - 4,
+            y - 4,
+            ch === "a" ? 0xbfe6ff : ch === "b" ? 0xe8f6ff : 0xffffff,
+          ),
+      ),
+    );
   }
 }
 
 // ── 11/29 2차 판 (시안 셀렉트숍시안/2차/검사스크립트/titles2.py와 같은 그림 — 화면 px, 원점 = 글자 가운데) ──
 const INK0 = 0x0a0b10;
 /** 움직이는 조각 한 장: runway 전구 · lounge 촛불 · yacht 로프 꼬임·신호기·물결 · vip 판 뒤 햇살 */
-function drawPhase(g: Phaser.GameObjects.Graphics, grade: ViewGrade, w: number, h: number, p: number): void {
+function drawPhase(
+  g: Phaser.GameObjects.Graphics,
+  grade: ViewGrade,
+  w: number,
+  h: number,
+  p: number,
+): void {
   if (grade === "runway") return drawRunwayBulbs(g, w, h, p);
   if (grade === "lounge") return drawLoungeFlames(g, w, h, p);
   if (grade === "yacht") return drawYachtMotion(g, w, h, p);
   if (grade === "vip") return drawVipRays(g, w, h, p);
 }
 /** 아르데코 부채 (판 모서리): 계단식 금 살 */
-function decoFan(g: Phaser.GameObjects.Graphics, x: number, y: number, sx: number, sy: number): void {
-  for (let k = 0; k < 4; k++) for (let q = 0; q < 4 - k; q++) px1(g, x + sx * q, y + sy * k, (q + k) % 2 === 0 ? 0xffe08a : 0xb07818);
+function decoFan(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  sx: number,
+  sy: number,
+): void {
+  for (let k = 0; k < 4; k++)
+    for (let q = 0; q < 4 - k; q++)
+      px1(g, x + sx * q, y + sy * k, (q + k) % 2 === 0 ? 0xffe08a : 0xb07818);
 }
 const loungeBox = (w: number, h: number) => {
   const hw = Math.floor(w / 2) + 8;
@@ -1105,14 +1748,21 @@ const loungeBox = (w: number, h: number) => {
   return { hw, hh, x0: -hw, x1: hw, y0: -hh, y1: hh };
 };
 /** VIP 라운지: 블랙 플럼 옻칠판 + 금 두 겹 테 + 모서리 아르데코 부채 + 판 위 작은 샹들리에(촛불은 drawLoungeFlames) + 양끝 샴페인 받침 */
-function drawLoungePlate(g: Phaser.GameObjects.Graphics, w: number, h: number): void {
+function drawLoungePlate(
+  g: Phaser.GameObjects.Graphics,
+  w: number,
+  h: number,
+): void {
   const { hw, x0, x1, y0, y1 } = loungeBox(w, h);
   g.fillStyle(INK0, 0.92).fillRect(x0 - 2, y0 - 2, x1 - x0 + 5, y1 - y0 + 5);
   for (let y = y0; y <= y1; y++) {
     const u = (y - y0) / Math.max(1, y1 - y0);
     const c = mixRgb(0x3a2442, 0x140a18, u);
     g.fillStyle(c, 0.95).fillRect(x0, y, x1 - x0 + 1, 1);
-    if (u > 0.15 && u < 0.85) for (let x = x0; x <= x1; x++) if ((((x - y) % 7) + 7) % 7 === 0) px1(g, x, y, mixRgb(c, 0x4a3054, 0.45), 0.95);
+    if (u > 0.15 && u < 0.85)
+      for (let x = x0; x <= x1; x++)
+        if ((((x - y) % 7) + 7) % 7 === 0)
+          px1(g, x, y, mixRgb(c, 0x4a3054, 0.45), 0.95);
   }
   for (let x = x0 - 1; x <= x1 + 1; x++) {
     px1(g, x, y0 - 1, x % 4 ? 0xffe08a : 0xfff6c8);
@@ -1147,7 +1797,12 @@ function drawLoungePlate(g: Phaser.GameObjects.Graphics, w: number, h: number): 
   }
 }
 /** 촛불 셋 깜빡 (두 장) */
-function drawLoungeFlames(g: Phaser.GameObjects.Graphics, w: number, h: number, p: number): void {
+function drawLoungeFlames(
+  g: Phaser.GameObjects.Graphics,
+  w: number,
+  h: number,
+  p: number,
+): void {
   const { y0 } = loungeBox(w, h);
   const sy = y0 - 6;
   for (const x of [-3, 0, 3]) {
@@ -1163,10 +1818,18 @@ const yachtBox = (w: number, h: number) => {
   return { hw, hh, x0: -hw, x1: hw, y0: -hh, y1: hh };
 };
 /** 요트 클럽 회원: 남색 판 + 양끝 신호기 깃대 (로프 테·깃발·물결은 drawYachtMotion) */
-function drawYachtPlate(g: Phaser.GameObjects.Graphics, w: number, h: number): void {
+function drawYachtPlate(
+  g: Phaser.GameObjects.Graphics,
+  w: number,
+  h: number,
+): void {
   const { hw, x0, x1, y0, y1 } = yachtBox(w, h);
   g.fillStyle(INK0, 0.9).fillRect(x0 - 2, y0 - 2, x1 - x0 + 5, y1 - y0 + 5);
-  for (let y = y0; y <= y1; y++) g.fillStyle(mixRgb(0x1e3a78, 0x0a1838, (y - y0) / Math.max(1, y1 - y0)), 0.94).fillRect(x0, y, x1 - x0 + 1, 1);
+  for (let y = y0; y <= y1; y++)
+    g.fillStyle(
+      mixRgb(0x1e3a78, 0x0a1838, (y - y0) / Math.max(1, y1 - y0)),
+      0.94,
+    ).fillRect(x0, y, x1 - x0 + 1, 1);
   for (const s of [-1, 1]) {
     const px = s * (hw + 5);
     g.fillStyle(0xd8b050, 1).fillRect(px, -7, 1, 13);
@@ -1175,10 +1838,16 @@ function drawYachtPlate(g: Phaser.GameObjects.Graphics, w: number, h: number): v
   }
 }
 /** 로프 꼬임(세 칸마다 그늘이 흐른다) + 펄럭이는 삼각 신호기 + 판 아래 물결 (세 장) */
-function drawYachtMotion(g: Phaser.GameObjects.Graphics, w: number, h: number, p: number): void {
+function drawYachtMotion(
+  g: Phaser.GameObjects.Graphics,
+  w: number,
+  h: number,
+  p: number,
+): void {
   const { hw, x0, x1, y0, y1 } = yachtBox(w, h);
   let i = 0;
-  const rope = (x: number, y: number) => px1(g, x, y, (i++ + p) % 3 ? 0xffffff : 0xc8bca0);
+  const rope = (x: number, y: number) =>
+    px1(g, x, y, (i++ + p) % 3 ? 0xffffff : 0xc8bca0);
   for (let x = x0 - 1; x <= x1 + 1; x++) rope(x, y0 - 1);
   for (let y = y0; y <= y1 + 1; y++) rope(x1 + 1, y);
   for (let x = x1; x >= x0 - 1; x--) rope(x, y1 + 1);
@@ -1191,7 +1860,13 @@ function drawYachtMotion(g: Phaser.GameObjects.Graphics, w: number, h: number, p
       for (let q = 0; q < ln; q++) {
         const yy = -6 + k * 2 + Math.round((wav * q) / 4);
         px1(g, px + s * (q + 1), yy, col);
-        px1(g, px + s * (q + 1), yy + 1, q < ln - 1 ? col : INK0, q < ln - 1 ? 1 : 0.55);
+        px1(
+          g,
+          px + s * (q + 1),
+          yy + 1,
+          q < ln - 1 ? col : INK0,
+          q < ln - 1 ? 1 : 0.55,
+        );
       }
     });
   }
@@ -1207,18 +1882,32 @@ const vipBox = (w: number, h: number) => {
   return { hw, hh, x0: -hw, x1: hw, y0: -hh, y1: hh };
 };
 const VIP_GEMS = [0xff4a6a, 0x4a8aff, 0x3ad08a, 0xe8f6ff] as const;
-const VIP_CROWN = ["..a...a...a..", ".aWa.aWa.aWa.", ".aaa.aaa.aaa.", "aaaaaaaaaaaaa", "a11a22aa33a44", "a11a22aa33a44", "aaaaaaaaaaaaa"] as const;
+const VIP_CROWN = [
+  "..a...a...a..",
+  ".aWa.aWa.aWa.",
+  ".aaa.aaa.aaa.",
+  "aaaaaaaaaaaaa",
+  "a11a22aa33a44",
+  "a11a22aa33a44",
+  "aaaaaaaaaaaaa",
+] as const;
 /** 셀렉트숍 VIP: 금 날개 + 검정 옻칠판 + 금 두 겹 테 + 위 네 보석 왕관 + 아래 보석 펜던트 셋 (햇살은 drawVipRays — 판 뒤) */
-function drawVipPlate(g: Phaser.GameObjects.Graphics, w: number, h: number): void {
+function drawVipPlate(
+  g: Phaser.GameObjects.Graphics,
+  w: number,
+  h: number,
+): void {
   const { hw, x0, x1, y0, y1 } = vipBox(w, h);
   // 금 날개 (2칸 굵기 깃 넷, 끝 흰 반짝)
   for (const s of [-1, 1]) {
-    ([
-      [-6, 12],
-      [-3, 15],
-      [0, 13],
-      [3, 9],
-    ] as const).forEach(([dy, ln], k) => {
+    (
+      [
+        [-6, 12],
+        [-3, 15],
+        [0, 13],
+        [3, 9],
+      ] as const
+    ).forEach(([dy, ln], k) => {
       const slope = dy < 1 ? 0.4 : -0.08;
       for (let q = 0; q < ln; q++) {
         const x = s * (hw + 3 + q);
@@ -1235,7 +1924,11 @@ function drawVipPlate(g: Phaser.GameObjects.Graphics, w: number, h: number): voi
     });
   }
   g.fillStyle(INK0, 0.95).fillRect(x0 - 3, y0 - 3, x1 - x0 + 7, y1 - y0 + 7);
-  for (let y = y0; y <= y1; y++) g.fillStyle(mixRgb(0x2c2632, 0x08070c, (y - y0) / Math.max(1, y1 - y0)), 0.97).fillRect(x0, y, x1 - x0 + 1, 1);
+  for (let y = y0; y <= y1; y++)
+    g.fillStyle(
+      mixRgb(0x2c2632, 0x08070c, (y - y0) / Math.max(1, y1 - y0)),
+      0.97,
+    ).fillRect(x0, y, x1 - x0 + 1, 1);
   for (let x = x0 - 2; x <= x1 + 2; x++) {
     px1(g, x, y0 - 2, x % 3 === 0 ? 0xfff6c8 : 0xffe08a);
     px1(g, x, y0 - 1, 0xc88a20);
@@ -1261,33 +1954,56 @@ function drawVipPlate(g: Phaser.GameObjects.Graphics, w: number, h: number): voi
         [0, -1],
         [0, 1],
       ] as const)
-        if (!at(xx + dx, yy + dy)) px1(g, ox + xx + dx, oy + yy + dy, INK0, 0.86);
+        if (!at(xx + dx, yy + dy))
+          px1(g, ox + xx + dx, oy + yy + dy, INK0, 0.86);
     }),
   );
   VIP_CROWN.forEach((r, yy) =>
     [...r].forEach((ch, xx) => {
       if (ch === ".") return;
-      const c = ch === "W" ? 0xffffff : ch === "a" ? (yy === 3 ? 0xfff2a8 : yy >= 4 ? 0xe0a030 : 0xffd060) : VIP_GEMS[Number(ch) - 1];
+      const c =
+        ch === "W"
+          ? 0xffffff
+          : ch === "a"
+            ? yy === 3
+              ? 0xfff2a8
+              : yy >= 4
+                ? 0xe0a030
+                : 0xffd060
+            : VIP_GEMS[Number(ch) - 1];
       px1(g, ox + xx, oy + yy, c);
     }),
   );
   // 아래 보석 펜던트 셋 (금 사슬 + 2×2 보석)
   [-Math.floor(hw / 2), 0, Math.floor(hw / 2)].forEach((dx, n) => {
-    for (let k = 0; k < 3; k++) px1(g, dx, y1 + 3 + k, k % 2 === 0 ? 0xffd060 : 0xb07818);
+    for (let k = 0; k < 3; k++)
+      px1(g, dx, y1 + 3 + k, k % 2 === 0 ? 0xffd060 : 0xb07818);
     g.fillStyle(INK0, 0.8).fillRect(dx - 1, y1 + 6, 4, 3);
     g.fillStyle(VIP_GEMS[(n + 1) % 4], 1).fillRect(dx, y1 + 6, 2, 2);
     px1(g, dx, y1 + 6, 0xffffff);
   });
 }
 /** 판 뒤 금빛 햇살 열두 줄기 (네 장 — 7.5°씩 돌아 30°마다 같은 그림이라 이어진다) */
-function drawVipRays(g: Phaser.GameObjects.Graphics, w: number, h: number, p: number): void {
+function drawVipRays(
+  g: Phaser.GameObjects.Graphics,
+  w: number,
+  h: number,
+  p: number,
+): void {
   const { hw, hh } = vipBox(w, h);
   const reach = hw + 22;
   for (let k = 0; k < 12; k++) {
     const ang = (k * Math.PI) / 6 + (p * Math.PI) / 24;
     for (let r = hh; r < reach; r++) {
       const f = 1 - (r - hh) / (reach - hh);
-      for (const wd of [0, 0.07]) px1(g, Math.round(Math.cos(ang + wd) * r), Math.round(Math.sin(ang + wd) * r * 0.42), k % 2 ? 0xffd870 : 0xfff2c0, 0.55 * f);
+      for (const wd of [0, 0.07])
+        px1(
+          g,
+          Math.round(Math.cos(ang + wd) * r),
+          Math.round(Math.sin(ang + wd) * r * 0.42),
+          k % 2 ? 0xffd870 : 0xfff2c0,
+          0.55 * f,
+        );
     }
   }
 }

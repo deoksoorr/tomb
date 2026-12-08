@@ -68,6 +68,11 @@
   color: var(--text);
 }
 
+/* 12/7 소각 칭호는 능력이 여럿이라 (태양 일곱 줄 문장) 폰에서도 스크롤 없이 다 보이게 조금 더 */
+.detail[data-burn] {
+  max-height: 168px;
+}
+
 .detailTop {
   display: flex;
   align-items: center;

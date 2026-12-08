@@ -210,6 +210,15 @@ export async function homesNotify(ch: number, zone: HomesZone, v: number): Promi
   return r ? r.sent : null;
 }
 
+/**
+ * 12/7 기부 동상 순위·1위 축복이 바뀌었다 → 실시간 서버가 사람이 있는 채널 모두에 statue 한 줄 (고정 공지 중계와 같은 길).
+ * 화면들은 같은 v로 /api/statue를 다시 받는다. 보낸 채널 수, 닿지 못하면(옛 실시간 서버 포함) null — 그때는 화면이 몇 분마다 스스로 다시 받는다
+ */
+export async function statueNotify(v: number, bless = false): Promise<number | null> {
+  const r = await internal<{ sent: number }>("/internal/statue", { op: "statue", v, ...(bless ? { bless: true as const } : {}) }, 2000);
+  return r ? r.sent : null;
+}
+
 /** 채널·방의 sid가 누구인지 (유저 신고). 없거나 실시간 서버에 닿지 못하면 null */
 export async function peerOf(where: { ch: number } | { room: string }, sid: number): Promise<{ visitorId: string; name: string } | null> {
   const r = await internal<{ peer: { visitorId: string; name: string } | null }>("/internal/peer", { op: "peer", ...where, sid });
