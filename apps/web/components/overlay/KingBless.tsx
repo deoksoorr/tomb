@@ -158,9 +158,9 @@ export function StatueRaceDialog({ onClose, onBless }: { onClose: () => void; on
 /** 평생 소각 칭호 한 줄 요약 (자세한 %는 마우스를 올리거나 누르면) — 단계마다 새로 붙는 효과만 */
 const BURN_SUMMARY: Readonly<Record<BurnTier, string>> = {
   1: "이동·채집 강화",
-  2: "강화 + 사냥 공격·입질",
-  3: "강화 + 초월 경험치",
-  4: "강화 + 머무르기 보상",
+  2: "강화 + 공격력·입질 시간",
+  3: "강화 + 초월 경험치 획득",
+  4: "강화 + 머무르기 보너스",
   5: "강화 + 상점 할인",
 };
 

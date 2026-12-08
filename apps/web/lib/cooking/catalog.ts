@@ -199,7 +199,7 @@ export const FN_VALUE: Record<FnKind, number> = {
 export const FN_TEXT: Record<FnKind, string> = {
   auto: "자동 낚시·채집 획득 확률 +10%p",
   bigFish: "직접 낚시 대물 확률 +10%",
-  gatherExtra: "손 채집 1개 더 획득 확률 +15%p",
+  gatherExtra: "채집 1개 더 획득 확률 +15%p",
   biteWait: "입질 대기 시간 −15%",
   rareSpawn: "희귀 획득 확률 +10%",
   huntAtk: "사냥 공격력 +10%",

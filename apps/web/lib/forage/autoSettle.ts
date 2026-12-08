@@ -10,9 +10,12 @@ import {
   beatAuto,
   parseAutoSession,
   rollAutoCatch,
+  autoGatherExtra,
   rollAutoGather,
+  withAutoFx,
   type AutoSession,
 } from "./auto";
+import type { AutoFxNow } from "./autoFx";
 import { workZoneOfSpot } from "@tomb/protocol";
 import { speciesById, STACK_MAX } from "./catalog";
 import { conditionsAt, hash01 } from "./rules";
@@ -48,7 +51,8 @@ export type AutoSettled = {
 };
 
 /** 정산: 지금까지 올린 시도 번호 중 아직 안 본 것을 그 시각 조건으로 굴려 걸린 것만 그날(게임 날짜, 새벽 5시 경계) 기록으로 넣는다. stop이면 세션을 끝낸다 */
-export async function settleAuto(store: ForageStore, acct: string, now: number, stop: boolean): Promise<AutoSettled> {
+/** fx = 12/8 지금 걸린 입질·채집 효과 (lib/forage/autoFx — 이어 가는 정산이면 세션 일정을 다시 적는다. 없으면 일정 그대로) */
+export async function settleAuto(store: ForageStore, acct: string, now: number, stop: boolean, fx?: AutoFxNow): Promise<AutoSettled> {
   for (let i = 0; i < SWAP_TRIES; i++) {
     const raw = await store.autoGet(acct);
     if (!raw) return { session: null, items: [], missed: 0, gear: [] };
@@ -63,7 +67,9 @@ export async function settleAuto(store: ForageStore, acct: string, now: number, 
     // 11/22 end는 바닷가 물때로 끝날 때만 실제 시각 (그 밖에는 AUTO_NO_END — lib/forage/auto)
     const timeUp = now >= beaten.end;
     const finish = stop || timeUp;
-    const next: AutoSession = { ...beaten, done: Math.max(cur.done, total) };
+    // 12/8 이어 가면 지금까지의 진행을 굳히고 효과 일정을 새로 (칭호를 바꾸거나 요리·축복이 새로 걸리면 여기서부터)
+    const kept: AutoSession = { ...beaten, done: Math.max(cur.done, total) };
+    const next = !finish && fx ? withAutoFx(kept, now, cur.g ? fx.pick : fx.bite) : kept;
     if (!(await store.autoSwap(acct, raw, finish ? null : JSON.stringify(next)))) continue;
     const was = { spot: cur.spot, ch: cur.ch, ...(cur.raft ? { n: cur.raft.n } : {}) };
     // 11/30 자동 채집 (일터 자리): 그 일터 갈래 채집물을 굴린다. 가방이 가득 차면 그 자리에서 끝낸다 (쉬지 않는다 — 화면이 일어나 일터 밖으로)
@@ -104,6 +110,8 @@ async function gatherRange(store: ForageStore, acct: string, s: AutoSession, fro
     const day = kstDay(t);
     const list = byDay.get(day) ?? [];
     list.push({ id: c.id, size: 0 });
+    // 12/8 채집 추가 획득 +% (그 시각 효과 합 — 손 채집 gatherCount와 같은 규칙: 발굴은 없다)
+    if (autoGatherExtra(s, k, zone.kind, t)) list.push({ id: c.id, size: 0 });
     byDay.set(day, list);
   });
   const items: CatchResult[] = [];

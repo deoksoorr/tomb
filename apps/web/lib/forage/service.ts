@@ -72,6 +72,7 @@ import { wornPerk } from "../titlesServer";
 import { activeFoodBuffs } from "../cooking/service";
 import { storyTick } from "../storyServer";
 import { autoFoodWindowAt } from "./autoFood";
+import { autoFxNow } from "./autoFx";
 import { signForageTicket, verifyForageTicket, type ForageTicket } from "./ticket";
 import { egLifeOf } from "../deep/engraveLife";
 import type {
@@ -386,10 +387,12 @@ export async function startAutoFish(acct: string, spotId: string, ch: number | n
   // 11/27 좌대 낚시 자리는 그 채널 그 좌대 입장권이 있어야 (있으면 15초마다, 입장권이 끝나면 같이 끝난다)
   const raft = await raftAutoGate(acct, spotId, ch, now);
   // 11/19 하루 자동 낚시·낚시 수 한도가 없어져 오늘 기록을 읽지 않는다 (명령 2개 줄임)
-  const [prev, food] = await Promise.all([settleAuto(store, acct, now, true), autoFoodWindowAt(acct, now)]);
+  const [prev, food, fx] = await Promise.all([settleAuto(store, acct, now, true), autoFoodWindowAt(acct, now), autoFxNow(acct, now)]);
   const session = newAutoSession(newSeed(), spotId, water, ch, now);
   // 12/1 요리 버프 「자동 확률 +10%p」가 걸려 있으면 그 시간을 세션에 (켜 둔 동안 먹은 것은 lib/cooking eat이 더한다)
   if (food) session.fa = [food];
+  // 12/8 입질 시간 −% (칭호·각인·요리·축복)는 자동 낚시 간격도 줄인다 (좌대 포함 — 정산 때마다 다시 적는다, lib/forage/autoFx)
+  if (fx.bite.length) session.fx = { t: now, k: 0, r: fx.bite };
   if (raft) {
     session.raft = { ch: raft.ch, n: raft.n };
     session.every = RAFT_AUTO_EVERY_MS;
@@ -440,10 +443,12 @@ async function startAutoGather(acct: string, w: WorkSpot, ch: number | null, now
   await assertAtWorkSpot(acct, w, now);
   const bag = (await store.snapshot(acct, kstDay(now), nodeWindow(now))).bag;
   if (bagCount(bag) >= BAG_MAX) throw new HttpError(409, "BAG_FULL", WORK_BAG_FULL_MSG);
-  const [prev, food] = await Promise.all([settleAuto(store, acct, now, true), autoFoodWindowAt(acct, now)]);
+  const [prev, food, fx] = await Promise.all([settleAuto(store, acct, now, true), autoFoodWindowAt(acct, now), autoFxNow(acct, now)]);
   const session = newAutoSession(newSeed(), w.id, zone.map === "sea" ? "sea" : "valley", ch, now);
   session.g = zone.kind;
   if (food) session.fa = [food];
+  // 12/8 채집 추가 획득 +% (칭호·각인·요리·축복)는 자동 채집에도 (캔 것마다 그 확률로 1개 더 — 정산 때마다 다시 적는다)
+  if (fx.pick.length) session.fx = { t: now, k: 0, r: fx.pick };
   for (let i = 0; i < 3 && !(await store.autoSwap(acct, null, JSON.stringify(session))); i++) {
     const more = await settleAuto(store, acct, now, true);
     prev.items.push(...more.items);
@@ -461,7 +466,8 @@ export async function syncAutoFish(acct: string, now = Date.now(), ip?: string):
   const store = getForageStore();
   const left = await endAutoFishOnLeave(acct, now, null, store);
   if (left) return autoResponse(store, acct, left, now, ip);
-  const r = await settleAuto(store, acct, now, false);
+  // 12/8 지금 걸린 입질·채집 효과를 읽어 세션 일정을 다시 적는다 (칭호를 바꾸거나 요리·축복이 새로 걸린 것은 여기서부터)
+  const r = await settleAuto(store, acct, now, false, await autoFxNow(acct, now));
   // 11/28 정산하다 끝났으면 (갯바위 물때·좌대 입장권 끝) 기록
   logAutoStop(acct, now, r.ended === "tide" ? "fishTide" : r.ended === "raft" ? "fishRaftEnd" : r.ended === "full" ? "workFull" : "fishSelf", r);
   return autoResponse(store, acct, r, now, ip);

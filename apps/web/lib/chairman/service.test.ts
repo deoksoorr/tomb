@@ -14,6 +14,7 @@ import { abortChair, chairRank, finishChair, resetChairRankCache, startChair, ch
 import { CHAMP_LEAD_COOLDOWN_MS } from "../weeklyChamp";
 import { chairHolders, ensureChairSettled, resetChairMemo, settleChair } from "./settle";
 import { getChairStore } from "./store";
+import { forgetTitles } from "../titlesServer";
 
 // 회장님 독대 서비스 (메모리 저장소): 자격 · 하루 판 수 · 연습 판 · 새벽 5시 초기화 · 피해 상한 거절 · 주간 정리 시뮬레이션
 
@@ -535,5 +536,29 @@ describe("11/22 명예의 전당", () => {
     expect(h.rows[1].damage).toBeGreaterThan(0);
     // 응답에 계정 id는 없다
     expect(JSON.stringify(h)).not.toContain(a.id);
+  });
+});
+
+describe("12/8 소각 칭호 「공격력 +%」 (운영자 확정 — 회장님 독대에도)", () => {
+  it("판 시작 응답 titleAtk · 피해 상한·주간 순위 기록 검사도 같은 배율", async () => {
+    const plain = await player("chtplain");
+    const fire = await player("chtfire");
+    await getAccounts().setTitle(fire.id, "t_burn1m");
+    forgetTitles(fire.id);
+    const t = at(W3, 1);
+    const sa = await startChair(plain.id, "normal", false, t);
+    const sb = await startChair(fire.id, "normal", false, t);
+    expect(sa.titleAtk).toBeUndefined();
+    expect(sb.titleAtk).toBe(0.2);
+    // 칭호 없는 상한(× 3)을 넘는 피해: 칭호 없으면 422, 칭호(× 1.2) 안이면 통과하고 주간 순위에 기록
+    const dmg = Math.floor(fire.dm * 3 * 1.1 * 300);
+    await expect(finishChair(plain.id, sa.ticket, dmg, 5 * MIN, t + 5 * MIN)).rejects.toMatchObject({ status: 422 });
+    const r = await finishChair(fire.id, sb.ticket, dmg, 5 * MIN, t + 5 * MIN);
+    expect(r.damage).toBe(dmg);
+    expect(r.newBest).toBe(true);
+    expect((await chairStatus(fire.id, t + 6 * MIN)).best.normal).toBe(dmg);
+    // 칭호 배율도 넘으면 422
+    const sc = await startChair(fire.id, "hell", false, t + 10 * MIN);
+    await expect(finishChair(fire.id, sc.ticket, Math.ceil(fire.dm * 3 * 1.2 * 1.01 * 300), 5 * MIN, t + 15 * MIN)).rejects.toMatchObject({ status: 422 });
   });
 });

@@ -83,7 +83,20 @@ export type AutoSession = {
    * 시도마다 그 시각이 이 안이면 AUTO_FOOD_BONUS를 더한다 (버프가 끝난 뒤에 정산해도 그때 걸려 있었는지로 — 결정적)
    */
   fa?: [number, number][];
+  /**
+   * 12/8 운영자 「자동 속도도 빠르게 해 줘, 그냥 다」: 입질 시간 −%(소각 칭호·손맛 축복·요리·각인) · 채집 추가 획득 +%(소각 칭호·풍년 축복·요리·각인) 일정.
+   * t = 일정을 적은 시각(켤 때·정산 때), k = 그때까지 쌓인 시도 진행(번호, 소수), r = t 뒤로 [이 시각까지, 효과 합] (시각 오름차순, 마지막 뒤는 0).
+   * 낚시 세션: 시도 간격 × max(AUTO_BITE_FLOOR, 1 − 합) (직접 낚시 입질 대기와 같은 하한) — t 앞의 진행은 k로 굳힌다(정산할 때마다 다시 적어 번호가 안 꼬인다).
+   * 채집 세션(g): 간격은 그대로, 캔 것마다 합의 확률로 1개 더 (손 채집 gatherCount와 같은 규칙 — 발굴은 없다)
+   */
+  fx?: AutoFx;
 };
+
+/** 12/8 자동 낚시·채집 효과 일정 (AutoSession.fx) */
+export type AutoFx = { t: number; k: number; r: [number, number][] };
+/** 입질 시간 −% 를 모두 더해도 원래 간격의 30% 밑으로는 줄이지 않는다 (직접 낚시 castLine과 같은 하한) */
+export const AUTO_BITE_FLOOR = 0.3;
+const FX_EPS = 1e-9;
 
 /** 그 세션의 찌 올리는 간격 */
 export const everyOf = (s: Pick<AutoSession, "every">): number => (typeof s.every === "number" && s.every >= 5_000 ? s.every : AUTO_FISH_EVERY_MS);
@@ -129,11 +142,86 @@ export function beatAuto(s: AutoSession, now: number): AutoSession {
 /** 접속해 있던 시간 합 (ms) */
 export const autoAliveMs = (s: AutoSession) => s.segs.reduce((n, [a, b]) => n + (b - a), 0);
 
+// ── 12/8 효과 일정 (입질 시간 −% → 자동 낚시 간격, 채집 추가 획득 +% → 자동 채집 1개 더) ──
+
+/** 시각 x의 효과 합 (일정 밖이면 0) */
+export function autoFxAt(s: Pick<AutoSession, "fx">, x: number): number {
+  for (const [u, v] of s.fx?.r ?? []) if (u > x) return v;
+  return 0;
+}
+/** 간격이 효과로 바뀌는 세션인지 (낚시 세션 + 일정이 있을 때만) */
+const speedFx = (s: AutoSession): s is AutoSession & { fx: AutoFx } => !!s.fx && !s.g;
+/** 시각 x의 간격 배율 (낚시 세션만 — 채집은 1) */
+export const autoEveryMulAt = (s: AutoSession, x: number): number => (s.g ? 1 : Math.max(AUTO_BITE_FLOOR, 1 - autoFxAt(s, x)));
+
+/** 일정 시각 t 뒤 접속 구간을 배율이 같은 조각 [시작, 끝, 배율]로 */
+function fxPieces(s: AutoSession & { fx: AutoFx }): [number, number, number][] {
+  const out: [number, number, number][] = [];
+  for (const [a, b] of s.segs) {
+    let x = Math.max(a, s.fx.t);
+    while (x < b) {
+      const e = s.fx.r.find(([u]) => u > x);
+      const y = Math.min(b, e ? e[0] : b);
+      out.push([x, y, e ? Math.max(AUTO_BITE_FLOOR, 1 - e[1]) : 1]);
+      x = y;
+    }
+  }
+  return out;
+}
+
+/** 지금까지 쌓인 시도 진행 (번호 단위, 소수 — 효과 일정이 없으면 접속 시간 ÷ 간격) */
+export function autoProgress(s: AutoSession): number {
+  if (!speedFx(s)) return autoAliveMs(s) / everyOf(s);
+  const every = everyOf(s);
+  return fxPieces(s).reduce((n, [x, y, m]) => n + (y - x) / (every * m), s.fx.k);
+}
+
+/** 마지막 신호부터 쭉 접속해 있다고 볼 때 진행이 need만큼 더 쌓이는 데 걸리는 시간 (ms) */
+function msToProgress(s: AutoSession & { fx: AutoFx }, need: number): number {
+  const every = everyOf(s);
+  let x = Math.max(s.beat, s.fx.t);
+  let cum = 0;
+  let ms = 0;
+  for (const [u, v] of s.fx.r) {
+    if (u <= x) continue;
+    const per = every * Math.max(AUTO_BITE_FLOOR, 1 - v);
+    const cap = (u - x) / per;
+    if (cum + cap >= need) return Math.ceil(ms + (need - cum) * per);
+    cum += cap;
+    ms += u - x;
+    x = u;
+  }
+  return Math.ceil(ms + (need - cum) * every);
+}
+
+/**
+ * 효과 일정 다시 적기 (켤 때·정산 때 — s는 이미 신호를 친 세션): 지금까지의 진행을 k로 굳히고 now 뒤 일정을 r로 바꾼다.
+ * 일정이 비었고 원래 없었으면 그대로 (효과 없는 사람은 세션 모양이 예전과 같다)
+ */
+export function withAutoFx(s: AutoSession, now: number, r: [number, number][]): AutoSession {
+  if (!r.length && !s.fx) return s;
+  return { ...s, fx: { t: now, k: s.g ? 0 : autoProgress(s), r } };
+}
+
+/**
+ * 효과 [값, 끝 시각] 목록 → 일정 [이 시각까지, 합] (now 뒤로, 값이 0인 것·끝난 것은 뺀다. 끝이 없는 것(칭호·각인)은 AUTO_NO_END).
+ * 값은 소수 넷째 자리까지 (더하기 오차로 일정이 매번 달라 보이지 않게)
+ */
+export function autoFxSchedule(effects: readonly { v: number; until: number }[], now: number): [number, number][] {
+  const live = effects.filter((e) => e.v > 0 && e.until > now).map((e) => ({ v: e.v, until: Math.min(e.until, AUTO_NO_END) }));
+  const ends = [...new Set(live.map((e) => e.until))].sort((a, b) => a - b);
+  return ends.map((u) => [u, Math.round(live.reduce((n, e) => n + (e.until >= u ? e.v : 0), 0) * 1e4) / 1e4] as [number, number]);
+}
+
 /** 지금까지 찌를 올린 수 (정산 여부와 상관없이, 접속 시간 기준 — 놓친 것 포함) */
-export const autoTriesTotal = (s: AutoSession) => Math.floor(autoAliveMs(s) / everyOf(s));
+export const autoTriesTotal = (s: AutoSession) => (speedFx(s) ? Math.floor(autoProgress(s) + FX_EPS) : Math.floor(autoAliveMs(s) / everyOf(s)));
 
 /** 다음 찌 올리기까지 남은 접속 시간 (ms) */
-export const autoNextInMs = (s: AutoSession) => everyOf(s) - (autoAliveMs(s) % everyOf(s));
+export const autoNextInMs = (s: AutoSession) => {
+  if (!speedFx(s)) return everyOf(s) - (autoAliveMs(s) % everyOf(s));
+  const p = autoProgress(s);
+  return msToProgress(s, Math.floor(p + FX_EPS) + 1 - p);
+};
 
 /** k번째(1부터) 시도에 걸렸는지 (시드 + 번호로 결정적 — 다시 정산해도 같다). chance = 그 시도 시각의 확률 (autoChanceAt) */
 export const autoHit = (seed: number, k: number, chance = AUTO_CATCH_CHANCE) => hash01(`auto|${seed}|${k}|hit`) < chance;
@@ -159,6 +247,15 @@ export function addFoodWindow(s: AutoSession, from: number, until: number): Auto
 
 /** 11/27 다음에 걸리는 찌까지 남은 접속 시간 (ms). AUTO_HIT_LOOK번 안에 없으면 null (무엇이 걸리는지는 정산 때 굴린다) */
 export function autoHitInMs(s: AutoSession): number | null {
+  if (speedFx(s)) {
+    const p = autoProgress(s);
+    const total = Math.floor(p + FX_EPS);
+    for (let k = total + 1; k <= total + AUTO_HIT_LOOK; k++) {
+      const ms = msToProgress(s, k - p);
+      if (autoHit(s.seed, k, autoChanceAt(s, s.beat + ms))) return ms;
+    }
+    return null;
+  }
   const every = everyOf(s);
   const alive = autoAliveMs(s);
   const total = Math.floor(alive / every);
@@ -171,6 +268,26 @@ export function autoHitInMs(s: AutoSession): number | null {
 export function autoCatchTimes(s: AutoSession, from: number, to: number): number[] {
   const out: number[] = [];
   const every = everyOf(s);
+  // 12/8 효과 일정이 있는 낚시 세션: 일정 시각 뒤 조각마다 간격 × 배율로 (k 이하 번호는 이미 지난 것 — 일정 시각으로)
+  if (speedFx(s)) {
+    let cum = s.fx.k;
+    let k = from;
+    while (k <= to && k <= cum + FX_EPS) {
+      out.push(s.fx.t);
+      k++;
+    }
+    for (const [x, y, m] of fxPieces(s)) {
+      if (k > to) break;
+      const per = every * m;
+      const end = cum + (y - x) / per;
+      while (k <= to && k <= end + FX_EPS) {
+        out.push(Math.min(y, Math.round(x + (k - cum) * per)));
+        k++;
+      }
+      cum = end;
+    }
+    return out;
+  }
   let cum = 0;
   let k = from;
   for (const [a, b] of s.segs) {
@@ -267,6 +384,10 @@ export function rollAutoGather(seed: number, k: number, zone: WorkZoneId, at: nu
   const s = pickAuto(autoGatherCandidates(zone, at, cond), hash01(`autog|${seed}|${k}|sp`));
   return s ? { id: s.id, size: 0, at } : null;
 }
+
+/** 12/8 자동 채집 k번째로 캔 것에 1개 더 붙는지: 그 시각 채집 추가 획득 합(세션 일정)의 확률로, 시드 + 번호로 결정적. 발굴은 손 채집처럼 없다 (rules gatherCount) */
+export const autoGatherExtra = (s: AutoSession, k: number, kind: WorkKind, at: number): boolean =>
+  kind !== "dig" && hash01(`autog|${s.seed}|${k}|x`) < autoFxAt(s, at);
 
 /** 자동 채집 창 한 줄: 「자동 채집 중 · 3개」 (이번 세션에서 캔 수) */
 export const autoGatherChipText = (got: number): { head: string; count: string } => ({ head: "자동 채집 중", count: `${got}개` });

@@ -105,8 +105,8 @@ const p = (k: FnKind) => Math.round(FN_VALUE[k] * 100);
 const FN_DESC: Readonly<Record<FnKind, string>> = {
   auto: `자동 낚시·채집 획득률이 ${p("auto")}%p 올라요`,
   bigFish: `직접 낚시 대물 확률이 ${p("bigFish")}% 올라요`,
-  gatherExtra: `손 채집 2개 획득률이 ${p("gatherExtra")}%p 올라요`,
-  biteWait: `입질 대기 시간이 ${p("biteWait")}% 줄어요`,
+  gatherExtra: `채집 1개 더 획득률이 ${p("gatherExtra")}%p 올라요`,
+  biteWait: `낚시 입질 시간이 ${p("biteWait")}% 줄어요`,
   rareSpawn: `희귀 획득 확률이 ${p("rareSpawn")}% 올라요`,
   huntAtk: `사냥 공격력이 ${p("huntAtk")}% 올라요`,
   huntHp: `사냥 최대 HP가 ${p("huntHp")}% 올라요`,

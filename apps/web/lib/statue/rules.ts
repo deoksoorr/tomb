@@ -32,8 +32,8 @@ export type BlessBuff = { id: BlessId; name: string; /** 창 설명 */ fx: strin
 /** 1위가 고르는 축복 5종 */
 export const BLESS_BUFFS: readonly BlessBuff[] = [
   { id: "walk", name: "걸음 축복", fx: "이동 속도 +10%", short: "이동 속도 +10%", kind: "move", value: 0.1 },
-  { id: "bite", name: "손맛 축복", fx: "입질 대기 시간 −15%", short: "입질 대기 −15%", kind: "biteWait", value: 0.15 },
-  { id: "harvest", name: "풍년 축복", fx: "손 채집 1개 더 획득 확률 +10%p", short: "채집 1개 더 +10%p", kind: "gatherExtra", value: 0.1 },
+  { id: "bite", name: "손맛 축복", fx: "입질 대기 시간 −15% (자동 낚시도)", short: "입질 대기 −15%", kind: "biteWait", value: 0.15 },
+  { id: "harvest", name: "풍년 축복", fx: "채집 1개 더 획득 확률 +10%p (자동 채집도)", short: "채집 1개 더 +10%p", kind: "gatherExtra", value: 0.1 },
   { id: "star", name: "별빛 축복", fx: "초월 경험치 +10% (사냥·야근 빌딩·심해)", short: "초월 경험치 +10%", kind: "tExp", value: 0.1 },
   { id: "feast", name: "잔치 축복", fx: "머무르기 포인트 +20%", short: "머무르기 포인트 +20%", kind: "presence", value: 0.2 },
 ];

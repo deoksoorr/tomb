@@ -120,6 +120,8 @@ export class DeepHostScene extends Phaser.Scene {
         ...(c.dp?.gd ? { gd: c.dp.gd } : {}),
         ...(c.sgEgg ? { sgEgg: c.sgEgg } : {}),
         ...(res.food ? { food: res.food } : {}),
+        // 12/8 소각 칭호 「공격력 +%」 (판 시작 응답 그대로 — HuntScene이 lib/rpg/foodRun withFood로 공격력에 얹는다)
+        ...(res.titleAtk ? { titleAtk: res.titleAtk } : {}),
         noDrops: true,
         deep: {
           zone: zone === "maze" || zone === "boss" || zone === "dive" ? zone : "ship",

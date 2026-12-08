@@ -12,6 +12,7 @@ import { getRpgStore } from "../rpg/store";
 import { isSuperHunter } from "../rpg/superHunter";
 import { towerReach } from "../rpg/tower";
 import { staffAccountId } from "../staff";
+import { wornPerk } from "../titlesServer";
 import { getAccounts, NO_NAME } from "../store";
 import type { ChampAvatar } from "../types";
 import { CHAMP_LEAD_COOLDOWN_MS, champLookOf, pushVillageNotice } from "../weeklyChamp";
@@ -78,6 +79,8 @@ export type ChairStartResponse = {
   curve: ChairCurve;
   /** 11/22 오늘 시작 전 나가기로 판을 돌려받을 수 있다 */
   refundLeft: 0 | 1;
+  /** 12/8 판 시작 때 단 칭호(소각)의 공격력 비율 + (사냥터·야근 빌딩·심해와 같은 값 — 화면이 공격력에 얹는다, 티켓 dm도 같은 배율). 없으면 빠진다 */
+  titleAtk?: number;
 };
 /** 11/22 시작 전 나가기 결과 (refunded = 이번에 판을 돌려줬다) */
 export type ChairAbortResponse = { ok: true; refunded: boolean; remaining: ChairCounts; refundLeft: 0 | 1 };
@@ -151,14 +154,17 @@ function newSeed(): number {
 }
 
 /** 캐릭터로 자격·최대 초당 피해·봉인 풀 (테스트 서버 운영자는 자격 검사 없이) */
-async function charInfo(acct: string) {
-  const [c, sup] = await Promise.all([getRpgStore().get(acct), isSuperHunter(acct)]);
+async function charInfo(acct: string, now = Date.now()) {
+  // 12/8 운영자 확정: 소각 칭호 「공격력 +%」는 회장님 독대에도 (판 시작 때 단 칭호 — 판 도중 바꿔도 그 판은 그대로)
+  const [c, sup, titleAtk] = await Promise.all([getRpgStore().get(acct), isSuperHunter(acct), wornPerk(acct, now).then((p) => p.huntAtk).catch(() => 0)]);
   const floor = towerReach(c);
   const lv = sup ? MAX_LEVEL : c.level;
   return {
     floor,
     eligible: sup || floor >= CHAIR_MIN_FLOOR,
-    dm: maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills, c.dp?.eg),
+    titleAtk,
+    // 최대 피해 검사(피해 상한)·포인트 30% 검사·주간 순위 기록 dm 모두 칭호 공격력만큼 (화면 공격력과 같은 배율)
+    dm: maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills, c.dp?.eg) * (1 + Math.max(0, titleAtk)),
     ef: Math.round(chairEff(derive(lv, c.stats, c.equip).hit) * 1e4) / 1e4,
     pool: chairSealPool(c.hotbar, c.skills, (id) => skillById(id)?.kind === "passive"),
     // 11/21 봉인 순서 = 패시브 70% 먼저, 갈래 안에서 랭크 높은 순 → 단 높은 순
@@ -176,7 +182,7 @@ async function chairLog(why: string, d: Record<string, unknown> & { acct: string
 // ── 시작 · 끝 ──
 
 export async function startChair(acct: string, mode: ChairMode, practice: boolean, now = Date.now()): Promise<ChairStartResponse> {
-  const info = await charInfo(acct);
+  const info = await charInfo(acct, now);
   if (!info.eligible) throw new HttpError(403, "NOT_ELIGIBLE", chairFloorText(info.floor));
   const seed = newSeed();
   const nonce = nanoid(16);
@@ -195,6 +201,7 @@ export async function startChair(acct: string, mode: ChairMode, practice: boolea
     remaining: remainingOf(r.used, max),
     curve: CHAIR_CURVE[mode],
     refundLeft: r.refunded ? 0 : 1,
+    ...(info.titleAtk > 0 ? { titleAtk: info.titleAtk } : {}),
   };
 }
 

@@ -70,6 +70,8 @@ import type { ShipResult } from "./rules";
 import { DEEP_GEAR_ZONE_ODDS, DEEP_SET_INDEX } from "./diveGear";
 import { forgetEgLife } from "./engraveLife";
 import { itemOfSpec } from "../rpg/setGear";
+import { forgetTitles } from "../titlesServer";
+import { deepPower } from "./power";
 
 // 12/5 해구의 결재권자: 체력(12/6 5,000만 고정) · 단계(시간) · 피해 구간 상자 · 인장 · 서버 검증(피해 상한) · 주간 레이스 기록 (메모리 저장소)
 
@@ -688,5 +690,49 @@ describe("결재권자 판 포인트", () => {
     const { res: r3 } = (await finishDeep(id, s3.ticket, run(s3.trench!.hp, { killed: true, durationMs: 280_000 }), "ip", t2 + 285_000)) as unknown as { res: TrenchFinishResponse };
     expect(r3.reward.pointsRaw).toBe(330);
     expect(r3.trench.pts).toEqual({ boxes: 100, survive: 80, kill: 150 });
+  });
+});
+
+describe("12/8 소각 칭호 「공격력 +%」: 심해 네 곳 판 시작 titleAtk · 최대 피해 검사 · 몬스터 세기", () => {
+  const wear = async (id: string, title: "t_burn1m" | null) => {
+    await getAccounts().setTitle(id, title);
+    forgetTitles(id);
+  };
+  it("판 시작 응답 titleAtk · 티켓 dm(최대 피해 검사)도 같은 배율 · 내 세기(공격 비)에 칭호 공격력 포함", async () => {
+    const plain = await player("ttlplain", 67);
+    const fire = await player("ttlfire", 67);
+    await wear(fire, "t_burn1m");
+    const dm = await dmOf(plain);
+    expect(await dmOf(fire)).toBe(dm);
+    const t0 = Date.parse("2026-12-08T03:00:00Z");
+    for (const [i, z] of (["ship", "maze", "dive", "boss"] as const).entries()) {
+      const a = await startDeep(plain, z, t0 + i * 60_000);
+      const b = await startDeep(fire, z, t0 + i * 60_000);
+      expect(a.titleAtk).toBeUndefined();
+      expect(b.titleAtk).toBe(0.2);
+      expect(a.dm).toBe(Math.ceil(dm));
+      expect(b.dm).toBe(Math.ceil(dm * 1.2));
+      expect(b.pw.d).toBeCloseTo(a.pw.d * 1.2, 2);
+      expect(b.pw.e).toBe(a.pw.e);
+    }
+    const c = await getRpgStore().get(fire);
+    expect(deepPower(c, c.level, 0.2).d).toBeCloseTo(deepPower(c).d * 1.2, 2);
+  });
+
+  it("결재권자 피해 검증: 칭호 없는 상한을 넘어도 칭호 배율 안이면 통과 · 그 위는 422", async () => {
+    const plain = await player("ttlbossa", 67);
+    const fire = await player("ttlbossb", 67);
+    await wear(fire, "t_burn1m");
+    const dm = await dmOf(fire);
+    const t0 = Date.parse("2026-12-09T03:00:00Z");
+    const over = Math.ceil(trenchDamageCap(dm, 60_000) * 1.1);
+    const sa = await startDeep(plain, "boss", t0);
+    await expect(finishDeep(plain, sa.ticket, run(over, { durationMs: 60_000, died: true }), "ip", t0 + 70_000)).rejects.toMatchObject({ status: 422 });
+    const sb = await startDeep(fire, "boss", t0);
+    const { res } = (await finishDeep(fire, sb.ticket, run(over, { durationMs: 60_000, died: true }), "ip", t0 + 70_000)) as unknown as { res: TrenchFinishResponse };
+    expect(res.trench.damage).toBe(over);
+    const sc = await startDeep(fire, "boss", t0 + 3_600_000);
+    const tooMuch = Math.ceil(trenchDamageCap(dm * 1.2, 60_000) * 1.01);
+    await expect(finishDeep(fire, sc.ticket, run(tooMuch, { durationMs: 60_000, died: true }), "ip", t0 + 3_600_000 + 70_000)).rejects.toMatchObject({ status: 422 });
   });
 });

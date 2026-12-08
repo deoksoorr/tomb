@@ -3,7 +3,9 @@ import { nanoid } from "nanoid";
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as rules from "@/lib/forage/rules";
-import { castLine, startGather } from "@/lib/forage/service";
+import { castLine, startAutoFish, startGather, syncAutoFish } from "@/lib/forage/service";
+import { AUTO_NO_END, autoTriesTotal, beatAuto, parseAutoSession } from "@/lib/forage/auto";
+import { getForageStore } from "@/lib/forage/store";
 import { env } from "@/lib/env";
 import { dayStartMs } from "@/lib/gameDay";
 import { verifyTicket } from "@/lib/rpg/ticket";
@@ -86,11 +88,11 @@ describe("단계 · 능력 표 (운영자 확정 12/7)", () => {
     expect(progressText(titleDef("t_burn10k")!, 0)).toBe("포인트 소각 레이스에서 0P를 태웠어요 (다음 1만P)");
     expect(progressText(titleDef("t_burn1m")!, 23_000)).toBe("포인트 소각 레이스에서 23,000P를 태웠어요 (목표 100만P)");
     expect(burnProgressText(1_200_000)).toBe("포인트 소각 레이스에서 1,200,000P를 태웠어요");
-    expect(perkShort(titleDef("t_burn50k"))).toBe("이동 +5% · 사냥 공격 +7% · 채집 +7% · 입질 −7%");
-    expect(perkShort(titleDef("t_burn1m"))).toBe("이동 +10% · 사냥 공격 +20% · 초월 +16% · 채집 +20% · 입질 −20% · 머무르기 +20% · 상점 할인 12%");
-    expect(perkText(titleDef("t_burn10k"))).toBe("마을에서 3% 더 빨리 걸어요. 손으로 채집할 때 3% 확률로 1개 더 얻어요.");
+    expect(perkShort(titleDef("t_burn50k"))).toBe("이동 +5% · 공격력 +7% · 채집 추가 획득 +7% · 입질 시간 −7%");
+    expect(perkShort(titleDef("t_burn1m"))).toBe("이동 +10% · 공격력 +20% · 초월 경험치 획득 +16% · 채집 추가 획득 +20% · 입질 시간 −20% · 머무르기 보너스 +20% · 상점 할인 12%");
+    expect(perkText(titleDef("t_burn10k"))).toBe("마을에서 3% 더 빨리 걸어요. 채집할 때 3% 확률로 1개 더 얻어요 (자동 채집도).");
     expect(perkText(titleDef("t_burn1m"))).toBe(
-      "마을에서 10% 더 빨리 걸어요. 사냥터와 야근 빌딩에서 공격력이 20% 올라요. 초월 경험치를 16% 더 받아요. 손으로 채집할 때 20% 확률로 1개 더 얻어요. 직접 낚시할 때 입질 대기 시간이 20% 줄어요. 접속 시간 보너스를 20% 더 받아요. 상점 물건과 염색권을 12% 싸게 사요.",
+      "마을에서 10% 더 빨리 걸어요. 사냥터·야근 빌딩·심해·회장님 독대에서 공격력이 20% 올라요 (스킬 피해 포함). 초월 경험치를 16% 더 받아요 (사냥터·야근 빌딩·심해). 채집할 때 20% 확률로 1개 더 얻어요 (자동 채집도). 낚시 입질 시간이 20% 줄어요 (자동 낚시도). 머무르기 보너스를 20% 더 받아요. 상점 물건과 염색권을 12% 싸게 사요.",
     );
   });
 
@@ -174,6 +176,30 @@ describe("능력 (서버 값)", () => {
     const a = await castLine(on, SPOT, t);
     const b = await castLine(off, SPOT, t);
     expect(a.biteInMs).toBe(Math.round(b.biteInMs * 0.93));
+  });
+
+  it("12/8 자동 낚시도 입질 −%만큼 빠르게: 켤 때 일정을 적고, 칭호를 벗으면 다음 정산부터 원래 간격", async () => {
+    const SPOT = "f_1172_932";
+    const a = await acct(0);
+    await wear(a, "t_burn1m");
+    const t = realNow();
+    await startAutoFish(a, SPOT, 1, t);
+    const read = async () => parseAutoSession(await getForageStore().autoGet(a))!;
+    const s0 = await read();
+    expect(s0.fx).toEqual({ t, k: 0, r: [[AUTO_NO_END, 0.2]] });
+    // 10분 쭉 접속: 30초 × 0.8 = 24초마다 → 25번 (효과 없으면 20번)
+    let s = s0;
+    for (let x = t + 30_000; x <= t + 600_000; x += 30_000) s = beatAuto(s, x);
+    expect(autoTriesTotal(s)).toBe(25);
+    await wear(a, null);
+    await syncAutoFish(a, t + 1_000);
+    const s1 = await read();
+    expect(s1.fx?.r).toEqual([]);
+    expect(s1.fx?.t).toBe(t + 1_000);
+    // 효과 없는 사람은 세션에 일정 칸이 없다
+    const b = await acct(0);
+    await startAutoFish(b, SPOT, 1, t);
+    expect(parseAutoSession(await getForageStore().autoGet(b))!.fx).toBeUndefined();
   });
 
   it("손 채집 1개 더 + (굴림에 칭호 값이 실려 간다)", async () => {

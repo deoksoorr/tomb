@@ -13,6 +13,7 @@ import { foodDealMul, runFoodOf } from "../rpg/foodRun";
 import { dropSeedOf } from "../rpg/service";
 import { getRpgStore } from "../rpg/store";
 import { isSuperHunter } from "../rpg/superHunter";
+import { wornPerk } from "../titlesServer";
 import { towerChestDrops } from "../rpg/tower";
 import { addDeepGear, devDeepGearSpecs, rollDeepGearMany, shipGearChances } from "./diveGear";
 import { seeded } from "../rpg/formulas";
@@ -71,7 +72,7 @@ export type DeepZoneView = Pick<DeepZoneDef, "id" | "name" | "star" | "len" | "r
   weekRank: number | null;
 };
 export type DeepStatusResponse = { star: number; tLevel: number; level: number; pearls: number; seals: number; zones: DeepZoneView[] };
-export type DeepStartResponse = { ticket: string; seed: number; zone: DeepZoneId; reward: boolean; timeLimitSec: number; food?: RunFood; startedAt: number; /** 최대 초당 피해 (층 보스 체력 — lib/deep/rules shipBossHp) */ dm: number; /** 12/5 해구의 결재권자: 보스 체력 · 판 안 주간 순위 칸 */ trench?: TrenchStartInfo; /** 12/6 몬스터 세기 배율 (내 세기에 절반만 맞춤 — lib/deep/power, 티켓 mm과 같은 값) */ mm: number; /** 12/6 내 세기 (기준 ★51 현실 캐릭터 = 1 — 공격 비 d · 버티기 비 e) */ pw: Pick<DeepPower, "p" | "d" | "e"> };
+export type DeepStartResponse = { ticket: string; seed: number; zone: DeepZoneId; reward: boolean; timeLimitSec: number; food?: RunFood; /** 12/8 판 시작 때 단 칭호(소각)의 공격력 비율 + (사냥터·야근 빌딩과 같은 값 — 화면이 공격력에 얹는다, dm도 같은 배율). 없으면 빠진다 */ titleAtk?: number; startedAt: number; /** 최대 초당 피해 (층 보스 체력 — lib/deep/rules shipBossHp) */ dm: number; /** 12/5 해구의 결재권자: 보스 체력 · 판 안 주간 순위 칸 */ trench?: TrenchStartInfo; /** 12/6 몬스터 세기 배율 (내 세기에 절반만 맞춤 — lib/deep/power, 티켓 mm과 같은 값) */ mm: number; /** 12/6 내 세기 (기준 ★51 현실 캐릭터 = 1 — 공격 비 d · 버티기 비 e) */ pw: Pick<DeepPower, "p" | "d" | "e"> };
 export type DeepReward = {
   floors: number;
   pearls: number;
@@ -206,14 +207,16 @@ export async function startDeep(acct: string, zone: DeepZoneId, now = Date.now()
   const z = DEEP_ZONES[zone];
   if (!z.open) throw new HttpError(400, "NOT_OPEN", `${z.name}은 아직 준비 중이에요.`);
   const store = getRpgStore();
-  const [c, sup, foodBuffs] = await Promise.all([store.get(acct), isSuperHunter(acct), activeFoodBuffs(acct, now).catch(() => null)]);
+  // 12/8 소각 칭호 「공격력 +%」: 판 시작 때 단 칭호 값 (사냥터·야근 빌딩과 같게 — lib/rpg/service startRun. 판 도중 칭호를 바꿔도 그 판은 그대로)
+  const [c, sup, foodBuffs, titleAtk] = await Promise.all([store.get(acct), isSuperHunter(acct), activeFoodBuffs(acct, now).catch(() => null), wornPerk(acct, now).then((p) => p.huntAtk).catch(() => 0)]);
   if (!canEnter(c, sup)) throw new HttpError(403, "NOT_ELIGIBLE", deepLockText());
   const lv = sup ? MAX_LEVEL : c.level;
   const food = foodBuffs ? runFoodOf(foodBuffs.fn, false) : null;
   const dm0 = maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills, c.dp?.eg);
-  const dm = Math.min(DEAL_MAX, Math.max(1, Math.ceil(dm0 * foodDealMul(food))));
-  // 12/6 몬스터 세기 배율: 저장된 캐릭터 세기(음식 버프 빼고)에 절반만 맞춘다 (lib/deep/power). 개발 서버 도우미 mmOff 계정은 1 (전/후 비교)
-  const pw = deepPower(c, lv);
+  // 최대 피해 검사(유람선·산호 층 최소 시간 · 잠수 통로 · 결재권자 피해 상한)도 요리 버프 × 칭호 공격력만큼 넉넉하게
+  const dm = Math.min(DEAL_MAX, Math.max(1, Math.ceil(dm0 * foodDealMul(food) * (1 + titleAtk))));
+  // 12/6 몬스터 세기 배율: 저장된 캐릭터 세기(음식 버프 빼고 · 12/8 칭호 공격력은 넣고)에 절반만 맞춘다 (lib/deep/power). 개발 서버 도우미 mmOff 계정은 1 (전/후 비교)
+  const pw = deepPower(c, lv, titleAtk);
   const mm = devMmOff().has(acct) && process.env.NODE_ENV === "development" ? 1 : pw.mm;
   const nonce = nanoid(16);
   if (!(await store.startRun(acct, nonce, Math.ceil(DEEP_TICKET_MS / 1000), now))) throw new HttpError(429, "RATE_LIMITED", "최근 한 시간 동안 판을 너무 많이 했어요. 잠시 쉬었다 와요.");
@@ -224,7 +227,7 @@ export async function startDeep(acct: string, zone: DeepZoneId, now = Date.now()
   // 12/5 해구의 결재권자: 보스 체력(5,000만 고정)을 티켓에 싣고, 판 안 순위 칸을 같이 준다 (lib/deep/trench)
   const tr = zone === "boss" ? await trenchStart(acct, c, dm, sup, now) : null;
   const ticket = await signDeep({ n: nonce, a: acct, z: zone, t: now, s: seed, tl: c.tLevel, dm, rw: 1, pt, ...(sup ? { sp: 1 as const } : {}), ...(tr ? { hp: tr.hp } : {}), mm });
-  return { ticket, seed, zone, reward: true, timeLimitSec: tr ? trenchTimeLimitSec : zone === "dive" ? DIVE_RUN_SEC : SHIP_RUN_SEC, ...(food ? { food } : {}), startedAt: now, dm, ...(tr ? { trench: tr } : {}), mm, pw: { p: pw.p, d: pw.d, e: pw.e } };
+  return { ticket, seed, zone, reward: true, timeLimitSec: tr ? trenchTimeLimitSec : zone === "dive" ? DIVE_RUN_SEC : SHIP_RUN_SEC, ...(food ? { food } : {}), ...(titleAtk > 0 ? { titleAtk } : {}), startedAt: now, dm, ...(tr ? { trench: tr } : {}), mm, pw: { p: pw.p, d: pw.d, e: pw.e } };
 }
 
 /** 판 끝 (유람선): 검증 → 캐릭터 저장 한 번(물약·초월 경험치·진주·드롭·잡은 몬스터·판 수) → 포인트 → 몬스터 도감 */

@@ -329,9 +329,9 @@ export type TitlePerk = {
   huntAtk: number;
   /** 12/7 소각 칭호: 초월 경험치 비율 + (사냥·야근 빌딩·심해 — lib/statue/service tExpRate) */
   tExp: number;
-  /** 12/7 소각 칭호: 손 채집 1개 더 확률 + (lib/forage/service) */
+  /** 12/7 소각 칭호: 채집 1개 더 확률 + (lib/forage/service — 12/8 자동 채집도, lib/forage/autoFx) */
   gatherExtra: number;
-  /** 12/7 소각 칭호: 직접 낚시 입질 대기 시간 − 비율 (lib/forage/service) */
+  /** 12/7 소각 칭호: 낚시 입질 대기 시간 − 비율 (lib/forage/service — 12/8 자동 낚시 간격도, lib/forage/autoFx) */
   biteWait: number;
 };
 
@@ -884,7 +884,7 @@ function groupText(p: TitlePerk): [string, string] | null {
     case "forage":
       return [`채집할 때 희귀한 게 ${pct(p.rareGather)}% 더 잘 나와요.`, `희귀 채집 확률 +${pct(p.rareGather)}%`];
     case "stay":
-      return [`접속 시간 보너스를 ${pct(p.stayBonus)}% 더 받아요.`, `접속 보너스 +${pct(p.stayBonus)}%`];
+      return [`머무르기 보너스를 ${pct(p.stayBonus)}% 더 받아요.`, `접속 보너스 +${pct(p.stayBonus)}%`];
     case "look":
       return [`상점 물건과 염색권을 ${pct(p.discount)}% 싸게 사요.`, `상점 ${pct(p.discount)}% 할인`];
     case "quest":
@@ -908,11 +908,11 @@ function groupText(p: TitlePerk): [string, string] | null {
 /** 12/7 소각 칭호 능력 [긴 것(문장) · 짧은 것(칭호 카드 두 줄 안 — 「채집 +7%」처럼 줄여 쓴다, 전체 문장은 자세히 칸)] 여러 개 (이동 속도는 빼고 — perkLines·perkShort가 앞에 붙인다) */
 function burnTexts(p: TitlePerk): [string, string][] {
   const out: [string, string][] = [];
-  if (p.huntAtk > 0) out.push([`사냥터와 야근 빌딩에서 공격력이 ${pct(p.huntAtk)}% 올라요.`, `사냥 공격 +${pct(p.huntAtk)}%`]);
-  if (p.tExp > 0) out.push([`초월 경험치를 ${pct(p.tExp)}% 더 받아요.`, `초월 +${pct(p.tExp)}%`]);
-  if (p.gatherExtra > 0) out.push([`손으로 채집할 때 ${pct(p.gatherExtra)}% 확률로 1개 더 얻어요.`, `채집 +${pct(p.gatherExtra)}%`]);
-  if (p.biteWait > 0) out.push([`직접 낚시할 때 입질 대기 시간이 ${pct(p.biteWait)}% 줄어요.`, `입질 −${pct(p.biteWait)}%`]);
-  if (p.stayBonus > 0) out.push([`접속 시간 보너스를 ${pct(p.stayBonus)}% 더 받아요.`, `머무르기 +${pct(p.stayBonus)}%`]);
+  if (p.huntAtk > 0) out.push([`사냥터·야근 빌딩·심해·회장님 독대에서 공격력이 ${pct(p.huntAtk)}% 올라요 (스킬 피해 포함).`, `공격력 +${pct(p.huntAtk)}%`]);
+  if (p.tExp > 0) out.push([`초월 경험치를 ${pct(p.tExp)}% 더 받아요 (사냥터·야근 빌딩·심해).`, `초월 경험치 획득 +${pct(p.tExp)}%`]);
+  if (p.gatherExtra > 0) out.push([`채집할 때 ${pct(p.gatherExtra)}% 확률로 1개 더 얻어요 (자동 채집도).`, `채집 추가 획득 +${pct(p.gatherExtra)}%`]);
+  if (p.biteWait > 0) out.push([`낚시 입질 시간이 ${pct(p.biteWait)}% 줄어요 (자동 낚시도).`, `입질 시간 −${pct(p.biteWait)}%`]);
+  if (p.stayBonus > 0) out.push([`머무르기 보너스를 ${pct(p.stayBonus)}% 더 받아요.`, `머무르기 보너스 +${pct(p.stayBonus)}%`]);
   if (p.discount > 0) out.push([`상점 물건과 염색권을 ${pct(p.discount)}% 싸게 사요.`, `상점 할인 ${pct(p.discount)}%`]);
   return out;
 }

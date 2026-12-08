@@ -16,6 +16,8 @@ export type ChairStartRes = {
   curve?: unknown;
   /** 11/22 오늘 시작 전 나가기로 판을 돌려받을 수 있다 (옛 서버는 없음) */
   refundLeft?: 0 | 1;
+  /** 12/8 판 시작 때 단 칭호(소각)의 공격력 비율 + (옛 서버·칭호 없음은 빠진다) */
+  titleAtk?: number;
 };
 /** 11/22 시작 전 나가기 결과 */
 export type ChairAbortRes = { ok: boolean; refunded: boolean; remaining: { normal: number; hell: number }; refundLeft: 0 | 1 };

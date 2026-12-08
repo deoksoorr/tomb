@@ -3,7 +3,7 @@ import { maxDealPerSec } from "../rpg/dealCap";
 import type { CharacterState } from "../rpg/types";
 
 // 12/6 운영자 「몬스터의 공격력과 방어력은 해당 맵에 들어간 유저의 스텟에 맞춰서 변동」 → 「절반만」 맞춘다 (달물결 심해 네 곳).
-//  - 내 세기 P = 기준 캐릭터 대비 (공격 × 버티기)의 기하 평균 — 공격 = 최대 초당 피해(lib/rpg/dealCap maxDealPerSec, 음식 버프 빼고),
+//  - 내 세기 P = 기준 캐릭터 대비 (공격 × 버티기)의 기하 평균 — 공격 = 최대 초당 피해(lib/rpg/dealCap maxDealPerSec, 음식 버프 빼고 · 12/8 단 칭호 공격력은 넣고),
 //    버티기 = 실효 HP(최대 HP ÷ 방어 피해 배율 defFactor). 판 시작 때 서버가 저장된 캐릭터로 잰다 (화면 말은 안 믿는다)
 //  - 몬스터 배율 = 1 + (P − 1) × 0.5, 0.6~3.0. 서버가 티켓에 싣고(mm) 게임은 그 값으로 몬스터를 만든다
 //  - 몬스터 공격력 × 배율, 방어력 × 배율, 체력은 「방어력 × 배율」로 생기는 맷집 차이를 메워 맷집(체력 ÷ 방어 피해 배율)이 정확히 배율만큼 (deepHpK)
@@ -33,9 +33,12 @@ export function deepMonMul(p: number): number {
   return Math.round(Math.min(DEEP_MM_MAX, Math.max(DEEP_MM_MIN, v)) * 100) / 100;
 }
 
-/** 저장된 캐릭터의 세기 (판 시작 — lib/deep/service startDeep). lv: 테스트 서버 슈퍼 계정은 레벨 50으로 */
-export function deepPower(c: Pick<CharacterState, "level" | "stats" | "equip" | "skills" | "tSkills" | "dp">, lv = c.level): DeepPower {
-  const dm = maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills, c.dp?.eg);
+/**
+ * 저장된 캐릭터의 세기 (판 시작 — lib/deep/service startDeep). lv: 테스트 서버 슈퍼 계정은 레벨 50으로.
+ * titleAtk: 12/8 단 칭호(소각)의 공격력 비율 + — 칭호도 캐릭터 세기의 일부라 공격에 넣는다 (음식 버프는 그대로 뺀다)
+ */
+export function deepPower(c: Pick<CharacterState, "level" | "stats" | "equip" | "skills" | "tSkills" | "dp">, lv = c.level, titleAtk = 0): DeepPower {
+  const dm = maxDealPerSec(lv, c.stats, c.equip, c.skills, c.tSkills, c.dp?.eg) * (1 + Math.max(0, titleAtk));
   const dv = derive(Math.min(lv, MAX_LEVEL), c.stats, c.equip, c.dp?.eg);
   const ehp = effHp(dv.maxHp, dv.def);
   const d = dm / DEEP_POW_BASE_DM;

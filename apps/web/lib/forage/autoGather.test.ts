@@ -1,13 +1,15 @@
 import { nanoid } from "nanoid";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DIG_ZONE, GARDEN_ZONE, QUARRY_ZONE, tideOpen, WORK_BAG_FULL_MSG, WORK_ZONES, workColliders, type PeerWhere, type WorkSpot } from "@tomb/protocol";
-import { AUTO_FISH_EVERY_MS, autoCatchTimes, autoGatherCandidates, autoGatherEndText, autoGatherLine, autoHit, autoEndText, autoSessionGot, beatAuto, DIG_SITE_FLAT_ONLY_AT_LOW_TIDE, rollAutoGather, workPoolWheres, workWheres, type AutoSession } from "./auto";
+import { AUTO_FISH_EVERY_MS, AUTO_NO_END, autoCatchTimes, autoGatherExtra, autoTriesTotal, autoGatherCandidates, autoGatherEndText, autoGatherLine, autoHit, autoEndText, autoSessionGot, beatAuto, DIG_SITE_FLAT_ONLY_AT_LOW_TIDE, rollAutoGather, workPoolWheres, workWheres, type AutoSession } from "./auto";
 import { autoLeftSpot, autoSpotMap } from "./autoSpot";
 import { BAG_MAX, bagCount, GATHER_NODES, speciesById, STACK_MAX } from "./catalog";
 import { conditionsAt } from "./rules";
 import { AutoFishSchema } from "./schemas";
 import { getForageStore } from "./store";
 import { kstDay } from "../store/accounts";
+import { getAccounts } from "../store";
+import { forgetTitles } from "../titlesServer";
 
 // 11/30 자동 채집 일터 (바닷가 발굴 현장·채석장, 캠핑장 텃밭). 자동 낚시와 같은 세션 기계 — 실시간 서버 위치(whereOf)는 가짜로 준다
 
@@ -200,6 +202,34 @@ describe("자동 채집 정산 (자동 낚시와 같은 30초 · 25%)", () => {
     expect(quest.calls).toEqual([]);
     // 다시 정산해도 더 안 나온다
     expect((await syncAutoFish(a, T0 + 30 * MIN)).items).toHaveLength(0);
+  });
+
+  it("12/8 채집 추가 획득 +%(태양 칭호 20%)는 자동 채집에도: 캔 것마다 그 확률로 같은 것 1개 더 (간격은 그대로)", async () => {
+    const a = acct();
+    await getAccounts().enter(a, { name: "태양", color: "#e8d9b0", body: "hood" }, T0);
+    await getAccounts().setTitle(a, "t_burn1m");
+    forgetTitles(a);
+    where.value = { [a]: at(ORE1, "sea") };
+    await startAutoFish(a, ORE1.id, 1, T0);
+    const s0 = (await session(a))!;
+    expect(s0.fx?.r).toEqual([[AUTO_NO_END, 0.2]]);
+    const r = await syncAutoFish(a, T0 + 30 * MIN);
+    const s = beatAuto(s0, T0 + 30 * MIN);
+    expect(autoTriesTotal(s)).toBe(tries(30 * MIN));
+    const want: string[] = [];
+    let extra = 0;
+    autoCatchTimes(s, 1, tries(30 * MIN)).forEach((t, i) => {
+      const k = i + 1;
+      if (!autoHit(s0.seed, k)) return;
+      const id = rollAutoGather(s0.seed, k, "quarry", t)!.id;
+      want.push(id);
+      if (autoGatherExtra(s0, k, "ore", t)) {
+        want.push(id);
+        extra++;
+      }
+    });
+    expect(extra).toBeGreaterThan(0);
+    expect(r.items.map((x) => x.id)).toEqual(want);
   });
 
   it("끊겼던 동안(신호 사이 40분 넘게)은 세지 않는다", async () => {
