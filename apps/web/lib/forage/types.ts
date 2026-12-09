@@ -83,12 +83,14 @@ export type AutoFishStatus = {
   /** 11/27 내 좌대(입장권) 세션이면 좌대 번호 · 찌 올리는 간격 ms */
   raft?: number;
   every?: number;
+  /** 12/9 그 좌대 세션이 바닷가 양식장 좌대 (raft = 양식장 칸 번호) */
+  farm?: true;
   /** 11/30 자동 채집(일터 자리) 세션이면 그 일터 (today = 오늘 자동 채집으로 캔 수) */
   work?: WorkZoneId;
 };
 
 /** 11/27 자동 낚시로 건진 좌대 전용 코디 (tier = 7일·30일·영구) */
-export type RaftGearCatch = { id: string; name: string; tier: "d7" | "d30" | "perm" };
+export type RaftGearCatch = { id: string; name: string; tier: "d7" | "d30" | "perm"; /** 12/9 양식장 전용 코디 */ farm?: true };
 
 /** 자동 낚시 켜기·정산·끄기 응답. items = 이번에 새로 받은 것 (크기는 내 도감 최대 기록에 반영해 record가 설 수 있다. 최대어 순위에는 넣지 않는다) */
 export type AutoFishResponse = {

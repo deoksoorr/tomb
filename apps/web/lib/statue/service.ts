@@ -238,8 +238,8 @@ export async function blessTExp(acct: string, tExp: number, since: number, now =
 export type BlessResult = { bless: NonNullable<StatueBoard["bless"]>; given: number; v: number };
 
 /**
- * 1위가 축복을 내린다: 지금 1위인지(운영자·정지 계정 빼고) → 쿨타임(서버 전체 하나 4시간, SET NX) → 지금 접속한 사람 모두에게 30분.
- * 접속 명단은 실시간 서버에 묻는다 (닿지 못하면 그 30분 동안 모두에게). 마을 소식 확성기 + 모든 채널에 알림
+ * 1위가 축복을 내린다: 지금 1위인지(운영자·정지 계정 빼고) → 쿨타임(서버 전체 하나 4시간, SET NX) → 지금 접속한 사람 모두에게 2시간.
+ * 접속 명단은 실시간 서버에 묻는다 (닿지 못하면 그 2시간 동안 모두에게). 마을 소식 확성기 + 모든 채널에 알림
  */
 export async function blessNow(acct: string, buff: BlessId, now = Date.now(), opts: RankOpts & { online?: () => Promise<string[] | null> } = {}): Promise<BlessResult> {
   if (!blessById(buff)) throw new HttpError(400, "BAD_BLESS", "없는 축복이에요.");

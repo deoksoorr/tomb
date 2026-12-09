@@ -1,4 +1,4 @@
-import { BOAT_FISHING_SPOTS, CAMP_FISHING_SPOTS, CONN_ABNORMAL, CONN_WHY_LABEL, FISHING_SPOTS, SEA_FISHING_SPOTS, anyFishingWaterOf, campRaftOfSpot, isMapId, workSpotById, workZoneById, type ConnWhy, type MapId, type RaftOutWhy, type RideGear, type RideOffWhy } from "@tomb/protocol";
+import { BOAT_FISHING_SPOTS, CAMP_FISHING_SPOTS, CONN_ABNORMAL, CONN_WHY_LABEL, FISHING_SPOTS, SEA_FISHING_SPOTS, anyFishingWaterOf, campRaftOfSpot, isMapId, seaFarmOfSpot, workSpotById, workZoneById, type ConnWhy, type MapId, type RaftOutWhy, type RideGear, type RideOffWhy } from "@tomb/protocol";
 import { WATER_LABEL } from "./forage/catalog";
 import type { MoveKind, MoveLogEntry, MoveNo, MoveVia } from "./moveLog";
 import { DIFFS, dropInfo, HUNT_ZONES, isZoneId, type DropKind } from "./rpg/catalog";
@@ -42,6 +42,9 @@ export const MOVE_TAG: Record<MoveKind, { tag: string; tone: LogTone }> = {
   rideOn: { tag: "탈것", tone: "info" },
   rideOff: { tag: "탈것", tone: "plain" },
   raftOut: { tag: "좌대", tone: "plain" },
+  farmBuy: { tag: "양식장", tone: "ok" },
+  farmRenew: { tag: "양식장", tone: "ok" },
+  farmOut: { tag: "양식장", tone: "plain" },
 };
 
 /** 11/28 탈것 이름 */
@@ -145,6 +148,9 @@ export function fishSpotText(spot: string | undefined, raftN?: number): string {
     const boat = waterName?.endsWith("배") ? waterName : `${waterName ?? ""} 배`.trim();
     return `${spot === "boat:reservoir" ? "캠핑장" : "마을"} ${boat} 위`;
   }
+  // 12/9 바닷가 양식장 좌대 자리 → 「바닷가 양식장 좌대 3번」
+  const farm = seaFarmOfSpot(spot);
+  if (farm !== null) return `${MAP_NAME.sea} 양식장 좌대 ${farm}번`;
   const raft = raftN ?? campRaftOfSpot(spot);
   for (const [map, list] of SPOT_LISTS) {
     const i = list.findIndex((s) => s.id === spot);
@@ -290,6 +296,18 @@ export function moveLine(e: MoveLogEntry): LogLine {
         ...base,
         text: `좌대 입장권 ${buy ? "구매" : "연장"}${paren([`${e.ch ?? "?"}채널 ${e.n ?? "?"}번 좌대`, e.min ? `${buy ? "" : "+"}${num(e.min)}분` : null, typeof e.pts === "number" ? `${num(e.pts)}P` : null, e.until ? `${hhmm(e.until)}까지` : null])}`,
       };
+    }
+    case "farmBuy":
+    case "farmRenew": {
+      const buy = e.m === "farmBuy";
+      return {
+        ...base,
+        text: `양식장 입장권 ${buy ? "구매" : "연장"}${paren([`${e.ch ?? "?"}채널 ${e.n ?? "?"}번 양식장 좌대`, e.min ? `${buy ? "" : "+"}${num(e.min)}분` : null, typeof e.pts === "number" ? `${num(e.pts)}P` : null, e.until ? `${hhmm(e.until)}까지` : null])}`,
+      };
+    }
+    case "farmOut": {
+      const r = e.out && Object.prototype.hasOwnProperty.call(RAFT_OUT_LABEL, e.out) ? RAFT_OUT_LABEL[e.out] : null;
+      return { ...base, tone: r?.tone ?? base.tone, text: `${(r?.head ?? "좌대에서 내려옴").replace("좌대", "양식장 좌대")}${paren([`${e.ch ?? "?"}채널 ${e.n ?? "?"}번 양식장 좌대`, r?.why ?? e.out])}` };
     }
     case "rideOn":
     case "rideOff":

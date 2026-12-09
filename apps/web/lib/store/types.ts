@@ -190,6 +190,11 @@ export type AccountRecord = {
   bought?: string[];
   /** 11/22 되팔기 전에 가진 꾸미기의 산 기록 채우기를 끝냈는지 (lib/resellBought) */
   boughtFilled?: boolean;
+  /**
+   * 12/9 능력 칭호 (효과만 — 머리 위에 보이는 칭호는 착용 목록의 "title" 칸). null = 비움,
+   * undefined = 아직 나누기 전 계정 (예전처럼 낀 칭호 하나가 능력도 — 처음 읽을 때 두 칸 모두에 넣는다, lib/titlesServer)
+   */
+  perkTitle?: string | null;
   graves: string[];
   /** 오늘 쌓은 포인트 */
   todayEarned: number;
@@ -438,6 +443,15 @@ export interface AccountStore {
   /** 11/16 지금 단 칭호 id만 (착용 해시 "title" 칸 HGET 1번 — 칭호 능력 기억이 없을 때만 lib/titlesServer wornTitle이 부른다) */
   wornTitle(id: string, now: number): Promise<string | null>;
   /**
+   * 12/9 능력 칭호 끼우기·빼기 (titleId = null이면 비움). 계정 해시 "ptitle" 칸 (비움 = "-"). 머리 위에는 안 보인다.
+   * 얻었는지는 호출자(app/api/me/titles)가 확인한다
+   */
+  setPerkTitle(id: string, titleId: string | null): Promise<void>;
+  /**
+   * 12/9 능력 칭호 (계정 해시 "ptitle" + 착용 해시 "title" — 명령 2개). 아직 나누기 전 계정이면 머리 위 칭호를 그대로 돌려주고 raw = undefined
+   */
+  perkTitle(id: string, now: number): Promise<{ id: string | null; raw: string | null | undefined }>;
+  /**
    * 가방에서 1개 쓰고 묘비에 꾸미기를 놓는다 (만료된 것 정리, 최대 개수를 넘으면 가장 오래된 것 교체).
    * 묘비가 없으면 null, 가방에 없으면 "no_item". 주인 확인은 호출자가 한다
    */
@@ -566,6 +580,8 @@ export function spendCategory(reason: string): string {
   if (reason.startsWith("lottery")) return "lottery";
   // 11/27 좌대 입장권·연장 (lib/raft — Redis는 좌대 Lua가 spend:raft로 바로 센다)
   if (reason.startsWith("raft")) return "raft";
+  // 12/9 바닷가 양식장 입장권·연장 (lib/raft kind farm — Redis는 Lua가 spend:farm으로 바로 센다)
+  if (reason.startsWith("farm")) return "farm";
   // 12/7 기부 동상 (lib/statue — 돌려받을 수 없는 포인트 소각)
   if (reason.startsWith("statue")) return "statue";
   return "other";

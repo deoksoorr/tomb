@@ -96,6 +96,8 @@ describe("계정·출석", () => {
       hasCode: false,
       inventory: {},
       equipped: [],
+      // 12/9 능력 칭호 (비움)
+      perkTitle: null,
       stash: [],
       graves: [],
       activityUnread: 0,

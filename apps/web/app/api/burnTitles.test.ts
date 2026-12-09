@@ -47,6 +47,8 @@ async function acct(points: number): Promise<string> {
 const fresh = () => ({ store: new MemoryStatueStore(), staffId: null as string | null, isBanned: async () => false });
 async function wear(id: string, title: TitleId | null): Promise<void> {
   await getAccounts().setTitle(id, title);
+  // 12/9 능력은 능력 칭호 칸 기준
+  await getAccounts().setPerkTitle(id, title);
   forgetTitles(id);
 }
 

@@ -20,7 +20,7 @@ import { TopLeftItem } from "./TopLeftCluster";
 
 // 12/7 포인트 소각 동상의 화면 쪽 (서버 판정 — lib/statue/service, 받아 두기 — lib/statue/client).
 //  - StatueRaceDialog: 동상 관리인 광택씨에게 말 걸면 (portal:statue) 「포인트 소각 레이스」 창 — 1·2·3위 · 내 순위 · 불태우기 · 1위면 [축복 내리기]
-//  - KingBlessDialog: 축복 5종 고르기 (30분 · 쿨타임 4시간 서버 전체 하나)
+//  - KingBlessDialog: 축복 5종 고르기 (2시간 · 쿨타임 4시간 서버 전체 하나)
 //  - KingBlessDock(PC 바로 가기 줄) · KingBlessChip(폰 칩 줄, 쓸 수 있을 때만) — 지금 1위에게만
 //  - StatueFeed: 게임이 준비된 동안 판·내 순위를 받아 둔다 (내게 걸린 축복 → 냄비 칸 왕관 줄)
 //  - BurnGuide: 12/7 소각 레이스 창 오른쪽 평생 소각 칭호 안내 (PC는 오른쪽 좁은 칸, 폰은 창 아래 접힌 줄 「소각 칭호 보기 ▾」)
@@ -262,7 +262,7 @@ export function KingBlessDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="축복 내리기" onClose={onClose} fitHeight phoneCard>
       <div className={styles.wrap}>
-        <p className={styles.lead}>{!king ? "지금 1위만 축복을 내릴 수 있어요." : cool > 0 ? `${coolText(cool)} 뒤 사용 가능 (4시간에 한 번)` : "지금 접속한 모두에게 30분 · 4시간에 한 번"}</p>
+        <p className={styles.lead}>{!king ? "지금 1위만 축복을 내릴 수 있어요." : cool > 0 ? `${coolText(cool)} 뒤 사용 가능 (4시간에 한 번)` : "지금 접속한 모두에게 2시간 · 4시간에 한 번"}</p>
         <ul className={styles.buffs}>
           {BLESS_BUFFS.map((b) => (
             <li key={b.id}>
@@ -308,7 +308,7 @@ export function KingBlessChip({ onOpen }: { onOpen: () => void }) {
 export function useKingMenu(): { desc: string; ready: boolean } | null {
   const { king, cool } = useKing();
   if (!king) return null;
-  return { desc: cool > 0 ? `${coolText(cool)} 뒤 사용 가능` : "1위 전용 · 접속한 모두에게 30분", ready: cool <= 0 };
+  return { desc: cool > 0 ? `${coolText(cool)} 뒤 사용 가능` : "1위 전용 · 접속한 모두에게 2시간", ready: cool <= 0 };
 }
 
 /** 게임이 준비된 동안 동상 판·내 순위를 받아 둔다 */

@@ -79,6 +79,7 @@ export class RemoteAvatar {
     readonly body = "hood",
   ) {
     this.view = new AvatarView(scene, atlas, init.x, init.y, color, name, false, look, body);
+    this.view.setKingKey(name); // 12/9 소각 레이스 1위면 머리 위 왕관 (KingCrownView — 사냥 판은 이름표를 「사냥 중」으로 바꿔 빠진다)
     // 11/15 캠핑장 먹거리·마실 거리 효과 (접속자 정보에 실려 온다 — 마을에서도 보인다)
     this.food = foodOfPeer(init as PeerInfo);
     // 12/1 요리 꾸미기 버프 (접속자 정보에 실려 온다)

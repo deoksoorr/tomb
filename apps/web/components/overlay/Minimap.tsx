@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { bridge } from "@/game/bridge";
 import { BALLOON_ICON, BUMPER_ICON, FERRIS_ICON, FISH_ICON, LANDMARK_COLOR, LANDMARKS, MINIMAP_H, MINIMAP_W, minimapPixels, NODE_DOT_COLOR, PAW_ICON, toMinimap } from "@/game/world/minimapArt";
-import { SEA_SCOPES, type AwayMapId, type MapId } from "@tomb/protocol";
+import { CAMP_NPCS, SEA_SCOPES, type AwayMapId, type MapId } from "@tomb/protocol";
+import { STORY_GRAN_SPOT } from "@/lib/story";
+import { storyGuideNow } from "@/lib/storyHook";
 import { CAMP_LANDMARK_COLOR, CAMP_LANDMARKS, CAMP_MINIMAP_H, CAMP_MINIMAP_W, CAMP_WINTER_PALETTE, campMinimapPixels, toCampMinimap } from "@/game/camp/campMinimap";
 import { SEA_LANDMARK_COLOR, SEA_LANDMARKS, SEA_MINIMAP_H, SEA_MINIMAP_W, seaMinimapPixels, toSeaMinimap } from "@/game/sea/seaMinimap";
 import { gatherNodeById } from "@/lib/forage/catalog";
@@ -145,6 +147,26 @@ function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, lin
   ctx.fill();
 }
 
+/** 12/9 이야기 NPC 「!」 (말 걸 차례일 때만 — 2장 조개 할매 · 3장 순이 할머니). 촛불빛 칸 + 검은 느낌표, 화면 px 기준 크기 */
+function storyBang(ctx: CanvasRenderingContext2D, map: AwayMapId, toMap: (x: number, y: number) => { x: number; y: number }, px: (n: number) => number): void {
+  const g = storyGuideNow();
+  if (!g || g.map !== map || !g.npc) return;
+  const at = g.npc === "clamgran" ? STORY_GRAN_SPOT : CAMP_NPCS.find((n) => n.id === g.npc);
+  if (!at) return;
+  const p = toMap(at.x, at.y);
+  const w = px(9);
+  const h = px(12);
+  const x = p.x - w / 2;
+  const y = p.y - h - px(2);
+  ctx.fillStyle = "#14110d";
+  ctx.fillRect(x - px(1.5), y - px(1.5), w + px(3), h + px(3));
+  ctx.fillStyle = "#ffd76a";
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = "#3a2a10";
+  ctx.fillRect(p.x - px(1.25), y + px(2), px(2.5), px(5));
+  ctx.fillRect(p.x - px(1.25), y + px(8.5), px(2.5), px(2));
+}
+
 /** 친구: 테두리 두른 분홍 하트 (지도 칸 단위 좌표·크기) */
 function heart(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, line: number) {
   const path = (s: number) => {
@@ -215,6 +237,7 @@ function drawAway(ctx: CanvasRenderingContext2D, c: HTMLCanvasElement, map: Away
   if (!d) return;
   const unit = c.clientWidth / M.w || 1;
   const px = (n: number) => n / unit;
+  storyBang(ctx, map, toMap, px);
   for (let i = 0; i + 1 < d.others.length; i += 2) {
     const p = toMap(d.others[i], d.others[i + 1]);
     dot(ctx, p.x, p.y, px(3), px(1.5), "#c49bff", "rgba(8,10,14,0.9)");

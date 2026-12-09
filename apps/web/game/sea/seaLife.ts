@@ -8,7 +8,9 @@ import type { Lighting } from "../world/Lighting";
 import type { Sfx } from "../world/Sfx";
 import { Folk } from "../world/life/Folk";
 import { playLife } from "../world/life/sounds";
-import { SEA_FOLK, SEA_FOLK_PAIRS, seaFolkWorld } from "./seaLifeData";
+import { storyGuideNow } from "@/lib/storyHook";
+import { StoryGuideView } from "../story/StoryGuide";
+import { SEA_FOLK, SEA_FOLK_PAIRS, seaFolkWorld, STORY_GRAN_PIN } from "./seaLifeData";
 import { tideNow } from "./tideClock";
 
 // 11/16 달물결 포구 주민 (해녀 할망·조개 할매·얼음 총각·구조요원·여행 온 둘·해변 강아지·밤 산책 유령).
@@ -39,6 +41,8 @@ export class SeaLife {
   private surgeArmed = true;
   private whistleAt = 0;
   private destroyed = false;
+  /** 12/9 이야기 2장 안내 (조개 할매 「!」·방향 화살표) */
+  private readonly story: StoryGuideView;
 
   constructor(private readonly d: SeaLifeDeps) {
     this.folk = new Folk({
@@ -56,6 +60,7 @@ export class SeaLife {
       },
     });
     d.atlas.ensure("삐익!");
+    this.story = new StoryGuideView(d.scene, d.atlas, d.reduced, "sea", (id) => SEA_FOLK.find((f) => f.id === id)?.name ?? id);
   }
 
   private seed(): number {
@@ -67,7 +72,11 @@ export class SeaLife {
   update(dt: number, view: Phaser.Geom.Rectangle, labelScale: number): void {
     if (this.destroyed) return;
     this.folk.setSeed(this.seed());
+    // 12/9 2장 진행 중인 손님 화면: 조개 할매는 이야기 자리에 늘 서 있다 (밤·비에도 안 나가고 안 돌아다닌다 — 다른 손님 화면은 평소 생활)
+    const g = storyGuideNow();
+    this.folk.pin("clamgran", g?.map === "sea" && g.stay.includes("clamgran") ? STORY_GRAN_PIN : null);
     this.folk.update(this.d.net().serverNow(), dt, view, labelScale, this.d.player());
+    this.story.update(this.d.scene.time.now, view, labelScale, this.d.player(), (id) => this.folk.posOf(id));
     this.waves();
   }
 
@@ -123,6 +132,7 @@ export class SeaLife {
     if (this.destroyed) return;
     this.destroyed = true;
     this.folk.destroy();
+    this.story.destroy();
   }
 }
 

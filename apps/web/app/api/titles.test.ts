@@ -278,6 +278,8 @@ describe("운영자 · 칭호 능력 · 누적 접속 시간", () => {
     expect(b0 - (await getAccounts().get(v.visitorId, kstDay(), Date.now())).points).toBe(itemById("hat_cat")!.price);
     // 금 등급 패션 칭호 (꾸미기 점수 1,500 — 시험이라 바로 단다): 5% 할인
     await getAccounts().setTitle(v.visitorId, "t_look1500");
+    // 12/9 능력은 능력 칭호 칸 기준
+    await getAccounts().setPerkTitle(v.visitorId, "t_look1500");
     forgetTitles(v.visitorId);
     const before = (await getAccounts().get(v.visitorId, kstDay(), Date.now())).points;
     const res = await buy.POST(call("/api/shop/buy", v, { itemId: "hat_flower" }));

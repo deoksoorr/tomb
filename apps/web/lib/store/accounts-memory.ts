@@ -7,7 +7,7 @@ import { earnRule, hasDailyMax, WALLET_MAX, type EarnSource } from "../economy";
 import { askOf, earnTerms, NO_BOOST } from "../pointEvent";
 import { questFromEarn, TODO_BONUS_BIT, TODO_CLAIM_FIELD } from "../retain";
 import { STORY1_BIT, type Story1Beat } from "../story1";
-import { applyStory, canClaimStory, EMPTY_STORY, storyBit, storyCampLocked, type StoryBeat, type StoryCh, type StoryOp, type StoryReadCh, type StoryRec } from "../story";
+import { applyStory, canClaimStory, EMPTY_STORY, storyBit, storyCampLocked, storyFreshAcct, type StoryBeat, type StoryCh, type StoryOp, type StoryReadCh, type StoryRec } from "../story";
 import { staffAccountIdNow } from "../staff";
 import { stayBonusAmounts, stayBonusAt, stayBonusTiers } from "../stayBonus";
 import { STAY_TICK_MINUTES, stayFillDays } from "../stayTime";
@@ -68,6 +68,8 @@ type Acct = {
   storySeen?: [number, number, number];
   storyReadAt?: Partial<Record<number, number>>;
   storyClaimed?: number;
+  /** 12/9 능력 칭호 (null = 비움, 없음 = 아직 나누기 전 — Redis 계정 해시 "ptitle"과 같다) */
+  ptitle?: string | null;
   streak: number;
   lastAttend: string | null;
   codeHash: string | null;
@@ -284,6 +286,7 @@ export class MemoryAccounts implements AccountStore {
         .sort((x, y) => x.until - y.until || x.itemId.localeCompare(y.itemId)),
       ...(opts.bought ? { bought: [...(a.bought ?? [])] } : {}),
       boughtFilled: !!a.boughtFill,
+      ...(a.ptitle !== undefined ? { perkTitle: a.ptitle } : {}),
       graves: [...a.graves],
       todayEarned: a.earnDay === day ? (a.earned.get("_total") ?? 0) : 0,
       activityUnread: (a.activity ?? []).filter((x) => x.kind !== "revive" && x.at > (a.activitySeen ?? 0)).length,
@@ -890,6 +893,15 @@ export class MemoryAccounts implements AccountStore {
     return t && t.until > now ? t.itemId : null;
   }
 
+  async setPerkTitle(id: string, titleId: string | null): Promise<void> {
+    this.acct(id).ptitle = titleId;
+  }
+
+  async perkTitle(id: string, now: number): Promise<{ id: string | null; raw: string | null | undefined }> {
+    const raw = this.accts.get(id)?.ptitle;
+    return raw !== undefined ? { id: raw, raw } : { id: await this.wornTitle(id, now), raw: undefined };
+  }
+
   async unequip(id: string, slot: CosmeticSlot, now: number): Promise<boolean> {
     const a = this.accts.get(id);
     if (!a) return false;
@@ -1112,7 +1124,7 @@ export class MemoryAccounts implements AccountStore {
   async storyCampLocked(id: string): Promise<boolean> {
     const a = this.accts.get(id);
     // 막 가입해 프롤로그 전인 계정(안내 전)도 새 계정 — 입장 토큰은 프롤로그보다 먼저 받는다
-    return !!a && storyCampLocked(!!a.prologueSeen || !a.tutorialDone, { ...EMPTY_STORY, ...a.story });
+    return !!a && storyCampLocked(storyFreshAcct(!!a.prologueSeen, !!a.tutorialDone, a.createdAt ?? 0), { ...EMPTY_STORY, ...a.story });
   }
 
   // ── 11/18 리텐션 받기 (accounts-redis.ts PATH_LUA·FIRST_STEP_LUA·FIRST_CLAIM_LUA·TODO_LUA와 같은 규칙) ──

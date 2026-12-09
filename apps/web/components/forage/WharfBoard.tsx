@@ -10,6 +10,8 @@ import { questStore, useQuests } from "./questStore";
 import { urgentStore, useUrgent } from "./urgentStore";
 import s from "./forage.module.css";
 import qs from "./quest.module.css";
+// 12/9 도장 교환소가 상점 틀(자세히 보기 + 격자)이라 창도 상점과 같은 크기 (데스크톱 880×720, 폰은 화면 전체 그대로)
+import shopWin from "../shop/ShopDialog.module.css";
 import us from "./urgent.module.css";
 
 // 11/15 버스 정류장 마당 의뢰 게시판 창: 맨 위에 지금 가진 의뢰 도장을 크게, 아래에 [의뢰] · [도장 교환소] 칸.
@@ -37,7 +39,7 @@ export default function WharfBoard({ onClose }: { onClose: () => void }) {
     void urgentStore.refreshMine();
   }, []);
   return (
-    <Dialog title="의뢰 게시판" onClose={onClose}>
+    <Dialog title="의뢰 게시판" onClose={onClose} className={shopWin.window}>
       <div className={s.sellShop}>
         <div className={qs.stampBig}>
           <span className={qs.seal} aria-hidden>

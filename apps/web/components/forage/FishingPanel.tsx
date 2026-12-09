@@ -520,7 +520,7 @@ export default function FishingPanel({
           <button type="button" className={s.autoChipMain} data-full={bagFull || undefined} onClick={() => setUnfold(true)} aria-expanded={false}>
             <span className={s.autoDot} aria-hidden="true" />
             {/* 12/01 칩 줄 한 칸: 「자동 낚시 12마리」만 (속도·쉬는 중 안내는 펼친 창에) */}
-            <b>{auto.raft ? "좌대 낚시" : "자동 낚시"}</b>
+            <b>{auto.raft ? (auto.farm ? "양식장 낚시" : "좌대 낚시") : "자동 낚시"}</b>
             <span className={s.autoCount}>{chip.count}</span>
             <span className="visually-hidden">, 낚시 창 펼치기</span>
           </button>
@@ -580,7 +580,7 @@ export default function FishingPanel({
           {bagFull
             ? `자동 낚시 중 · 가방이 가득 차서 쉬는 중이에요`
             : auto.raft
-              ? `좌대 자동 낚시 중 · ${RAFT_SPEED_TEXT} · ${sessionCaught}마리`
+              ? `${auto.farm ? "양식장" : "좌대"} 자동 낚시 중 · ${RAFT_SPEED_TEXT} · ${sessionCaught}마리`
               : `자동 낚시 중 · ${sessionCaught}마리`}
         </p>
       )}

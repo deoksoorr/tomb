@@ -87,6 +87,7 @@ export const MAP_LABELS: Record<MapId, Readonly<Record<string, MapLabel>>> = {
     lighthouse: { text: "방파제 등대", group: "place", pri: 2 },
     bonfire: { text: "모닥불", group: "place", pri: 3 },
     rocks: { text: "갯바위", group: "place", pri: 4 },
+    seaFarm: { text: "달물결 양식장", group: "place", pri: 2 },
   },
 };
 

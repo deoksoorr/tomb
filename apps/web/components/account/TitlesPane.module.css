@@ -145,6 +145,70 @@
   line-height: 12px;
 }
 
+/* 12/9 능력 칭호 딱지 (효과만 — 머리 위 「보임」 금빛과 다른 풀빛) */
+.worn[data-slot="perk"] {
+  background: #9ed68a;
+  color: #10240c;
+}
+
+/* 12/9 칭호 탭 맨 위 「지금 낀 칭호」 두 칸 (능력 · 머리 위) */
+.slotBar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.slotBtn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 0;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--px-border);
+  font-family: var(--font-small);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.slotBtn b {
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slotBtn[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px #f3d98a, var(--px-border);
+}
+
+.slotBtn:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* 12/9 낀 칸 딱지 묶음 (능력 · 보임 — 폰에서도 한 줄) */
+.slots {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+}
+
+/* 12/9 두 칸 단추 (능력으로 끼기 · 머리 위에 달기) */
+.wears {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.wearBtn {
+  flex: none;
+  min-width: 96px;
+}
+
 /* 새로 얻은 칭호 (이번에 처음 봄) */
 .new {
   flex: none;
@@ -477,6 +541,7 @@
 }
 
 .foot > .worn,
+.foot > .slots,
 .foot > .new {
   margin-bottom: 5px;
 }
@@ -599,8 +664,27 @@
     margin: 0;
   }
   .foot > .worn,
+  .foot > .slots,
   .foot > .new {
     margin-bottom: 0;
+  }
+  /* 12/9 폰: 단추 둘은 판 아래 한 줄로 나눠 (판·딱지가 좁아지지 않게) — 그 줄만큼 자세히 칸을 늘린다 (소각 칭호 능력 문장도 스크롤 없이) */
+  .detail {
+    max-height: 170px;
+  }
+  .detail[data-burn] {
+    max-height: 236px;
+  }
+  .detailTop {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .wears {
+    flex: 1 1 100%;
+  }
+  .wearBtn {
+    flex: 1 1 0;
+    min-width: 0;
   }
   .rare {
     margin-left: 0;

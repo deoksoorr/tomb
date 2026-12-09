@@ -16,6 +16,7 @@ export * from "./cookFx";
 export * from "./cookSpots";
 export * from "./cookShare";
 export * from "./raft";
+export * from "./seaFarm";
 export * from "./lobby";
 export * from "./names";
 export * from "./items";

@@ -11,7 +11,7 @@ const view = (seen2: number, p: Partial<StoryView["p"]> = {}): StoryView => ({ p
 const me = (acct: string, seen2: number, s1 = 0): Me => ({ accountId: acct, prologueSeen: true, story1: { seen: s1, done: false }, story: view(seen2) }) as unknown as Me;
 const meet = storyBit(2, "meet");
 const start = storyBit(2, "start");
-const beats = (m: Me) => pendingStory(m.story!, { map: "sea", talked: new Set() }).map((b) => `${b.ch}:${b.beat}`);
+const beats = (m: Me) => pendingStory(m.story!, { map: "sea", talked: new Set(["clamgran"] as const) }).map((b) => `${b.ch}:${b.beat}`);
 
 describe("story seen merge (장면 두 번 안 뜨게)", () => {
   it("늦게 온 옛 사본이 본 장면을 지우지 않는다 (같은 계정)", () => {

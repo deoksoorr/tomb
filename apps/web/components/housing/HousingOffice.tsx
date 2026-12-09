@@ -295,17 +295,19 @@ export default function HousingOffice({ onClose, intent = null, channel }: { onC
       const nameChanged = myRef.current?.house?.name !== r.house?.name;
       // F2: 터를 넓히면 주거 구역의 집 그림도 바로 커져야 한다 (예전엔 다음 주기까지 그대로였다)
       const tierChanged = !!myRef.current?.house && myRef.current.house.tier !== r.house?.tier;
+      // 12/9 이사: 번지·채널이 바뀌면 옛 자리는 비고 새 자리에 선다
+      const lotChanged = !!myRef.current?.house && (myRef.current.house.lot !== r.house?.lot || myRef.current.house.ch !== r.house?.ch);
       myRef.current = r;
       setMy(r);
       void meStore.refresh();
       // 메인 맵 주거 구역도 바로 다시 세운다 (분양·외관·이름·터 크기가 바뀌었을 때)
-      if (r.house && (!hadHouse || extChanged || nameChanged || tierChanged) && r.house.ch === chRef.current)
+      if (r.house && (!hadHouse || extChanged || nameChanged || tierChanged || lotChanged) && r.house.ch === chRef.current)
         void housingApi
           .village(r.house.ch, true)
           .then((village) => emitVillage(village, r.house?.id ?? null))
           .catch(() => undefined);
       // 마을에 있는 동안 분양·외관이 바뀌면 마을을 다시 그린다
-      if (inScene.current && mode.kind === "village" && (!hadHouse || extChanged || tierChanged) && r.house) void goVillage(null, true);
+      if (inScene.current && mode.kind === "village" && (!hadHouse || extChanged || tierChanged || lotChanged) && r.house) void goVillage(null, true);
     },
     [goVillage, mode.kind],
   );

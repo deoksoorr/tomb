@@ -8,7 +8,7 @@ import { titleNews } from "@/lib/hooks/useTitleNews";
 import { onVisibleAgain, tabHidden } from "@/lib/hooks/visibleAgain";
 import { showToast } from "@/lib/hooks/useToasts";
 import { playTitleChime } from "@/lib/titleChime";
-import { burnOf, perkText, TITLE_GRADE_NAMES, titleDef, type TitleDef } from "@/lib/titles";
+import { burnOf, mePerkTitle, perkText, TITLE_GRADE_NAMES, titleDef, type TitleDef } from "@/lib/titles";
 import { wearTitle } from "../account/actions";
 import { DEPTH_TITLE_ID, ensureDepthTitleName } from "../deep/deepRaceData";
 import BurnTitleNotice from "./BurnTitleNotice";
@@ -16,6 +16,12 @@ import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
 import ui from "../ui/ui.module.css";
 import styles from "./TitleNotice.module.css";
+
+/**
+ * 12/9 [지금 달기]는 머리 위(보이는 칭호)에 단다. 능력 칭호 칸이 비어 있을 때만 능력에도 같이
+ * (골라 둔 능력 칭호를 새 칭호 알림이 바꾸지 않게)
+ */
+const noticeSlot = (): "look" | "both" => (mePerkTitle(meStore.getSnapshot().me) ? "look" : "both");
 
 /** 신호(me:stale·집 저장) 뒤 확인까지 기다리는 시간 (결과가 한꺼번에 들어오게) */
 const SETTLE_MS = 2500;
@@ -119,7 +125,7 @@ export default function TitleNotice() {
     const wearBurn = async () => {
       setPending(true);
       try {
-        await wearTitle(top.id);
+        await wearTitle(top.id, noticeSlot());
         showToast(`칭호 「${top.name}」을(를) 달았어요. 머리 위에 보여요.`);
         next();
       } catch (e) {
@@ -143,7 +149,7 @@ export default function TitleNotice() {
   const wearNow = async () => {
     setPending(true);
     try {
-      await wearTitle(first.id);
+      await wearTitle(first.id, noticeSlot());
       showToast(`칭호 「${first.name}」을(를) 달았어요. 머리 위에 보여요.`);
       close();
     } catch (e) {
@@ -172,7 +178,7 @@ export default function TitleNotice() {
             </li>
           ))}
         </ul>
-        <p className={styles.note}>가방 [칭호]에서 언제든 바꿔 달 수 있어요. 달고 있는 칭호는 이름표 위에 떠요.</p>
+        <p className={styles.note}>가방 [칭호]에서 능력 칭호와 머리 위 칭호를 따로 고를 수 있어요.</p>
         <div className={styles.actions}>
           <button type="button" className={cx(ui.button, ui.primary)} disabled={pending} onClick={() => void wearNow()}>
             {many ? `「${first.name}」 지금 달기` : "지금 달기"}

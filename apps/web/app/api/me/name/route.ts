@@ -1,7 +1,9 @@
 import { checkNewName, NAME_TAKEN_MESSAGE } from "@tomb/protocol";
+import { runAfter } from "@/lib/analyticsService";
 import { handler, HttpError, json } from "@/lib/http";
 import { rateLimit } from "@/lib/ratelimit";
 import { requireVisitor } from "@/lib/session";
+import { statueLookChanged } from "@/lib/statue/service";
 import { getAccounts } from "@/lib/store";
 import { loadMe, NAME_CHANGE_COOLDOWN_MS } from "@/lib/store/accounts";
 import { NAME_CHANGE_PRICE, type NameChangeResponse } from "@/lib/types";
@@ -28,5 +30,7 @@ export const POST = handler(async (req) => {
   // 닉네임 중복 금지: 다른 계정이 쓰는 이름(비교 키가 같은 이름 포함)이면 포인트·대기 기간을 쓰지 않고 거절
   if (!r.ok && r.reason === "taken") throw new HttpError(409, "NAME_TAKEN", NAME_TAKEN_MESSAGE);
   if (!r.ok) throw new HttpError(409, "NOT_ENOUGH_POINTS", "포인트가 모자라요.");
+  // 12/9 동상(1·2·3위)이면 바뀐 이름을 모든 채널 동상·1위 왕관(머리 위 — 판의 1위 이름으로 찾는다)에 바로 (lib/statue)
+  runAfter(() => statueLookChanged(visitorId, now).catch(() => undefined));
   return json<NameChangeResponse>({ me: await loadMe(accounts, visitorId, now), cost: r.cost, nextAllowedAt: now + NAME_CHANGE_COOLDOWN_MS });
 });

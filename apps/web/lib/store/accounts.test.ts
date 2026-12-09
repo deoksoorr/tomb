@@ -828,18 +828,22 @@ function contract(make: () => Kit) {
   });
 
   it("12/3 이야기: 새 계정 2장 진행·캠핑장 잠금, 옛 계정은 새 계정으로 못 바뀌고 읽고 받기 한 번 (Lua 계약)", async () => {
-    const { STORY_READ_MIN_MS } = await import("../story");
-    // 막 들어온 계정(안내 전)은 잠금 → 프롤로그 → 2장 → 바지락으로 끝 → 잠금 풀림
+    const { STORY_READ_MIN_MS, STORY_LAUNCH_AT } = await import("../story");
+    // 막 들어온 계정(안내 전)은 잠금 → 프롤로그 → 2장 → 12/9 바닷가 낚시 1마리로 바로 끝 → 잠금 풀림
     const fresh = newId();
-    await accounts.enter(fresh, { name: null, color: "#9fc5a8", body: "hood" }, 0);
+    await accounts.enter(fresh, { name: null, color: "#9fc5a8", body: "hood" }, STORY_LAUNCH_AT + 1);
     expect(await accounts.storyCampLocked(fresh)).toBe(true);
+    // 12/9 이야기 전에 만든 계정은 안내를 안 끝냈어도 잠기지 않는다
+    const early = newId();
+    await accounts.enter(early, { name: null, color: "#9fc5a8", body: "hood" }, STORY_LAUNCH_AT - 1);
+    expect(await accounts.storyCampLocked(early)).toBe(false);
     await accounts.setPrologueSeen(fresh);
     expect((await accounts.get(fresh, DAY, 0)).prologueSeen).toBe(true);
     expect(await accounts.storyOp(fresh, "clams")).toEqual({ changed: false, done: 0 });
     expect((await accounts.storyOp(fresh, "open", 2)).changed).toBe(true);
     expect(await accounts.storyOp(fresh, "clams")).toEqual({ changed: false, done: 0 });
-    expect((await accounts.storyOp(fresh, "fish")).changed).toBe(true);
-    expect(await accounts.storyOp(fresh, "clams")).toEqual({ changed: true, done: 2 });
+    expect(await accounts.storyOp(fresh, "fish")).toEqual({ changed: true, done: 2 });
+    expect((await accounts.storyOp(fresh, "fish")).done).toBe(0);
     expect((await accounts.storyOp(fresh, "clams")).done).toBe(0);
     expect(await accounts.storyCampLocked(fresh)).toBe(false);
     // 새 계정은 읽고 받기 없음

@@ -6,15 +6,10 @@ import { STORY1_BEATS, STORY1_PAGES } from "./story1";
 describe("이야기 다시 읽기 연출", () => {
   const ch2 = storyOrder(2).flatMap((b) => storyPages(2, b, null));
 
-  it("2장 다시 읽기에도 「한 시간 뒤…」 자막·물 빠짐·호미질 쪽이 그대로 들어 있다", () => {
-    const cap = ch2.find((p) => p.caption === "한 시간 뒤…");
-    expect(cap?.fx).toBe("lowTide");
-    expect(ch2.some((p) => pageTaps(p) === 3)).toBe(true);
-  });
-
-  it("물 빠짐 쪽이 있는 다시 읽기는 닫을 때 물때를 되돌린다", () => {
-    expect(replayFx(ch2)).toEqual({ tideBack: true });
-    expect(replayFx(storyPages(2, "dig", null))).toEqual({ tideBack: true });
+  it("12/9 2장 다시 읽기에 바지락 단계(「한 시간 뒤…」 자막·물 빠짐·호미질)가 없다", () => {
+    expect(ch2.some((p) => p.caption || p.fx || pageTaps(p) > 0)).toBe(false);
+    expect(replayFx(ch2)).toEqual({});
+    expect(storyPages(2, "dig", null)).toEqual([]);
   });
 
   it("물 빠짐이 없는 장(1·3·4장)은 물때를 건드리지 않는다", () => {

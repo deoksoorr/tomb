@@ -26,7 +26,7 @@ export default function StayBonus() {
   const ticks = me ? Math.floor(me.attendance.stayMinutes / 10) : 0;
   const claimed = me?.attendance.bonusClaimed ?? 0;
   // 11/16 출석·접속 갈래 칭호면 받을 보너스도 그만큼 (서버가 같은 규칙으로 준다). 11/19 하루 상한이 없어 구간이 계속 생긴다
-  const state = stayBonusState(ticks, claimed, equippedPerk(me?.equipped).stayBonus);
+  const state = stayBonusState(ticks, claimed, equippedPerk(me).stayBonus);
   const [pending, setPending] = useState(false);
   const [pop, setPop] = useState<string | null>(null);
   // 받은 뒤 잠깐 보여 줄 안내. 시간이 지나면 지우고 창을 숨긴다

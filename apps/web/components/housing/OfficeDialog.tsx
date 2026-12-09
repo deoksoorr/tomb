@@ -60,10 +60,11 @@ import { CAMP_SHOP_HELLO, CAMP_SHOP_TAB, campOfficeTitle, HOST, kindIntro, openC
 import { CampLotPicker } from "./CampLotPicker";
 import { CaravanDesignPicker } from "./CaravanDesignPicker";
 import CampExclusiveShop from "./CampExclusiveShop";
+import { MovePanel } from "./MovePanel";
 import { CARAVAN_BUY_START, caravanBuy, caravanBuyDesign, caravanCardDesign } from "./caravanBuyFlow";
 
-/** 11/27 shop = 캠핑장 분양 NPC의 「전용 가구」 탭 (zone "camp"만) */
-type Tab = "mine" | "browse" | "shop";
+/** 11/27 shop = 캠핑장 분양 NPC의 「전용 가구」 탭 (zone "camp"만). 12/9 move = 「이사하기」 (그 종류 집 주인만) */
+type Tab = "mine" | "browse" | "shop" | "move";
 
 type Props = {
   my: MyHouseResponse | null;
@@ -122,9 +123,13 @@ export default function OfficeDialog({
   const id = useId();
   const sea = zone === "sea";
   const camp = zone === "camp" ? (campKind ?? "caravan") : null;
-  // 11/27 캠핑장: 그 종류 집 주인이 창을 열면 「전용 가구」 탭부터 (고른 탭이 있으면 그것), 아니면 분양 탭
-  const tab: Tab = picked ?? (camp && my?.house?.camp?.kind === camp ? "shop" : "mine");
-  const tabs: readonly Tab[] = camp ? ["mine", "shop", "browse"] : ["mine", "browse"];
+  const xmas = useBridgeValue("map:concept")?.concept === "christmas";
+  // 12/9 이사는 이 창이 맡은 종류의 집 주인만 (캠핑장은 그 종류 NPC — 카라반은 언젠가 씨·펜션은 소슬댁·촌캉스는 순이 할머니)
+  const moveHouse = my?.house && (!camp || my.house.camp?.kind === camp) ? my.house : null;
+  // 11/27 캠핑장: 그 종류 집 주인이 창을 열면 「전용 가구」 탭부터 (고른 탭이 있으면 그것), 아니면 분양 탭.
+  // 12/9 마을·포구 집 주인이 빈 집터 팻말에서 열면 「이사하기」 탭에 그 자리를 골라 둔다
+  const tab: Tab = picked ?? (camp && my?.house?.camp?.kind === camp ? "shop" : moveHouse && presetLot != null && presetLot !== moveHouse.lot ? "move" : "mine");
+  const tabs: readonly Tab[] = camp ? ["mine", "shop", ...(moveHouse ? (["move"] as const) : []), "browse"] : ["mine", ...(moveHouse ? (["move"] as const) : []), "browse"];
   const shopTab = !!camp && tab === "shop";
   return (
     <Dialog title={camp ? campOfficeTitle(camp) : sea ? "포구 부동산" : "분양 사무소"} onClose={onClose}>
@@ -145,7 +150,7 @@ export default function OfficeDialog({
             </button>
           )}
         </div>
-        {!shopTab && (
+        {!shopTab && tab !== "move" && (
           <div className={styles.warn} role="note">
             <strong>
               <span className={styles.warnTag}>주의</span>
@@ -166,7 +171,7 @@ export default function OfficeDialog({
               className={styles.tab}
               onClick={() => setTab(t)}
             >
-              {t === "mine" ? (sea ? "내 오두막" : camp ? "내 캠핑장 집" : "내 집") : t === "shop" ? CAMP_SHOP_TAB : "둘러보기 · 랭킹"}
+              {t === "mine" ? (sea ? "내 오두막" : camp ? "내 캠핑장 집" : "내 집") : t === "shop" ? CAMP_SHOP_TAB : t === "move" ? "이사하기" : "둘러보기 · 랭킹"}
             </button>
           ))}
         </div>
@@ -178,7 +183,18 @@ export default function OfficeDialog({
         >
           {camp && shopTab ? (
             <CampExclusiveShop kind={camp} onMy={onMy} />
-          ) : tab === "mine" ? (
+          ) : tab === "move" && my && moveHouse ? (
+            <MovePanel
+              my={my}
+              house={moveHouse}
+              zone={camp ? "camp" : sea ? "sea" : "village"}
+              channel={channel}
+              onMy={onMy}
+              busy={busy}
+              presetLot={presetLot ?? null}
+              xmas={xmas}
+            />
+          ) : tab === "mine" || tab === "move" ? (
             <MyPlot
               my={my}
               error={myError}

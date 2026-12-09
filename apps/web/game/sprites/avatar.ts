@@ -7,6 +7,7 @@ import { COSMETIC_FX_IDS } from "./cosmeticFx";
 // 11/22 골목 붕어빵 수레 한정 꾸미기 · 외형 「붕어빵 장수 유령」 덧그림도 같이 (bungeoGear.ts — seasonSetGear가 합친다)
 import { drawSsBack, drawSsGlow, drawSsHand, drawSsHead, drawSsNeck, SEASON_SHEET_IDS, seasonGearOf, ssBeginFrame, ssCovers, ssFrameCtx, ssHeadWorn, ssHidesEars } from "./seasonSetGear";
 import { setRaftGearWarm } from "./raftGear";
+import { setFarmGearWarm } from "./farmGear";
 import { setSelectGearWarm } from "./selectGear";
 import { setOfficeWearWarm } from "./officeWearGear";
 import { setDeepRaceGearWarm } from "./deepRaceGear";
@@ -18,6 +19,8 @@ const warmAll = (body: string, id: string) => {
   for (const view of ["down", "side", "up"] as const) for (let col = 0; col < AV_COLS; col++) avatarFrameGrid(body, view, col, "#9fb8d8", [id]);
 };
 setRaftGearWarm(warmAll);
+// 12/9 양식장 코디(farmGear)도 같은 방법
+setFarmGearWarm(warmAll);
 setSelectGearWarm(warmAll);
 setOfficeWearWarm(warmAll);
 setDeepRaceGearWarm(warmAll);

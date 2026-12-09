@@ -1,4 +1,4 @@
-import { campRaftOfSpot, RAFT_AUTO_EVERY_MS, RAFT_GEAR_TIER_NAME, tideOpen, workZoneById, type FishWater, type RaftGearTier, type WorkKind, type WorkZoneId } from "@tomb/protocol";
+import { campRaftOfSpot, RAFT_AUTO_EVERY_MS, seaFarmOfSpot, RAFT_GEAR_TIER_NAME, tideOpen, workZoneById, type FishWater, type RaftGearTier, type WorkKind, type WorkZoneId } from "@tomb/protocol";
 import { GATHER_NODES, GRADE_LABEL, NODE_CAT, nodeOnMap, nodeWheres, WATER_WHERES, type Species, type Where } from "./catalog";
 import { BITE_MAX_MS, BITE_MIN_MS, candidates, conditionsAt, hash01, reelMinMs, rollSize10, sizeText, weightOf, type Cond } from "./rules";
 import { FN_VALUE } from "../cooking/catalog";
@@ -73,6 +73,8 @@ export type AutoSession = {
   every?: number;
   /** 11/27 내 좌대(입장권) 세션: end가 입장권 끝 (끝나면 ended "raft", 연장하면 end를 늘린다) */
   raft?: { ch: number; n: number };
+  /** 12/9 바닷가 양식장 좌대(입장권) 세션: 좌대 세션과 같은 규칙 (end = 입장권 끝, 15초마다, 좌대 코디). 물고기는 양식장 표 (lib/forage/farmFish) */
+  farm?: { ch: number; n: number };
   /**
    * 11/30 자동 채집 세션 (일터 자리 — protocol workZones). 있으면 물고기 대신 그 일터 갈래 채집물을 굴린다 (water는 쓰지 않는 자리 값).
    * 접속 구간·신호·30초마다·25%·정산은 자동 낚시와 똑같다. 가방이 가득 차면 쉬지 않고 끝난다 (ended "full" — 화면이 일터 밖으로 내보낸다)
@@ -113,7 +115,8 @@ export function parseAutoSession(raw: string | null): AutoSession | null {
     if (s?.v !== 1 || !Number.isFinite(s.start) || !Number.isFinite(s.beat) || !Array.isArray(s.segs)) return null;
     // 11/22 시간 제한 없음: 물때로 끝나는 세션만 end를 지킨다 (6시간 제한 때 저장된 세션도 시간 때문에 끝나지 않게)
     // 11/27 좌대 입장권 세션도 end(입장권 끝)를 지킨다
-    if ((!s.tide && !s.raft) || !Number.isFinite(s.end)) s.end = AUTO_NO_END;
+    // 12/9 양식장 입장권 세션도
+    if ((!s.tide && !s.raft && !s.farm) || !Number.isFinite(s.end)) s.end = AUTO_NO_END;
     return s;
   } catch {
     return null;
@@ -447,7 +450,7 @@ export const RAFT_AUTO_ONLY_MSG = "좌대에서는 자동 낚시만 할 수 있�
 /** 좌대 낚시 창 안내 한 줄 (자동 낚시를 켜기 전 — 11/28 운영자 문구 그대로) */
 export const RAFT_AUTO_ONLY_LINE = "좌대에서는 자동 낚시만 할 수 있고, 속도는 일반 자리의 2배예요.";
 /** 그 낚시 자리가 좌대 자리인지 (직접 낚시 막기 — 입장권 판매가 꺼진 서버에서도 좌대는 자동 낚시만) */
-export const isRaftAutoOnly = (spotId: string): boolean => campRaftOfSpot(spotId) !== null;
+export const isRaftAutoOnly = (spotId: string): boolean => campRaftOfSpot(spotId) !== null || seaFarmOfSpot(spotId) !== null;
 /** 11/28 낚시 창 모양 (FishingPanel): 좌대 자리면 [찌 던지기]·던지는 조작 안내를 빼고 「자동 낚시만」 한 줄. 보통 자리면 그대로 */
 export const fishPanelOf = (spotId: string): { cast: boolean; note: string | null } =>
   isRaftAutoOnly(spotId) ? { cast: false, note: RAFT_AUTO_ONLY_LINE } : { cast: true, note: null };
@@ -474,7 +477,7 @@ export function autoCatchLine(
 }
 
 /** 11/28 좌대 코디 알림 (따로 띄운다): 「좌대 코디 「붕어 털모자」 7일 획득」 */
-export const raftGearText = (g: { name: string; tier: RaftGearTier }): string => `좌대 코디 「${g.name}」 ${RAFT_GEAR_TIER_NAME[g.tier]} 획득`;
+export const raftGearText = (g: { name: string; tier: RaftGearTier; farm?: boolean }): string => `${g.farm ? "양식장" : "좌대"} 코디 「${g.name}」 ${RAFT_GEAR_TIER_NAME[g.tier]} 획득`;
 
 /** 11/28 이 응답으로 꾸미기를 새로 받았는지 (물에 빠진 꾸미기 kept · 좌대 코디) → 내 정보를 새로 받아 가방 [꾸미기]·[지금 모습]에 바로 보이게 */
 export function gotCosmetic(r: { gear?: readonly { kept: boolean }[] | { kept: boolean } | null; raftGear?: readonly unknown[] | null }): boolean {

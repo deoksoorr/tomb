@@ -76,7 +76,7 @@ describe("규칙", () => {
       expect(isShopListed(i)).toBe(true);
       expect(i.slot).toBeTruthy();
       expect(["pet", "mate", "nameColor", "namePlate", "raceAura"]).not.toContain(i.slot);
-      for (const k of ["select", "selectSet", "champ", "chair", "deepRace", "raft", "seasonSet", "event", "alley", "ghost", "staff", "quest", "urgent", "invite", "stargaze", "story", "petShop"] as const) expect(i[k], `${i.id}.${k}`).toBeFalsy();
+      for (const k of ["select", "selectSet", "champ", "chair", "deepRace", "raft", "farm", "seasonSet", "event", "alley", "ghost", "staff", "quest", "urgent", "invite", "stargaze", "story", "petShop"] as const) expect(i[k], `${i.id}.${k}`).toBeFalsy();
     }
     // 판에서 나오는 것도 늘 후보 안
     const ids = new Set(DEEP_COS_POOL.map((i) => i.id));

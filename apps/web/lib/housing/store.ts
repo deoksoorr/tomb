@@ -43,6 +43,8 @@ export type HouseRecord = Omit<PublicHouse, "villa"> & {
   paid?: number;
   /** 11/26 별장 표시 (살 때 정한다 — 이후 안 바뀐다). undefined = 이 표시가 생기기 전 기록 (service settleVillas가 한 번 정해 남긴다) */
   villa?: boolean;
+  /** 12/9 마지막으로 이사한 시각 (없으면 이사한 적 없음 — 다시 이사는 MOVE_COOLDOWN_MS 뒤) */
+  movedAt?: number;
 };
 
 /** 방명록 원본: author(계정 id)는 내보내지 않고 mine 판정에만 쓴다 */
@@ -166,7 +168,26 @@ export const zoneTag = (zone: HouseZone | string | null | undefined): "sea" | "c
 export type CreateResult = { lot: number } | "exists" | "lot_taken" | "full" | "villa_changed";
 
 /** 11/26 집 한 채 요약 (값표·별장 판정용 — 배치·외관은 읽지 않는다. Redis는 HMGET 하나) */
-export type HouseBrief = { id: string; zone?: "sea" | "camp"; ch: number; lot: number; tier: PlotTierId; villa?: boolean; camp?: CampInfo; paid?: number };
+export type HouseBrief = { id: string; zone?: "sea" | "camp"; ch: number; lot: number; tier: PlotTierId; villa?: boolean; camp?: CampInfo; paid?: number; movedAt?: number };
+
+/**
+ * 12/9 이사: 집 기록(가구·바닥·벽지·외관·단계·방명록·좋아요 — 모두 집 id에 붙어 있다)은 그대로 두고 자리(ch·lot)만 바꾼다.
+ * from = 읽은 자리 (그 사이 바뀌었으면 changed), kind = 캠핑장 집 종류 (기록과 다르면 kind), cooldownMs = 마지막 이사부터 이만큼 지나야 한다,
+ * paidAdd = 낸 포인트 기록(paid)에 더할 차액 (철거 때 돌려주는 집값), design = 카라반 디자인 칸이 비어 있으면 남길 모습 (옛 자리 기본 모습 그대로 가져간다)
+ */
+export type MoveInput = {
+  fromCh: number;
+  fromLot: number;
+  ch: number;
+  lot: number;
+  now: number;
+  cooldownMs: number;
+  paidAdd: number;
+  kind?: CampInfo["kind"];
+  design?: CaravanDesign;
+};
+/** taken = 새 자리에 다른 집 (동시에 분양·이사), cooldown = 이사한 지 얼마 안 됨 */
+export type MoveResult = "ok" | "no_house" | "changed" | "taken" | "cooldown" | "kind";
 
 /** conflict = 11/18 읽은 뒤 다른 저장이 먼저 됐다 (base가 지금 updatedAt과 다르다 — 배치·외관을 동시에 저장해 놓은 개수가 옛 값으로 덮이지 않게) */
 export type SaveResult = "ok" | "no_house" | "tier" | "not_owned" | "conflict";
@@ -241,6 +262,8 @@ export interface HouseStore {
   lockReclaim(ttlMs: number): Promise<boolean>;
   /** 관리자: 같은 채널 안에서 번지를 옮긴다 (그 번지에 다른 집이 있으면 taken) */
   moveLot(id: string, lot: number): Promise<"ok" | "no_house" | "taken">;
+  /** 12/9 이사: 새 자리가 비어 있고 집이 from 자리 그대로일 때만, 옛 자리 칸을 비우고 새 자리 칸에 넣는다 (Redis Lua 하나) */
+  move(id: string, m: MoveInput): Promise<MoveResult>;
   /** 11/19 「필지 대기」: 번지 칸을 비우고 집의 번지를 0으로 (집·가구·방명록은 그대로 — 빈 번지가 나면 assignLot이 다시 준다). 집이 없으면 false */
   unlot(id: string): Promise<boolean>;
   /** 문패(이름)·소개를 바꾼다. 바꾸기 전 이름 (11/26 — 이름이 같으면 집 바뀜 알림을 건너뛴다), 집이 없으면 null */
@@ -544,6 +567,22 @@ export class MemoryHouseStore implements HouseStore {
     return "ok" as const;
   }
 
+  async move(id: string, m: MoveInput): Promise<MoveResult> {
+    const h = this.houses.get(id);
+    if (!h) return "no_house";
+    const r = h.rec;
+    if (housingChannelOf(r.ch) !== m.fromCh || (r.lot ?? 0) !== m.fromLot) return "changed";
+    if (m.kind && r.camp?.kind !== m.kind) return "kind";
+    if (r.movedAt && m.now - r.movedAt < m.cooldownMs) return "cooldown";
+    if (this.lotTaken(m.ch, m.lot, r.zone)) return "taken";
+    r.ch = m.ch;
+    r.lot = m.lot;
+    r.movedAt = m.now;
+    if (r.paid !== undefined && m.paidAdd > 0) r.paid += m.paidAdd;
+    if (r.camp && r.camp.kind === "caravan" && !r.camp.design && m.design) r.camp = { ...r.camp, design: { ...m.design } };
+    return "ok";
+  }
+
   async remove(id: string) {
     this.houses.delete(id);
     this.keptInv.delete(id);
@@ -642,6 +681,7 @@ export class MemoryHouseStore implements HouseStore {
         ...(r.villa !== undefined ? { villa: r.villa } : {}),
         ...(r.camp ? { camp: { ...r.camp } } : {}),
         ...(r.paid !== undefined ? { paid: r.paid } : {}),
+        ...(r.movedAt ? { movedAt: r.movedAt } : {}),
       };
     });
   }

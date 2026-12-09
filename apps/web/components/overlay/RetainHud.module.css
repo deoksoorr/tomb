@@ -924,3 +924,13 @@
     animation: none;
   }
 }
+
+/* 12/9 데스크톱 이야기 칩 펼침 (첫 걸음 목록과 같은 자리 — 폭은 할 일·어디서 한 줄이 들어가게) */
+.storyPanel {
+  width: min(400px, calc(100vw / var(--uz) - 32px));
+}
+
+.storyBlock {
+  display: grid;
+  gap: 2px;
+}

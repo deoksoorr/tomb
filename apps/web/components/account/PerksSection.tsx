@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { CHAMP_BOARDS, CHAMP_TITLE, champBadgeText, champBoards, isChampBits, titleOfLook } from "@tomb/protocol";
+import { CHAMP_BOARDS, CHAMP_TITLE, champBadgeText, champBoards, isChampBits } from "@tomb/protocol";
 import { api } from "@/lib/api";
 import { CHAMP_MULTI_SPEED, champBoardPerkTags, champUntilText } from "@/lib/champPerks";
 import { chairPerkTags, chairPerkUntil, type ChairPerk } from "@/lib/chairPerks";
 import { nextWeekStartMs } from "@/lib/gameDay";
 import { pointEventEndText, pointEventOn, pointEventWhat } from "@/lib/pointEvent";
-import { perkShort, titleDef, titlePerk } from "@/lib/titles";
+import { mePerkTitle, perkShort, titleDef, titlePerk } from "@/lib/titles";
 import type { Me } from "@/lib/types";
 import { usePointEvent } from "../overlay/PointEventBadge";
 import styles from "./MyPanel.module.css";
@@ -54,7 +54,7 @@ export default function PerksSection({ me }: { me: Me }) {
     };
   }, [bits]);
 
-  const titleId = titleOfLook(me.equipped.map((e) => e.itemId));
+  const titleId = mePerkTitle(me);
   const title = titleDef(titleId);
   const titleTags = perkShort(title);
   const snap = usePointEvent();
@@ -68,7 +68,7 @@ export default function PerksSection({ me }: { me: Me }) {
   for (const b of CHAMP_BOARDS) if (boards.includes(b)) rows.push({ key: b, label: CHAMP_TITLE[b], tags: champBoardPerkTags(b), tone: BOARD_TONE[b] });
   if (boards.length >= 2) rows.push({ key: "multi", label: `${boards.length}관왕`, tags: [`마을 이동 속도 +${Math.round(CHAMP_MULTI_SPEED * 100)}%`], tone: TONE.multi });
   if (chair) rows.push({ key: "chair", label: CHAIR_LABEL[chair], tags: chairTags(chair), tone: TONE.chair });
-  if (title && titleTags) rows.push({ key: "title", label: "칭호", tags: [`「${title.name}」 ${titleTags}`], tone: TONE.title });
+  if (title && titleTags) rows.push({ key: "title", label: "능력 칭호", tags: [`「${title.name}」 ${titleTags}`], tone: TONE.title });
   if (eventOn && ev) rows.push({ key: "event", label: "포인트 이벤트", tags: [`${pointEventWhat(ev.sources)} ${ev.mult}배`, ...(ev.endAt === null ? [] : [`${pointEventEndText(ev.endAt, t)}까지`])], tone: TONE.event });
 
   // 1위 혜택이 끝나는 때 (레이스는 서버가 알려 준 자격 끝, 받기 전에는 이번 주 마감 · 독대는 이번 독대 주 정산)

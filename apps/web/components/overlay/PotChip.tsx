@@ -19,7 +19,7 @@ import { TopLeftItem, TopLeftPop, useTopPop } from "./TopLeftCluster";
  * 읽는 곳: camp:raft:ticket · foodState(캠핑장 먹거리) · me:cookBuffs(요리 — lib/cooking/client) · lib/hud/potItems(그 밖에 새로 생기는 효과)
  */
 
-type Line = { key: string; name: string; fx?: string; desc?: string; left: number; frac: number; warn?: "soon" | "end"; raft?: number; icon?: "crown" };
+type Line = { key: string; name: string; fx?: string; desc?: string; left: number; frac: number; warn?: "soon" | "end"; raft?: number; farm?: true; icon?: "crown" };
 
 /** 좌대 마지막 빨강 구간 */
 const RAFT_LAST_MS = 60_000;
@@ -60,6 +60,8 @@ function CrownGlyph() {
 export default function PotChip() {
   const scene = useBridgeValue("scene:changed")?.scene;
   const raft = useBridgeValue("camp:raft:ticket") ?? null;
+  // 12/9 바닷가 양식장 입장권 (game/sea/farm/SeaFarm)
+  const farm = useBridgeValue("sea:farm:ticket") ?? null;
   const cook = useBridgeValue("me:cookBuffs")?.buffs ?? null;
   const extras = useSyncExternalStore(potItems.subscribe, potItems.getSnapshot, potItems.getSnapshot);
   const [open, setOpen] = useTopPop("food");
@@ -78,6 +80,10 @@ export default function PotChip() {
   if (raft && raft.until > now) {
     const left = raft.until - now;
     lines.push({ key: "raft", name: `${raft.n}번 좌대 입장권`, left, frac: Math.min(1, left / RAFT_TICKET_MS), warn: left <= RAFT_LAST_MS ? "end" : left <= RAFT_RENEW_WINDOW_MS ? "soon" : undefined, raft: raft.n });
+  }
+  if (farm && farm.until > now) {
+    const left = farm.until - now;
+    lines.push({ key: "farm", name: `${farm.n}번 양식장 입장권`, left, frac: Math.min(1, left / RAFT_TICKET_MS), warn: left <= RAFT_LAST_MS ? "end" : left <= RAFT_RENEW_WINDOW_MS ? "soon" : undefined, raft: farm.n, farm: true });
   }
   for (const r of foodGauge(myFood(), now)) {
     if (r.kind === "drunk") lines.push({ key: "drunk", name: `취기 ${r.level}단계 ${r.name}`, fx: "한 단계 깨기까지", left: r.next, frac: r.frac });
@@ -99,7 +105,7 @@ export default function PotChip() {
   const soonest = lines.reduce((a, l) => (l.left < a.left ? l : a));
   const onlyRaft = lines.length === 1 && soonest.raft !== undefined;
   const label = onlyRaft
-    ? `${soonest.raft}번 좌대 입장권, 남은 시간 ${clock(soonest.left)}`
+    ? `${soonest.raft}번 ${soonest.farm ? "양식장" : "좌대"} 입장권, 남은 시간 ${clock(soonest.left)}`
     : `걸린 효과 ${lines.length}개, 가장 먼저 끝나는 ${soonest.name} ${clock(soonest.left)}`;
 
   return (

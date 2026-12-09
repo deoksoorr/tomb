@@ -10,6 +10,7 @@ import { kstDay, kstWeek } from "../store/accounts";
 import type { Me } from "../types";
 import {
   AWAY_MSG,
+  CAMP_HOME_KIND_NAME,
   SKIN_AWAY_MSG,
   campOnlyShopMsg,
   CAMP_FLOOR,
@@ -33,7 +34,11 @@ import {
   defaultExterior,
   furnitureById,
   houseLabel,
+  houseValue,
   isHousingChannel,
+  MOVE_COOLDOWN_MS,
+  moveQuote,
+  sameMoveKind,
   LEGACY_HOUSING_CHANNEL,
   MAX_OWN_PER_ITEM,
   nextTier,
@@ -108,7 +113,7 @@ const noHouse = (zone: HouseZone = "village") =>
 // 11/15: 집주인 이름은 운영자 집도 저장된 닉네임 그대로 (예전처럼 "대장"으로 바꾸지 않는다)
 export function toPublicHouse(r: HouseRecord): PublicHouse {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { owner, hidden, items, paid, villa, ...pub } = r;
+  const { owner, hidden, items, paid, villa, movedAt, ...pub } = r;
   return { ...pub, ...(r.camp ? { camp: campOut(r.lot, r.camp) } : {}), ...(villa ? { villa: true as const } : {}) };
 }
 
@@ -196,8 +201,16 @@ export function housePrices(briefs: HouseBriefs, zone: HouseZone): HousePrices {
       yard3: campYardCost(l.lot, 3, v.camp),
     })),
     upgrade: mine ? upgradeQuote(mine, !!mine.villa) : null,
+    move: mine ? moveNow(mine) : null,
     yard: mine?.zone === "camp" && mine.camp && mine.camp.yard < 3 ? { to: (mine.camp.yard + 1) as CampYard, price: campYardCost(mine.lot, (mine.camp.yard + 1) as 2 | 3, !!mine.villa) } : null,
   };
+}
+
+/** 12/9 지금 집값·이전비·다시 이사할 수 있는 때 (값표 prices.move) */
+function moveNow(h: HouseBrief, now = Date.now()): { value: number; fee: number; readyAt: number } {
+  const value = houseValue(h, !!h.villa);
+  const readyAt = h.movedAt ? h.movedAt + MOVE_COOLDOWN_MS : 0;
+  return { value, fee: moveQuote(h, h.lot, !!h.villa).fee, readyAt: readyAt > now ? readyAt : 0 };
 }
 
 /** 이 집의 다음 넓히기 (없으면 null): 마을 = 다음 터 크기, 포구 = × 1.5(별장 2). 11/26 캠핑장은 넓히기가 없다 (앞마당 단계로 방이 커진다) */
@@ -566,6 +579,72 @@ async function settleCampFixtures(store: HouseStore, accountId: string, to: Camp
   await store
     .saveDesign(housePair(accountId), "camp", h.tier, next, null, designCounts(next, h.exterior), designScore(next, h.exterior), Date.now(), h.updatedAt)
     .catch(() => undefined);
+}
+
+/**
+ * 12/9 이사: 내 집을 같은 종류의 빈 자리로 옮긴다 (마을↔마을 · 포구↔포구 · 카라반↔카라반 · 펜션↔펜션 · 촌캉스↔촌캉스, 채널은 달라도 된다).
+ * 집 id가 그대로라 단계·가구·바닥·벽지·외관·카라반 디자인·방명록·좋아요·화분·가구 상태·친구 창 「집 놀러 가기」가 모두 그대로 따라간다.
+ * 값 = 이전비(지금 집값의 50%) + 더 비싼 자리면 차액 (catalog moveQuote — 차액은 집값이 오른 것이라 낸 포인트 기록 paid에 더한다).
+ * 순서는 분양과 같다: 검사 → 포인트 쓰기 → 집 쪽 Lua(자리 그대로·새 칸 빔·7일 지남을 한 번에 본다) → 실패면 쓴 포인트를 그대로 돌려준다.
+ * 집 안에 있던 손님은 방(house:{집 id})이 그대로라 그 자리에 있고, 나오면 들어가기 전 자리로 간다 (game/housing/housePlace)
+ */
+export async function moveHouse(
+  store: HouseStore,
+  accountId: string,
+  zone: HouseZone,
+  ch: number,
+  lot: number,
+  kind?: CampHomeKind,
+  now = Date.now(),
+): Promise<{ house: MyHouseResponse; from: { ch: number; lot: number }; paid: number }> {
+  if (!isHousingChannel(ch)) throw badChannel();
+  const h = await mustHave(store, accountId, zone);
+  const where = zone === "sea" ? "오두막 터" : zone === "camp" ? "터" : "번지";
+  if (zone === "camp") {
+    const site = campLotByNo(lot);
+    if (!site) throw new HttpError(400, "INVALID_INPUT", `캠핑장 집터는 1~${CAMP_LOT_COUNT}번 중에서 골라 주세요.`);
+    const mine = h.camp?.kind ?? campLotByNo(h.lot)?.kind;
+    // 창을 연 NPC의 종류와 내 집 종류가 다르면 그 종류 NPC에게 (분양 창과 같은 담당)
+    if (kind && mine && kind !== mine) throw new HttpError(400, "WRONG_KIND", `${CAMP_HOME_KIND_NAME[mine]} 이사는 ${CAMP_KIND_SELLER[mine]}에게 물어봐요.`);
+    if (!mine || !sameMoveKind("camp", h.lot, lot))
+      throw new HttpError(400, "WRONG_KIND", `같은 종류 집으로만 이사할 수 있어요. ${CAMP_HOME_KIND_NAME[mine ?? site.kind]} 터를 골라 주세요.`);
+  } else if (zone === "sea") {
+    if (!Number.isInteger(lot) || lot < 1 || lot > SEA_LOT_COUNT) throw new HttpError(400, "INVALID_INPUT", `오두막 터는 1~${SEA_LOT_COUNT}번 중에서 골라 주세요.`);
+  } else if (!Number.isInteger(lot) || lot < 1 || lot > WORLD_LOTS || !isOpenLot(lot)) {
+    throw new HttpError(400, "INVALID_INPUT", `번지는 1~${WORLD_LOTS} 중에서 골라 주세요.`);
+  }
+  if (h.ch === ch && h.lot === lot) throw new HttpError(400, "SAME_LOT", "지금 사는 자리예요. 다른 빈 자리를 골라 주세요.");
+  if (h.movedAt && now - h.movedAt < MOVE_COOLDOWN_MS) throw moveCooldown(h.movedAt + MOVE_COOLDOWN_MS - now);
+  const villa = !!(await houseBriefs(store, accountId))[zone]?.villa;
+  const q = moveQuote(h, lot, villa);
+  const taken = () => new HttpError(409, "LOT_TAKEN", `그 ${where}는 방금 다른 분이 차지했어요. 다른 자리를 골라 주세요.`);
+  if ((await store.village(ch, zone === "village" ? undefined : zone)).some((o) => o.lot === lot && o.id !== h.id)) throw taken();
+  await spend(accountId, q.total, `move:${zone}`);
+  const r = await store.move(h.id, {
+    fromCh: h.ch,
+    fromLot: h.lot,
+    ch,
+    lot,
+    now,
+    cooldownMs: MOVE_COOLDOWN_MS,
+    paidAdd: q.diff,
+    ...(zone === "camp" && h.camp ? { kind: h.camp.kind } : {}),
+    // 디자인 칸이 없는 옛 카라반은 옛 자리 기본 모습을 남겨 그대로 가져간다 (새 자리 기본 모습으로 바뀌지 않게)
+    ...(h.camp?.kind === "caravan" ? { design: caravanDesignOf(h.lot, h.camp.design) } : {}),
+  });
+  if (r === "no_house") await refundAndThrow(accountId, q.total, noHouse(zone));
+  if (r === "taken") await refundAndThrow(accountId, q.total, taken());
+  if (r === "cooldown") await refundAndThrow(accountId, q.total, moveCooldown(MOVE_COOLDOWN_MS));
+  if (r === "kind") await refundAndThrow(accountId, q.total, new HttpError(400, "WRONG_KIND", "같은 종류 집으로만 이사할 수 있어요."));
+  if (r === "changed") await refundAndThrow(accountId, q.total, new HttpError(409, "CONFLICT", "방금 집 자리가 바뀌었어요. 창을 다시 열어 주세요."));
+  return { house: await myHouse(store, accountId, undefined, zone), from: { ch: h.ch, lot: h.lot }, paid: q.total };
+}
+
+/** 이사 7일 제한 안내 (left = 남은 ms) */
+function moveCooldown(left: number): HttpError {
+  const h = Math.max(1, Math.ceil(left / 3_600_000));
+  const when = h >= 24 ? `${Math.floor(h / 24)}일${h % 24 ? ` ${h % 24}시간` : ""}` : `${h}시간`;
+  return new HttpError(409, "MOVE_COOLDOWN", `이사는 7일에 한 번 할 수 있어요. ${when} 뒤에 다시 할 수 있어요.`);
 }
 
 /** 11/16 discount = 단 칭호의 가구 할인율 (집 갈래 — 라우트가 lib/titlesServer wornPerk로 넘긴다. 순환 import를 피해 여기서 읽지 않는다) */

@@ -722,6 +722,47 @@ export const campBuyCost = (lot: number, villa: boolean): number => villaPrice(c
 /** 앞마당 to단계로 올리는 값 (바로 아래 단계에서. 11/26 별장이면 × 4/3 — 포구 넓히기와 같다) */
 export const campYardCost = (lot: number, to: 2 | 3, villa = false): number => villaPrice(campStagePrice(lot, to), villa);
 
+// ── 12/9 이사 (같은 종류 집 안에서 빈 자리로 옮기기 — 집 단계·가구·바닥·벽지·외관은 그대로, 자리만 바뀐다) ──
+
+/** 이전비 = 지금 집값 × 이 비율 (10P 올림) */
+export const MOVE_FEE_RATE = 0.5;
+/** 이사한 뒤 다시 이사할 수 있을 때까지 */
+export const MOVE_COOLDOWN_MS = 7 * 86_400_000;
+
+/**
+ * 12/9 집값 = 그 자리에서 지금 단계까지 사는 값 (분양가 + 넓히기·앞마당 누적, 그 집의 다주택자 표시 그대로 — 서버 값표와 같은 함수).
+ * 마을·포구는 터 크기 바로 사기 값(자리와 상관없다), 캠핑장은 그 터 분양가 + 앞마당 단계 값(카라반은 자리 등급 배수).
+ * 옛 「넓힌 집」(tier wide) 펜션·촌캉스는 houseShape처럼 3단계로 센다
+ */
+export function houseValue(h: { zone?: HouseZone; lot: number; tier: string; camp?: { yard: number } }, villa: boolean): number {
+  const tier = (tierById(h.tier) ?? PLOT_TIERS[0]).id;
+  if (h.zone === "sea") return seaPlotCost(tier, villa);
+  if (h.zone !== "camp") return villagePlotCost(tier, villa);
+  const l = campLotByNo(h.lot);
+  if (!l) return 0;
+  const yard = Math.max(h.camp?.yard ?? 1, l.kind !== "caravan" && tier !== "small" ? 3 : 1);
+  let v = campBuyCost(h.lot, villa);
+  for (let s = 2; s <= yard; s++) v += campYardCost(h.lot, s as 2 | 3, villa);
+  return v;
+}
+
+/** 이사 값: 이전비(지금 집값의 50%) + 더 비싼 자리면 차액 (싼 자리로 가도 돌려주지 않는다) */
+export type MoveQuote = { fee: number; diff: number; total: number };
+export function moveQuote(h: { zone?: HouseZone; lot: number; tier: string; camp?: { yard: number } }, toLot: number, villa: boolean): MoveQuote {
+  const now = houseValue(h, villa);
+  const fee = Math.ceil((now * MOVE_FEE_RATE) / 10) * 10;
+  const diff = Math.max(0, houseValue({ ...h, lot: toLot }, villa) - now);
+  return { fee, diff, total: fee + diff };
+}
+
+/** 같은 종류 집인지 (마을↔마을, 포구↔포구, 카라반↔카라반, 펜션↔펜션, 촌캉스↔촌캉스) — 터 번호로 */
+export function sameMoveKind(zone: HouseZone, fromLot: number, toLot: number): boolean {
+  if (zone !== "camp") return true;
+  const a = campLotByNo(fromLot);
+  const b = campLotByNo(toLot);
+  return !!a && !!b && a.kind === b.kind;
+}
+
 /** 11/26 분양 창 종류 (마을 집 · 포구 오두막 · 캠핑장 집 셋) — 「남은 ○○이 없어요」 */
 export type SaleKind = "village" | "sea" | CampHomeKind;
 export const SALE_KINDS: readonly SaleKind[] = ["village", "sea", "caravan", "pension", "rural"];

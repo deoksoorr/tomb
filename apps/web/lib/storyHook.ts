@@ -1,4 +1,4 @@
-import type { StoryNpc } from "./story";
+import type { StoryGuide, StoryNpc } from "./story";
 
 // 12/3 이야기 NPC 말 걸기: 맵 장면(game/world/life/Folk · game/camp/CampScene)이 평소 대사·분양 창을 열기 전에 먼저 묻는다.
 // 이야기 대화 창(components/overlay/StoryTalk)이 지금 그 사람 장면을 띄우면 true → 장면은 평소 동작을 건너뛴다.
@@ -28,4 +28,13 @@ export function setStoryCampLock(msg: string | null): void {
 /** 캠핑장이 아직 잠겼으면 안내 글, 아니면 null */
 export function storyCampLockMsg(): string | null {
   return campLock;
+}
+
+// 12/9 이야기 안내 (맵 위 「!」·방향 화살표·제자리 서기·작은 지도): StoryTalk가 내 진행으로 정하고, 맵 장면(game/story/StoryGuide)·작은 지도가 매 프레임 읽는다
+let guide: StoryGuide | null = null;
+export function setStoryGuide(g: StoryGuide | null): void {
+  guide = g;
+}
+export function storyGuideNow(): StoryGuide | null {
+  return guide;
 }

@@ -12,6 +12,7 @@ import {
   burnNeedText,
   burnOf,
   GROUP_FRAME,
+  mePerkTitle,
   perkShort,
   perkText,
   pioneerText,
@@ -50,6 +51,8 @@ import styles from "./TitlesPane.module.css";
 //  - 맨 위 「가진 것만」(못 얻은 칭호 숨기기) · 「전부 펼치기 / 전부 접기」
 //  - 칭호 카드 = 머리 위와 같은 칭호 판 그림(components/account/TitlePlate) + 등급 딱지 + 한 줄(얻었으면 능력, 아니면 얻는 법) + 희귀 칭호는 「희귀 · n명」
 //  - 카드를 누르면 고르기만 하고 맨 위 자세히 칸(스크롤해도 위에 붙어 있다)에서 달고 뺀다 (11/16 그대로)
+//  - 12/9 칭호 두 칸: [능력으로 끼기](효과만) · [머리 위에 달기](남에게 보이는 칭호). 같은 칭호를 두 칸에 같이 껴도 된다.
+//    카드 아랫줄에 작은 딱지 「능력」·「보임」 (카드 높이는 그대로)
 // 12/5 운영자 전용 칭호 「서버비 내는 사람」은 없앴다 (운영자도 아무 칭호나 낀다 — 모든 칭호를 얻은 것으로 본다). 11/16 매니저만: 매니저 전용 칭호 카드 (예전 모양 그대로).
 // 12/7 셀렉트숍 한 벌 칭호 5개(lib/titles TITLE_STYLE)도 판 그림 대신 예전 특별 카드 그대로 (머리 위 TitleView와 같은 모양 — 레드카펫 마키·눈 덮인 얼음판 …).
 // 12/7 「소각」 갈래 (평생 소각 칭호 5개): 불타는 판(BurnPlate) + 「소각」 딱지 · 카드 줄은 얻었든 아니든 능력(짧게), 필요량은 아랫줄 오른쪽 · 자세히 칸은 얻는 법 · 진행 · 능력 전부.
@@ -108,7 +111,7 @@ const ALL_FOLD_IDS: readonly string[] = TITLE_GROUPS.flatMap((g) => [
     .map((s) => subId(g, s.key)),
 ]);
 
-/** 처음 펼칠 것: 낀 칭호의 갈래와 세부 종류 */
+/** 처음 펼칠 것: 낀 칭호(보이는 칭호, 없으면 능력 칭호)의 갈래와 세부 종류 */
 function initialOpen(worn: string | null): string[] {
   const t = titleDef(worn);
   if (!t || t.manager) return [];
@@ -145,20 +148,21 @@ export default function TitlesPane({
   );
   const [staff, setStaff] = useState(me.staff === true);
   const [error, setError] = useState<string | null>(null);
-  // 지금 낀 칭호는 내 정보(착용 목록)에서 — 끼우고 빼면 바로 바뀐다
+  // 지금 낀 칭호는 내 정보에서 — 끼우고 빼면 바로 바뀐다. 12/9 보이는 칭호 = 착용 목록, 능력 칭호 = me.perkTitle
   const equipped = titleOfLook(me.equipped.map((e) => e.itemId));
+  const perkWorn = mePerkTitle(me);
   /** 11/16 고른 칭호 (null = 아직 안 고름 → 낀 칭호, 없으면 얻은 것 중 맨 앞) */
   const [sel, setSel] = useState<string | null>(null);
   /** 12/5 펼친 갈래·세부 종류 id · 가진 것만 */
   const [open, setOpen] = useState<Set<string>>(
-    () => new Set(openMemo.get(me.accountId)?.open ?? initialOpen(equipped)),
+    () => new Set(openMemo.get(me.accountId)?.open ?? initialOpen(equipped ?? perkWorn)),
   );
   const [ownOnly, setOwnOnly] = useState<boolean>(
     () => openMemo.get(me.accountId)?.own ?? false,
   );
   /** 한 번이라도 펼친 칸 (그 안 카드는 그때 처음 그린다 — 처음 열 때 칭호 판을 한꺼번에 그리지 않게) */
   const [mounted, setMounted] = useState<Set<string>>(
-    () => new Set(openMemo.get(me.accountId)?.open ?? initialOpen(equipped)),
+    () => new Set(openMemo.get(me.accountId)?.open ?? initialOpen(equipped ?? perkWorn)),
   );
   const raf = useRef(0);
 
@@ -196,15 +200,28 @@ export default function TitlesPane({
     openMemo.set(me.accountId, { open: [...open], own: ownOnly });
   }, [open, ownOnly, me.accountId]);
 
-  function toggle(t: TitleDef) {
+  /** 12/9 능력 칭호 칸 끼기·빼기 (효과만 — 머리 위는 그대로) */
+  function togglePerk(t: TitleDef) {
     // 11/16 빼고 나도 고른 카드가 다른 칭호로 넘어가지 않게 지금 것으로 붙잡아 둔다
     setSel(t.id);
-    if (equipped === t.id)
-      void act(() => wearTitle(null), `칭호 「${t.name}」을(를) 뺐어요.`);
+    if (perkWorn === t.id)
+      void act(() => wearTitle(null, "perk"), `능력 칭호 「${t.name}」을(를) 뺐어요.`);
     else
       void act(
-        () => wearTitle(t.id),
-        `칭호 「${t.name}」을(를) 달았어요. 머리 위 이름표 위에 보여요.`,
+        () => wearTitle(t.id, "perk"),
+        `「${t.name}」을(를) 능력 칭호로 꼈어요. 효과만 적용돼요.`,
+      );
+  }
+
+  /** 12/9 보이는 칭호 칸 달기·빼기 (머리 위·이름 옆 — 능력은 그대로) */
+  function toggleLook(t: TitleDef) {
+    setSel(t.id);
+    if (equipped === t.id)
+      void act(() => wearTitle(null, "look"), `머리 위 칭호 「${t.name}」을(를) 뺐어요.`);
+    else
+      void act(
+        () => wearTitle(t.id, "look"),
+        `칭호 「${t.name}」을(를) 머리 위에 달았어요.`,
       );
   }
 
@@ -256,9 +273,10 @@ export default function TitlesPane({
       ? MGR_DEF
       : ORDERED.find((t) => earned?.has(t.id))
     )?.id ?? null;
-  const pick = titleDef(sel ?? equipped ?? firstOwned);
+  const pick = titleDef(sel ?? equipped ?? perkWorn ?? firstOwned);
   const pickGot = !!pick && !!earned?.has(pick.id);
   const pickOn = !!pick && equipped === pick.id;
+  const pickPerk = !!pick && perkWorn === pick.id;
   const pickSpec = pick ? specOf(pick) : null;
   const pickBurn = burnOf(pick?.id);
 
@@ -303,6 +321,7 @@ export default function TitlesPane({
     const loading = earned === null;
     const got = !!earned?.has(t.id);
     const on = equipped === t.id;
+    const perkOn = perkWorn === t.id;
     const short = perkShort(t);
     const spec = specOf(t);
     const rare = rareText(t);
@@ -317,12 +336,12 @@ export default function TitlesPane({
         data-tier={burn?.tier}
         data-style={TITLE_STYLE[t.id]}
         data-earned={got || undefined}
-        data-worn={on || undefined}
+        data-worn={on || perkOn || undefined}
         data-loading={loading || undefined}
         data-rare={rare ? "" : undefined}
         aria-busy={loading || undefined}
         aria-pressed={pick?.id === t.id}
-        aria-label={`${t.name}${only ? `, ${only}` : ""}, ${TITLE_GRADE_NAMES[t.grade]}, ${loading ? "불러오는 중" : got ? (on ? "달고 있는 칭호" : "얻은 칭호") : "아직 못 얻은 칭호"}${rare ? `, ${rare}` : ""}${short ? `, ${short}` : ""}`}
+        aria-label={`${t.name}${only ? `, ${only}` : ""}, ${TITLE_GRADE_NAMES[t.grade]}, ${loading ? "불러오는 중" : got ? (on || perkOn ? [perkOn && "능력 칭호", on && "머리 위 칭호"].filter(Boolean).join("·") : "얻은 칭호") : "아직 못 얻은 칭호"}${rare ? `, ${rare}` : ""}${short ? `, ${short}` : ""}`}
         onClick={() => setSel(t.id)}
       >
         <span className={styles.top}>
@@ -351,7 +370,13 @@ export default function TitlesPane({
         </span>
         {/* 12/6 맨 아랫줄은 늘 자리를 잡아 둔다 (착용·NEW 왼쪽 · 희귀 띠 오른쪽) — 배지가 있든 없든 카드 높이가 같게 */}
         <span className={styles.foot}>
-          {on && <span className={styles.worn}>착용</span>}
+          {/* 12/9 낀 칸 딱지: 능력(효과) · 보임(머리 위) — 한 줄에 나란히 */}
+          {(perkOn || on) && (
+            <span className={styles.slots}>
+              {perkOn && <span className={styles.worn} data-slot="perk">능력</span>}
+              {on && <span className={styles.worn}>보임</span>}
+            </span>
+          )}
           {fresh.has(t.id) && <span className={styles.new}>NEW</span>}
           {burn && <span className={burnStyles.needTag}>평생 {burnNeedText(burn.need)}</span>}
           {rare && (
@@ -467,6 +492,22 @@ export default function TitlesPane({
           {allOpen ? "전부 접기" : "전부 펼치기"}
         </button>
       </div>
+      {/* 12/9 지금 낀 두 칸 — 능력(효과) · 머리 위(보임), 누르면 그 칭호 자세히 */}
+      <div className={styles.slotBar} aria-label="지금 낀 칭호">
+        {([["perk", "능력", perkWorn], ["look", "머리 위", equipped]] as const).map(([k, label, id]) => (
+          <button
+            key={k}
+            type="button"
+            className={styles.slotBtn}
+            disabled={!id}
+            aria-pressed={!!id && pick?.id === id}
+            onClick={() => id && setSel(id)}
+          >
+            <span className={styles.worn} data-slot={k === "perk" ? "perk" : undefined}>{label}</span>
+            <b>{(id && titleDef(id)?.name) || "없음"}</b>
+          </button>
+        ))}
+      </div>
       {/* 11/16 고른 칭호 자세히 (스크롤해도 맨 위에 붙어 있다) */}
       <section
         className={styles.detail}
@@ -500,26 +541,40 @@ export default function TitlesPane({
                 <span className={cx(styles.grade, pickBurn && burnStyles.chip)} data-tier={pickBurn?.tier}>
                   {pickBurn ? "소각" : TITLE_GRADE_NAMES[pick.grade]}
                 </span>
-                {pickOn && <span className={styles.worn}>착용</span>}
-              </span>
-              <button
-                type="button"
-                className={cx(
-                  ui.button,
-                  pickGot && !pickOn && ui.primary,
-                  styles.wear,
+                {(pickPerk || pickOn) && (
+                  <span className={styles.slots}>
+                    {pickPerk && <span className={styles.worn} data-slot="perk">능력</span>}
+                    {pickOn && <span className={styles.worn}>보임</span>}
+                  </span>
                 )}
-                disabled={!pickGot || pending}
-                onClick={() => toggle(pick)}
-              >
-                {earned === null
-                  ? "불러오는 중…"
-                  : !pickGot
-                    ? "아직 못 얻었어요"
-                    : pickOn
-                      ? "빼기"
-                      : "달기"}
-              </button>
+              </span>
+              {/* 12/9 두 칸 단추: 능력으로 끼기(효과만) · 머리 위에 달기(남에게 보이는 칭호). 낀 칸은 [빼기] */}
+              {earned === null || !pickGot ? (
+                <button type="button" className={cx(ui.button, styles.wear)} disabled>
+                  {earned === null ? "불러오는 중…" : "아직 못 얻었어요"}
+                </button>
+              ) : (
+                <span className={styles.wears}>
+                  <button
+                    type="button"
+                    className={cx(ui.button, !pickPerk && ui.primary, styles.wearBtn)}
+                    disabled={pending}
+                    aria-label={pickPerk ? "능력 칭호에서 빼기" : "능력 칭호로 끼기"}
+                    onClick={() => togglePerk(pick)}
+                  >
+                    {pickPerk ? "능력 빼기" : "능력으로 끼기"}
+                  </button>
+                  <button
+                    type="button"
+                    className={cx(ui.button, !pickOn && ui.primary, styles.wearBtn)}
+                    disabled={pending}
+                    aria-label={pickOn ? "머리 위 칭호에서 빼기" : "머리 위에 달기"}
+                    onClick={() => toggleLook(pick)}
+                  >
+                    {pickOn ? "머리 위 빼기" : "머리 위에 달기"}
+                  </button>
+                </span>
+              )}
             </div>
             <p className={styles.detailHow}>{pick.how}</p>
             {earned !== null && !staff && progressOf(pick, pickGot)}

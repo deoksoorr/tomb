@@ -89,3 +89,52 @@ describe.skipIf(!conn)("좌대 입장권 저장소 (실제 Redis)", () => {
     expect(await store.usedToday([], day)).toEqual([]);
   });
 });
+
+// 12/9 바닷가 양식장 입장권 (kind farm): 같은 Lua, 키 앞머리 farm: · 하루 한도 따로 · 경제 통계 spend:farm · 칭호 기록 없음
+describe.skipIf(!conn)("양식장 입장권 저장소 (실제 Redis)", () => {
+  const farm = getRaftStore("farm");
+  const raft = getRaftStore("raft");
+  const accounts = getAccounts();
+  const now = Date.now();
+  async function account(points: number): Promise<string> {
+    const id = nanoid();
+    await accounts.enter(id, { name: "어부", color: "#9fc5a8", body: "hood" }, now);
+    await accounts.adjustPoints(id, points);
+    return id;
+  }
+  // 위 시험(40~94채널)과 겹치지 않게
+  const ch = 96;
+
+  it("farm: 키에 사고, 좌대 표·칭호 기록과 따로, 하루 한도도 따로", async () => {
+    expect(farm).toBeInstanceOf(RedisRaft);
+    expect(farm).not.toBe(raft);
+    const a = await account(10_000);
+    const day = kstDay(now);
+    const r = new (await import("@upstash/redis")).Redis({ url: conn!.url, token: conn!.token });
+    await r.set(`raft:day:${day}:${a}`, RAFT_DAILY_MIN);
+    expect(await raft.buy(a, "어부", ch, 1, now)).toEqual({ ok: false, why: "DAY" });
+    expect(await farm.buy(a, "어부", ch, 1, now)).toEqual({ ok: true, until: now + RAFT_TICKET_MS, min: 120, price: 270, points: 9730, renews: 0 });
+    expect(await r.get(`farm:own:${a}`)).toBe(`${ch}|1|${now + RAFT_TICKET_MS}|0`);
+    expect(Number(await r.get(`farm:day:${day}:${a}`))).toBe(120);
+    expect((await farm.board(ch)).map((h) => h.n)).toEqual([1]);
+    expect(await raft.board(ch)).toEqual([]);
+    const st = await getTitleStats().get(a);
+    expect(st.rafts ?? 0).toBe(0);
+    expect([st.farms, st.farmMin]).toEqual([1, 120]);
+    // 좌대 입장권과 같이 가질 수 있다
+    await r.set(`raft:day:${day}:${a}`, 0);
+    expect(await raft.buy(a, "어부", ch, 1, now)).toMatchObject({ ok: true });
+    // 연장 (10분 전부터 한 번)
+    expect(await farm.renew(a, now + RAFT_TICKET_MS - 10 * 60_000)).toMatchObject({ ok: true, renews: 1 });
+    expect(await farm.renew(a, now + 2 * RAFT_TICKET_MS - 1000)).toEqual({ ok: false, why: "MAX" });
+  });
+
+  it("farm 동시 구매: 같은 칸을 여럿이 한꺼번에 → 한 사람만", async () => {
+    const ids = await Promise.all(Array.from({ length: 6 }, () => account(1000)));
+    const res = await Promise.all(ids.map((id) => farm.buy(id, "어부", ch + 1, 4, now)));
+    expect(res.filter((x) => x.ok)).toHaveLength(1);
+    expect(res.filter((x) => !x.ok && x.why === "SOLD")).toHaveLength(5);
+    const pts = await Promise.all(ids.map(async (id) => (await accounts.get(id, kstDay(now), now)).points));
+    expect(pts.sort()).toEqual([1000, 1000, 1000, 1000, 1000, 730].sort());
+  });
+});

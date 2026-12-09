@@ -233,8 +233,10 @@ export type Me = {
   hasCode: boolean;
   /** 가방: itemId → 개수 */
   inventory: Record<string, number>;
-  /** 착용 중인 꾸미기 (만료 전, 부위마다 하나) */
+  /** 착용 중인 꾸미기 (만료 전, 부위마다 하나). 칭호 id가 있으면 그게 「보이는 칭호」 (머리 위·이름 옆) */
   equipped: { itemId: string; until: number }[];
+  /** 12/9 능력 칭호 (효과만 — null = 비움). 예전 서버 응답에는 없다 → 보이는 칭호가 능력도 (lib/titles mePerkTitle) */
+  perkTitle?: string | null;
   /** 벗어 둔 꾸미기 (만료 전). 남은 시간은 벗어 둔 동안에도 흐른다. POST /api/me/wear로 다시 입는다 */
   stash: { itemId: string; until: number }[];
   /** 11/22 포인트를 내고 영구로 산 꾸미기 id (되팔기는 이것만 — 선물·보상으로 받은 건 「판매 불가」). 없으면 빈 것 */
@@ -290,7 +292,10 @@ export type WearResponse = { me: Me; lookGrant: string };
  */
 export type TitlesResponse = {
   earned: string[];
+  /** 보이는 칭호 (머리 위·이름 옆) */
   equipped: string | null;
+  /** 12/9 능력 칭호 (효과만). 예전 서버 응답에는 없다 */
+  perk?: string | null;
   fresh: string[];
   unseen: string[];
   first: boolean;

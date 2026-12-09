@@ -88,8 +88,9 @@ export const ING_TAG_LABEL: Record<IngTag, string> = {
 };
 
 const EEL_IDS = ["f_eel", "f_lamprey", "f_moonhair"] as const;
-const MOLLUSK_IDS = ["f_cuttle", "f_octopus", "d_nakji", "d_mudcrab", "d_fiddler"] as const;
-const isSea = (s: Species) => s.where.includes("sea");
+// 12/9 전복(달물결 양식장)은 연체 묶음, 양식장 물고기는 바다고기 (where "farm")
+const MOLLUSK_IDS = ["f_cuttle", "f_octopus", "d_nakji", "d_mudcrab", "d_fiddler", "f_abalone"] as const;
+const isSea = (s: Species) => s.where.includes("sea") || s.where.includes("farm");
 const edibleFish = (s: Species) => s.cat === "fish" && !s.junk && !(EEL_IDS as readonly string[]).includes(s.id) && !(MOLLUSK_IDS as readonly string[]).includes(s.id);
 
 /**

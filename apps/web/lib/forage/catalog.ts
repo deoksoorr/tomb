@@ -41,7 +41,9 @@ export type Where =
   | "searock"
   | "tidepool"
   | "beach"
-  | "campbank";
+  | "campbank"
+  // 12/9 바닷가 달물결 양식장 (자동 낚시만 — 양식장 표 lib/forage/farmFish. 낚시 물 FishWater에는 없어요)
+  | "farm";
 export const WHERE_LABEL: Record<Where, string> = {
   lake: "호수",
   river: "강",
@@ -64,11 +66,12 @@ export const WHERE_LABEL: Record<Where, string> = {
   tidepool: "바위 웅덩이",
   beach: "백사장",
   campbank: "계곡 물가",
+  farm: "달물결 양식장",
 };
 /** 11/26 캠핑장에서만 나오는 곳 (맵별 도감·수집 의뢰 제외에 쓴다) */
 export const CAMP_WHERES: readonly Where[] = ["valley", "pool", "reservoir", "rowboat", "campwood", "camprock", "campbank"];
-/** 11/26 바닷가에서만 나오는 곳 (바다 낚시·갯벌·모래 언덕·갯바위·바위 웅덩이·백사장) */
-export const SEA_WHERES: readonly Where[] = ["sea", "flat", "dune", "searock", "tidepool", "beach"];
+/** 11/26 바닷가에서만 나오는 곳 (바다 낚시·갯벌·모래 언덕·갯바위·바위 웅덩이·백사장, 12/9 달물결 양식장) */
+export const SEA_WHERES: readonly Where[] = ["sea", "flat", "dune", "searock", "tidepool", "beach", "farm"];
 export const PHASE_LABEL: Record<TimePhase, string> = { dawn: "새벽", day: "낮", dusk: "해질녘", night: "밤" };
 export const WEATHER_LABEL: Record<Weather, string> = { clear: "맑음", cloudy: "흐림", fog: "안개", rain: "비", snow: "눈" };
 export const SEASON_LABEL: Record<Season, string> = { spring: "봄", summer: "여름", autumn: "가을", winter: "겨울" };
@@ -378,6 +381,15 @@ const SEA_FISH2: Species[] = [
   { id: "f_knifejaw", cat: "fish", name: "돌돔", rarity: 4, price: 44, where: ["sea"], time: ["day"], weather: ["clear", "cloudy"], season: ["summer", "autumn"], size: [30, 70], directOnly: true, desc: "이빨로 소라 껍데기를 깨 먹는다. 연봉 협상 자리에 데려가고 싶다." },
   { id: "f_moonhair", cat: "fish", name: "달빛 은갈치", rarity: 5, price: 104, where: ["sea"], time: ["night"], weather: ["clear"], season: ["summer", "autumn"], size: [100, 220], directOnly: true, desc: "전설. 맑은 밤 달빛을 따라 꼿꼿이 선 채 헤엄친다. 꼬리 끝까지 재려면 줄자가 모자란다." },
 ];
+
+// ── 12/9 달물결 양식장 물고기 (3) ── 양식장 자동 낚시로만 (where "farm" — 바다 낚시·자동 낚시 후보에는 안 들어가요, 뽑기 표는 lib/forage/farmFish).
+// 도감은 물고기 칸 끝·바닷가 도감에 들어가요. 시간·날씨·계절 조건 없음
+const FARM_FISH: Species[] = [
+  { id: "f_abalone", cat: "fish", name: "전복", rarity: 3, price: 20, where: ["farm"], size: [6, 18], desc: "바위에 한번 붙으면 떨어질 줄 모른다. 정년까지 버티겠다는 자세." },
+  { id: "f_dageumbari", cat: "fish", name: "다금바리", rarity: 4, price: 46, where: ["farm"], size: [40, 110], desc: "횟집 수족관 맨 안쪽 자리. 이름만 들어도 법인카드부터 꺼내게 된다." },
+  { id: "f_goldflounder", cat: "fish", name: "황금 넙치", rarity: 5, price: 104, where: ["farm"], size: [50, 100], desc: "전설. 양식장 바닥에 금빛으로 납작 엎드려 있다. 두 눈이 모두 위만 본다. 승진 발표 날처럼." },
+];
+
 // 바닷가 곤충 +12: 모래 언덕(dune)·갯바위(searock)·바위 웅덩이(tidepool)
 const SEA_BUGS: Species[] = [
   { id: "b_seaslater", cat: "bug", name: "갯강구", rarity: 1, price: 2, where: ["searock", "tidepool"], size: [2, 4.5], desc: "갯바위 바퀴벌레라고 불리지만, 사실 바위를 치우는 성실한 청소 담당이다." },
@@ -482,6 +494,9 @@ export const CAMP_SPECIES_IDS: readonly string[] = [...CAMP_FISH, ...CAMP_BUGS, 
 /** 11/26 도감 확장으로 더한 84종 id (시험) */
 export const DEX_EXPANSION_IDS: readonly string[] = [...SEA_FISH2, ...SEA_BUGS, ...SEA_HERBS, ...SEA_ORES, ...SEA_DIGS2, ...CAMP_BUGS2, ...CAMP_HERBS2, ...CAMP_ORES2, ...CAMP_DIGS].map((s) => s.id);
 
+/** 12/9 달물결 양식장 전용 물고기 id (양식장 자동 낚시로만 — 시험·양식장 표) */
+export const FARM_FISH_IDS: readonly string[] = FARM_FISH.map((s) => s.id);
+
 /** 채집·낚시가 아니라 갈매기에게서만 받는 종 (시험이 「어딘가에서 잡힌다」를 이 둘만 빼고 봐요) */
 export const GULL_FEATHER_IDS: readonly string[] = GULL_DIGS.map((s) => s.id);
 
@@ -491,6 +506,7 @@ export const SPECIES: readonly Species[] = [
   ...SEA_FISH,
   ...CAMP_FISH,
   ...SEA_FISH2,
+  ...FARM_FISH,
   ...BUGS,
   ...CAMP_BUGS,
   ...CAMP_BUGS2,
@@ -977,7 +993,7 @@ export const DEX_MAP_LABEL: Record<DexMap, string> = { village: "마을", sea: "
 export const DEX_MAP_BADGE: Record<DexMap, string> = { village: "마을 도감 완성", sea: "바닷가 도감 완성", camp: "캠핑장 도감 완성" };
 /**
  * 완성 보상 포인트 (맵마다 한 번 — 운영자가 여기 숫자만 바꾸면 돼요). 예전 칸 100% 보상 150P 수준으로 작게:
- * 마을은 종이 많아 200, 캠핑장 150, 바닷가 150 (11/26 도감 확장으로 바닷가 22 → 70종이 되어 100 → 150)
+ * 마을은 종이 많아 200, 캠핑장 150, 바닷가 150 (11/26 도감 확장으로 바닷가 22 → 70종이 되어 100 → 150, 12/9 양식장 물고기 3종으로 73종)
  */
 export const DEX_MAP_REWARD: Record<DexMap, number> = { village: 200, sea: 150, camp: 150 };
 /** 이 종이 어느 맵 도감에 드는지 (바닷가 전용 → 바닷가, 캠핑장 전용 → 캠핑장, 나머지 → 마을) */

@@ -58,6 +58,8 @@ async function newVisitor(): Promise<Visitor> {
 /** 시험이라 얻었는지 확인 없이 바로 단다 (칭호 확인은 titles.test) — 단 칭호 기억도 지운다 */
 async function wear(id: string, title: TitleId | null): Promise<void> {
   await getAccounts().setTitle(id, title);
+  // 12/9 능력은 능력 칭호 칸 기준
+  await getAccounts().setPerkTitle(id, title);
   forgetTitles(id);
 }
 

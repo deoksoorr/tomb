@@ -1,5 +1,6 @@
 import { DIR, STATE, type DirId, type StateId } from "./types";
 import type { Campfire, Furniture, FishingSpot, Seat } from "./world";
+import { SEA_FARM_SPOTS } from "./seaFarm";
 
 // 11/16 세 번째 맵 「달물결 포구」 (1차 바탕: 맵·버스·물때·갈매기). 캠핑장처럼 같은 채널(같은 Channel DO) 안의 따로 된 맵이에요.
 // 위쪽이 뭍, 아래쪽이 바다예요. 버스는 맨 위 길을 따라 오른쪽 끝에서 들어와 오른쪽 위 정류장에 서요.
@@ -499,8 +500,9 @@ export const SEA_FISHING_SPOTS: readonly FishingSpot[] = [
 ];
 /** 갯바위 낚시 자리 발판 (바위 앞 넓적한 바위 턱 — 물이 차도 올라서 있어요, 선착장처럼 마른 자리) */
 export const SEA_FISHING_LEDGES: readonly Rect[] = SEA_FISHING_SPOTS.filter((f) => !onSeaDeckBase(f.x, f.y)).map((f) => ({ x: f.x - 15, y: f.y - 6, w: 30, h: 14 }));
+/** 11/16 갯바위·선착장 낚시 자리 + 12/9 양식장 좌대 낚시 자리 (seaFarm SEA_FARM_SPOTS — 입장권 주인만, 자동 낚시만) */
 export function seaFishingSpotById(id: string): FishingSpot | undefined {
-  return SEA_FISHING_SPOTS.find((s) => s.id === id);
+  return SEA_FISHING_SPOTS.find((s) => s.id === id) ?? SEA_FARM_SPOTS.find((s) => s.id === id);
 }
 
 // ── 11/16 갯바위 낚시 물때 규칙 ── 찌가 떨어지는 곳(자리 앞 SEA_FISH_CAST px)이 물속이어야 낚을 수 있어요.

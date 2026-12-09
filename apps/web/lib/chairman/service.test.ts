@@ -544,6 +544,8 @@ describe("12/8 소각 칭호 「공격력 +%」 (운영자 확정 — 회장님 
     const plain = await player("chtplain");
     const fire = await player("chtfire");
     await getAccounts().setTitle(fire.id, "t_burn1m");
+    // 12/9 능력은 능력 칭호 칸 기준
+    await getAccounts().setPerkTitle(fire.id, "t_burn1m");
     forgetTitles(fire.id);
     const t = at(W3, 1);
     const sa = await startChair(plain.id, "normal", false, t);

@@ -70,6 +70,8 @@ describe("11/17 1위 혜택 — 서버 흐름", () => {
     expect(await buy(dye.id)).toBe(dye.price);
     // 패션 갈래 전설 칭호(8%)를 달아도 20% 하나만 (28%가 아니다)
     await getAccounts().setTitle(v.id, "t_look3000");
+    // 12/9 능력은 능력 칭호 칸 기준
+    await getAccounts().setPerkTitle(v.id, "t_look3000");
     forgetTitles(v.id);
     expect(await buy(cos[2].id)).toBe(discountedPrice(cos[2].price, 0.2));
     // 낚시왕은 상점 할인이 없다 → 칭호 할인만
@@ -84,6 +86,8 @@ describe("11/17 1위 혜택 — 서버 흐름", () => {
     await getAccounts().adjustPoints(v.id, 50_000);
     await buyPlot(getHouseStore(), v.id, "1위 집", "", "a");
     await getAccounts().setTitle(v.id, "t_house400");
+    // 12/9 능력은 능력 칭호 칸 기준
+    await getAccounts().setPerkTitle(v.id, "t_house400");
     forgetTitles(v.id);
     crown(v.id, ["points", "huntKills"]);
     const before = await pts(v.id);

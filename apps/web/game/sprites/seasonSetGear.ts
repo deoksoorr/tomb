@@ -6,6 +6,7 @@ import { GEAR3, ICONS3 } from "./seasonSetGear3";
 import { GEAR4, ICONS4, setBungeoCtx } from "./bungeoGear";
 import { GEAR5, ICONS5 } from "./shopWearGear";
 import { GEAR6, ICONS6, raftGearBeginFrame } from "./raftGear";
+import { farmGearBeginFrame, GEAR10, ICONS10 } from "./farmGear";
 import { GEAR7, ICONS7, selectGearBeginFrame } from "./selectGear";
 import { boutiqueBeginFrame, GEAR8, setBoutiqueCtx } from "./boutiqueGear";
 import { GEAR9, ICONS9, officeWearBeginFrame } from "./officeWearGear";
@@ -24,6 +25,7 @@ import { DV_ITEMS, dvBeginFrame, dvDyeId } from "./deepDiveGear";
 // 11/22 골목 붕어빵 수레 한정 꾸미기 열 점 + 외형 「붕어빵 장수 유령」 덧그림(bd_*)은 bungeoGear.ts (여기서 함께 부른다).
 // 11/22 잡화점 「옷」 다섯 벌(wr_*)은 shopWearGear.ts (GEAR5 — 여기서 함께 부른다).
 // 11/27 캠핑장 좌대 전용 코디 일곱 점(jw_*)은 raftGear.ts (GEAR6 — 여기서 함께 부른다).
+// 12/9 바닷가 양식장 전용 코디 일곱 점(fm_*)은 farmGear.ts (GEAR10 — 여기서 함께 부른다).
 // 11/28 비밀 수레 「밤의 셀렉트숍」 시트 그림 열 점(ns_* — 발자국 둘은 selectFx)은 selectGear.ts (GEAR7 — 여기서 함께 부른다).
 // 11/29 잡화점 「옷」 겨울 출근룩 여섯 벌(wo_*)은 officeWearGear.ts (GEAR9 — 여기서 함께 부른다).
 // 12/5 심해 레이스 주간 1위 머리 3종(dp_*)은 deepRaceGear.ts (DP_ITEMS — 여기서 함께 부른다).
@@ -35,7 +37,7 @@ type V = GearView;
 const SHEET_IDS_1 = ["sc_earflap", "sc_padding", "sc_goguma", "si_elfhat", "si_sack", "si_cookie"] as const;
 /** 시트에 그려지는 계절 한정 꾸미기 (시트 키에 들어간다) — 11/20 나머지 여섯 벌(seasonSetGear2 GEAR2)까지 */
 //  11/22 붕어빵 수레(GEAR4)까지 — 외형 덧그림 bd_*는 착용 목록에 오지 않으니 뺀다 (avatarCore drawFrame이 vendor 몸이면 붙인다)
-export const SEASON_SHEET_IDS: readonly string[] = [...SHEET_IDS_1, ...Object.keys(GEAR2), ...Object.keys(GEAR3), ...Object.keys(GEAR4).filter((id) => !id.startsWith("bd_")), ...Object.keys(GEAR5), ...Object.keys(GEAR6), ...Object.keys(GEAR7), ...Object.keys(GEAR9), ...Object.keys(DP_ITEMS)]; // 11/29 GEAR8(셀렉트숍 주인 외형 덧그림 bd_*)은 착용 목록에 오지 않는다
+export const SEASON_SHEET_IDS: readonly string[] = [...SHEET_IDS_1, ...Object.keys(GEAR2), ...Object.keys(GEAR3), ...Object.keys(GEAR4).filter((id) => !id.startsWith("bd_")), ...Object.keys(GEAR5), ...Object.keys(GEAR6), ...Object.keys(GEAR10), ...Object.keys(GEAR7), ...Object.keys(GEAR9), ...Object.keys(DP_ITEMS)]; // 11/29 GEAR8(셀렉트숍 주인 외형 덧그림 bd_*)은 착용 목록에 오지 않는다
 
 type SsItem = {
   /** 두건 꼭지·새싹을 덮는 모자 */
@@ -661,6 +663,7 @@ const ITEMS: Readonly<Record<string, SsItem>> = {
   ...GEAR4,
   ...GEAR5,
   ...GEAR6,
+  ...GEAR10,
   ...GEAR7,
   ...GEAR9,
   ...DP_ITEMS,
@@ -683,6 +686,7 @@ const ICONS: Readonly<Record<string, () => Grid>> = {
   ...ICONS4,
   ...ICONS5,
   ...ICONS6,
+  ...ICONS10,
   ...ICONS7,
   ...ICONS9,
   ...DP_ICONS,
@@ -729,6 +733,7 @@ export function drawSsGlow(g: Grid, v: V, ids: readonly string[], m: GearM, fb: 
  *  (좌대 코디가 몸·동작마다 크기를 맞춘다 — raftGear) */
 export function ssBeginFrame(body: string, group: string, ids: readonly string[]): void {
   raftGearBeginFrame(body, group, ids);
+  farmGearBeginFrame(body, group, ids);
   selectGearBeginFrame(body, group, ids);
   officeWearBeginFrame(body, group, ids);
   deepRaceGearBeginFrame(body, group, ids);

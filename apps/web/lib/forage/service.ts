@@ -59,7 +59,7 @@ import { beatAuto, isRaftAutoOnly, newAutoSession, parseAutoSession, RAFT_AUTO_O
 import { autoLeftSpot, autoSpotMap } from "./autoSpot";
 import { logMoves } from "../opsLog";
 import type { MoveVia } from "../moveLog";
-import { raftAutoGate } from "../raft/service";
+import { farmAutoGate, raftAutoGate } from "../raft/service";
 import { gearForced } from "./gearDev";
 import { autoStatus, settleAuto, type AutoSettled } from "./autoSettle";
 import { getFishRank } from "./fishRank";
@@ -385,7 +385,8 @@ export async function startAutoFish(acct: string, spotId: string, ch: number | n
   if (!water) throw new HttpError(400, "INVALID_INPUT", "여기서는 낚시를 할 수 없어요.");
   tideGate(spotId, now);
   // 11/27 좌대 낚시 자리는 그 채널 그 좌대 입장권이 있어야 (있으면 15초마다, 입장권이 끝나면 같이 끝난다)
-  const raft = await raftAutoGate(acct, spotId, ch, now);
+  // 12/9 바닷가 양식장 좌대 자리도 같은 규칙 (그 채널 그 칸 양식장 입장권 — 하루 한도는 좌대와 따로)
+  const [raft, farm] = await Promise.all([raftAutoGate(acct, spotId, ch, now), farmAutoGate(acct, spotId, ch, now)]);
   // 11/19 하루 자동 낚시·낚시 수 한도가 없어져 오늘 기록을 읽지 않는다 (명령 2개 줄임)
   const [prev, food, fx] = await Promise.all([settleAuto(store, acct, now, true), autoFoodWindowAt(acct, now), autoFxNow(acct, now)]);
   const session = newAutoSession(newSeed(), spotId, water, ch, now);
@@ -397,6 +398,11 @@ export async function startAutoFish(acct: string, spotId: string, ch: number | n
     session.raft = { ch: raft.ch, n: raft.n };
     session.every = RAFT_AUTO_EVERY_MS;
     session.end = raft.until;
+  }
+  if (farm) {
+    session.farm = { ch: farm.ch, n: farm.n };
+    session.every = RAFT_AUTO_EVERY_MS;
+    session.end = farm.until;
   }
   // 11/16 갯바위 자리는 물이 빠져 찌 자리가 마르는 때에 자동 낚시도 끝나요
   const sea = seaFishingSpotById(spotId);
@@ -415,7 +421,7 @@ export async function startAutoFish(acct: string, spotId: string, ch: number | n
   }
   // 11/28 기록: 켜 둔 것이 있었으면 「해제 (새로 다시 켬)」, 그리고 「시작 (자리 · 채널)」
   logAutoStop(acct, now, "fishRestart", prev);
-  logMoves([{ a: acct, k: "mv", at: now, m: "fishStart", spot: spotId, ...(ch ? { ch } : {}), ...(raft ? { n: raft.n, until: raft.until } : {}), src: "s" }]);
+  logMoves([{ a: acct, k: "mv", at: now, m: "fishStart", spot: spotId, ...(ch ? { ch } : {}), ...(raft ? { n: raft.n, until: raft.until } : {}), ...(farm ? { n: farm.n, until: farm.until } : {}), src: "s" }]);
   return autoResponse(store, acct, { ...prev, session, ended: undefined }, now, ip);
 }
 
@@ -504,7 +510,7 @@ export async function endAutoFishOnLeave(
   const at = left || quit ? Math.min(now, cur.beat) : now;
   const r = await settleAuto(store, acct, at, true);
   await dexGainOf(store, acct, r.items, undefined, now);
-  logMoves([{ a: acct, k: "mv", at: now, m: "fishStop", via, spot: cur.spot, ...(cur.ch ? { ch: cur.ch } : {}), ...(cur.raft ? { n: cur.raft.n } : {}), fish: r.items.length, src: "s" }]);
+  logMoves([{ a: acct, k: "mv", at: now, m: "fishStop", via, spot: cur.spot, ...(cur.ch ? { ch: cur.ch } : {}), ...(cur.raft ?? cur.farm ? { n: (cur.raft ?? cur.farm)!.n } : {}), fish: r.items.length, src: "s" }]);
   return { ...r, ended: "stop" };
 }
 

@@ -194,6 +194,10 @@ export type NetCallbacks = {
   onRaftOut?(n: number, x: number, y: number, why: RaftOutWhy): void;
   /** 11/27 이 채널 좌대 주인 표 (캠핑장에 들어올 때·바뀔 때) */
   onRafts?(board: RaftBoardEntry[]): void;
+  /** 12/9 서버가 나를 양식장 좌대 발판에서 내려보냈다 → (x,y) 판 위로 옮긴다 (바닷가 장면만) */
+  onFarmOut?(n: number, x: number, y: number, why: RaftOutWhy): void;
+  /** 12/9 이 채널 양식장 주인 표 (바닷가에 들어올 때·바뀔 때) */
+  onFarms?(board: RaftBoardEntry[]): void;
   // ── 11/17 캠핑장 눈사람 (캠핑장 장면만 받는다) ──
   /** 캠핑장에 들어왔다: 지금 서 있는 눈사람 전부와 11/18 쌓는 중인 덩이 전부 */
   onSnowmen?(list: SnowmanInfo[], stacks: SnowStackInfo[]): void;
@@ -233,7 +237,7 @@ const MAP_GAP_MS = 1_100;
 /** 12/5 화면 꺼짐·켜짐(dim) 알림 최소 간격 (서버 DIM_INTERVAL_MS 0.5초 + 여유) */
 const DIM_GAP_MS = 1_000;
 /** 맵을 옮기는 중에 버리는 옛 맵 소식 (사람·자리·몸짓·말풍선). 11/19 goblinCaught, 11/26 goblin·goblinMap·goblinGone은 채널 모두에게 오는 소식이라 버리지 않는다 */
-const OLD_MAP_EVENTS = new Set(["join", "leave", "seat", "emote", "graveEvent", "look", "act", "say", "emo", "chat", "mood", "ride", "rod", "away", "firework", "peers", "chatLog", "bbq", "cook", "snowman", "snowmanGone", "snowHold", "snowStack", "snowStackGone", "snowball", "snowHit", "dim", "tpFx", "raftOut", "rafts"]);
+const OLD_MAP_EVENTS = new Set(["join", "leave", "seat", "emote", "graveEvent", "look", "act", "say", "emo", "chat", "mood", "ride", "rod", "away", "firework", "peers", "chatLog", "bbq", "cook", "snowman", "snowmanGone", "snowHold", "snowStack", "snowStackGone", "snowball", "snowHit", "dim", "tpFx", "raftOut", "rafts", "farmOut", "farms"]);
 
 /** 11/26 끝난 황금 고블린: caught = 누가 잡았다 (mine = 나), 아니면 아무도 못 잡고 사라졌다 */
 export type GoblinEnd = { id: string; caught: boolean; name?: string; points?: number; mine?: boolean };
@@ -676,6 +680,11 @@ export class RealtimeClient {
   /** 11/27 좌대 입장권 증서 (웹이 사기·연장 때 서명). 서버가 검증해 그 채널 좌대 주인 표에 넣는다 */
   raft(grant: string): void {
     this.send({ t: "raft", grant });
+  }
+
+  /** 12/9 양식장 입장권 증서 (웹이 사기·연장 때 서명) */
+  farm(grant: string): void {
+    this.send({ t: "farm", grant });
   }
 
   // ── 11/18 캠핑장 눈사람 만드는 과정 (접속 중이 아니면 false — 보내지 않는다) ──
@@ -1147,6 +1156,12 @@ export class RealtimeClient {
           break;
         case "rafts":
           if (isRaftBoard(m.b)) this.h.onRafts?.(m.b);
+          break;
+        case "farmOut":
+          if (typeof m.n === "number" && typeof m.x === "number" && typeof m.y === "number") this.h.onFarmOut?.(m.n, m.x, m.y, m.why);
+          break;
+        case "farms":
+          if (isRaftBoard(m.b)) this.h.onFarms?.(m.b);
           break;
         case "snowmen":
           if (Array.isArray(m.list))

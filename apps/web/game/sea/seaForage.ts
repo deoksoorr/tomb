@@ -32,6 +32,10 @@ export type SeaForageDeps = {
   toast: (message: string) => void;
   /** 지금 화면 물 높이 (0..1, 물때 시계 — ?tide= 시험 값도) */
   tide: () => number;
+  /** 12/9 양식장 좌대 자리를 지금 못 쓰는 까닭 (입장권 — game/sea/farm/SeaFarm) */
+  farmBlocked?: (spotId: string) => string | null;
+  /** 12/9 양식장 주인이 앉아 낚싯대 넷이 보이면 그 자리 손 낚싯대·찌를 숨긴다 */
+  farmRig?: (spotId: string) => boolean;
 };
 
 /** 바닷가 낚시·갯벌 캐기·해녀 할망 좌판 (Foraging을 바닷가 맵으로) + 지금 E로 쓸 수 있는 낚시 자리·갯벌 구멍·할망 */
@@ -48,9 +52,11 @@ export class SeaForage {
     this.f = new Foraging({
       ...d,
       map: "sea",
+      // 양식장 좌대 자리(SEA_FARM_SPOTS)는 그림에 의자·받침이 있고 낚싯대는 SeaFarm이 그린다 → 표시는 갯바위·선착장 자리만
       zone: new CampFishMarkers(d.scene, d.reduced, SEA_FISHING_SPOTS, dry),
       setItems: (items) => (this.items = items),
-      blocked: (s) => (dry(s) ? SEA_TIDE_OUT_MSG : null),
+      blocked: (s) => (dry(s) ? SEA_TIDE_OUT_MSG : (d.farmBlocked?.(s.id) ?? null)),
+      hideRod: (id) => d.farmRig?.(id) ?? false,
       nodeBlocked: (n) => (covered(n) ? SEA_DIG_CLOSED_MSG : null),
     });
   }

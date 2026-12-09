@@ -88,6 +88,7 @@ import { bubbleDecoOf } from "../sprites/cookFun";
 import { photoNamesHidden } from "../photo/photoFlags";
 import { StaffFxView } from "./StaffFxView";
 import { ChampBadgeView } from "./ChampBadgeView";
+import { KingCrownView, kingName } from "./KingCrownView";
 import type { LabelUnit } from "../world/labels";
 import { NameStyleView } from "./NameStyleView";
 import { TitleView } from "./TitleView";
@@ -326,6 +327,9 @@ export class AvatarView {
   /** 11/16 매니저 (실시간 서버가 알린 mgr, 내 캐릭터는 착용 증서와 같이 온 값) → 매니저 전용 칭호를 띄워도 된다 */
   private mgr = false;
   private champBadge: ChampBadgeView | null = null;
+  /** 12/9 포인트 소각 레이스 1위(명예회장) 왕관: 사람 아바타만 이름(kingKey)을 갖고, 광장 판 1위 이름과 같으면 머리 위 맨 꼭대기에 (KingCrownView) */
+  private kingKey: string | null = null;
+  private crown: KingCrownView | null = null;
   /** 칭호 「…」 (이름표 바로 위, 연한 금빛). 칭호를 달았을 때만 만든다 */
   private titleView: TitleView | null = null;
   /** 칭호 글자 (없으면 null) — 11/21 폰 사냥 HUD가 자리를 잰다 */
@@ -1387,7 +1391,13 @@ export class AvatarView {
     this.nameFx.set(ref.color, ref.plate, !!ref.bell);
   }
 
+  /** 12/9 사람 아바타(내 캐릭터·다른 사람)만: 이 이름이 소각 레이스 1위면 머리 위 왕관 (NPC는 부르지 않는다) */
+  setKingKey(name: string): void {
+    this.kingKey = name;
+  }
+
   setName(name: string): void {
+    if (this.kingKey !== null) this.kingKey = name;
     this.atlas.ensure(name);
     this.label.setText(name);
     this.nameFx?.textChanged();
@@ -2322,6 +2332,26 @@ export class AvatarView {
         .setVisible(vis && this.label.visible);
       labelTop -= d.height + labelScale;
     }
+    // 12/9 소각 레이스 1위 왕관: 칭호 판·1위 배지·하는 일 위 맨 꼭대기 (말풍선은 그 위로). 칸 계산(measureUnit)에도 들어간다
+    const crowned =
+      this.kingKey !== null &&
+      this.kingKey === kingName() &&
+      !photoNamesHidden();
+    if (crowned) this.crown ??= new KingCrownView(this.scene, this.label.depth);
+    if (this.crown) {
+      const on = crowned && vis && this.label.visible;
+      const top = this.crown.sync(
+        this.label.x - this.rowShift,
+        labelTop - 2 * labelScale,
+        labelScale,
+        this.label.depth,
+        on,
+        fa,
+        now,
+        this.reduced,
+      );
+      if (on) labelTop = top;
+    }
     this.measureUnit(baseLabelY, labelTop, labelScale, side);
     if (this.speech) {
       // 12/3 요리 재미 버프 「말풍선 테」 (하트·얼음·불꽃 — 같은 것이면 그대로)
@@ -2450,6 +2480,7 @@ export class AvatarView {
       if (this.titleView) tw = this.titleView.spanWidth(sc);
       if (this.champBadge) tw = Math.max(tw, this.champBadge.width);
       if (this.doingTag) tw = Math.max(tw, this.doingTag.width + 2 * sc);
+      if (this.crown) tw = Math.max(tw, this.crown.width + 2 * sc);
     }
     u.tw = tw;
   }
@@ -2705,6 +2736,7 @@ export class AvatarView {
     this.dexBadge?.setVisible(v);
     this.doingTag?.setVisible(v);
     this.champBadge?.setVisible(v);
+    this.crown?.setVisible(v);
     this.nameFx?.setVisible(v);
     this.titleView?.setVisible(v);
     this.friendMark?.setVisible(v);
@@ -2761,6 +2793,8 @@ export class AvatarView {
     this.doingTag = null;
     this.champBadge?.destroy();
     this.champBadge = null;
+    this.crown?.destroy();
+    this.crown = null;
     this.nameFx?.destroy();
     this.nameFx = null;
     this.titleView?.destroy();

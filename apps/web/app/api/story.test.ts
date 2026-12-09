@@ -21,7 +21,13 @@ import {
   STORY_TOWER_LV,
   STORY2_REWARD_ID,
   storyBit,
+  storyChain,
+  storyGuide,
   storyMustWait,
+  storyOrder,
+  storySteps,
+  storyTodo,
+  type StoryNpc,
   type StoryRec,
   type StoryView,
 } from "@/lib/story";
@@ -103,14 +109,17 @@ describe("이야기 2·3·4장 진행 규칙 (순수)", () => {
     expect(applyStory(true, EMPTY_STORY, "docs", 2).changed).toBe(false);
   });
 
-  it("2장: 낚시 뒤에만 「한 시간 뒤…」 바지락으로 끝 (한 번만)", () => {
+  it("12/9 2장: 바닷가 낚시 1마리로 바로 끝 (한 번만) · clams는 옛 진행(낚시 뒤 바지락 대기) 마무리만", () => {
     const open = rec({ s2o: 1 });
     expect(applyStory(true, open, "clams").changed).toBe(false);
-    const fished = applyStory(true, open, "fish").rec;
-    const done = applyStory(true, fished, "clams");
+    const done = applyStory(true, open, "fish");
     expect(done.done).toBe(2);
-    expect(done.rec).toMatchObject({ s2c: 3, s2d: 1 });
-    expect(applyStory(true, done.rec, "clams")).toMatchObject({ changed: false, done: 0 });
+    expect(done.rec).toMatchObject({ s2f: 1, s2d: 1 });
+    expect(applyStory(true, done.rec, "fish")).toMatchObject({ changed: false, done: 0 });
+    // 옛 진행: 낚시는 했고 바지락을 기다리던 계정 → clams(또는 다음 낚시) 한 번으로 끝
+    const legacy = rec({ s2o: 1, s2f: 1 });
+    expect(applyStory(true, legacy, "clams")).toMatchObject({ done: 2, rec: { s2d: 1 } });
+    expect(applyStory(true, legacy, "fish")).toMatchObject({ done: 2, rec: { s2d: 1 } });
   });
 
   it("3장: 요리·바베큐·별자리는 아무 순서, 도시락은 셋 다 한 뒤에만", () => {
@@ -146,13 +155,50 @@ describe("이야기 2·3·4장 진행 규칙 (순수)", () => {
     expect(rollStoryDocs(6, () => 0.99)).toBe(0);
   });
 
-  it("장면: 시작 안 한 장은 없고, 2장 「한 시간 뒤…」는 바닷가에서 첫 고기 장면 다음", () => {
-    const seen = (s2 = 0): StoryView => ({ p: rec({ s2o: 1, s2f: 1 }), seen: [s2, 0, 0], claimed: 0 });
-    expect(pendingStory({ p: EMPTY_STORY, seen: [0, 0, 0], claimed: 0 }, { map: "sea", talked: new Set() })).toEqual([]);
-    expect(pendingStory(seen(), { map: "sea", talked: new Set() }).map((x) => x.beat)).toEqual(["start", "meet", "fish"]);
-    const after = seen(1 | 2 | 4);
-    expect(pendingStory(after, { map: "sea", talked: new Set() })).toEqual([{ ch: 2, beat: "dig" }]);
-    expect(pendingStory(after, { map: "village", talked: new Set() })).toEqual([]);
+  it("12/9 장면: 시작 안 한 장은 없고, 2장은 할매 만남(말 걸었을 때만) → 낚으면 고기·끝 장면이 한 번에 (바지락 없음)", () => {
+    const sea = (talked: StoryNpc[] = []) => ({ map: "sea", talked: new Set<StoryNpc>(talked) });
+    expect(pendingStory({ p: EMPTY_STORY, seen: [0, 0, 0], claimed: 0 }, sea())).toEqual([]);
+    const opened: StoryView = { p: rec({ s2o: 1 }), seen: [0, 0, 0], claimed: 0 };
+    expect(pendingStory(opened, sea()).map((x) => x.beat)).toEqual(["start"]);
+    expect(pendingStory({ ...opened, seen: [1, 0, 0] }, sea(["clamgran"])).map((x) => x.beat)).toEqual(["meet"]);
+    // 낚는 순간 장이 끝난다: 고기 → 끝 장면을 한 연출로 (말 안 걸고 낚았으면 만남은 건너뛴다)
+    const fished: StoryView = { p: rec({ s2o: 1, s2f: 1, s2d: 1 }), seen: [1 | 2, 0, 0], claimed: 0 };
+    expect(pendingStory(fished, sea()).map((x) => x.beat)).toEqual(["fish", "end"]);
+    expect(storyChain(fished, 2, "fish", sea())).toEqual(["fish", "end"]);
+    expect(pendingStory({ ...fished, seen: [1, 0, 0] }, sea()).map((x) => x.beat)).toEqual(["fish", "end"]);
+    // 이야기 순서·다시 읽기에 바지락(dig)이 없다
+    expect(storyOrder(2)).toEqual(["start", "meet", "fish", "end"]);
+    expect(JSON.stringify(STORY_PAGES[2])).not.toMatch(/바지락|한 시간 뒤|이따 와/);
+  });
+
+  it("12/9 할 일: 2장 ① 할매 말 걸기(어디서) → ② 바닷가 낚시 0/1, 3장 셋(어디서) → 순이 할머니, 4장 도장 n/5 → 독대", () => {
+    const v2: StoryView = { p: rec({ s2o: 1 }), seen: [1, 0, 0], claimed: 0 };
+    expect(storySteps(v2, 2)?.steps.map((x) => x.done)).toEqual([false, false]);
+    expect(storyTodo(v2, 2)[0]).toMatch(/^조개 할매에게 말 걸기 — 달물결 포구 /);
+    const met: StoryView = { ...v2, seen: [1 | 2, 0, 0] };
+    expect(storyTodo(met, 2, "sea")[0]).toMatch(/^바닷가에서 물고기 1마리 낚기 \(0\/1\)/);
+    const v3: StoryView = { p: rec({ s3o: 1, s3b: 1 }), seen: [0, 1, 0], claimed: 0 };
+    expect(storyTodo(v3, 3).map((x) => x.split(" — ")[0])).toEqual(["모닥불에서 요리 1번", "별자리 하나 잇기"]);
+    expect(storyTodo({ ...v3, p: rec({ s3o: 1, s3c: 1, s3b: 1, s3s: 1 }) }, 3)[0]).toMatch(/^순이 할머니에게 말 걸기/);
+    expect(storySteps(v3, 3)?.steps.every((x) => !!x.where)).toBe(true);
+    const v4: StoryView = { p: rec({ s4o: 1, s4n: 2 }), seen: [0, 0, 1], claimed: 0 };
+    expect(storyTodo(v4, 4)[0]).toMatch(/^퇴근 도장 5개 모으기 \(2\/5\) — 야근 빌딩/);
+    expect(storyTodo({ ...v4, p: rec({ s4o: 1, s4n: 5 }) }, 4)[0]).toMatch(/^회장님 독대 한 판/);
+    expect(storyTodo({ ...v4, p: rec({ s4o: 1, s4d: 1 }) }, 4)).toEqual([]);
+  });
+
+  it("12/9 맵 안내: 2장 동안 할매는 제자리·「!」, 화살표는 만나기 전엔 할매·그 뒤엔 낚시 자리 · 3장은 남은 할 일 장소 → 다 하면 순이 할머니", () => {
+    const places = { fish: [{ x: 1, y: 1 }], fire: [{ x: 2, y: 2 }], grill: [{ x: 3, y: 3 }], scope: [{ x: 4, y: 4 }] };
+    const v2: StoryView = { p: rec({ s2o: 1 }), seen: [1, 0, 0], claimed: 0 };
+    expect(storyGuide(v2, "sea", places)).toMatchObject({ stay: ["clamgran"], bang: ["clamgran"], npc: "clamgran", places: [] });
+    expect(storyGuide({ ...v2, seen: [3, 0, 0] }, "sea", places)).toMatchObject({ npc: null, places: [{ x: 1, y: 1, label: "낚시" }] });
+    expect(storyGuide(v2, "village", places)).toBeNull();
+    expect(storyGuide({ ...v2, p: rec({ s2o: 1, s2f: 1, s2d: 1 }) }, "sea", places)).toBeNull();
+    const v3: StoryView = { p: rec({ s3o: 1, s3c: 1 }), seen: [0, 1, 0], claimed: 0 };
+    expect(storyGuide(v3, "camp", places)?.places.map((x) => x.label)).toEqual(["바베큐 그릴", "망원경"]);
+    expect(storyGuide({ ...v3, p: rec({ s3o: 1, s3c: 1, s3b: 1, s3s: 1 }) }, "camp", places)).toMatchObject({ npc: "suni", bang: ["suni"] });
+    // 3장 시작 장면을 보기 전엔 안내 없음
+    expect(storyGuide({ ...v3, seen: [0, 0, 0] }, "camp", places)).toBeNull();
   });
 
   it("12/3 4장 「도장 다섯 개」: 새 계정이 퇴근 도장 5개를 처음 채우면 한 번 (4개까진 없음 · 본 뒤·장 끝낸 뒤·옛 계정은 없음)", () => {
@@ -209,19 +255,18 @@ describe("이야기 2·3·4장 진행 규칙 (순수)", () => {
 });
 
 describe("새 계정: 장 시작 · 캠핑장 잠금 · 보상 한 번", () => {
-  it("2장: 바닷가 입장으로 시작 → 낚시 → 「한 시간 뒤…」 → 목걸이 한 번 · 그 전엔 캠핑장 허락이 없다", async () => {
+  it("12/9 2장: 바닷가 입장으로 시작 → 낚시 1마리로 바로 목걸이 한 번 · 그 전엔 캠핑장 허락이 없다", async () => {
     const v = await newAccount(true);
     expect(await joinCamp(v)).toBe(false);
     // 캠핑장 시작은 잠금과 별개로 서버가 받아 주지만(입장 토큰이 막는다), 2장부터
     expect((await post(v, { open: 2 })).json.me?.story?.p.s2o).toBe(1);
-    // 낚시 전 바지락은 거절
+    // 낚시 전 마무리(clams)는 거절
     expect((await post(v, { do: "clams" })).status).toBe(409);
-    await storyTick(v.id, "fish");
-    const r = await post(v, { do: "clams" });
-    expect(r.status).toBe(200);
-    expect(r.json.me?.story?.p).toMatchObject({ s2f: 1, s2c: 3, s2d: 1 });
+    expect(await storyTick(v.id, "fish")).toBe(2);
+    expect((await meOf(v)).story?.p).toMatchObject({ s2f: 1, s2d: 1 });
     expect(await necklaces(v)).toBe(1);
-    // 두 번째는 409, 선물도 그대로 하나
+    // 또 낚아도·마무리를 보내도 선물은 그대로 하나
+    expect(await storyTick(v.id, "fish")).toBe(0);
     expect((await post(v, { do: "clams" })).status).toBe(409);
     expect(await necklaces(v)).toBe(1);
     expect(await joinCamp(v)).toBe(true);

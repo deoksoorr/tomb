@@ -65,6 +65,8 @@ export type ItemDef = {
   story?: true;
   /** 11/27 캠핑장 좌대 전용 코디: 상점·교환소에 없고 살 수 없다. 내 좌대 자동 낚시로 한 마리 걸릴 때 아주 드물게 7일·30일·영구로 나온다 (protocol raft.ts RAFT_GEAR · web lib/raft/gear) */
   raft?: true;
+  /** 12/9 바닷가 「달물결 양식장」 전용 코디: 좌대 코디(raft)와 같은 규칙 — 상점·교환소에 없고 살 수 없다. 내 양식장 좌대 자동 낚시에서만 7일·30일·영구로 나온다 (protocol seaFarm.ts FARM_GEAR · web lib/raft/gear) */
+  farm?: true;
   /**
    * 11/22 골목 붕어빵 수레 한정 (이스터에그): 상점·계절 보따리상·상자·관리자 선물 목록에 없고, 밤에 가끔 나오는 수레에서만 영구로 산다 (web lib/bungeo).
    * 영구 값 = price × 영구 배율 (꾸미기 점수도 같은 셈 — BUNGEO_PRICES)
@@ -748,6 +750,17 @@ export const ITEMS: readonly ItemDef[] = [
     { id: "jw_waders", slot: "back", grade: "legend", name: "물빛 가슴장화", desc: "가슴까지 올라오는 낚시 장화 바지. 노란 고무장화를 신어요.", price: 600 },
     { id: "jw_cape", slot: "pack", grade: "legend", name: "황금 월척 망토", desc: "등에 금 월척을 수놓은 물빛 망토. 밑단이 꼬리지느러미처럼 갈라져요.", price: 600 },
   ] as const).map((it): ItemDef => ({ ...it, kind: "cosmetic", durationMs: COSMETIC_DURATION_MS, raft: true })),
+  // 12/9 바닷가 「달물결 양식장」 전용 코디 (상점·교환소에 없다 — 내 양식장 좌대 자동 낚시로 7일·30일·영구, protocol seaFarm.ts FARM_GEAR · web lib/raft/gear).
+  //  좌대 코디와 같은 단계·값, 서로의 자리에서는 안 나온다. 그림 web game/sprites/farmGear.ts · 영구 넷을 함께 입으면 세트 연출 「은빛 물결」(farmSetFx) + 칭호 「양식장의 전설」
+  ...([
+    { id: "fm_buoycap", slot: "head", grade: "fine", name: "부표 비니", desc: "주황 부표처럼 동글동글한 니트 비니. 꼭대기에 작은 부표 방울이 달려 있어요.", price: 200 },
+    { id: "fm_apron", slot: "back", grade: "rare", name: "방수 작업 앞치마", desc: "양식장 일꾼들이 두르는 고무 앞치마. 앞주머니에 노란 고무장갑을 꽂아 뒀어요.", price: 360 },
+    { id: "fm_creel", slot: "pack", grade: "rare", name: "전복 망태", desc: "초록 그물 망태를 등에 메요. 망태 위로 전복 껍데기가 보여요.", price: 360 },
+    { id: "fm_sowester", slot: "head", grade: "legend", name: "물결 방수모", desc: "뒤챙이 목덜미까지 내려오는 남색 방수모. 은빛 물결 띠에 작은 부표를 꽂았어요.", price: 600 },
+    { id: "fm_pearl", slot: "neck", grade: "legend", name: "진주 부표 목걸이", desc: "진주알 사이에 빨강·흰 작은 부표를 매단 목걸이예요.", price: 600 },
+    { id: "fm_oilskin", slot: "back", grade: "legend", name: "은물결 작업복", desc: "가슴에 은빛 물결 띠를 두른 방수 멜빵 작업복. 흰 고무장화를 신어요.", price: 600 },
+    { id: "fm_netcape", slot: "pack", grade: "legend", name: "황금 넙치 그물 망토", desc: "그물로 짠 바다색 망토. 등에 금 넙치를 수놓고 밑단에 흰 부표를 줄줄이 달았어요.", price: 600 },
+  ] as const).map((it): ItemDef => ({ ...it, kind: "cosmetic", durationMs: COSMETIC_DURATION_MS, farm: true })),
   // 11/28 비밀 수레 「밤의 셀렉트숍」 한정 (select — 상점·보따리상·상자·유령선·물에 빠진 꾸미기·출석·선물 어디에도 없다. 판매처는 아직 없음).
   //  price = 영구 값 ÷ 4 (selectPrice). 그림 web game/sprites/selectGear.ts · 발자국·세트 연출 selectFx.ts. 실제 브랜드·로고 없음
   ...([
@@ -878,8 +891,8 @@ export function styleItemId(id: string): string | null {
 export const SHOP_KINDS: readonly ItemKind[] = ["cosmetic", "graveStyle", "dye"];
 /** 상점 목록에 나오는지. 펫은 상점에서 팔지 않는다 (동물원 사육사에게서 영구로만 — ZOO_PETS) */
 /** 11/19 계절 한정 세트(seasonSet)도 잡화점에 없다 (계절 보따리상에서만 — SEASON_SETS). 11/22 붕어빵 수레 한정(alley)도 */
-export function isShopListed(item: Pick<ItemDef, "kind"> & { slot?: CosmeticSlot; staff?: true; champ?: true; chair?: true; deepRace?: true; quest?: true; urgent?: true; ghost?: true; event?: true; invite?: true; stargaze?: true; story?: true; seasonSet?: string; alley?: true; raft?: true; select?: true }): boolean {
-  return SHOP_KINDS.includes(item.kind) && item.slot !== "pet" && item.slot !== "mate" && !item.staff && !item.champ && !item.chair && !item.deepRace && !item.quest && !item.urgent && !item.ghost && !item.event && !item.invite && !item.stargaze && !item.story && !item.seasonSet && !item.alley && !item.raft && !item.select;
+export function isShopListed(item: Pick<ItemDef, "kind"> & { slot?: CosmeticSlot; staff?: true; champ?: true; chair?: true; deepRace?: true; quest?: true; urgent?: true; ghost?: true; event?: true; invite?: true; stargaze?: true; story?: true; seasonSet?: string; alley?: true; raft?: true; farm?: true; select?: true }): boolean {
+  return SHOP_KINDS.includes(item.kind) && item.slot !== "pet" && item.slot !== "mate" && !item.staff && !item.champ && !item.chair && !item.deepRace && !item.quest && !item.urgent && !item.ghost && !item.event && !item.invite && !item.stargaze && !item.story && !item.seasonSet && !item.alley && !item.raft && !item.farm && !item.select;
 }
 /** 12월 크리스마스 이벤트 한정인지 (상점·포인트로 살 수 없다 — 선물상자에서만) */
 export function isEventItem(id: unknown): boolean {
@@ -1487,6 +1500,10 @@ export const TITLE_IDS = [
   "t_raftReg",
   "t_raftNight",
   "t_raftLegend",
+  // 12/9 바닷가 양식장 입장권: 「양식장 단골」(20장) · 「가두리 밤지기」(50시간) · 「양식장의 전설」(300시간 또는 양식장 영구 코디 넷을 영구로 함께 — protocol seaFarm.ts FARM_SET_IDS)
+  "t_farmReg",
+  "t_farmNight",
+  "t_farmLegend",
   // 11/28 비밀 수레 「밤의 셀렉트숍」 두 벌 (SELECT_SETS): 「런웨이 모델」 · 「파우더 데이」 — 게임에서 가장 화려한 칭호 (web game/entities/TitleView 셀렉트숍 모양)
   "t_ssRunway",
   "t_ssPowder",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { CAMP_RAFTS, DIR, itemById, RAFT_DAILY_MIN, RAFT_GEAR, RAFT_GEAR_TIER_DAYS, RAFT_GEAR_TIER_NAME, RAFT_SET_IDS, RAFT_PRICE, RAFT_REBUY_WAIT_MS, RAFT_SET_NAME, RAFT_SLOT_NAME, RAFT_TICKET_MIN, raftHm, raftRenewRule, type RaftGearId, type RaftGearTier } from "@tomb/protocol";
+import { CAMP_RAFTS, DIR, FARM_DAILY_MIN, FARM_GEAR, FARM_SET_IDS, FARM_SET_NAME, itemById, RAFT_DAILY_MIN, RAFT_GEAR, RAFT_GEAR_TIER_DAYS, RAFT_GEAR_TIER_NAME, RAFT_SET_IDS, RAFT_PRICE, RAFT_REBUY_WAIT_MS, RAFT_SET_NAME, RAFT_SLOT_NAME, RAFT_TICKET_MIN, raftHm, raftRenewRule, type RaftGearTier } from "@tomb/protocol";
 import { avatarColorSpec } from "@/game/sprites/avatar";
 import { bridge } from "@/game/bridge";
 import { errorMessage, request } from "@/lib/api";
@@ -21,6 +21,7 @@ import { InfoCard } from "../ui/InfoBlocks";
 import ItemIcon from "../ui/ItemIcon";
 import ui from "../ui/ui.module.css";
 import s from "./RaftBooth.module.css";
+import { farmThumbCanvas } from "./farmThumb";
 import { raftThumbCanvas } from "./raftThumb";
 
 // 11/27 좌대 매표소 창 (부스 창구의 매표소 직원에게 E — game/camp/CampRafts가 camp:raft:open).
@@ -30,8 +31,31 @@ import { raftThumbCanvas } from "./raftThumb";
 // 11/28 운영자 「박스 사이즈에 비해서 너무 빈약한데??」: 카드마다 좌대 그림(맵 그림 코드 그대로 — ./raftThumb) · 상태 배지 · 가는 길, 카드는 제 높이만 쓰고
 // 남는 높이는 「이용 안내」 칸이 채운다 (PC 두 칸 아래 끝이 맞게)
 // 사면 웹이 증서를 주고 → 장면이 실시간 서버에 보내 마루가 열린다 (camp:raft:grant).
+// 12/9 바닷가 「달물결 양식장」 관리 오두막 창구도 같은 창 (kind "farm" — game/sea/farm/SeaFarm이 sea:farm:open, /api/sea/farm). 규칙·코디 같고 하루 시간은 따로
 
 type Tab = "ticket" | "gear";
+type Kind = "raft" | "farm";
+/** 창 종류별 글·주소·이벤트 (캠핑장 좌대 · 12/9 바닷가 양식장) */
+const KIND = {
+  raft: {
+    api: "/api/camp/raft",
+    title: "좌대 매표소",
+    what: "좌대",
+    dayLabel: "오늘 남은 좌대 시간",
+    daily: RAFT_DAILY_MIN,
+    grant: "camp:raft:grant",
+    status: "camp:raft:status",
+  },
+  farm: {
+    api: "/api/sea/farm",
+    title: "달물결 양식장 창구",
+    what: "양식장 좌대",
+    dayLabel: "오늘 남은 양식장 시간",
+    daily: FARM_DAILY_MIN,
+    grant: "sea:farm:grant",
+    status: "sea:farm:status",
+  },
+} as const;
 const hhmm = (ms: number) => {
   const d = new Date(ms);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -45,13 +69,16 @@ function leftText(ms: number): string {
 const minText = (min: number) => leftText(min * 60_000);
 
 export default function RaftBooth({ avatar }: { avatar?: { color: string; body?: string } }) {
-  const [open, setOpen] = useState(false);
-  useBridgeEvent("camp:raft:open", () => setOpen(true));
+  const [open, setOpen] = useState<Kind | null>(null);
+  useBridgeEvent("camp:raft:open", () => setOpen("raft"));
+  useBridgeEvent("sea:farm:open", () => setOpen("farm"));
   if (!open) return null;
-  return <BoothDialog avatar={avatar} onClose={() => setOpen(false)} />;
+  return <BoothDialog key={open} kind={open} avatar={avatar} onClose={() => setOpen(null)} />;
 }
 
-function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: string }; onClose: () => void }) {
+function BoothDialog({ kind, avatar, onClose }: { kind: Kind; avatar?: { color: string; body?: string }; onClose: () => void }) {
+  const K = KIND[kind];
+  const farm = kind === "farm";
   const { me } = useMe();
   const baseId = useId();
   const [tab, setTab] = useState<Tab>("ticket");
@@ -69,13 +96,13 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
   const apply = useCallback((x: RaftStatusResponse) => {
     setSt(x);
     setOffset(x.now - Date.now());
-    bridge.emit("camp:raft:status", x);
-  }, []);
+    bridge.emit(K.status, x);
+  }, [K]);
   useEffect(() => {
     void meStore.refresh();
     if (ch === null) return;
-    request<RaftStatusResponse>(`/api/camp/raft?ch=${ch}`, { cache: "no-store" }).then(apply, (e) => setError(errorMessage(e)));
-  }, [ch, apply]);
+    request<RaftStatusResponse>(`${K.api}?ch=${ch}`, { cache: "no-store" }).then(apply, (e) => setError(errorMessage(e)));
+  }, [ch, apply, K]);
   useEffect(() => {
     const t = setInterval(() => setClock(Date.now()), 1000);
     return () => clearInterval(t);
@@ -88,11 +115,11 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
     setError(null);
     setDone(null);
     try {
-      const r = await request<RaftDealResponse>("/api/camp/raft", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "buy", ch, n }) });
+      const r = await request<RaftDealResponse>(K.api, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "buy", ch, n }) });
       meStore.set(r.me);
       apply(r.status);
-      bridge.emit("camp:raft:grant", { grant: r.grant, status: r.status });
-      setDone(`${n}번 좌대 입장권을 샀어요. ${minText(r.min)} 동안 혼자 써요.`);
+      bridge.emit(K.grant, { grant: r.grant, status: r.status });
+      setDone(`${n}번 ${K.what} 입장권을 샀어요. ${minText(r.min)} 동안 혼자 써요.`);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -102,7 +129,15 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
 
   const mine = st?.mine ?? null;
   const mineHere = mine && st && mine.ch === st.ch ? mine : null;
-  const blocked = !st ? "불러오는 중이에요." : mine ? null : st.dayLeftMin <= 0 ? "오늘 좌대 시간을 다 썼어요. 내일 다시 와요." : st.rebuyAt ? `좌대에서 내려온 지 얼마 안 됐어요. ${hhmm(st.rebuyAt - offset)}부터 다시 살 수 있어요.` : null;
+  const blocked = !st
+    ? "불러오는 중이에요."
+    : mine
+      ? null
+      : st.dayLeftMin <= 0
+        ? `오늘 ${farm ? "양식장" : "좌대"} 시간을 다 썼어요. 내일 다시 와요.`
+        : st.rebuyAt
+          ? `${K.what}에서 내려온 지 얼마 안 됐어요. ${hhmm(st.rebuyAt - offset)}부터 다시 살 수 있어요.`
+          : null;
   const short = st && st.buyMin > 0 && st.buyMin < RAFT_TICKET_MIN;
   const slots = st?.slots ?? [1, 2, 3, 4, 5, 6].map((n): RaftSlot => ({ n, state: "free" }));
   /** 빈 좌대를 지금 못 사는 짧은 까닭 (살 수 있으면 null) */
@@ -111,7 +146,7 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
     : mine
       ? "입장권이 이미 있어요"
       : st.dayLeftMin <= 0
-        ? "오늘 좌대 시간을 다 썼어요"
+        ? `오늘 ${farm ? "양식장" : "좌대"} 시간을 다 썼어요`
         : st.rebuyAt
           ? `${hhmm(st.rebuyAt - offset)}부터 살 수 있어요`
           : me && me.points < st.buyPrice
@@ -127,16 +162,16 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
     <>
       {mine && !mineHere && (
         <p className={s.mine}>
-          {mine.ch}채널 {mine.n}번 좌대 입장권이 있어요 · {leftText(mine.until - now)} 남음
+          {mine.ch}채널 {mine.n}번 {K.what} 입장권이 있어요 · {leftText(mine.until - now)} 남음
         </p>
       )}
       {full && (
         <p className={s.full} role="status">
           {mineHere
-            ? "다른 좌대는 모두 사용 중이에요."
+            ? `다른 ${K.what}는 모두 사용 중이에요.`
             : mine
-              ? "이 채널 좌대는 모두 사용 중이에요."
-              : `지금 이 채널 좌대 여섯이 모두 사용 중이라 구매할 수 없어요.${soonest?.until ? ` 가장 빨리 비는 건 ${soonest.n}번 (${hhmm(soonest.until - offset)})이에요.` : ""}`}
+              ? `이 채널 ${K.what}는 모두 사용 중이에요.`
+              : `지금 이 채널 ${K.what} 여섯이 모두 사용 중이라 구매할 수 없어요.${soonest?.until ? ` 가장 빨리 비는 건 ${soonest.n}번 (${hhmm(soonest.until - offset)})이에요.` : ""}`}
           {/* 다 찼는데 다시 살 수 있는 때 전·오늘 시간 다 씀이면 같은 칸에 짧은 까닭 한 줄 (PC 1280×800 스크롤 없이) */}
           {blocked && cantBuy && <span className={s.fullWhy}>{cantBuy}</span>}
         </p>
@@ -149,10 +184,11 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
       )}
       <ul className={s.grid}>
         {slots.map((x) => {
-          const walk = CAMP_RAFTS.find((r) => r.n === x.n)?.link ?? x.n <= 3;
+          // 12/9 양식장은 사다리로 올라와 부잔교를 걸어서 (칸마다 같다)
+          const walk = farm || (CAMP_RAFTS.find((r) => r.n === x.n)?.link ?? x.n <= 3);
           return (
-            <li key={x.n} className={cx(s.card, x.state === "mine" && s.cardMine, x.state === "used" && s.cardUsed)} aria-label={`${x.n}번 좌대`}>
-              <RaftThumb n={x.n} concept={concept} />
+            <li key={x.n} className={cx(s.card, x.state === "mine" && s.cardMine, x.state === "used" && s.cardUsed)} aria-label={`${x.n}번 ${K.what}`}>
+              <RaftThumb n={x.n} concept={concept} farm={farm} />
               <span className={s.cardHead}>
                 <span className={s.num}>{x.n}번</span>
                 <span className={s.badge} data-state={x.state}>
@@ -174,7 +210,8 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
               </span>
               <span className={s.where}>
                 <AccessIcon walk={walk} />
-                {walk ? "잔교 다리로 걸어서" : "헤엄쳐 가서 사다리"}
+                {/* 12/9 칸 폭을 넘던 「사다리로 올라 부잔교로」를 줄였다 (캠핑장 문구와 같은 길이) */}
+                {farm ? "사다리 올라 부잔교" : walk ? "잔교 다리로 걸어서" : "헤엄쳐 가서 사다리"}
               </span>
               <span className={s.act}>
                 {x.state === "free" ? (
@@ -207,19 +244,26 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
       <InfoCard title="이용 안내" icon="info" className={s.guide}>
         {short && (
           <p className={s.short}>
-            오늘 남은 좌대 시간이 짧아 지금 사면 {minText(st!.buyMin)}만 써요 ({st!.buyPrice}P).
+            {K.dayLabel}이 짧아 지금 사면 {minText(st!.buyMin)}만 써요 ({st!.buyPrice}P).
           </p>
         )}
         <ul className={s.tips}>
           <li>
-            입장권은 <b>{minText(RAFT_TICKET_MIN)}에 {RAFT_PRICE}P</b>이고, 하루 {minText(RAFT_DAILY_MIN)}까지 쓸 수 있어요.
+            입장권은 <b>{minText(RAFT_TICKET_MIN)}에 {RAFT_PRICE}P</b>이고, 하루 {minText(K.daily)}까지 쓸 수 있어요{farm ? " (캠핑장 좌대와 따로 세요)" : ""}.
           </li>
           <li>
-            좌대에서는 <b>자동 낚시만</b> 되고, 속도는 2배예요.
+            {K.what}에서는 <b>자동 낚시만</b> 되고, 속도는 2배예요.
           </li>
           <li>{raftRenewRule()}</li>
           <li>연장 없이 끝나면 {RAFT_REBUY_WAIT_MS / 60_000}분 뒤에 다시 살 수 있어요.</li>
-          <li>잔교와 둑은 입장권 없이 낚시할 수 있어요.</li>
+          {farm ? (
+            <>
+              <li>전복·다금바리·황금 넙치는 양식장에서만 낚여요.</li>
+              <li>부잔교와 관리 마루는 입장권 없이 다닐 수 있어요.</li>
+            </>
+          ) : (
+            <li>잔교와 둑은 입장권 없이 낚시할 수 있어요.</li>
+          )}
         </ul>
       </InfoCard>
       {error && (
@@ -231,14 +275,14 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
   );
 
   return (
-    <Dialog title="좌대 매표소" onClose={onClose} fitHeight className={s.dialog}>
+    <Dialog title={K.title} onClose={onClose} fitHeight className={s.dialog}>
       <div className={s.wrap}>
         <div className={s.top}>
           <p className={s.balance}>
             내 포인트 <strong>{me ? me.points.toLocaleString("ko-KR") : "–"}P</strong>
           </p>
           <p className={s.balance}>
-            오늘 남은 좌대 시간 <strong>{st ? raftHm(st.dayLeftMin) : "–"}</strong>
+            {K.dayLabel} <strong>{st ? raftHm(st.dayLeftMin) : "–"}</strong>
           </p>
         </div>
         {wide ? (
@@ -251,9 +295,9 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
             </section>
             <section className={cx(s.col, s.colGear)} aria-labelledby={`${baseId}-h-gear`}>
               <h3 id={`${baseId}-h-gear`} className={s.colHead}>
-                좌대 한정 획득 코디
+                {farm ? "양식장" : "좌대"} 한정 획득 코디
               </h3>
-              <GearPreview avatar={avatar} wide />
+              <GearPreview avatar={avatar} wide farm={farm} />
             </section>
           </div>
         ) : (
@@ -262,7 +306,7 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
               {(
                 [
                   ["ticket", "입장권"],
-                  ["gear", "좌대 한정 획득 코디"],
+                  ["gear", kind === "farm" ? "양식장 한정 획득 코디" : "좌대 한정 획득 코디"],
                 ] as const
               ).map(([id, label]) => (
                 <button key={id} type="button" role="tab" id={`${baseId}-${id}`} aria-selected={tab === id} aria-controls={`${baseId}-panel`} className={shop.tab} onClick={() => setTab(id)}>
@@ -271,7 +315,7 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
               ))}
             </div>
             <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-${tab}`} className={s.panel}>
-              {tab === "ticket" ? ticket : <GearPreview avatar={avatar} />}
+              {tab === "ticket" ? ticket : <GearPreview avatar={avatar} farm={farm} />}
             </div>
           </>
         )}
@@ -284,12 +328,12 @@ function BoothDialog({ avatar, onClose }: { avatar?: { color: string; body?: str
  * 좌대 그림 (맵이 쓰는 그림 코드 그대로 — ./raftThumb). 1배로 구운 캔버스를 CSS로 정수 배율만 키운다 (PC 1배 · 폰 2배, 이웃 픽셀 그대로).
  * 크기는 그림을 따라간다 (그림이 넓어지거나 줄어도 카드가 맞춰진다)
  */
-function RaftThumb({ n, concept }: { n: number; concept: MapConcept }) {
+function RaftThumb({ n, concept, farm = false }: { n: number; concept: MapConcept; farm?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState<[number, number] | null>(null);
   useEffect(() => {
     const el = ref.current;
-    const src = raftThumbCanvas(n, concept);
+    const src = farm ? farmThumbCanvas(n, concept) : raftThumbCanvas(n, concept);
     if (!el || !src) return;
     el.width = src.width;
     el.height = src.height;
@@ -299,7 +343,7 @@ function RaftThumb({ n, concept }: { n: number; concept: MapConcept }) {
     ctx.clearRect(0, 0, el.width, el.height);
     ctx.drawImage(src, 0, 0);
     setSize([src.width, src.height]);
-  }, [n, concept]);
+  }, [n, concept, farm]);
   return (
     <span className={s.thumb}>
       <canvas ref={ref} className={s.thumbCanvas} style={size ? ({ "--w": `${size[0]}px`, "--h": `${size[1]}px` } as CSSProperties) : undefined} aria-hidden="true" />
@@ -337,6 +381,12 @@ const SET_PICK = "set" as const;
 const TIER_LOOK: Record<RaftGearTier, "fine" | "rare" | "legend"> = { d7: "fine", d30: "rare", perm: "legend" };
 const TIERS: readonly RaftGearTier[] = ["d7", "d30", "perm"];
 
+/** 창 종류별 코디 묶음 (캠핑장 좌대 · 12/9 바닷가 양식장 — 서로의 자리에서는 안 나온다) */
+const GEAR_SET: Record<Kind, { gear: readonly { id: string; slot: string; tier: RaftGearTier; name: string }[]; setIds: readonly string[]; setName: string; setDesc: string; legend: string }> = {
+  raft: { gear: RAFT_GEAR, setIds: RAFT_SET_IDS, setName: RAFT_SET_NAME, setDesc: "넷을 함께 입으면 발밑에 금빛 윤슬이 반짝이고 작은 금 잉어가 발 둘레를 헤엄쳐요.", legend: "좌대의 전설" },
+  farm: { gear: FARM_GEAR, setIds: FARM_SET_IDS, setName: FARM_SET_NAME, setDesc: "넷을 함께 입으면 발밑에 은빛 물결이 밀려오고 작은 은빛 넙치가 발 앞을 오가요. 밤엔 부표 등 둘이 불을 켜요.", legend: "양식장의 전설" },
+};
+
 /** 기간 배지 (상점 등급 배지 모양) */
 function TierBadge({ tier, className }: { tier: RaftGearTier; className?: string }) {
   return (
@@ -347,28 +397,30 @@ function TierBadge({ tier, className }: { tier: RaftGearTier; className?: string
 }
 
 /**
- * 좌대 한정 획득 코디 (단계마다 나오는 것이 다르다 — protocol RAFT_GEAR): 고른 것을 내 아바타에 입혀 돌려 보고 염색 색도 미리 본다. 영구 넷은 한 벌로도.
+ * 좌대 한정 획득 코디 (단계마다 나오는 것이 다르다 — protocol RAFT_GEAR · 12/9 양식장 창은 FARM_GEAR): 고른 것을 내 아바타에 입혀 돌려 보고 염색 색도 미리 본다. 영구 넷은 한 벌로도.
  * 확률은 보여 주지 않는다 (운영자 11/27). wide = PC 가로 창.
  * 11/27 운영자 「레이아웃이 이상하다」: 위 = 아바타 (무대를 몸 둘레 56×52로 잘라 4배 — 11/28 삿갓·낚싯대·발밑 연출까지 다 보이게) + 옆에 이름·부위·기간·설명·염색,
  * 아래 = 같은 폭 카드 4칸 격자 (줄마다 앞에 기간 배지 — 7일 1 · 30일 2 · 영구 4 한 줄), 영구 줄 아래 한 벌 상자 (폰은 2칸)
  */
-function GearPreview({ avatar, wide = false }: { avatar?: { color: string; body?: string }; wide?: boolean }) {
+function GearPreview({ avatar, wide = false, farm = false }: { avatar?: { color: string; body?: string }; wide?: boolean; farm?: boolean }) {
   const { me } = useMe();
-  const [pick, setPick] = useState<RaftGearId | typeof SET_PICK>(RAFT_GEAR[0].id);
+  // 12/9 양식장 창은 양식장 전용 코디 (protocol FARM_GEAR — 좌대 코디와 같은 칸·단계, 이름·그림만 다르다)
+  const G = farm ? GEAR_SET.farm : GEAR_SET.raft;
+  const [pick, setPick] = useState<string>(G.gear[0].id);
   const [dye, setDye] = useState<string | null>(null);
   const look = me?.equipped?.map((e) => e.itemId) ?? [];
   const av = resolveAvatar(avatar, me ? { color: me.color ?? null, body: me.body ?? null, dye: me.dye } : null, null);
-  const ids: readonly RaftGearId[] = pick === SET_PICK ? RAFT_SET_IDS : [pick];
+  const ids: readonly string[] = pick === SET_PICK ? G.setIds : [pick];
   const fit = ids.reduce<readonly string[]>((l, id) => fittingLook(l, id).look, look);
   // 고른 꾸미기만 미리보기 색으로 (내 다른 염색은 그대로)
   const base = av.color.split("|")[0];
   const color = dye ? avatarColorSpec(base, { ...me?.dye, items: { ...me?.dye?.items, ...Object.fromEntries(ids.map((id) => [id, dye])) } }) : av.color;
   const one = pick === SET_PICK ? null : itemById(pick);
-  const def = pick === SET_PICK ? null : RAFT_GEAR.find((g) => g.id === pick)!;
-  const name = one?.name ?? `영구 한 벌 「${RAFT_SET_NAME}」`;
+  const def = pick === SET_PICK ? null : G.gear.find((g) => g.id === pick)!;
+  const name = one?.name ?? `영구 한 벌 「${G.setName}」`;
   const view = useOutfitView(true, def?.slot === "pack" ? DIR.up : DIR.down);
-  const card = (id: RaftGearId) => {
-    const g = RAFT_GEAR.find((x) => x.id === id)!;
+  const card = (id: string) => {
+    const g = G.gear.find((x) => x.id === id)!;
     const label = itemById(id)?.name ?? g.name;
     const slot = RAFT_SLOT_NAME[g.slot] ?? g.slot;
     return (
@@ -393,7 +445,7 @@ function GearPreview({ avatar, wide = false }: { avatar?: { color: string; body?
   };
   return (
     <div className={s.gear} data-wide={wide || undefined}>
-      <p className={s.lead}>내 좌대에서 자동 낚시로 물고기가 걸릴 때 가끔 얻을 수 있어요.</p>
+      <p className={s.lead}>{farm ? "내 양식장 좌대에서 자동 낚시로 물고기가 걸릴 때 가끔 얻을 수 있어요. 양식장에서만 나오는 코디예요." : "내 좌대에서 자동 낚시로 물고기가 걸릴 때 가끔 얻을 수 있어요."}</p>
       <div className={s.fitRow}>
         <div className={s.fitCol}>
           <div className={s.fitBox}>
@@ -407,15 +459,15 @@ function GearPreview({ avatar, wide = false }: { avatar?: { color: string; body?
             <TierBadge tier={def?.tier ?? "perm"} />
             <span className={s.slot}>{def ? (RAFT_SLOT_NAME[def.slot] ?? def.slot) : "머리 · 목 · 옷 · 등"}</span>
           </p>
-          <p className={s.desc}>{one ? one.desc : "넷을 함께 입으면 발밑에 금빛 윤슬이 반짝이고 작은 금 잉어가 발 둘레를 헤엄쳐요."}</p>
+          <p className={s.desc}>{one ? one.desc : G.setDesc}</p>
           <dl className={s.facts}>
             <div>
               <dt>얻는 곳</dt>
-              <dd>내 좌대 자동 낚시</dd>
+              <dd>{farm ? "내 양식장 좌대 자동 낚시" : "내 좌대 자동 낚시"}</dd>
             </div>
             <div>
               <dt>기간</dt>
-              <dd>{!def ? "영구 넷 · 칭호 「좌대의 전설」" : def.tier === "perm" ? "영구" : `${RAFT_GEAR_TIER_DAYS[def.tier]}일 · 이미 있으면 그만큼 늘어나요`}</dd>
+              <dd>{!def ? `영구 넷 · 칭호 「${G.legend}」` : def.tier === "perm" ? "영구" : `${RAFT_GEAR_TIER_DAYS[def.tier]}일 · 이미 있으면 그만큼 늘어나요`}</dd>
             </div>
           </dl>
           <p className={s.dyeHead}>염색 미리보기</p>
@@ -429,19 +481,19 @@ function GearPreview({ avatar, wide = false }: { avatar?: { color: string; body?
           {wide && <p className={s.hint}>무대를 누르고 ← → 키로 돌려 볼 수 있어요.</p>}
         </div>
       </div>
-      <div className={s.cards} role="group" aria-label="좌대 한정 획득 코디 목록">
+      <div className={s.cards} role="group" aria-label={`${farm ? "양식장" : "좌대"} 한정 획득 코디 목록`}>
         {TIERS.map((tier) => [
           <span key={`h-${tier}`} className={s.cardsHead}>
             <TierBadge tier={tier} />
           </span>,
-          ...RAFT_GEAR.filter((g) => g.tier === tier).map((g) => card(g.id)),
+          ...G.gear.filter((g) => g.tier === tier).map((g) => card(g.id)),
         ])}
         <div className={s.setBox} data-on={pick === SET_PICK || undefined}>
           <button type="button" aria-pressed={pick === SET_PICK} className={cx(ui.button, s.setBtn)} onClick={() => setPick(SET_PICK)}>
             네 가지 함께 입어 보기
           </button>
           <p className={s.setText}>
-            영구 넷을 함께 입으면 세트 효과 「{RAFT_SET_NAME}」 · 칭호 「좌대의 전설」
+            영구 넷을 함께 입으면 세트 효과 「{G.setName}」 · 칭호 「{G.legend}」
           </p>
         </div>
       </div>

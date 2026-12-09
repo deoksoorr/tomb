@@ -27,7 +27,7 @@ import { buffChip, descOf, eatCopy, resultCopy, type ResultCopy } from "@/lib/co
 import { bagSpecies, speciesById } from "@/lib/forage/catalog";
 import { useMe } from "@/lib/hooks/useMe";
 import { showToast } from "@/lib/hooks/useToasts";
-import { titleOfLook } from "@tomb/protocol";
+import { mePerkTitle } from "@/lib/titles";
 import { useForage, forageStore } from "../forage/forageStore";
 import ItemIcon from "../ui/ItemIcon";
 import { watchMoreBelow } from "../ui/moreBelow";
@@ -113,7 +113,7 @@ export default function CookPanel({ where, onClose, onCompact }: { where: CookWh
   const compact = phase.k !== "pick";
   useEffect(() => onCompact?.(compact), [compact, onCompact]);
 
-  const perk = useMemo(() => cookPerkOf(titleOfLook(me?.equipped?.map((e) => e.itemId))) ?? NO_COOK_PERK, [me?.equipped]);
+  const perk = useMemo(() => cookPerkOf(mePerkTitle(me)) ?? NO_COOK_PERK, [me]);
   const owned = useMemo(() => ownedOf(forage?.bag), [forage?.bag]);
   const entries = useMemo(() => (cook ? bookEntries(cook, perk) : []), [cook, perk]);
   const rows = useMemo(() => bookRows(entries, owned), [entries, owned]);

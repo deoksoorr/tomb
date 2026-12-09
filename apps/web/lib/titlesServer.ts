@@ -1,6 +1,6 @@
 import type { Redis } from "@upstash/redis";
 import { redisClient } from "./redisUsage";
-import { champBoards, isPermanentUntil, MANAGER_TITLE_ID, RAFT_SET_IDS, SELECT_VIP_TITLES, TITLE_IDS, titleOfLook, type AvatarDye, type ChampBoard } from "@tomb/protocol";
+import { champBoards, isPermanentUntil, FARM_SET_IDS, MANAGER_TITLE_ID, RAFT_SET_IDS, SELECT_VIP_TITLES, TITLE_IDS, titleOfLook, type AvatarDye, type ChampBoard } from "@tomb/protocol";
 import { env } from "./env";
 import { DEX_CATS, dexIdsOf, isShellSpecies, speciesOf } from "./forage/catalog";
 import { titlesOf } from "./forage/dexReward";
@@ -23,7 +23,7 @@ import { isSuperHunter, testServerEnv } from "./rpg/superHunter";
 import { isManager } from "./managers";
 import { isStaff } from "./staff";
 import { getAccounts } from "./store";
-import { kstDay, kstWeek, lookOf } from "./store/accounts";
+import { kstDay, kstWeek, lookOf, perkTitleOf } from "./store/accounts";
 import { getChamp, type ChampWeek } from "./store/champ";
 import { K } from "./store/keys";
 import { getStyleStore, styleKey } from "./store/style";
@@ -55,10 +55,10 @@ const HALL_TTL_MS = 10 * 60_000;
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
-type Light = { streak: number; body: string | null; equipped: EquippedItem[]; dye: AvatarDye; kills: number; hard: number; hell: number; grad: number; story1: number; story3: number; story4: number };
+type Light = { streak: number; body: string | null; equipped: EquippedItem[]; perk: string | null | undefined; dye: AvatarDye; kills: number; hard: number; hell: number; grad: number; story1: number; story3: number; story4: number };
 
 const g = globalThis as typeof globalThis & {
-  __tombTitleFacts?: Map<string, { at: number; facts: TitleFacts; marks: TitleMarks; equipped: string | null }>;
+  __tombTitleFacts?: Map<string, { at: number; facts: TitleFacts; marks: TitleMarks; equipped: string | null; perk: string | null; perkRaw: string | null | undefined }>;
   __tombTitleHall?: { at: number; hall: ChampWeek[] };
   __tombTowerTitles?: { at: number; holders: Map<string, string> };
   __tombTitleRedis?: Redis;
@@ -125,7 +125,7 @@ async function light(accountId: string, now: number): Promise<Light> {
       accounts.huntCleared(accountId, "hard").then((x) => (x ? 1 : 0)),
       accounts.huntCleared(accountId, "hell").then((x) => (x ? 1 : 0)),
     ]);
-    return { streak: a.streak, body: a.body, equipped: a.equipped, dye: style.dye, kills, hard, hell, grad: a.retain.gp,
+    return { streak: a.streak, body: a.body, equipped: a.equipped, perk: a.perkTitle, dye: style.dye, kills, hard, hell, grad: a.retain.gp,
       // 12/3 이야기 칭호: 새 계정은 직접 끝낸 장, 옛 계정은 도감에서 읽고 받은 장 (lib/story storyClaimed — 1 << 장)
       story1: (a.prologueSeen && a.retain.fsDone) || a.storyClaimed & 2 ? 1 : 0,
       story3: a.story.s3d || a.storyClaimed & 8 ? 1 : 0,
@@ -139,7 +139,8 @@ async function light(accountId: string, now: number): Promise<Light> {
     // 11/18 gp = 새 이웃 꾸러미 받은 수 (같은 HMGET에 칸만 하나 — 명령 그대로)
     // 12/2 fsDone = 첫 걸음 큰 선물 받음 → 이야기 1장 칭호 (같은 HMGET에 칸만 하나)
     // 12/3 s3d·s4d = 이야기 3장·4장 끝 (같은 HMGET)
-    .hmget(K.acct(accountId), "streak", "body", "gp", "fsDone", "s3d", "s4d", "prologueSeen", "sr1", "sr3", "sr4")
+    // 12/9 ptitle = 능력 칭호 (같은 HMGET에 칸만 하나 — 명령 그대로)
+    .hmget(K.acct(accountId), "streak", "body", "gp", "fsDone", "s3d", "s4d", "prologueSeen", "sr1", "sr3", "sr4", "ptitle")
     .hgetall(K.look(accountId))
     .hgetall(styleKey(accountId))
     .zscore(K.rankHuntKills, accountId)
@@ -169,6 +170,7 @@ async function light(accountId: string, now: number): Promise<Light> {
     streak: Number(a[0]) || 0,
     body: a[1] === null || a[1] === undefined ? null : String(a[1]),
     equipped,
+    perk: typeof a[10] === "string" && a[10] ? (a[10] === "-" ? null : a[10]) : undefined,
     dye,
     kills: Math.floor(Number(kills) || 0),
     hard: has(hardOld, hardNew),
@@ -216,7 +218,7 @@ function seasonSetMetrics(equipped: readonly EquippedItem[], now: number): Parti
 }
 
 /** 칭호 사실 새로 읽기 (기억 없이) */
-async function readFacts(accountId: string, now: number): Promise<{ facts: TitleFacts; equipped: string | null }> {
+async function readFacts(accountId: string, now: number): Promise<{ facts: TitleFacts; equipped: string | null; perkRaw: string | null | undefined }> {
   const safe = <T,>(p: Promise<T>, fb: T) => p.catch(() => fb);
   const [forage, champ, house, rpg, sup, l, stats, holders, refs, cook, burn] = await Promise.all([
     safe(getForageStore().dex(accountId), null),
@@ -298,6 +300,10 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
     rafts: stats.rafts ?? 0,
     raftMin: stats.raftMin ?? 0,
     raftSet: RAFT_SET_IDS.every((id) => (l?.equipped ?? []).some((e) => e.itemId === id && isPermanentUntil(e.until))) ? 1 : 0,
+    // 12/9 양식장 입장권: 좌대와 같은 길 (산 수·산 시간은 칭호 누적 해시 farms·farmMin, 영구 한 벌 넷 영구 착용은 내 정보에서)
+    farms: stats.farms ?? 0,
+    farmMin: stats.farmMin ?? 0,
+    farmSet: FARM_SET_IDS.every((id) => (l?.equipped ?? []).some((e) => e.itemId === id && isPermanentUntil(e.until))) ? 1 : 0,
     cookXp: cook?.xp ?? 0,
     cookChef: cookReached.includes("t_cook1200") ? 1 : 0,
     cookStar: cookReached.includes("t_cook3000") ? 1 : 0,
@@ -329,6 +335,7 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
       ],
     },
     equipped: titleOfLook((l?.equipped ?? []).map((e) => e.itemId)),
+    perkRaw: l?.perk,
   };
 }
 
@@ -336,11 +343,12 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
 async function cached(accountId: string, now: number) {
   const hit = memo().get(accountId);
   if (hit && now - hit.at < FACTS_TTL_MS) return hit;
-  const [{ facts, equipped }, marks] = await Promise.all([readFacts(accountId, now), getTitleMarks().get(accountId)]);
+  const [{ facts, equipped, perkRaw }, marks] = await Promise.all([readFacts(accountId, now), getTitleMarks().get(accountId)]);
   // 11/29 「셀렉트숍 VIP」: 셀렉트숍 한 벌 칭호 넷을 모두 얻었는지 (지금 입은 것으로 닿았거나 예전에 알린 것 — 한 벌 칭호는 한 번 얻으면 남으니 같은 규칙)
   const reached = new Set<string>(earnedTitleIds(facts));
   facts.metrics.ssVip = SELECT_VIP_TITLES.every((id) => reached.has(id) || marks.announced.includes(id)) ? 1 : 0;
-  const entry = { at: now, facts, marks, equipped };
+  // 12/9 능력 칭호 칸이 없는 옛 계정은 보이는 칭호가 능력도 (titleStatus가 칸을 채운다)
+  const entry = { at: now, facts, marks, equipped, perk: perkRaw === undefined ? equipped : perkRaw, perkRaw };
   memo().set(accountId, entry);
   // 오래된 기억 정리 (인스턴스 메모리가 끝없이 늘지 않게)
   if (memo().size > 2000) for (const [k, v] of memo()) if (now - v.at >= FACTS_TTL_MS) memo().delete(k);
@@ -356,8 +364,10 @@ export type TitleStatus = {
   fresh: string[];
   unseen: string[];
   first: boolean;
-  /** 지금 단 칭호 */
+  /** 지금 단 보이는 칭호 (머리 위·이름 옆) */
   equipped: string | null;
+  /** 12/9 지금 단 능력 칭호 (효과만) */
+  perk: string | null;
   /** 진행 수치 (가방 [칭호] 칸 진행도) */
   progress: Partial<Record<TitleMetric, number>>;
   /** 운영자 계정 (모든 칭호를 쓸 수 있다) */
@@ -375,25 +385,43 @@ export async function titleStatus(accountId: string, now = Date.now()): Promise<
   // 11/16 매니저인지는 칭호 기억(몇 분)에 넣지 않고 매번 본다 (매니저 목록은 인스턴스가 1분 기억 — 해제가 빨리 반영되게)
   const [staff, manager] = await Promise.all([isStaff(accountId).catch(() => false), isManager(accountId, now)]);
   if (staff) {
-    const equipped = await getAccounts()
+    const accounts = getAccounts();
+    const { equipped, perk } = await accounts
       .get(accountId, kstDay(now), now)
-      .then((a) => titleOfLook(lookOf(a)))
-      .catch(() => null);
+      .then(async (a) => {
+        // 12/9 능력 칭호 칸 게으른 이관 (운영자 계정도 지금 낀 칭호를 두 칸 모두에)
+        if (a.perkTitle === undefined) await accounts.setPerkTitle(accountId, titleOfLook(lookOf(a))).catch(() => undefined);
+        return { equipped: titleOfLook(lookOf(a)), perk: perkTitleOf(a) };
+      })
+      .catch(() => ({ equipped: null, perk: null }));
     // 운영자도 매니저 전용 칭호는 매니저로 임명됐을 때만. 12/7 평생 소각 칭호는 빼고 (운영자 계정은 소각이 막혀 있다)
-    return { earned: staffTitleIds(manager), fresh: [], unseen: [], first: false, equipped, progress: {}, staff: true };
+    return { earned: staffTitleIds(manager), fresh: [], unseen: [], first: false, equipped, perk, progress: {}, staff: true };
   }
-  const { facts, marks, equipped } = await cached(accountId, now);
+  const hit = await cached(accountId, now);
+  const { facts, marks } = hit;
+  let { equipped, perk } = hit;
+  // 12/9 능력 칭호 칸 게으른 이관: 칸이 없는 옛 계정은 지금 낀 칭호를 능력 칸에도 넣는다 (처음 읽을 때 한 번)
+  if (hit.perkRaw === undefined) {
+    await getAccounts()
+      .setPerkTitle(accountId, equipped)
+      .then(() => (hit.perkRaw = equipped))
+      .catch(() => undefined);
+  }
   const reached = new Set<string>(earnedTitleIds({ ...facts, manager }));
   // 한 번 알린 칭호는 기록이 내려가도 남는다 (연속 출석이 끊기거나 집·꾸미기 점수가 내려가도).
   // 11/15 꼭대기 층 주인·이번 주 최고층은 지금 주인일 때만 — 뺏기면 끼고 있던 것도 뺀다 (이 확인은 입장·칭호 창을 열 때)
   // 11/18 보안: 신화(서버에 한 사람 — holder)는 알림 기록으로 남기지 않는다 (지금 주인 기록으로만). 알림 기록은 marks 경로가 닿은 칭호만 적는다
   const earned = TITLE_IDS.filter((id) => reached.has(id) || (marks.announced.includes(id) && !titleDef(id)?.transient && !titleDef(id)?.holder));
-  if (equipped && titleDef(equipped)?.transient && !earned.includes(equipped)) {
-    await getAccounts()
-      .setTitle(accountId, null)
+  // 12/9 두 칸 모두 같은 규칙 (보이는 칭호 · 능력 칭호 따로 뺀다)
+  const lost = (id: string | null) => !!id && !!titleDef(id)?.transient && !(earned as readonly string[]).includes(id);
+  const [dropLook, dropPerk] = [lost(equipped), lost(perk)];
+  if (dropLook || dropPerk) {
+    const accounts = getAccounts();
+    await Promise.all([dropLook ? accounts.setTitle(accountId, null) : undefined, dropPerk ? accounts.setPerkTitle(accountId, null) : undefined])
       .then(() => forgetTitles(accountId))
       .catch(() => undefined);
-    return { earned, fresh: earned.filter((id) => !marks.announced.includes(id)), unseen: earned.filter((id) => !marks.seen.includes(id)), first: !marks.init, equipped: null, progress: facts.metrics };
+    if (dropLook) equipped = null;
+    if (dropPerk) perk = null;
   }
   return {
     earned,
@@ -401,6 +429,7 @@ export async function titleStatus(accountId: string, now = Date.now()): Promise<
     unseen: earned.filter((id) => !marks.seen.includes(id)),
     first: !marks.init,
     equipped,
+    perk,
     progress: facts.metrics,
   };
 }
@@ -422,17 +451,18 @@ export async function earnedTitles(accountId: string, now = Date.now()): Promise
 }
 
 /**
- * 11/16 지금 단 칭호 (칭호 능력용). Redis 명령 아끼기: ① 단 칭호 기억(lib/wornTitle — loadMe가 적는다) ② 칭호 사실 기억 ③ 둘 다 없을 때만
- * 착용 해시 "title" 칸 HGET 1번 (계정마다 인스턴스당 WORN_TTL_MS에 많아야 한 번). 읽기에 실패하면 칭호 없음
+ * 11/16 지금 단 칭호 (칭호 능력용). 12/9부터 「능력 칭호」 칸 (머리 위에 보이는 칭호와 따로 — 칸이 없는 옛 계정은 보이는 칭호).
+ * Redis 명령 아끼기: ① 능력 칭호 기억(lib/wornTitle — loadMe가 적는다) ② 칭호 사실 기억 ③ 둘 다 없을 때만
+ * 계정 해시 "ptitle" + 착용 해시 "title" HGET 2번 (계정마다 인스턴스당 WORN_TTL_MS에 많아야 한 번). 읽기에 실패하면 칭호 없음
  */
 export async function wornTitle(accountId: string, now = Date.now()): Promise<string | null> {
   const known = recallWornTitle(accountId, now);
   if (known !== undefined) return known;
   const hit = memo().get(accountId);
-  if (hit && now - hit.at < FACTS_TTL_MS) return hit.equipped;
+  if (hit && now - hit.at < FACTS_TTL_MS) return hit.perk;
   try {
-    const id = await getAccounts().wornTitle(accountId, now);
-    rememberWornTitle(accountId, id ? [id] : [], now);
+    const { id } = await getAccounts().perkTitle(accountId, now);
+    rememberWornTitle(accountId, id, now);
     return id;
   } catch {
     return null;

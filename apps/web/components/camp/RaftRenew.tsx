@@ -20,11 +20,14 @@ export default function RaftRenew() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [clock, setClock] = useState(() => Date.now());
-  useBridgeEvent("camp:raft:prompt", (x) => {
-    setP(x);
+  // 12/9 바닷가 양식장 좌대 연장도 같은 칸 (kind "farm" — 앉는 건 한 곳이라 둘이 함께 뜨지 않는다)
+  const onPrompt = (x: RaftPrompt | null, farm: boolean) => {
+    setP((cur) => (x ? x : cur && !!cur.kind === farm ? null : cur));
     setClock(Date.now());
     if (!x) setError(null);
-  });
+  };
+  useBridgeEvent("camp:raft:prompt", (x) => onPrompt(x, false));
+  useBridgeEvent("sea:farm:prompt", (x) => onPrompt(x, true));
   useEffect(() => {
     if (!p) return;
     const t = setInterval(() => setClock(Date.now()), 250);
@@ -32,14 +35,15 @@ export default function RaftRenew() {
   }, [p]);
   if (!p) return null;
   const leftMs = Math.max(0, p.at - clock);
+  const farm = p.kind === "farm";
 
   async function renew() {
     setPending(true);
     setError(null);
     try {
-      const r = await request<RaftDealResponse>("/api/camp/raft", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "renew" }) });
+      const r = await request<RaftDealResponse>(farm ? "/api/sea/farm" : "/api/camp/raft", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "renew" }) });
       meStore.set(r.me);
-      bridge.emit("camp:raft:grant", { grant: r.grant, status: r.status });
+      bridge.emit(farm ? "sea:farm:grant" : "camp:raft:grant", { grant: r.grant, status: r.status });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -48,11 +52,13 @@ export default function RaftRenew() {
   }
 
   return (
-    <div className={s.box} role="alertdialog" aria-live="polite" aria-label={`${p.n}번 좌대 연장`}>
+    <div className={s.box} role="alertdialog" aria-live="polite" aria-label={`${p.n}번 ${farm ? "양식장 좌대" : "좌대"} 연장`}>
       <p className={s.head}>
-        {p.n}번 좌대 시간이 <b className={s.sec}>{gaugeClock(leftMs)}</b> 남았어요
+        {p.n}번 {farm ? "양식장 좌대" : "좌대"} 시간이 <b className={s.sec}>{gaugeClock(leftMs)}</b> 남았어요
       </p>
-      <p className={s.sub}>오늘 남은 좌대 시간 {raftHm(p.dayLeftMin)} · 남은 연장 {p.renewLeft}번</p>
+      <p className={s.sub}>
+        오늘 남은 {farm ? "양식장" : "좌대"} 시간 {raftHm(p.dayLeftMin)} · 남은 연장 {p.renewLeft}번
+      </p>
       <button type="button" className={cx(ui.button, ui.primary, s.btn)} disabled={pending || leftMs <= 0} onClick={() => void renew()}>
         {pending ? "연장하는 중…" : `연장하기 (${p.price}P · ${raftHm(p.min)})`}
       </button>

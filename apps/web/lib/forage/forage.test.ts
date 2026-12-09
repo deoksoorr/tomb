@@ -28,7 +28,7 @@ import {
   speciesOf,
   nodeWheres as wheresOfNode,
   WATER_WHERES,
-  type Where, GULL_FEATHER_IDS } from "./catalog";
+  type Where, GULL_FEATHER_IDS, FARM_FISH_IDS } from "./catalog";
 import type { FishWater } from "@tomb/protocol";
 import { autoCandidates, autoRareFactor, pickAuto } from "./auto";
 import { sunkenFallbackFish } from "./sunken";
@@ -106,8 +106,8 @@ describe("카탈로그", () => {
       if (!nodeWheres.has(cat)) nodeWheres.set(cat, new Set());
       for (const w of wheresOfNode(n)) nodeWheres.get(cat)!.add(w);
     }
-    // 11/17 갈매기 깃털은 채집·낚시가 아니라 포구 갈매기에게서만 (lib/sea/gull.test)
-    for (const s of SPECIES.filter((x) => !GULL_FEATHER_IDS.includes(x.id))) {
+    // 11/17 갈매기 깃털은 채집·낚시가 아니라 포구 갈매기에게서만 (lib/sea/gull.test). 12/9 양식장 3종은 양식장 표에서만 (lib/forage/farmFish.test)
+    for (const s of SPECIES.filter((x) => !GULL_FEATHER_IDS.includes(x.id) && !FARM_FISH_IDS.includes(x.id))) {
       const wheres = s.cat === "fish" ? fishWheres : nodeWheres.get(s.cat)!;
       const ok = [...wheres].some((w) => ALL_CONDS.some((c) => fits(s, w, c)));
       expect(ok, `${s.id} ${s.name}`).toBe(true);
@@ -148,13 +148,14 @@ describe("카탈로그", () => {
     // 2차: 물고기 40 · 곤충 30 · 약초 28 · 광석 20 · 발굴품 24. 11/16 바닷가: 바닷물고기 10 → 물고기 50, 갯벌 10 → 발굴품 34. 11/17 갈매기 깃털 2 → 발굴품 36
     // 11/26 캠핑장 36종: 물고기 +20 → 70, 곤충 +6 → 36, 약초·버섯 +6 → 34, 광석(돌) +4 → 24
     // 11/26 도감 확장 84종 (바닷가 48 · 캠핑장 36): 물고기 80 · 곤충 57 · 약초·버섯 55 · 광석 42 · 발굴품 50
-    expect(LIFE_CATS.map((c) => speciesOf(c).length)).toEqual([80, 57, 55, 42, 50]);
+    // 12/9 달물결 양식장 물고기 3 → 물고기 83
+    expect(LIFE_CATS.map((c) => speciesOf(c).length)).toEqual([83, 57, 55, 42, 50]);
   });
 
   it("실제 한 해의 하늘(시간대·날씨·계절)에서 모든 종이 잡힐 때가 있다", () => {
     // 여름 눈처럼 실제로는 없는 조합만 맞는 종이 생기지 않게 (ALL_CONDS보다 엄격)
     expect(REAL_CONDS.some((c) => c.season === "summer" && c.weather === "snow")).toBe(false);
-    for (const s of SPECIES.filter((x) => !GULL_FEATHER_IDS.includes(x.id))) {
+    for (const s of SPECIES.filter((x) => !GULL_FEATHER_IDS.includes(x.id) && !FARM_FISH_IDS.includes(x.id))) {
       const ok = [...wheresOf(s.cat)].some((w) => REAL_CONDS.some((c) => fits(s, w, c) && candidates(s.cat, w, c).includes(s)));
       expect(ok, `${s.id} ${s.name}`).toBe(true);
     }
@@ -183,7 +184,8 @@ describe("카탈로그", () => {
   });
 
   it("물고기마다: 그 조건에서 직접·자동 낚시 후보에 들고, 자동 낚시로도 걸릴 수 있다. 꾸미기 대체는 희귀(★3 이상)만", () => {
-    for (const s of speciesOf("fish")) {
+    // 12/9 양식장 3종은 낚시 물이 아니라 양식장 자동 낚시 표에서만 (lib/forage/farmFish.test)
+    for (const s of speciesOf("fish").filter((x) => !FARM_FISH_IDS.includes(x.id))) {
       const hit = WATERS.flatMap((w) => REAL_CONDS.filter((c) => fits(s, WATER_WHERES[w], c)).map((c) => ({ w, c })));
       expect(hit.length, s.id).toBeGreaterThan(0);
       const { w, c } = hit[0];

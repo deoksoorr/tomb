@@ -1,5 +1,5 @@
 import * as Phaser from "phaser";
-import { boatFishingSpotId, CAMP_FISHING_SPOTS, CAMP_TRADER, CAMP_TRADER_STALL, campFishingSpotById, DIR, FISHING_SPOTS, fishingSpotById, SEA_FISHING_SPOTS, seaFishingSpotById, STATE, type DirId, type FishingSpot, type PeerInfo, type Sid, type WelcomeMsg } from "@tomb/protocol";
+import { boatFishingSpotId, CAMP_FISHING_SPOTS, CAMP_TRADER, CAMP_TRADER_STALL, campFishingSpotById, DIR, FISHING_SPOTS, fishingSpotById, SEA_FARM_SPOTS, SEA_FISHING_SPOTS, seaFishingSpotById, STATE, type DirId, type FishingSpot, type PeerInfo, type Sid, type WelcomeMsg } from "@tomb/protocol";
 import { ambienceAt, parseAmbienceOverride, type AmbienceOverride } from "@/lib/ambience";
 import { currentMapConcept } from "@/lib/mapConceptClient";
 import type { MapConcept } from "@/lib/mapConcept";
@@ -155,7 +155,8 @@ export class Foraging {
     d.atlas.ensure(NPCS.map((n) => n.name + n.title).join("") + "낚시하기" + Object.values(NODE_LABEL).join("") + "에게 팔기" + BOOTH_SIGN);
     this.mapId = d.map ?? "village";
     // 11/16 바닷가 갯바위 낚시 자리 (SEA_FISHING_SPOTS)
-    this.spots = this.mapId === "camp" ? CAMP_FISHING_SPOTS : this.mapId === "sea" ? SEA_FISHING_SPOTS : FISHING_SPOTS;
+    // 12/9 + 양식장 좌대 자리 (SEA_FARM_SPOTS — 입장권 주인만, 자동 낚시만)
+    this.spots = this.mapId === "camp" ? CAMP_FISHING_SPOTS : this.mapId === "sea" ? [...SEA_FISHING_SPOTS, ...SEA_FARM_SPOTS] : FISHING_SPOTS;
     this.zone = d.zone ?? new FishZoneView({ scene, atlas: d.atlas, reduced: d.reduced, addCollider: (x, y, w, h) => this.addCollider(x, y, w, h) });
     // 어부 영감·수집가 유령은 마을에 (캠핑장에서 잡은 것도 마을에서 판다), 11/20 해녀 할망은 바닷가에
     this.npcs = npcsOn(this.mapId);

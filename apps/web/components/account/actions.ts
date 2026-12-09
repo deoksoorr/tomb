@@ -60,8 +60,9 @@ export async function takeOff(slot: string): Promise<void> {
 }
 
 /** 칭호 하나 끼우기 (null = 빼기) → 내 머리 위·같은 방 사람들 화면에 바로 */
-export async function wearTitle(id: string | null): Promise<void> {
-  applyLook(await api.setTitle(id));
+/** 12/9 slot "perk" = 능력 칭호(효과만) · "look" = 보이는 칭호(머리 위·이름 옆) · "both" = 두 칸 모두 */
+export async function wearTitle(id: string | null, slot: "perk" | "look" | "both"): Promise<void> {
+  applyLook(await api.setTitle(id, slot === "both" ? undefined : slot));
 }
 
 /** 내 묘비에 꾸미기를 놓는다 → 목록 반영 + 같은 채널에 알림 */

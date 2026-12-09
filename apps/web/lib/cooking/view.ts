@@ -197,6 +197,7 @@ const PLACE_LABEL: Record<Where, string> = {
   tidepool: "바위 웅덩이",
   beach: "백사장",
   campbank: "계곡 물가",
+  farm: "양식장",
 };
 /** 얻는 곳 하나 (어떻게 + 어디서). weight = 그 곳 채집 지점 수 (낚시는 1), maps = 그 곳이 있는 맵 */
 type Src = { verb: Verb; place: Where; weight: number; maps: Set<DexMap> };
@@ -221,6 +222,8 @@ function speciesSources(sp: Species): readonly Src[] {
     const ws = watersOf(sp);
     // 나룻배 위는 윤슬 낚시터와 같은 물이라 한 번만
     for (const w of ws) if (!(w === "rowboat" && ws.includes("reservoir"))) add("fish", w, WATER_MAP[w]);
+    // 12/9 달물결 양식장 물고기 (낚시 물이 아니라 양식장 자동 낚시로만)
+    if (sp.where.includes("farm")) add("fish", "farm", "sea");
   } else {
     for (const n of GATHER_NODES) {
       if (NODE_CAT[n.kind] !== sp.cat) continue;

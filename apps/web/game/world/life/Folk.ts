@@ -15,7 +15,7 @@ import type { Lighting } from "../Lighting";
 import type { Sfx } from "../Sfx";
 import { imageBox, type SnowNpc } from "../snowNpc";
 import { ensureFolkTextures, FTEX } from "./folkArt";
-import { blankFolkPose, FolkSim, pickFolkLine, type FolkAct, type FolkDef, type FolkLineCtx, type FolkPose, type FolkState, type FolkWorld } from "./folkSim";
+import { blankFolkPose, FolkSim, pickFolkLine, type FolkAct, type FolkDef, type FolkLineCtx, type FolkPose, type FolkSpot, type FolkState, type FolkWorld } from "./folkSim";
 import { conceptLook, pickConceptLine } from "./npcOutfits";
 import { playLife } from "./sounds";
 import { ensureLifeTextures, LTEX, type CatFrame, type DogFrame } from "./sprites";
@@ -30,6 +30,8 @@ import { ensureLifeTextures, LTEX, type CatFrame, type DogFrame } from "./sprite
 
 const LABEL = 0xa8e6a0;
 const TALK_RADIUS = 18;
+/** 12/9 이야기 NPC(제자리에 세운 주민 — pin)는 말 걸기 범위를 넓게 (찾아온 손님이 바로 말 걸게) */
+const PIN_TALK_RADIUS = 30;
 const CULL = 48;
 const FADE_MS = 900;
 /** 쉬는 주민 곁 이만큼 안에 서면 비켜 선다 */
@@ -91,6 +93,8 @@ export class Folk {
   /** 11/17 지금 입은 판 (1초마다 확인) */
   private concept: MapConcept = currentMapConcept();
   private conceptAt = 0;
+  /** 12/9 이 화면에서만 제자리에 세운 주민 (id → 자리). 2장 진행 중인 손님 화면의 조개 할매 — 밤·비에도 안 나가고 안 돌아다닌다 */
+  private readonly pins = new Map<string, FolkSpot>();
 
   constructor(private readonly d: FolkDeps) {
     ensureLifeTextures(d.scene);
@@ -100,6 +104,18 @@ export class Folk {
 
   get views(): readonly FolkView[] {
     return this.list;
+  }
+
+  /** 12/9 이 주민을 내 화면에서만 그 자리에 세운다 (null = 풀기 — 다시 공유 자리로 걸어간다) */
+  pin(id: string, spot: FolkSpot | null): void {
+    if (spot) this.pins.set(id, spot);
+    else this.pins.delete(id);
+  }
+
+  /** 이 주민이 지금 그려진 자리 (안 보이면 null) */
+  posOf(id: string): { x: number; y: number } | null {
+    const r = this.list.find((v) => v.sim.def.id === id);
+    return r && r.alpha > 0 ? { x: r.x, y: r.y } : null;
   }
 
   setSeed(seed: number): void {
@@ -159,7 +175,8 @@ export class Folk {
       }
     }
     for (const r of this.list) {
-      const p = r.sim.at(t, r.pose);
+      const pinAt = this.pins.get(r.sim.def.id);
+      const p = pinAt ? pinnedPose(r.pose, pinAt) : r.sim.at(t, r.pose);
       const target = p.hidden ? 0 : 1;
       // 처음 들어왔을 땐 흐려지지 않고 바로 (맵에 내리자마자 사람이 하나씩 나타나지 않게)
       if (r.alpha < 0) r.alpha = target;
@@ -379,11 +396,11 @@ export class Folk {
 
   private nearest(px: number, py: number, radius: number): FolkView | null {
     let best: FolkView | null = null;
-    let bd = radius;
+    let bd = Infinity;
     for (const r of this.list) {
       if (!r.visible || r.alpha < 0.6) continue;
       const d = Math.hypot(r.x - px, r.y - py);
-      if (d <= bd) {
+      if (d <= (this.pins.has(r.sim.def.id) ? Math.max(radius, PIN_TALK_RADIUS) : radius) && d < bd) {
         bd = d;
         best = r;
       }
@@ -542,4 +559,17 @@ export class Folk {
     this.destroyed = true;
     this.clear();
   }
+}
+
+/** 12/9 제자리에 세운 주민의 모습 (서서 자리 face 쪽을 본다 — 걷기·집 들어가기 없음) */
+function pinnedPose(out: FolkPose, at: FolkSpot): FolkPose {
+  out.x = at.x;
+  out.y = at.y;
+  out.state = "idle";
+  out.act = "stand";
+  out.dir = at.face ?? DIR.down;
+  out.restMs = 60_000;
+  out.moving = false;
+  out.hidden = false;
+  return out;
 }

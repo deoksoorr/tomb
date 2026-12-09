@@ -80,6 +80,13 @@ export const YardSchema = z.object({ ch: housingChannel, zone: z.literal("camp",
 export const ExteriorSchema = z.object({ ch: housingChannel, exterior: z.record(z.string(), z.string().max(40)) });
 export const UpgradeSchema = z.object({ ch: housingChannel, to: tierId, zone: zoneField });
 export const ItemSchema = z.object({ itemId, zone: zoneField });
+/** 12/9 이사 `{ zone, ch, lot, kind? }` (kind = 창을 연 캠핑장 NPC의 종류 — 내 집 종류와 같아야 한다) */
+export const MoveSchema = z.object({
+  zone: z.enum(["village", "sea", "camp"], "알 수 없는 집이에요."),
+  ch: housingChannel,
+  lot: z.number("자리가 올바르지 않아요.").int("자리가 올바르지 않아요.").min(1, "자리가 올바르지 않아요.").max(VILLAGE_MAX_LOTS, "자리가 올바르지 않아요."),
+  kind: campKind.optional(),
+});
 
 const placed = z.object({
   u: z.string().max(8),

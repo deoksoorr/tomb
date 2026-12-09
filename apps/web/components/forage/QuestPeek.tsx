@@ -11,6 +11,8 @@ import StampExchange from "./StampExchange";
 import { questStore, useQuests } from "./questStore";
 import s from "./forage.module.css";
 import qs from "./quest.module.css";
+// 12/9 도장 교환소가 상점 틀(자세히 보기 + 격자)이라 창도 상점과 같은 크기 (데스크톱 880×720, 폰은 화면 전체 그대로)
+import shopWin from "../shop/ShopDialog.module.css";
 
 // 11/19 어디서든 보는 의뢰판 (데스크톱 바로 가기 [의뢰] · 폰 [메뉴] 시트): 오늘 의뢰·필요한 것·도장·가방에 있는 수만 보인다.
 // 납품은 버스 정류장 마당 의뢰 게시판에서 (아래 [게시판까지 안내] → 창을 닫고 금빛 화살표로 길 안내).
@@ -25,7 +27,7 @@ export default function QuestPeek({ onClose, onGuide }: { onClose: () => void; o
     void questStore.refresh();
   }, []);
   return (
-    <Dialog title="의뢰 게시판" onClose={onClose}>
+    <Dialog title="의뢰 게시판" onClose={onClose} className={shopWin.window}>
       <div className={s.sellShop}>
         <div className={qs.stampBig}>
           <span className={qs.seal} aria-hidden>

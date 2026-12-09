@@ -1,4 +1,4 @@
-import { itemById, isPermanentUntil, PERMANENT_UNTIL, RAFT_GEAR_TIER_DAYS, raftGearOfTier, raftGearTier, type RaftGearTier } from "@tomb/protocol";
+import { farmGearOfTier, itemById, isPermanentUntil, PERMANENT_UNTIL, RAFT_GEAR_TIER_DAYS, raftGearOfTier, raftGearTier, type RaftGearTier } from "@tomb/protocol";
 import { autoCatchTimes, autoChanceAt, autoHit, type AutoSession } from "../forage/auto";
 import { gearForced } from "../forage/gearDev";
 import { hash01 } from "../forage/rules";
@@ -17,13 +17,15 @@ export function rollRaftGear(seed: number, k: number, on?: boolean): { tier: Raf
   return tier ? { tier, pick: hash01(`auto|${seed}|${k}|raftpick`) } : null;
 }
 
-/** 그 단계에서 고를 수 있는 좌대 코디 (카탈로그에 있는 것 중 이미 영구로 가진 것은 빼고) */
-export function raftGearChoices(tier: RaftGearTier, ownedPerm: ReadonlySet<string>): string[] {
-  return raftGearOfTier(tier).filter((id) => !!itemById(id)?.slot && !ownedPerm.has(id));
+/** 그 단계에서 고를 수 있는 좌대 코디 (카탈로그에 있는 것 중 이미 영구로 가진 것은 빼고). 12/9 farm = 양식장 전용 코디 (protocol FARM_GEAR — 좌대 코디와 따로) */
+export function raftGearChoices(tier: RaftGearTier, ownedPerm: ReadonlySet<string>, farm = false): string[] {
+  return (farm ? farmGearOfTier(tier) : raftGearOfTier(tier)).filter((id) => !!itemById(id)?.slot && !ownedPerm.has(id));
 }
 
 export async function grantRaftRange(acct: string, s: AutoSession, from: number, to: number, now: number, on?: boolean): Promise<RaftGearCatch[]> {
-  if (to < from || !s.raft) return [];
+  // 12/9 바닷가 양식장 좌대 세션은 양식장 전용 코디 (확률·기간 단계는 같다 — 굴림 키도 같은 꼴)
+  if (to < from || (!s.raft && !s.farm)) return [];
+  const farm = !s.raft && !!s.farm;
   const rolls: { tier: RaftGearTier; pick: number }[] = [];
   // 11/28 개발 전용 확인 (lib/forage/gearDev — 운영은 늘 false): 걸린 한 마리마다 7일 단계로
   const force = gearForced(acct, "raft");
@@ -40,7 +42,7 @@ export async function grantRaftRange(acct: string, s: AutoSession, from: number,
   const out: RaftGearCatch[] = [];
   for (const r of rolls) {
     const perm = new Set([...untilOf].filter(([, u]) => isPermanentUntil(u)).map(([id]) => id));
-    const list = raftGearChoices(r.tier, perm);
+    const list = raftGearChoices(r.tier, perm, farm);
     if (!list.length) continue; // 그 단계 것을 다 영구로 가졌으면(또는 그림 전이라 카탈로그에 없으면) 그 굴림은 없던 것으로
     const id = list[Math.min(list.length - 1, Math.floor(r.pick * list.length))];
     const item = itemById(id)!;
@@ -48,7 +50,7 @@ export async function grantRaftRange(acct: string, s: AutoSession, from: number,
     // 입고 있으면 그 자리, 아니면 벗어 둔 꾸미기의 끝을 늘린다 (staff 지급 Lua — 더 짧아지지는 않는다)
     await getStaffStore().grant(getAccounts(), acct, [{ itemId: id, slot: item.slot! }], until);
     untilOf.set(id, until);
-    out.push({ id, name: item.name, tier: r.tier });
+    out.push({ id, name: item.name, tier: r.tier, ...(farm ? { farm: true as const } : {}) });
   }
   return out;
 }

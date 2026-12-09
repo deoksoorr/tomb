@@ -40,6 +40,10 @@ export type JoinClaims = {
   rafts?: true;
   /** 11/27 이 채널 좌대 입장권 (n번, u = 끝나는 시각 epoch ms). 웹이 확인한 것만 */
   raft?: { n: number; u: number };
+  /** 12/9 양식장 입장권 막기를 켠다 (웹이 양식장 입장권을 파는 서버일 때 — 좌대 rafts와 같은 약속) */
+  farms?: true;
+  /** 12/9 이 채널 양식장 입장권 (n번, u = 끝나는 시각) */
+  farm?: { n: number; u: number };
   /** 12/1 걸린 요리 꾸미기 버프 (cookFx.ts — 웹이 요리 저장소에서 읽은 것만). 없으면 없음 */
   ck?: CookFx[];
   /** 만료 시각 (unix seconds) */
@@ -138,7 +142,7 @@ export async function verifyJoinToken(
     return null;
   }
   if (!c || typeof c !== "object") return null;
-  const { visitorId, name, color, channel, exp, look, body: rawBody, room, dye, idye, staff, dex, champ, camp, sea, mgr, nb, rafts, raft, ck } = c as Record<string, unknown>;
+  const { visitorId, name, color, channel, exp, look, body: rawBody, room, dye, idye, staff, dex, champ, camp, sea, mgr, nb, rafts, raft, farms, farm, ck } = c as Record<string, unknown>;
   // 방 id가 있는데 형식이 틀리면 토큰째 버린다 (방 없는 채널 0 토큰 = 대기열 토큰으로 바뀌지 않게)
   if (room !== undefined && !(typeof room === "string" && ROOM_ID_RE.test(room))) return null;
   if (
@@ -157,7 +161,7 @@ export async function verifyJoinToken(
   const lk = mgrGateLook(staffGateLook(sanitizeLook(look), isStaff), mgr === true);
   // 염색: 캐릭터 3부위 + 입은 아이템 색 (착용 목록에 없는 아이템 색은 버린다)
   const wireDye = unpackWireDye(dye, idye, lk);
-  return { visitorId, name, color, channel, exp, look: lk, body: staffGateBody(isAvatarBody(rawBody) ? rawBody : "hood", isStaff), ...(typeof room === "string" && ROOM_ID_RE.test(room) ? { room } : {}), ...(Object.keys(wireDye).length ? { dye: wireDye } : {}), ...(staff === true ? { staff: true as const } : {}), ...(isDexBadge(dex) ? { dex } : {}), ...(isChampValue(champ) ? { champ } : {}), ...(camp === true ? { camp: true as const } : {}), ...(sea === true ? { sea: true as const } : {}), ...(mgr === true ? { mgr: true as const } : {}), ...(isSproutLeft(nb) && staff !== true && mgr !== true ? { nb } : {}), ...(rafts === true ? { rafts: true as const } : {}), ...(isRaftClaim(raft) ? { raft: { n: raft.n, u: raft.u } } : {}), ...cookOf(ck, nowSec) };
+  return { visitorId, name, color, channel, exp, look: lk, body: staffGateBody(isAvatarBody(rawBody) ? rawBody : "hood", isStaff), ...(typeof room === "string" && ROOM_ID_RE.test(room) ? { room } : {}), ...(Object.keys(wireDye).length ? { dye: wireDye } : {}), ...(staff === true ? { staff: true as const } : {}), ...(isDexBadge(dex) ? { dex } : {}), ...(isChampValue(champ) ? { champ } : {}), ...(camp === true ? { camp: true as const } : {}), ...(sea === true ? { sea: true as const } : {}), ...(mgr === true ? { mgr: true as const } : {}), ...(isSproutLeft(nb) && staff !== true && mgr !== true ? { nb } : {}), ...(rafts === true ? { rafts: true as const } : {}), ...(isRaftClaim(raft) ? { raft: { n: raft.n, u: raft.u } } : {}), ...(farms === true ? { farms: true as const } : {}), ...(isRaftClaim(farm) ? { farm: { n: farm.n, u: farm.u } } : {}), ...cookOf(ck, nowSec) };
 }
 
 /** 12/1 입장 토큰의 요리 꾸미기 버프 (모양이 맞고 끝나지 않은 것만, 없으면 빈 칸) */

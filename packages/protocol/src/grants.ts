@@ -36,6 +36,8 @@ export type Grant =
    * 11/29 nonce = 증서마다 새 값 → 실시간 서버가 채널을 건너 한 번만 받는다 (옛 웹이 낸 증서엔 없다 — 그때는 예전처럼)
    */
   | { kind: "raft"; visitorId: string; ch: number; n: number; until: number; exp: number; nonce?: string }
+  /** 12/9 바닷가 양식장 입장권: ch 채널 n번 양식장 좌대를 until까지 (규칙·검증은 좌대와 같다 — 주인 표는 따로). nonce는 한 번만 */
+  | { kind: "farm"; visitorId: string; ch: number; n: number; until: number; exp: number; nonce: string }
   /** 12/1 요리 꾸미기 버프: 먹은 뒤 걸린 꾸미기 버프 목록 전체 (cookFx.ts — 빈 배열이면 다 풀렸다). nonce는 한 번만 */
   | { kind: "cook"; visitorId: string; ck: CookFx[]; nonce: string; exp: number }
   /**
@@ -143,6 +145,10 @@ export async function verifyGrant(
     return { kind: "bbq", visitorId: g.visitorId, item: g.item, until: g.until, nonce: g.nonce, exp: g.exp };
   }
   if (g.kind === "raft") return raftGrantOf(g, nowSec);
+  if (g.kind === "farm") {
+    const r = raftGrantOf(g, nowSec);
+    return r && r.kind === "raft" && r.nonce ? { ...r, kind: "farm", nonce: r.nonce } : null;
+  }
   // 12/1 요리 꾸미기 버프: 모양이 맞고 끝나는 시각이 (지금 + 가장 긴 버프 + 증서 여유) 안인 것만. 끝난 것은 뺀다
   if (g.kind === "cook" && Array.isArray(g.ck) && typeof g.nonce === "string" && g.nonce.length > 0 && g.nonce.length <= 32) {
     const nowMs = nowSec * 1000;

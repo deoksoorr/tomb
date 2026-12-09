@@ -5,6 +5,7 @@ import {
   bagIdOf,
   CAT_SELL_MULT,
   LIFE_CATS,
+  FARM_FISH_IDS,
   bagSpecies,
   baseIdOf,
   GRADE_PRICE_NOTE,
@@ -140,7 +141,8 @@ describe("등급 값 (반올림)", () => {
   it("12/1 갈래 배수: 물고기는 1, 갈래마다 평균 파는 값(잡동사니 빼고 보통 등급)이 물고기 평균 ±5% 안", () => {
     expect(CAT_SELL_MULT.fish).toBe(1);
     const avg = (cat: (typeof LIFE_CATS)[number]) => {
-      const list = SPECIES.filter((s) => s.cat === cat && !s.junk);
+      // 12/9 달물결 양식장 3종(양식장 표에서만 — 비싼 희귀 이상)은 12/1 맞춘 기준(물고기 80종 평균)에 넣지 않아요
+      const list = SPECIES.filter((s) => s.cat === cat && !s.junk && !FARM_FISH_IDS.includes(s.id));
       expect(list.length, cat).toBeGreaterThan(0);
       return list.reduce((n, s) => n + gradedPrice(s, 0), 0) / list.length;
     };

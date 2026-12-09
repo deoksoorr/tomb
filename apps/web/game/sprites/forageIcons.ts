@@ -705,7 +705,55 @@ function glowArt(rows: string[], pal: Record<string, Color>, glow: Color, r = 7)
   return g;
 }
 
+/** 12/9 빛무리 위에 물고기 틀 (전설 물고기 — 황금 넙치) */
+function glowFish(f: FishSpec, glow: Color, r = 7): Grid {
+  const g = g16();
+  g.ellipse(8, 8, r, r, glow, 60);
+  g.ellipse(8, 8, r - 2.5, r - 2.5, glow, 90);
+  g.draw(fish(f), 0, 0);
+  return g;
+}
+
 const EXP_ICONS: Record<string, () => Grid> = {
+  // ─ 12/9 달물결 양식장 (3) ─
+  f_abalone: () =>
+    art(
+      [".....RRRRRR...", "...RRlklklkRR.", "..RbbbbbbbbbbR", ".RbddbbbbbdpbR", "RbbbbddddbptwR", "RbdbbbbbbdpttR", ".RbddbbbbbbpR.", "..pttPPpptt...", "....pPPttp...."],
+      { R: 0xa09a74, b: 0x7e8060, d: 0x62644a, l: 0xc8c09a, k: 0x2a2420, s: 0x9a9470, S: 0xd8d0b0, p: 0xc8b0e0, P: 0xf0b8c8, t: 0x8ad8d0, w: 0xf8f4ff },
+    ),
+  f_dageumbari: () =>
+    fish({
+      shape: "big",
+      body: 0x74545a,
+      belly: 0xc0a8a0,
+      fin: 0x553a40,
+      pattern: "spots",
+      mark: 0x4a3240,
+      extra: (g) => {
+        // 얼룩덜룩한 무늬 (밝은 점 + 짙은 점) · 큰 입
+        for (const [x, y] of [[5, 6], [8, 9], [11, 7], [7, 5], [10, 10]]) if (g.filled(x, y)) g.set(x, y, 0xa88898);
+        for (const [x, y] of [[4, 8], [9, 6], [12, 9]]) if (g.filled(x, y)) g.set(x, y, 0x4a3240);
+        g.set(14, 9, 0x3a2830);
+      },
+    }),
+  f_goldflounder: () =>
+    glowFish(
+      {
+        shape: "deep",
+        body: 0xe8b830,
+        belly: 0xf8dc78,
+        fin: 0xc08a20,
+        pattern: "spots",
+        mark: 0xb07a18,
+        extra: (g) => {
+          // 금빛 반짝임
+          g.set(7, 5, 0xffffff);
+          g.set(8, 6, 0xfff6c0);
+          g.set(10, 6, 0xfff6c0);
+        },
+      },
+      0xffd860,
+    ),
   // ─ 바다 물고기 (10) ─
   f_mangdung: () =>
     art(["........w.w...", ".......kbkb...", "d....bbbbbbb..", "dd.bbsbbbsbbb.", "ddbbbbbbbbbbbm", "dd.bblllllll..", "d....f...f...."], {

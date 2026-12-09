@@ -41,11 +41,8 @@ export const CINE_PLAN: { readonly [C in StoryCh]: Readonly<Record<string, reado
     start: [{ shot: "signPan", pages: "rest", lead: 0.8 }],
     meet: [{ shot: "sign", pages: "rest", lead: 2.0 }],
     fish: [{ shot: "fish", pages: "rest", lead: 2.6 }],
-    dig: [
-      { shot: "caption", pages: 1 },
-      { shot: "flat", pages: "rest", lead: 0.8 },
-    ],
-    end: [{ shot: "neck", pages: "rest", lead: 0.8 }],
+    // 12/9 바지락(dig) 장면은 없앴다 — 고기 장면에서 끝 장면(목걸이)으로 바로 (StoryTalk가 한 연출로 잇는다)
+    end: [{ shot: "neck", pages: "rest", lead: 0.5 }],
   },
   3: {
     start: [{ shot: "office", pages: "rest", lead: 2.2 }],

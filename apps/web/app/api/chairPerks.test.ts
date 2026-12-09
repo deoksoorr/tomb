@@ -131,6 +131,8 @@ describe("11/24 회장님 독대 1위 혜택 — 서버 흐름", () => {
     // 포인트왕(20%) + 패션 전설 칭호(8%)까지 겹쳐도 가장 큰 30% 하나 (58%가 아니다)
     crown(v.id, ["points"]);
     await getAccounts().setTitle(v.id, "t_look3000");
+    // 12/9 능력은 능력 칭호 칸 기준
+    await getAccounts().setPerkTitle(v.id, "t_look3000");
     forgetTitles(v.id);
     expect(await buy(cos[2].id)).toBe(discountedPrice(cos[2].price, 0.3));
     // 2관왕도 30%
@@ -148,6 +150,8 @@ describe("11/24 회장님 독대 1위 혜택 — 서버 흐름", () => {
     await getAccounts().adjustPoints(v.id, 50_000);
     await buyPlot(getHouseStore(), v.id, "회장님 집", "", "a");
     await getAccounts().setTitle(v.id, "t_house400");
+    // 12/9 능력은 능력 칭호 칸 기준
+    await getAccounts().setPerkTitle(v.id, "t_house400");
     forgetTitles(v.id);
     crown(v.id, ["points"]);
     chairCrown(v.id, "normal");

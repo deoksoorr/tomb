@@ -61,7 +61,7 @@ export default function TowerEntrance({
   // 터치 기기는 Esc 대신 [멈춤]에서 나간다
   const coarse = useMediaQuery("(pointer: coarse)");
   // 11/16 야근 빌딩 갈래 칭호: 층마다 제한 시간 + (판에서는 HuntScene이 같은 값을 더한다)
-  const towerSec = equippedPerk(useMe().me?.equipped).towerSec;
+  const towerSec = equippedPerk(useMe().me).towerSec;
   const eg = view.endgame!;
   const t = eg.tower;
   const lit = t.checkpoints;

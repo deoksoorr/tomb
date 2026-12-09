@@ -120,6 +120,8 @@ export class Player {
   titleSpeed = false;
   private titleLook: readonly string[] | null = null;
   private titleMul = 1;
+  /** 12/9 마지막으로 이동 속도를 정한 능력 칭호 */
+  private titlePerkId: string | null | undefined = undefined;
   /** 12/5 동료 물고기 「출근길 해마」 마을 이동 속도 배율 (titleSpeed 장면 = 마을만, MAX_GROUND_MUL 안 — lib/deep/mates) */
   private mateMove = 1;
   /** 트램펄린에서 내리려는 방향(입력 벡터)과 누른 시각. 씬이 매트에 닿는 순간 hopOff를 부른다 (F14) */
@@ -154,6 +156,7 @@ export class Player {
     this.view = new AvatarView(scene, atlas, x, y, avatarColorSpec(color, last?.dye), name, true, [], isAvatarBody(last?.body) ? last.body : body);
     // 주간 1위 배지·오라도 마지막 착용 증서 값으로 (어느 장면에서 만들어도 같게)
     this.view.setChamp(last?.champ);
+    this.view.setKingKey(name); // 12/9 소각 레이스 1위면 머리 위 왕관 (KingCrownView)
     this.view.setMgr(last?.mgr === 1); // 11/16 매니저 칭호
     // 그 장면 안에 있는 동안 염색·외형 바꾸기·꾸미기를 바꿔도 바로 (예전엔 상점 안에서는 나가야 바뀌었다)
     this.offLook = bridge.on("look:set", (e) => {
@@ -329,9 +332,13 @@ export class Player {
     // 11/16 r18 사용자 "물가를 비스듬히 걸으면 튀어요" → 물가 경계에서 헤엄·걷기가 프레임마다 바뀌지 않게 잠깐 버텨요 (히스테리시스, 마을 강·호수도 같이)
     const wet = this.water ? this.wetGate.step(this.water, this.x, this.y, now) : false;
     if (!wet) this.diving = false;
-    if (this.titleSpeed && this.view.wearing !== this.titleLook) {
+    // 12/9 이동 속도는 능력 칭호 칸 기준 (내 정보 me.perkTitle — 머리 위에 보이는 칭호와 따로. 아직 모르면 보이는 칭호)
+    const perkTitle = bridge.last("me:perkTitle");
+    const perkId = perkTitle ? perkTitle.id : titleOfLook(this.view.wearing);
+    if (this.titleSpeed && (this.view.wearing !== this.titleLook || perkId !== this.titlePerkId)) {
       this.titleLook = this.view.wearing;
-      this.titleMul = titlePerk(titleOfLook(this.titleLook)).speed;
+      this.titlePerkId = perkId;
+      this.titleMul = titlePerk(perkId).speed;
       this.mateMove = mateFxOf(this.titleLook).villageMove;
     }
     // 땅 위 배율: 타는 펫 × 칭호 × 11/15 캠핑장 먹거리 — 실시간 서버 속도 검증(달리기 × 1.5) 안에서 (MAX_GROUND_MUL)

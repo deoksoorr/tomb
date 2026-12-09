@@ -3,7 +3,7 @@ import { campOpen } from "../camp";
 import { pathSince, retainView } from "../retain";
 import { seaOpen } from "../sea";
 import { customAlphabet } from "nanoid";
-import { GRANT_TTL_SEC, isAvatarBody, ownedQuestBodies, signGrant, staffGateBody, type AvatarDye, type Look } from "@tomb/protocol";
+import { GRANT_TTL_SEC, isAvatarBody, ownedQuestBodies, signGrant, staffGateBody, titleOfLook, type AvatarDye, type Look } from "@tomb/protocol";
 import { STAY_TICK_MINUTES } from "../calendar";
 import { CODE_ALPHABET, type EarnSource } from "../economy";
 import { gameDay, gameWeek, gameYesterday, weekOfDay } from "../gameDay";
@@ -64,6 +64,8 @@ export function toMe(accountId: string, a: AccountRecord, day: string, now: numb
     hasCode: a.hasCode,
     inventory: a.inventory,
     equipped: a.equipped,
+    // 12/9 능력 칭호 (아직 나누기 전 계정은 보이는 칭호 그대로 — loadMe가 처음 읽을 때 칸을 채운다)
+    perkTitle: perkTitleOf(a),
     stash: a.stash,
     ...(a.bought?.length ? { bought: a.bought } : {}),
     graves: a.graves,
@@ -111,8 +113,10 @@ export async function loadMe(accounts: AccountStore, accountId: string, now = Da
   ]);
   // 11/22 되팔기 산 기록: 되팔기 전부터 가진 꾸미기는 처음 읽을 때 한 번 채운다 (lib/resellBought — 채운 뒤엔 읽기만)
   if (!a.boughtFilled) a.bought = await import("../resellBought").then((m) => m.ensureBoughtFill(accounts, accountId, a, now)).catch(() => a.bought);
-  // 11/16 단 칭호를 기억해 둔다 (칭호 능력 — 계정을 읽지 않는 낚시·채집·사냥 흐름이 Redis를 다시 묻지 않게, lib/wornTitle)
-  rememberWornTitle(accountId, lookOf(a), now);
+  // 12/9 능력 칭호 게으른 이관: 칸이 없는 옛 계정은 지금 낀 칭호를 능력 칸에도 넣는다 (한 번만 — 실패하면 다음에 다시)
+  if (a.perkTitle === undefined) await accounts.setPerkTitle(accountId, titleOfLook(lookOf(a))).catch(() => undefined);
+  // 11/16 능력 칭호를 기억해 둔다 (칭호 능력 — 계정을 읽지 않는 낚시·채집·사냥 흐름이 Redis를 다시 묻지 않게, lib/wornTitle)
+  rememberWornTitle(accountId, perkTitleOf(a), now);
   return {
     ...toMe(accountId, a, day, now, { noRetain: staff }),
     body: shownBody(a.body, staff),
@@ -165,6 +169,9 @@ export const codeHash = (code: string) => createHash("sha256").update(`code:${co
 
 /** 착용 증서에는 지금 입은 것만 (벗어 둔 stash는 넣지 않는다) */
 export const lookOf = (a: Pick<AccountRecord, "equipped">): Look => a.equipped.map((e) => e.itemId);
+/** 12/9 능력 칭호 (칸이 없는 옛 계정 = 보이는 칭호 — 두 칸 모두에 넣은 상태로 시작) */
+export const perkTitleOf = (a: Pick<AccountRecord, "equipped" | "perkTitle">): string | null =>
+  a.perkTitle === undefined ? titleOfLook(lookOf(a)) : a.perkTitle;
 
 /**
  * 착용 증서. 46·25번: appearance(지금 염색·몸 모양)를 주면 같이 싣는다 → 실시간 서버가 다른 사람 화면에도 바꾼다

@@ -31,7 +31,7 @@ import type { DiveHud } from "@/game/deep/dive/types";
 // "sticky" 이벤트는 마지막 값을 기억해서, 늦게 구독한 쪽도 last()로 현재 값을 읽을 수 있다.
 
 /** 11/27 좌대 연장 칸 (game/camp/CampRafts → components/camp/RaftRenew) */
-export type RaftPrompt = { n: number; at: number; min: number; price: number; dayLeftMin: number; renewLeft: number };
+export type RaftPrompt = { n: number; at: number; min: number; price: number; dayLeftMin: number; renewLeft: number; /** 12/9 바닷가 양식장 좌대 연장이면 "farm" */ kind?: "farm" };
 /** 11/27 지금 채널 내 좌대 입장권 (game/camp/CampRafts → components/camp/FoodGauge 남은 시간 게이지). until = 화면 시계로 끝나는 시각 */
 export type RaftTicket = { n: number; until: number };
 
@@ -311,6 +311,14 @@ export type GameEvents = {
   "camp:raft:prompt": RaftPrompt | null;
   /** 캠핑장에 있는 동안 이 채널 내 입장권 (null = 없음·캠핑장 밖) — 남은 시간 게이지 */
   "camp:raft:ticket": RaftTicket | null;
+  // ── 12/9 바닷가 양식장 입장권 (game/sea/farm/SeaFarm ↔ components/camp/RaftBooth·RaftRenew — 좌대와 같은 창, kind "farm") ──
+  /** 관리 오두막 창구에서 E → 양식장 창구 창 */
+  "sea:farm:open": undefined;
+  "sea:farm:grant": { grant: string; status: RaftStatusResponse };
+  "sea:farm:status": RaftStatusResponse;
+  "sea:farm:prompt": RaftPrompt | null;
+  /** 바닷가에 있는 동안 이 채널 내 양식장 입장권 (null = 없음·바닷가 밖) */
+  "sea:farm:ticket": RaftTicket | null;
   /** 채널 이동 창: 지금 같은 채널에 보이는 사람들 닉네임 (peers:ask에 답한다, 나는 빼고). map = 지금 맵 (11/17 그 맵에 보이는 사람만이라서) */
   /** 11/20 staff = names 중 운영자 수 (로비 채널 인원엔 운영자가 없다) */
   "peers:list": { names: string[]; map: MapId; staff?: number };
@@ -480,6 +488,8 @@ export type UiEvents = {
   "staff:selectMark": { mark: { map: string; x: number; y: number } | null };
   /** 11/24 회장님 독대 지난주 1위 혜택 갈래 (sticky, 내 정보 me.chair — 2관왕이면 마을 걷기 +2%, lib/chairPerks chairSpeedAdd). 아니면 null */
   "me:chair": { perk: ChairPerk | null };
+  /** 12/9 내 능력 칭호 (sticky, 내 정보 me.perkTitle — 효과만. 마을 이동 속도는 이 칸 기준 — game/entities/Player). 머리 위에 보이는 칭호는 착용 목록 */
+  "me:perkTitle": { id: string | null };
   /** 12/1 내 요리 버프 (sticky — 요리 API 응답이 알린다, lib/cooking/client). 기능 버프 「이동 속도 +10%」는 Player가 마을·캠핑장 걸음에 얹는다 */
   "me:cookBuffs": { buffs: ActiveBuff[] };
   /** 12/7 광장 기부 동상 판 (lib/statue/client → game/world/StatuePlaza) */
@@ -782,6 +792,7 @@ const STICKY = new Set<keyof AllEvents>([
   "me:staff",
   "staff:selectMark",
   "me:chair",
+  "me:perkTitle",
   "me:cookBuffs",
   "statue:board",
   "me:bless",
@@ -810,6 +821,7 @@ const STICKY = new Set<keyof AllEvents>([
   "tutorial:on",
   "camp:snowball",
   "camp:raft:ticket",
+  "sea:farm:ticket",
   "camp:snowBreak",
   "snow:can",
   "snow:cool",

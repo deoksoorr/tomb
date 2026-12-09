@@ -696,6 +696,8 @@ describe("결재권자 판 포인트", () => {
 describe("12/8 소각 칭호 「공격력 +%」: 심해 네 곳 판 시작 titleAtk · 최대 피해 검사 · 몬스터 세기", () => {
   const wear = async (id: string, title: "t_burn1m" | null) => {
     await getAccounts().setTitle(id, title);
+    // 12/9 능력은 능력 칭호 칸 기준
+    await getAccounts().setPerkTitle(id, title);
     forgetTitles(id);
   };
   it("판 시작 응답 titleAtk · 티켓 dm(최대 피해 검사)도 같은 배율 · 내 세기(공격 비)에 칭호 공격력 포함", async () => {

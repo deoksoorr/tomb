@@ -44,8 +44,8 @@ const EMPTY: Record<RankBoard, string> = {
   tower: "아직 야근 빌딩을 오른 사람이 없어요. 사냥 레벨 50부터 들어갈 수 있어요.",
   stay: "아직 마을에 머문 기록이 없어요.",
 };
-/** 최대어 랭킹 물고기 고르기 (크기가 있는 물고기만) */
-const FISH_OPTIONS = speciesOf("fish").filter((sp) => sp.size);
+/** 최대어 랭킹 물고기 고르기 (크기가 있는 물고기만 — 12/9 달물결 양식장 물고기는 자동 낚시로만 잡혀 순위에 안 올라서 뺀다) */
+const FISH_OPTIONS = speciesOf("fish").filter((sp) => sp.size && !sp.where.includes("farm"));
 const STAFF_RANK_NOTE = "운영자는 순위에 들지 않아요.";
 const EMPTY_HOUSE_WEEK = "이번 주에 꾸민 집이 아직 없어요.";
 

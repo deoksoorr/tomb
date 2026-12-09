@@ -13,12 +13,12 @@ import * as permanent from "./shop/permanent/route";
 import * as session from "./session/route";
 
 // 11/29 한정 물건 새는 길 막기 (붕어빵 수레 한정 코디를 잡화점 하루권으로 살 수 있던 사건).
-// 카탈로그의 모든 한정 표시(staff·champ·chair·quest·urgent·ghost·event·invite·stargaze·raft·alley·select·seasonSet·petShop)와
+// 카탈로그의 모든 한정 표시(staff·champ·chair·quest·urgent·ghost·event·invite·stargaze·raft·farm(12/9)·alley·select·seasonSet·petShop)와
 // 상점에서 내린 종류(펫·폭죽·확성기·해금·상자)는 잡화점 하루권(/api/shop/buy)·영구(/api/shop/permanent) 어디로도 살 수 없어야 한다.
 // 새 표시를 ItemDef에 붙이면 아래 KNOWN_KEYS에 분류해야 이 테스트가 통과한다 (분류를 빠뜨려 또 새는 일이 없게).
 
 /** 사는 길을 막아야 하는 한정 표시 */
-const RESTRICTED_KEYS = ["staff", "champ", "chair", "quest", "urgent", "ghost", "event", "invite", "stargaze", "raft", "alley", "select", "seasonSet", "petShop", "story", "deepRace"] as const;
+const RESTRICTED_KEYS = ["staff", "champ", "chair", "quest", "urgent", "ghost", "event", "invite", "stargaze", "raft", "farm", "alley", "select", "seasonSet", "petShop", "story", "deepRace"] as const;
 /** 한정과 상관없는 표시 (모양·값·설명) */
 const PLAIN_KEYS = ["id", "kind", "name", "desc", "price", "slot", "durationMs", "power", "dye", "grade", "unlock", "body", "noDye", "alleySet", "selectSet"] as const;
 const KNOWN_KEYS = new Set<string>([...RESTRICTED_KEYS, ...PLAIN_KEYS]);

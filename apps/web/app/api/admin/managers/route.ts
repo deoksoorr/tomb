@@ -53,6 +53,8 @@ export const POST = handler(async (req) => {
   } else {
     await dismissManager(accountId);
     if (titleOfLook(lookOf(a)) === MANAGER_TITLE_ID) await accounts.setTitle(accountId, null);
+    // 12/9 능력 칭호 칸에 낀 매니저 칭호도 뺀다 (칸이 없는 옛 계정은 위에서 뺀 보이는 칭호를 따른다)
+    if ((await accounts.perkTitle(accountId, now)).raw === MANAGER_TITLE_ID) await accounts.setPerkTitle(accountId, null);
   }
   forgetTitles(accountId);
   runAfter(() => notifyMe([accountId]));

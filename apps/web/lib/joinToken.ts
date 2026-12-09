@@ -2,7 +2,7 @@ import { LEGACY_JOIN_TOKEN_MAX_LEN, LOBBY_CACHE_SEC, pickChannel, signJoinToken,
 import { cookFxClaim } from "./cooking/fx";
 import { z } from "zod";
 import { env } from "./env";
-import { raftClaims } from "./raft/service";
+import { farmClaims, raftClaims } from "./raft/service";
 import { HttpError } from "./http";
 import type { JoinResponse } from "./types";
 
@@ -72,7 +72,8 @@ async function resolveChannel(requested: number | "auto", staff = false): Promis
 /** mgr = 11/16 매니저 (lib/managers — 라우트가 확인한 뒤에만) */
 /** nb = 11/22 새싹 남은 분 (lib/sprout — 라우트가 계정 기록으로 정한 것만) */
 /** rafts·raft = 11/27 좌대 입장권 막기 켬·이 채널 입장권 (issueJoin이 채널을 정한 뒤 lib/raft raftClaims로 넣는다) */
-type Claims = { visitorId: string; name: string; color: string; body: string; look: string[]; dye?: AvatarDye; staff?: true; dex?: number; champ?: number; camp?: true; sea?: true; mgr?: true; nb?: number; rafts?: true; raft?: { n: number; u: number }; ck?: CookFx[] };
+/** farms·farm = 12/9 양식장 입장권 막기 켬·이 채널 양식장 입장권 (바닷가가 열린 서버만 — lib/raft farmClaims) */
+type Claims = { visitorId: string; name: string; color: string; body: string; look: string[]; dye?: AvatarDye; staff?: true; dex?: number; champ?: number; camp?: true; sea?: true; mgr?: true; nb?: number; rafts?: true; raft?: { n: number; u: number }; farms?: true; farm?: { n: number; u: number }; ck?: CookFx[] };
 
 /**
  * 입장 토큰 발급. 전체 만석이면 대기열 주소를 준다: 클라이언트가 QUEUE_POLL_MS마다 GET하다가
@@ -89,8 +90,9 @@ export async function issueJoin(requested: number | "auto", claimsIn: Claims): P
 
   // 11/27 좌대 입장권: 막기 켬 + 이 채널 입장권 (캠핑장이 열린 서버만 — GET 하나)
   // 12/1 걸린 요리 꾸미기 버프 (요리 저장소 명령 1개 — 실패하면 빼고 들어간다)
-  const [rc, ck] = await Promise.all([claims.camp ? raftClaims(claims.visitorId, channel) : Promise.resolve({}), cookFxClaim(claims.visitorId)]);
-  claims = { ...claims, ...rc, ...ck };
+  // 12/9 양식장 입장권도 (바닷가가 열린 서버만 — GET 하나)
+  const [rc, fc, ck] = await Promise.all([claims.camp ? raftClaims(claims.visitorId, channel) : Promise.resolve({}), claims.sea ? farmClaims(claims.visitorId, channel) : Promise.resolve({}), cookFxClaim(claims.visitorId)]);
+  claims = { ...claims, ...rc, ...fc, ...ck };
   // 토큰은 배정된 채널 하나에만 유효하다 (토큰 하나로 여러 채널 자리를 차지하지 못하게)
   let token = await signJoinToken(env.joinSecret(), { ...claims, channel });
   // 11/22 입은 아이템 색(idye)까지 실어 옛 실시간 서버 한도(900자)를 넘으면 아이템 색만 빼고 다시 만든다 (색은 바로 뒤 착용 증서로 간다)

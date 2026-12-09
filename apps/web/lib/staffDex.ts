@@ -56,7 +56,8 @@ export async function staffDexOf(viewerId: string, target: StaffDexTarget, now =
       crafts: stat.crafts,
       made: stat.made,
       first: stat.first,
-      worn: titleOfLook(a.equipped.filter((e) => e.until > now).map((e) => e.itemId)),
+      // 12/9 성공 확률은 능력 칭호 기준 (칸이 없는 옛 계정 = 보이는 칭호)
+      worn: a.perkTitle !== undefined ? a.perkTitle : titleOfLook(a.equipped.filter((e) => e.until > now).map((e) => e.itemId)),
     },
     story: {
       prologueSeen: a.prologueSeen,

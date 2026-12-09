@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_STORY, STORY_CHS, STORY_PAGES, storyOrder, type StoryBeat, type StoryCh } from "./story";
-import { buildCine, CAPTION_DUR, cineBlack, cineSkip, cineTap, CINE_LAST, CINE_PLAN, segAt, stageShot, TITLE_DUR, typedAt } from "./storyCine";
+import { buildCine, cineBlack, cineSkip, cineTap, CINE_LAST, CINE_PLAN, segAt, stageShot, TITLE_DUR, typedAt } from "./storyCine";
 
 // 12/4 이야기 2·3·4장 장면(영상) 시각표
 describe("이야기 장면 시각표", () => {
@@ -41,14 +41,15 @@ describe("이야기 장면 시각표", () => {
     expect(buildCine(4, ["done"], { rec: EMPTY_STORY }).card?.outro).toHaveLength(2);
   });
 
-  it("「한 시간 뒤…」는 누르지 않아도 저절로 넘어가는 자막 장면", () => {
-    const p = buildCine(2, ["dig"], { rec: EMPTY_STORY });
-    const cap = p.segs.find((s) => s.shot === "caption")!;
-    expect(cap.caption).toBe("한 시간 뒤…");
-    expect(cap.t1 - cap.t0).toBe(CAPTION_DUR);
-    expect(cineBlack(p, cap.t0 + 1)).toBe(1);
-    // 그 뒤는 갯벌
-    expect(segAt(p, cap.t1 + 0.01).shot).toBe("flat");
+  it("12/9 2장 고기 → 끝 장면은 한 연출로 이어진다 (자막·갯벌 없이, 끝 카드로)", () => {
+    const p = buildCine(2, ["fish", "end"], { rec: EMPTY_STORY });
+    expect(p.segs.some((s) => s.shot === "caption" || s.shot === "flat")).toBe(false);
+    expect(p.segs.map((s) => s.shot).filter((x, i, a) => a.indexOf(x) === i)).toEqual(["fish", "neck", "card"]);
+    expect(p.card).not.toBeNull();
+    // 고기 장면 대사가 끝나고 바로 목걸이 장면 (사이에 긴 빈 그림 없음)
+    const lastFish = [...p.segs].reverse().find((s) => s.shot === "fish" && s.page)!;
+    const firstNeck = p.segs.find((s) => s.shot === "neck" && s.page)!;
+    expect(firstNeck.t0 - lastFish.t1).toBeLessThanOrEqual(0.5);
   });
 
   it("누르기: 글자 먼저 채우고 → 다음 쪽, 카드에서 누르면 닫기", () => {

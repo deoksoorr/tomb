@@ -13,9 +13,16 @@ import { buildCine, cineBlack, cineSkip, cineTap, segAt, stageShot, typedN, type
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import styles from "./StoryCine.module.css";
+import { StoryTodoLines } from "./StoryTodoLines";
 
 /** 장면을 열어 달라는 것 (StoryTalk): 처음 볼 때는 장면 하나, 도감 다시 읽기는 여럿 */
-export type CineReq = { ch: StoryCh; beats: StoryBeat[]; live: { rec: StoryRec } | null };
+export type CineReq = {
+  ch: StoryCh;
+  beats: StoryBeat[];
+  live: { rec: StoryRec } | null;
+  /** 12/9 마지막 대사 아래 남기는 「할 일: …」 — 있으면 마지막 쪽에서 멈추고 [닫기]로 닫는다 (저절로 넘어가 사라지지 않게) */
+  todo?: string[];
+};
 
 type Stage = import("@/game/story/cineStage").CineStage;
 type Look = import("@/game/story/cineStage").CineLook;
@@ -58,6 +65,13 @@ function iconUrl(rows: readonly string[], cmap: Record<string, string>): string 
 export default function StoryCine({ req, onDone, onFail }: { req: CineReq; onDone: (done: boolean) => void; onFail: () => void }) {
   const [pc] = useState(() => typeof window !== "undefined" && window.innerWidth >= 700);
   const [plan] = useState<CinePlan>(() => buildCine(req.ch, req.beats, req.live));
+  /** 12/9 할 일을 보여 주며 멈추는 때 (마지막 대사가 다 찍힌 뒤 — 끝 카드가 있으면 없음) */
+  const [holdAt] = useState<number | null>(() => {
+    if (!req.todo?.length || plan.card) return null;
+    const lastTalk = [...plan.segs].reverse().find((x) => x.page);
+    return lastTalk ? lastTalk.t1 - 0.001 : null;
+  });
+  const [holding, setHolding] = useState(false);
   const [segI, setSegI] = useState(0);
   const [n, setN] = useState(0);
   const [chip, setChip] = useState<number | null>(null);
@@ -132,11 +146,13 @@ export default function StoryCine({ req, onDone, onFail }: { req: CineReq; onDon
         let shownSeg = -1;
         let shownN = -1;
         let shownChip: number | null = null;
+        let shownHold = false;
         const loop = (tm: number) => {
           // 끝난 뒤(닫히는 중)·내려간 뒤에는 그리지 않는다
           if (dead || doneRef.current || !blackRef.current) return;
           raf = requestAnimationFrame(loop);
           if (!paused) tRef.current += Math.min(0.1, (tm - last) / 1000);
+          if (holdAt !== null && tRef.current >= holdAt) tRef.current = holdAt;
           last = tm;
           const t = tRef.current;
           const s = segAt(plan, t);
@@ -167,6 +183,11 @@ export default function StoryCine({ req, onDone, onFail }: { req: CineReq; onDon
             shownChip = c;
             setChip(c);
           }
+          const h = holdAt !== null && t >= holdAt;
+          if (h !== shownHold) {
+            shownHold = h;
+            setHolding(h);
+          }
           if (!plan.card && t >= plan.end) finish(true);
         };
         raf = requestAnimationFrame(loop);
@@ -189,11 +210,18 @@ export default function StoryCine({ req, onDone, onFail }: { req: CineReq; onDon
 
   function tap() {
     if (performance.now() - openedAt.current < GHOST_TAP_MS) return;
+    if (holdAt !== null && tRef.current >= holdAt) return finish(true);
     const next = cineTap(plan, tRef.current);
     if (next === null) finish(true);
     else tRef.current = next;
   }
   function skip() {
+    if (holdAt !== null) {
+      // 할 일이 있으면 건너뛰어도 마지막 쪽(할 일)에서 멈춘다 — 거기서 한 번 더 누르면 닫힌다
+      if (tRef.current < holdAt) tRef.current = holdAt;
+      else finish(true);
+      return;
+    }
     if (tRef.current < plan.end) tRef.current = cineSkip(plan);
     else if (plan.card) finish(true);
   }
@@ -276,6 +304,7 @@ export default function StoryCine({ req, onDone, onFail }: { req: CineReq; onDon
                 <span className={styles.caret}>{caret}</span>
               </p>
               {page.reward && n >= len && <span className={styles.reward}>{page.reward}</span>}
+              {holding && req.todo && <StoryTodoLines todo={req.todo} />}
               <div className={styles.foot}>
                 <span className={styles.page}>{plan.talkTotal > 1 && s.pn ? `${s.pn}/${plan.talkTotal}` : ""}</span>
                 <button
@@ -286,7 +315,7 @@ export default function StoryCine({ req, onDone, onFail }: { req: CineReq; onDon
                     tap();
                   }}
                 >
-                  다음 ▸
+                  {holding ? "닫기" : "다음 ▸"}
                 </button>
               </div>
             </div>

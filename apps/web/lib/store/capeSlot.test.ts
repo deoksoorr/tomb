@@ -9,11 +9,12 @@ import { kstDay, loadMe } from "./accounts";
 // 11/22 운영자 결정: 등 뒤에 걸치는 망토 5종 · 어깨 걸친 재킷 · 체크 담요 숄은 「등」(pack) 칸. 옷(back)에는 몸에 입는 옷만 남는다.
 // 슬롯을 쓰는 곳(가방·상점 칸 필터, 염색 칸 순서, 세트 판정, 수집 의뢰 교환소, 착용 옮기기)이 아이템 칸 정의를 그대로 따라오는지 본다.
 
-const PACK_CAPES = ["back_cape", "back_milkcape", "xm_cape", "fr_cloak", "q_back_cape", "back_jacket", "back_shawl", "jw_cape"];
+const PACK_CAPES = ["back_cape", "back_milkcape", "xm_cape", "fr_cloak", "q_back_cape", "back_jacket", "back_shawl", "jw_cape", "fm_netcape"];
 // 11/22 잡화점 「옷」 다섯 벌(wr_*)도 옷 칸
 // 11/27 캠핑장 좌대 전용 좌대 낚시 조끼·물빛 가슴장화도 옷 칸 (황금 월척 망토·월척 뜰채는 등 — protocol raft.ts RAFT_GEAR)
+// 12/9 바닷가 양식장 전용 방수 작업 앞치마·은물결 작업복도 옷 칸 (황금 넙치 그물 망토·전복 망태는 등 — protocol seaFarm.ts FARM_GEAR)
 // 11/28 비밀 수레 「밤의 셀렉트숍」 실버 퍼 코트·화이트 스키 수트도 옷 칸 (금장 하드 캐리어·벨벳 케이프는 등) · 11/29 2차 와인 벨벳 수트·네이비 블레이저도 옷 칸
-const CLOTHES = ["kc_hoodie", "kd_coat", "kn_cable", "kn_fleece", "sc_padding", "staff_robe", "wr_shirt", "wr_puffer", "wr_robe", "wr_apron", "wr_coat", "jw_vest", "jw_waders", "ns_fur", "ns_ski", "ns_vsuit", "ns_blazer", "wo_vest", "wo_cardi", "wo_duffle", "wo_chester", "wo_turtle", "wo_ceo"];
+const CLOTHES = ["kc_hoodie", "kd_coat", "kn_cable", "kn_fleece", "sc_padding", "staff_robe", "wr_shirt", "wr_puffer", "wr_robe", "wr_apron", "wr_coat", "jw_vest", "jw_waders", "fm_apron", "fm_oilskin", "ns_fur", "ns_ski", "ns_vsuit", "ns_blazer", "wo_vest", "wo_cardi", "wo_duffle", "wo_chester", "wo_turtle", "wo_ceo"];
 const DAY = 86_400_000;
 
 describe("11/22 망토·걸친 재킷·숄 = 등(pack) 칸", () => {

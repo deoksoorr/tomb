@@ -6,7 +6,7 @@ import { CALENDAR_TTL_SEC, legacyAttendDays, type AttendClaim, type CalendarMont
 import { earnRule, hasDailyMax, WALLET_MAX, type EarnSource } from "../economy";
 import { questFromEarn, TODO_BONUS_BIT, TODO_CLAIM_FIELD } from "../retain";
 import { STORY1_BEATS, STORY1_BIT, type Story1Beat } from "../story1";
-import { STORY_BEATS, STORY_CHS, STORY_CLAIM_LUA, STORY_FIELDS, STORY_LUA, storyBit, type StoryBeat, type StoryCh, type StoryOp, type StoryReadCh, type StoryRec } from "../story";
+import { STORY_BEATS, STORY_CHS, STORY_CLAIM_LUA, STORY_FIELDS, STORY_LUA, storyBit, storyFreshAcct, type StoryBeat, type StoryCh, type StoryOp, type StoryReadCh, type StoryRec } from "../story";
 import { stayBonusAmounts, STAY_BONUS_EVERY_TICKS } from "../stayBonus";
 import { STAY_TICK_MINUTES, stayFillDays } from "../stayTime";
 import type { ActivityItem, Grave, GraveDecor } from "../types";
@@ -967,6 +967,8 @@ export class RedisAccounts implements AccountStore {
       stash,
       ...(opts.bought ? { bought: (bought ?? []).map(String) } : {}),
       boughtFilled: a.get("boughtFill") === "1",
+      // 12/9 능력 칭호 (같은 계정 해시 — 명령 추가 없음. 칸이 없으면 아직 나누기 전 계정)
+      ...(a.has("ptitle") ? { perkTitle: a.get("ptitle") === "-" ? null : (a.get("ptitle") ?? null) } : {}),
       graves,
       todayEarned: Number(today ?? 0),
       activityUnread: activity.filter((raw) => {
@@ -1459,6 +1461,20 @@ export class RedisAccounts implements AccountStore {
     return itemId && Number(until) > now ? itemId : null;
   }
 
+  async setPerkTitle(id: string, titleId: string | null): Promise<void> {
+    await this.redis.hset(K.acct(id), { ptitle: titleId ?? "-" });
+  }
+
+  async perkTitle(id: string, now: number): Promise<{ id: string | null; raw: string | null | undefined }> {
+    const [p, t] = (await this.redis.pipeline().hget(K.acct(id), "ptitle").hget(K.look(id), "title").exec()) as [unknown, unknown];
+    if (typeof p === "string" && p) {
+      const raw = p === "-" ? null : p;
+      return { id: raw, raw };
+    }
+    const [itemId, until] = typeof t === "string" ? t.split("|") : [];
+    return { id: itemId && Number(until) > now ? itemId : null, raw: undefined };
+  }
+
   async unequip(id: string, slot: CosmeticSlot, now: number): Promise<boolean> {
     const r = await this.redis.eval<string[], number>(UNEQUIP_LUA, [K.look(id), K.stash(id)], [slot, String(now)]);
     return Number(r) === 1;
@@ -1675,12 +1691,12 @@ export class RedisAccounts implements AccountStore {
   }
 
   async storyCampLocked(id: string): Promise<boolean> {
-    const r = (await this.redis.hmget(K.acct(id), "prologueSeen", "tutorialDone", "s2d")) as unknown;
+    const r = (await this.redis.hmget(K.acct(id), "prologueSeen", "tutorialDone", "s2d", "createdAt")) as unknown;
     // HMGET은 배열(또는 옛 클라이언트에선 객체)로 온다
     const o = r && typeof r === "object" && !Array.isArray(r) ? (r as Record<string, unknown>) : null;
-    const [ps, td, s2d] = Array.isArray(r) ? r : o ? [o.prologueSeen, o.tutorialDone, o.s2d] : [null, null, null];
-    // 막 가입해 프롤로그 전인 계정(안내 전)도 새 계정 — 입장 토큰은 프롤로그보다 먼저 받는다
-    return (String(ps) === "1" || String(td) !== "1") && String(s2d) !== "1";
+    const [ps, td, s2d, ca] = Array.isArray(r) ? r : o ? [o.prologueSeen, o.tutorialDone, o.s2d, o.createdAt] : [null, null, null, null];
+    // 막 가입해 프롤로그 전인 계정(안내 전)도 새 계정 — 입장 토큰은 프롤로그보다 먼저 받는다. 12/9 이야기 전에 만든 옛 계정은 튜토리얼을 안 끝냈어도 막지 않는다
+    return storyFreshAcct(String(ps) === "1", String(td) === "1", Number(ca) || 0) && String(s2d) !== "1";
   }
 
   // ── 11/18 리텐션 받기 (명령: 스크립트 1번 — 안에서 HMGET·HSET 몇 개. 11/19 포인트 없음) ──

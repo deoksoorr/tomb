@@ -9,8 +9,9 @@ import { PET_PACK_ART, PET_PACK_FX, petPackIconGrid } from "./petPack";
 import { BREED_ART, BREED_FX, breedIconGrid } from "./petBreeds";
 import { LIGHTS_UP as BUNGEO_LIGHTS_UP } from "./bungeoFx";
 import { SEASON_FX, SEASON_FX_ART, SEASON_GEAR_FX, SEASON_SET_FX, seasonAura, seasonFxIconGrid, type SeasonMotion } from "./seasonSetFx";
-import { raftSetWorn, seasonSetsOfLook } from "@tomb/protocol";
+import { farmSetWorn, raftSetWorn, seasonSetsOfLook } from "@tomb/protocol";
 import { RAFT_FX_ART, RAFT_SET_FX, raftSetAura } from "./raftSetFx";
+import { FARM_FX_ART, FARM_SET_FX, farmSetAura } from "./farmSetFx";
 import { LOUNGE_LABEL_UP, SELECT_FX, SELECT_FX_ART, SELECT_SET_FX, selectAuraItem, selectFxIconGrid, SelectSetSim } from "./selectFx";
 import { SELECT_PET_ART, SELECT_PET_FX, selectPetIconGrid } from "./selectPets";
 import { MATE_FX, MATE_FX_ART, mateGlowColor, mateIconGrid, mateLightAt, MATE_NF } from "./mateFish";
@@ -1165,6 +1166,8 @@ export const FX_ART = {
   ...BREED_ART,
   // 11/27 좌대 영구 한 벌 「금빛 월척」 (raftSetFx.ts)
   ...RAFT_FX_ART,
+  // 12/9 양식장 영구 한 벌 「은빛 물결」 (farmSetFx.ts)
+  ...FARM_FX_ART,
   // 11/28 비밀 수레 「밤의 셀렉트숍」 발자국·세트 연출 (selectFx.ts)
   ...SELECT_FX_ART,
   // 11/29 셀렉트숍 펫 둘 (selectPets.ts — 리본 말티즈 · 금빛 갈기 백마)
@@ -1205,7 +1208,7 @@ type TrailSpec = { kind: "trail"; art: FxArtId; step: number; life: number; moti
 type AuraSpec = {
   kind: "aura";
   /** tier* = 25번 프리미엄 외형 등급 연출 (꾸미기가 아니라 몸에 딸린다) */
-  motion: "orbit" | "snow" | "petals" | "cloud" | "notes" | "zzz" | "fall" | "float" | "steam" | "ring" | "tierFine" | "tierRare" | "tierLegend" | "champ" | "qFireflies" | "qNightfish" | "qCapeDust" | "qLamp" | "qSnowGlobe" | "qSnowPuff" | "qWishGlow" | "uSiren" | "gMist" | "mtMeteor" | "jwGold" | "nsRunway" | "nsPowder" | "nsLounge" | "nsYacht" | "nsChand" | "nsSpray" | ChairMotion | DeepMotion | XmasMotion | SeasonMotion;
+  motion: "orbit" | "snow" | "petals" | "cloud" | "notes" | "zzz" | "fall" | "float" | "steam" | "ring" | "tierFine" | "tierRare" | "tierLegend" | "champ" | "qFireflies" | "qNightfish" | "qCapeDust" | "qLamp" | "qSnowGlobe" | "qSnowPuff" | "qWishGlow" | "uSiren" | "gMist" | "mtMeteor" | "jwGold" | "fmSilver" | "nsRunway" | "nsPowder" | "nsLounge" | "nsYacht" | "nsChand" | "nsSpray" | ChairMotion | DeepMotion | XmasMotion | SeasonMotion;
   art?: FxArtId;
   light?: boolean;
   /** champ = 레이스 1위 오라 테마 (RACE_AURA_THEME · 운영자 STAFF_THEME) */
@@ -1636,6 +1639,8 @@ export class CosmeticFxSim {
     }
     // 11/27 좌대 영구 한 벌 「금빛 월척」 (game/sprites/raftSetFx — 발밑 금빛 윤슬 + 금 잉어)
     if (raftSetWorn(look)) next.push(["@set:raft", RAFT_SET_FX]);
+    // 12/9 양식장 영구 한 벌 「은빛 물결」 (game/sprites/farmSetFx — 발밑 은빛 물마루 + 은 넙치 · 밤엔 부표 등)
+    if (farmSetWorn(look)) next.push(["@set:farm", FARM_SET_FX]);
     const had = new Set(this.specs.map(([id]) => id));
     if (!next.some(([, s]) => s.kind === "pet")) {
       this.petOn = false;
@@ -2270,6 +2275,14 @@ export class CosmeticFxSim {
       case "jwGold":
         // 11/27 좌대 영구 한 벌 「금빛 월척」 (raftSetFx.ts): 그리기 도우미를 넘겨 그 파일이 그린다 (밤 = 해질녘·밤, 미리보기는 늘 밤처럼)
         raftSetAura(f, t, {
+          push: (art, frame, x, y, o) => out.push(cmd(art, frame, x, y, o)),
+          night: !!f.still || isNight(f.now),
+          depth: bodyDepth(f),
+        });
+        break;
+      case "fmSilver":
+        // 12/9 양식장 영구 한 벌 「은빛 물결」 (farmSetFx.ts): 좌대 한 벌과 같은 길 (밤 = 해질녘·밤, 미리보기는 늘 밤처럼)
+        farmSetAura(f, t, {
           push: (art, frame, x, y, o) => out.push(cmd(art, frame, x, y, o)),
           night: !!f.still || isNight(f.now),
           depth: bodyDepth(f),

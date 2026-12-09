@@ -235,7 +235,7 @@ describe("맵별 도감 완성 배지", () => {
     const all = DEX_MAPS.flatMap((m) => [...dexMapIds(m)]);
     expect(all.sort()).toEqual(SPECIES.map((s) => s.id).sort());
     expect(dexMapIds("camp")).toHaveLength(72);
-    expect(dexMapIds("sea")).toHaveLength(70);
+    expect(dexMapIds("sea")).toHaveLength(73); // 12/9 달물결 양식장 물고기 +3
     expect(DEX_MAP_REWARD).toEqual({ village: 200, sea: 150, camp: 150 });
     expect(all.some((id) => id.startsWith("c_"))).toBe(false);
     for (const m of DEX_MAPS) expect(DEX_MAP_REWARD[m]).toBeGreaterThan(0);

@@ -80,6 +80,8 @@ const ymd = (d: string) => (d.length === 8 ? `${d.slice(0, 4)}.${d.slice(4, 6)}.
 /** 11/19 마을 밖에서도 나오는 곳 (같은 종류 채집 지점이 캠핑장·바닷가에 있으면) — 장소 이름이 마을 기준이라 헷갈렸다 */
 function awayOf(sp: Species): string {
   if (sp.cat === "fish") {
+    // 12/9 달물결 양식장 물고기는 양식장 자동 낚시로만 (「달물결 양식장 (자동 낚시)」)
+    if (sp.where.includes("farm")) return " (자동 낚시)";
     // 11/26 이어진 물에서도 (강 물고기 → 캠핑장 옛길 계곡, 호수 물고기 → 윤슬 낚시터, 계곡 물고기 → 달그늘 소). 나룻배는 낚시터와 같은 물이라 한 번만
     const ws = watersOf(sp).filter((w) => !sp.where.includes(w) && !(w === "rowboat" && sp.where.includes("reservoir")));
     const names = ws.filter((w) => !(w === "rowboat" && ws.includes("reservoir"))).map((w) => WATER_LABEL[w]);

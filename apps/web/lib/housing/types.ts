@@ -109,6 +109,11 @@ export type HousePrices = {
   camp: CampLotPrice[];
   upgrade: { to: PlotTierId; price: number } | null;
   yard: { to: CampYard; price: number } | null;
+  /**
+   * 12/9 이사 (지금 연 구역의 내 집 — 없으면 null): value = 지금 집값, fee = 이전비(집값의 50%), readyAt = 다시 이사할 수 있는 때 (0 = 지금).
+   * 새 자리 값은 catalog moveQuote로 센다 (화면·서버 같은 함수)
+   */
+  move?: { value: number; fee: number; readyAt: number } | null;
 };
 
 export type HouseDetailResponse = { house: PublicHouse };

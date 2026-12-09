@@ -6,6 +6,7 @@ import { WALLET_MAX } from "@/lib/economy";
 import { api, errorMessage } from "@/lib/api";
 import type { Me, PresenceTickInfo } from "@/lib/types";
 import { withWornItemDyes } from "@/lib/dye/itemWorn";
+import { mePerkTitle } from "@/lib/titles";
 import { mergeStorySeen, readPendingSeen } from "@/lib/storySeenMerge";
 
 // 내 계정(포인트·가방·착용·내 묘비) 클라이언트 사본. 서버 응답의 me로 통째로 바꾸는 것이 기본이고,
@@ -37,6 +38,9 @@ class MeStore {
     if (bridge.last("me:staff")?.on !== !!me.staff) bridge.emit("me:staff", { on: !!me.staff });
     // 11/24 회장님 독대 1위 혜택 갈래도 (2관왕 걷기 +2% — game/entities/Player)
     if ((bridge.last("me:chair")?.perk ?? null) !== (me.chair ?? null)) bridge.emit("me:chair", { perk: me.chair ?? null });
+    // 12/9 능력 칭호 (마을 이동 속도 — game/entities/Player. 머리 위 칭호와 따로)
+    const perkTitle = mePerkTitle(me);
+    if (bridge.last("me:perkTitle")?.id !== perkTitle) bridge.emit("me:perkTitle", { id: perkTitle });
   }
 
   /** 새로 시작·로그아웃: 이전 계정 정보를 버린다 */
@@ -44,6 +48,7 @@ class MeStore {
     this.update(INITIAL);
     if (bridge.last("me:staff")?.on) bridge.emit("me:staff", { on: false });
     if (bridge.last("me:chair")?.perk) bridge.emit("me:chair", { perk: null });
+    if (bridge.last("me:perkTitle")?.id) bridge.emit("me:perkTitle", { id: null });
   }
 
   async refresh(): Promise<Me | null> {

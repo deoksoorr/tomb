@@ -202,6 +202,10 @@ export const TITLE_PERK_GROUP: Readonly<Record<TitleId, PerkGroup>> = {
   t_raftReg: "fish",
   t_raftNight: "fish",
   t_raftLegend: "none",
+  // 12/9 바닷가 양식장 입장권: 좌대와 같다 (단골·밤지기는 낚시 갈래, 양식장의 전설은 보여 주기용)
+  t_farmReg: "fish",
+  t_farmNight: "fish",
+  t_farmLegend: "none",
   // 11/28 비밀 수레 「밤의 셀렉트숍」 두 벌 (신화 등급 — 운영자 「칭호 효과도 제일 좋게」): 런웨이 모델 = 상점·염색 할인, 파우더 데이 = 머무르기 보상
   //  머리 위 모양은 TITLE_STYLE
   t_ssRunway: "look",
@@ -462,6 +466,10 @@ export type TitleMetric =
   | "rafts"
   | "raftMin"
   | "raftSet"
+  // 12/9 양식장 입장권 산 수(연장 포함) · 산 양식장 시간 합(분) · 양식장 전용 코디 넷을 영구로 함께 입음(1/0)
+  | "farms"
+  | "farmMin"
+  | "farmSet"
   // 11/28 셀렉트숍 두 벌 (1/0 — 지금 입은 것으로 재고, 한 번 얻은 칭호는 남는다)
   | "ssRunway"
   | "ssPowder"
@@ -643,6 +651,10 @@ const STEP_ROWS: readonly StepRow[] = [
     ["t_raftNight", "밤낚시 장인", "gold", "좌대 입장권으로 모두 합쳐 50시간을 쓰면", "raftMin", 3000, "fish"],
     // 12/5 영구 코디 넷(각 1/200,000)은 약 7년이라 사실상 못 얻었다 → 좌대 입장권 300시간(하루 2시간이면 약 5개월)으로도 (영구 코디 넷은 그대로 — TitleDef.alt)
     ["t_raftLegend", "좌대의 전설", "legend", "좌대 입장권으로 모두 합쳐 300시간을 쓰거나, 좌대 영구 코디 네 가지를 함께 입으면", "raftMin", 18000, "fish"],
+    // 12/9 바닷가 양식장 입장권 (lib/raft kind farm — 사기·연장 Lua가 titles:stats farms·farmMin에 같이 센다). 좌대 칭호와 같은 단계·조건
+    ["t_farmReg", "양식장 단골", "silver", "양식장 입장권을 20번 사면 (연장 포함)", "farms", 20, "fish"],
+    ["t_farmNight", "가두리 밤지기", "gold", "양식장 입장권으로 모두 합쳐 50시간을 쓰면", "farmMin", 3000, "fish"],
+    ["t_farmLegend", "양식장의 전설", "legend", "양식장 입장권으로 모두 합쳐 300시간을 쓰거나, 양식장 영구 코디 네 가지를 함께 입으면", "farmMin", 18000, "fish"],
     // 11/28 비밀 수레 「밤의 셀렉트숍」 (protocol SELECT_SETS): 한 벌 다섯 점을 함께 입으면. 운영자 11/28 「칭호 효과도 제일 좋게, 메리트 있게」 →
     //  신화 등급 능력 (이동 속도 1.06 — 기존 신화와 같은 상한 안 · 갈래 능력은 신화 값). 서버에 한 사람(holder)이 아니라 산 사람 누구나 —
     //  holder·transient 표시가 없어 한 번 얻으면 남는다. 머리 위 모양은 TITLE_STYLE (레드카펫 마키 · 눈 덮인 얼음판)
@@ -780,7 +792,7 @@ function def(id: TitleId): TitleDef {
     return { id, name: HOUSE_TITLES.find((t) => t.min === min)?.name ?? id, group: "house", grade, how: `내 집이나 포구 오두막 꾸밈 점수가 ${min}점 이상이면`, metric: "house", need: min };
   }
   const r = STEP_OF.get(id);
-  if (r) return { id, name: r[1], group: r[6], grade: r[2], how: r[3], metric: r[4], need: r[5], ...(id === "t_raftLegend" ? { alt: { metric: "raftSet" as const, need: 1 } } : {}) };
+  if (r) return { id, name: r[1], group: r[6], grade: r[2], how: r[3], metric: r[4], need: r[5], ...(id === "t_raftLegend" ? { alt: { metric: "raftSet" as const, need: 1 } } : id === "t_farmLegend" ? { alt: { metric: "farmSet" as const, need: 1 } } : {}) };
   const my = MYTHIC_OF.get(id);
   if (my) return { id, name: my[1], group: "hunt", grade: "mythic", how: my[2], holder: true, ...(my[3] ? { transient: true as const } : {}) };
   // 12/5 운영자 전용 (등급 신화 · 판 모양은 주간 1위 월계수 — group champ, 칭호 창에서는 운영자에게만 따로)
@@ -867,8 +879,12 @@ export function titlePerk(id: string | null | undefined): TitlePerk {
   return TITLE_PERK_GROUP[t.id] === "cook" ? { ...base, group: "cook", cook: cookPerkOf(t.id) } : base;
 }
 
-/** 11/16 내 정보(me.equipped)에서 단 칭호의 능력 (화면 표시용 — 서버는 lib/titlesServer wornPerk로 같은 값을 쓴다) */
-export const equippedPerk = (equipped: readonly { itemId: string }[] | null | undefined): TitlePerk => titlePerk(titleOfLook(equipped?.map((e) => e.itemId)));
+/** 12/9 내 정보의 능력 칭호 (효과만 — me.perkTitle. 예전 서버 응답에 없으면 보이는 칭호 = 착용 목록의 칭호) */
+export const mePerkTitle = (me: { equipped?: readonly { itemId: string }[]; perkTitle?: string | null } | null | undefined): string | null =>
+  me?.perkTitle !== undefined ? me.perkTitle : titleOfLook(me?.equipped?.map((e) => e.itemId));
+
+/** 11/16 내 정보에서 능력 칭호의 능력 (화면 표시용 — 서버는 lib/titlesServer wornPerk로 같은 값을 쓴다). 12/9부터 능력 칭호 칸 기준 */
+export const equippedPerk = (me: Parameters<typeof mePerkTitle>[0]): TitlePerk => titlePerk(mePerkTitle(me));
 
 const pct = (x: number) => Math.round(x * 100);
 
@@ -972,9 +988,9 @@ export function progressText(t: TitleDef, value: number): string {
   if (t.metric === "sgOvertime" || t.metric === "sgApproval" || t.metric === "sgMeeting" || t.metric === "sgTrip" || t.metric.startsWith("ss")) return value > 0 ? "완성" : "아직";
   if (t.metric === "enh") return `+${Math.min(value, t.need)} / +${t.need}`;
   if (t.metric === "refs") return `${v}명 / ${t.need}명`;
-  if (t.metric === "rafts") return `${v}장 / ${t.need}장`;
-  if (t.metric === "raftMin") return `${Math.floor(v / 60)}시간 / ${t.need / 60}시간`;
-  if (t.metric === "raftSet") return value > 0 ? "완성" : "아직";
+  if (t.metric === "rafts" || t.metric === "farms") return `${v}장 / ${t.need}장`;
+  if (t.metric === "raftMin" || t.metric === "farmMin") return `${Math.floor(v / 60)}시간 / ${t.need / 60}시간`;
+  if (t.metric === "raftSet" || t.metric === "farmSet") return value > 0 ? "완성" : "아직";
   if (t.metric === "cookChef" || t.metric === "cookStar") return value > 0 ? "완성" : "아직";
   if (t.metric === "burn") return burnProgressText(value, t.need);
   return `${v.toLocaleString("ko-KR")} / ${t.need.toLocaleString("ko-KR")}`;
@@ -1022,7 +1038,7 @@ export const TITLE_FRAMES: readonly TitleFrame[] = ["hunt", "tower", "fish", "he
 
 /** 야근 빌딩 갈래로 보는 신화 칭호 (서버 최초 층 · 꼭대기 층 주인 · 지난주 최고층) */
 const TOWER_FRAME_IDS: ReadonlySet<string> = new Set(["t_first30", "t_first50", "t_first100", "t_topFloor", "t_weekFloor"]);
-const FISH_FRAME_METRICS: ReadonlySet<string> = new Set(["fishn", "big", "rafts", "raftMin", "raftSet"]);
+const FISH_FRAME_METRICS: ReadonlySet<string> = new Set(["fishn", "big", "rafts", "raftMin", "raftSet", "farms", "farmMin", "farmSet"]);
 /** 채집 종류별 누적 → 그 종류 테 (갯벌은 시안처럼 물결 밧줄 테) */
 const GATHER_KIND_FRAME: Readonly<Partial<Record<TitleMetric, TitleFrame>>> = { gOre: "ore", gBug: "bug", gHerb: "herb", gDig: "dig", gShell: "fish" };
 
@@ -1145,6 +1161,7 @@ const RARE_IDS: ReadonlySet<string> = new Set([
   "t_ore100",
   "t_dig100",
   "t_raftLegend",
+  "t_farmLegend",
   "t_floor200",
   "t_kill500k",
   "t_big250",

@@ -18,6 +18,8 @@ export type RaftStatusResponse = {
   /** 지금 사면 받는 길이·값 (dayLeftMin이 0이면 0) */
   buyMin: number;
   buyPrice: number;
+  /** 12/9 바닷가 양식장 입장권 상태면 "farm" (없으면 캠핑장 좌대) */
+  kind?: "farm";
 };
 export type RaftDealResponse = { me: Me; grant: string; status: RaftStatusResponse; min: number; price: number };
 

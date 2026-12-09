@@ -20,6 +20,11 @@ import {
   SEA_WIDTH,
   SEA_SPOTS,
   SEA_BONFIRE,
+  SEA_FARM_FLOORS,
+  SEA_FARM_HUT,
+  SEA_FARM_PLAT,
+  SEA_FARM_X0,
+  SEA_FARM_Y0,
 } from "@tomb/protocol";
 import { AQUA_OCTO_SPOT } from "../deep/aquaOctoSpot";
 import { inRect, SEA_BUYER, SEA_BUYER_STALL, SEA_SNACK_VEND, SEA_TREES, SEA_VEND, seaGroundKind, type SeaGround } from "./seaLayout";
@@ -90,6 +95,11 @@ export function* seaMinimapSteps(): Generator<void, void> {
       if (inRect(SEA_KAYAK_WALK, wx, wy) || inRect(SEA_KAYAK_DOCK, wx, wy) || inRect(SEA_KAYAK_WALK_HEAD, wx, wy)) c = DECK; // r19 카약 선착장 (선착장 서쪽)
       if (inRect(SEA_BREAKWATER, wx, wy) || inRect(SEA_BREAKWATER_TIP, wx, wy)) c = CONCRETE;
       if (SEA_ROCKS.some((r) => ((wx - r.x) / r.rx) ** 2 + ((wy - r.y) / r.ry) ** 2 <= 1)) c = ROCK;
+      // 12/9 달물결 양식장: 판자(가두리 사이 물칸은 바다 그대로) · 관리 오두막 붉은 지붕
+      const fx = wx - SEA_FARM_X0;
+      const fy = wy - SEA_FARM_Y0;
+      if (SEA_FARM_FLOORS.some((b) => fx >= b.x0 - 3 && fx <= b.x1 + 3 && fy >= b.y0 - 3 && fy <= b.y1 + 3)) c = DECK;
+      if (fx >= SEA_FARM_HUT.x0 && fx <= SEA_FARM_HUT.x1 && fy >= SEA_FARM_PLAT.y0 && fy <= SEA_FARM_HUT.base) c = REALTY_ROOF;
       if (Math.abs(wx - SEA_LIGHTHOUSE.x) <= 8 && wy >= SEA_LIGHTHOUSE.y - 20 && wy <= SEA_LIGHTHOUSE.y) c = LIGHTHOUSE;
       const i = (y * SEA_MINIMAP_W + x) * 4;
       out[i] = (c >> 16) & 255;
@@ -106,7 +116,7 @@ export function toSeaMinimap(x: number, y: number): { x: number; y: number } {
   return { x: x / SEA_MINIMAP_CELL, y: y / SEA_MINIMAP_CELL };
 }
 
-export type SeaLandmark = { id: string; label: string; x: number; y: number; kind: "bus" | "realty" | "kiosk" | "cottages" | "pier" | "lighthouse" | "rocks" | "seat" | "bonfire" | "seaBuyer" | "vending" | "snackVend" | "aquaOcto" };
+export type SeaLandmark = { id: string; label: string; x: number; y: number; kind: "bus" | "realty" | "kiosk" | "cottages" | "pier" | "lighthouse" | "rocks" | "seat" | "bonfire" | "seaBuyer" | "vending" | "snackVend" | "aquaOcto" | "seaFarm" };
 /** 미니맵 주요 장소 (UI가 작은 표시를 그려요) */
 export const SEA_LANDMARKS: readonly SeaLandmark[] = [
   { id: "bus", label: "버스 정류장", x: SEA_BUS_STOP.x, y: SEA_BUS_STOP.y, kind: "bus" },
@@ -128,6 +138,8 @@ export const SEA_LANDMARKS: readonly SeaLandmark[] = [
   // 11/25 지도 이름표용: 음료 자판기(매점 오른쪽)·과자 자판기(선착장 길목) — 자리는 seaLayout 그대로
   { id: "vending", label: "자판기", x: SEA_VEND.x, y: SEA_VEND.y - 10, kind: "vending" },
   { id: "snackVend", label: "과자 자판기", x: SEA_SNACK_VEND.x, y: SEA_SNACK_VEND.y - 10, kind: "snackVend" },
+  // 12/9 달물결 양식장 (등대 동쪽 앞바다 — 가두리 가운데)
+  { id: "seaFarm", label: "달물결 양식장", x: SEA_FARM_X0 + 150, y: SEA_FARM_Y0 + 92, kind: "seaFarm" },
 ];
 /** 주요 장소 표시 색 */
 export const SEA_LANDMARK_COLOR: Record<SeaLandmark["kind"], string> = {
@@ -144,4 +156,5 @@ export const SEA_LANDMARK_COLOR: Record<SeaLandmark["kind"], string> = {
   aquaOcto: "#b48cff",
   vending: "#e05a5a",
   snackVend: "#f0c040",
+  seaFarm: "#5ab4d8",
 };

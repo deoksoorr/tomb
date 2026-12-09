@@ -3,10 +3,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { resellBlock, resellBuyNote, resellPrice } from "@/lib/resell";
 import { ItemDyeLine } from "../dye/itemDyeInfo";
-import { champBoards, DIR, isNameSlot, isPermanentUntil, isShopListed, ITEMS, permanentPrice, SHOP_KINDS, titleOfLook, type ItemDef, type ItemKind } from "@tomb/protocol";
+import { champBoards, DIR, isNameSlot, isPermanentUntil, isShopListed, ITEMS, permanentPrice, SHOP_KINDS, type ItemDef, type ItemKind } from "@tomb/protocol";
 import { CHAMP_SHOP_NOTE, champShopDiscount, pickDiscount } from "@/lib/champPerks";
 import { chairShopDiscount, chairShopNote, perkShopDiscount } from "@/lib/chairPerks";
-import { discountedPrice, titlePerk } from "@/lib/titles";
+import { discountedPrice, equippedPerk } from "@/lib/titles";
 import { useFoodBuyDown } from "../cook/useFoodBuyDown";
 import { api, errorMessage } from "@/lib/api";
 import { dyeApi } from "@/lib/dye/client";
@@ -82,7 +82,7 @@ export default function ShopDialog({ onClose, avatar }: Props) {
   const { color, body } = resolveAvatar(avatar, me, savedColor);
   const staffView = me?.staff === true;
   /** 단 칭호의 상점·염색 할인 (11/16 패션 갈래 칭호만 — lib/titles. 서버가 같은 규칙으로 깎는다) */
-  const titleOff = me ? titlePerk(titleOfLook(me.equipped.map((e) => e.itemId))).discount : 0;
+  const titleOff = me ? equippedPerk(me).discount : 0;
   /** 11/17 포인트왕(지난주 1위) 20% (염색권은 빼고). 칭호 할인과 겹치면 큰 것 하나만 — 서버도 같은 함수 (lib/champPerks) */
   const champ = champBoards(me?.champ);
   // 11/24 회장님 독대 노멀 1위·2관왕 30%도 같은 범위 — 셋 중 큰 할인 하나 (서버 app/api/shop/buy와 같은 계산)

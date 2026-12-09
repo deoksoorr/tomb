@@ -43,6 +43,8 @@ const SNOW_STACK_KEY = "snowStack";
 const HOMES_KEY = "homesV";
 /** 11/27 좌대 입장권 주인 표 (rafts.ts RaftBoard 스냅샷) */
 const RAFT_KEY = "rafts";
+/** 12/9 바닷가 양식장 입장권 주인 표 (좌대와 같은 RaftBoard 스냅샷, 따로 된 키) */
+const FARM_KEY = "farms";
 /**
  * 12/3 눈싸움 배틀존: 웹에 아직 다 보내지 못한 경기 결과 ("arena:<판 번호>" → { b, fin }).
  * 시작하면 무효 결과(fin=false)를 적어 두고, 끝나면 진짜 결과(fin=true)로 바꾸고, 웹이 받으면 지운다.
@@ -126,6 +128,7 @@ export class ChannelDO extends DurableObject<Env> {
     if (this.room === null) this.core.restoreSnowStacks(ctx.storage.kv.get(SNOW_STACK_KEY));
     if (this.room === null) this.core.restoreHomes(ctx.storage.kv.get(HOMES_KEY));
     if (this.room === null) this.core.restoreRafts(ctx.storage.kv.get(RAFT_KEY));
+    if (this.room === null) this.core.restoreFarms(ctx.storage.kv.get(FARM_KEY));
     if (this.room === null) this.flushArenaLeftovers();
     if (revived > 0) {
       console.log(`channel ${this.channel}: restored ${revived} peer(s) from live snapshot`);
@@ -289,6 +292,15 @@ export class ChannelDO extends DurableObject<Env> {
             ctx.storage.kv.put(RAFT_KEY, snap);
           } catch (e) {
             console.error("raft save failed", e);
+          }
+          this.scheduleAlarm();
+        },
+        farmsChanged: (snap) => {
+          if (room) return;
+          try {
+            ctx.storage.kv.put(FARM_KEY, snap);
+          } catch (e) {
+            console.error("farm save failed", e);
           }
           this.scheduleAlarm();
         },
@@ -557,6 +569,7 @@ export class ChannelDO extends DurableObject<Env> {
     this.core.expire(now);
     this.core.goblinCheck(now); // 22번: 고블린 등장·사라짐
     this.core.raftCheck(now); // 11/27 좌대 입장권이 끝났으면 내려보낸다
+    this.core.farmCheck(now); // 12/9 양식장 입장권도
     if (this.reapDueAt !== null && now >= this.reapDueAt) {
       this.reapDueAt = null;
       this.core.reap(now);
@@ -578,6 +591,9 @@ export class ChannelDO extends DurableObject<Env> {
     // 11/27 좌대 입장권: 가장 이른 끝 + 여유에 깨워 내려보낸다
     const raft = this.core.raftDue();
     if (raft !== null) at = at === null ? raft : Math.min(at, raft);
+    // 12/9 양식장 입장권도 (둘 중 이른 쪽)
+    const farm = this.core.farmDue();
+    if (farm !== null) at = at === null ? farm : Math.min(at, farm);
     if (at === this.alarmAt) return;
     this.alarmAt = at;
     const op = at === null ? this.ctx.storage.deleteAlarm() : this.ctx.storage.setAlarm(at);

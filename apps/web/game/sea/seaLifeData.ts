@@ -8,7 +8,6 @@ import {
   tideLevel,
   nextTideOpenAt,
   SEA_BONFIRE,
-  DIG_ZONE,
   SEA_BREAKWATER,
   SEA_BREAKWATER_TIP,
   SEA_GULL_PERCHES,
@@ -21,6 +20,7 @@ import {
   type DirId,
 } from "@tomb/protocol";
 import { ambienceAt, type AmbienceOverride } from "@/lib/ambience";
+import { STORY_GRAN_SPOT } from "@/lib/story";
 import { folkGrid, type FolkCtx, type FolkDef, type FolkPlan, type FolkSpot, type FolkWorld } from "../world/life/folkSim";
 import { seaStandable, seaWalkGrid } from "./seaLayout";
 import { tideNow } from "./tideClock";
@@ -131,7 +131,13 @@ const WAIT_EDGE = many(
  * 11/30 발굴 현장 지기 자리 (운영자: 조개 할매가 발굴 현장 팻말 옆에 — 물때를 기다리던 1180,500은 발굴 현장이 됐다).
  * 팻말 왼쪽 마른 모래, 현장(오른쪽)을 본다
  */
-const SITE_KEEPER = [sp(DIG_ZONE.sign.x - 22, DIG_ZONE.sign.y - 2, DIR.right)];
+/**
+ * 12/9 이야기 2장 자리 (lib/story STORY_GRAN_SPOT — 2장 진행 중인 손님 화면에서는 여기 늘 선다, game/sea/seaLife).
+ * 운영자: 팻말 옆 자리(팻말 왼쪽 22px)는 팻말·바위에 가려지고 자동 채집 자리와 붙어 있었다 → 발굴 현장 왼쪽 빈 백사장, 아래(바다 쪽)를 본다.
+ * 평소 「발굴 현장 지기」 자리도 같은 곳 (이야기 손님과 다른 손님이 같은 자리에서 본다)
+ */
+export const STORY_GRAN_PIN: FolkSpot = sp(STORY_GRAN_SPOT.x, STORY_GRAN_SPOT.y, DIR.down);
+const SITE_KEEPER = [STORY_GRAN_PIN];
 /** 산책로 (걷다 서서 두리번) */
 const BOARDWALK = many([
   [140, 330],
@@ -151,14 +157,14 @@ const BEACH_WALK = many([
   [760, 500],
   [904, 500],
   [1330, 470],
-  [1072, 504], // 11/30 발굴 현장 밧줄(1088~1092) 밖으로 (예전 1090,504)
+  [990, 500], // 12/9 팻말(1072,508) 위에 서던 자리 → 바위 왼쪽 빈 모래 (예전 1090,504 → 1072,504)
   [460, 500],
   [1470, 470],
 ]);
 /** 구조요원 망보는 자리 (백사장 끝, 바다를 본다) */
 const WATCH = many(
   [
-    [1066, BEACH_EDGE_Y], // 11/30 발굴 현장 밧줄 밖으로 (예전 1090)
+    [960, BEACH_EDGE_Y], // 12/9 팻말 뒤에 가려 서던 자리 → 선착장과 바위 사이 빈 모래 (예전 1090 → 1066)
     [748, BEACH_EDGE_Y],
   ],
   DIR.down,

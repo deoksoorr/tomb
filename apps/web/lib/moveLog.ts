@@ -10,12 +10,13 @@ import type { MapId, RaftOutWhy, RideGear, RideOffWhy } from "@tomb/protocol";
  * 11/27 tab = 다시 접속·다른 탭 (실시간 서버가 적는다 — 서버 맵을 지킴, 화면이 다른 맵을 보냄)
  * 11/28 fishStart = 자동 낚시 시작, raftBuy·raftRenew = 좌대 입장권 구매·연장 (서버만 적는다)
  * 11/28 rideOn·rideOff = 탈것 탐·내림, raftOut = 좌대에서 내려보내짐 (실시간 서버 "r" 줄 — lib/opsLog recordConnRows)
+ * 12/9 farmBuy·farmRenew·farmOut = 바닷가 양식장 입장권 구매·연장·좌대 발판에서 내려보내짐
  * 관리자 화면 문구는 전부 lib/logText 한 곳 (여기는 코드 목록만 — 화면 묶음이 문구·카탈로그를 끌어오지 않게)
  */
-export const MOVE_KINDS = ["map", "houseIn", "houseNo", "houseOut", "channel", "fishStop", "tab", "fishStart", "raftBuy", "raftRenew", "rideOn", "rideOff", "raftOut"] as const;
+export const MOVE_KINDS = ["map", "houseIn", "houseNo", "houseOut", "channel", "fishStop", "tab", "fishStart", "raftBuy", "raftRenew", "rideOn", "rideOff", "raftOut", "farmBuy", "farmRenew", "farmOut"] as const;
 export type MoveKind = (typeof MOVE_KINDS)[number];
 /** 서버만 적는 종류 (화면 묶음에 섞여 오면 버린다) */
-export const SERVER_ONLY_KINDS: readonly MoveKind[] = ["houseIn", "fishStop", "tab", "fishStart", "raftBuy", "raftRenew", "rideOn", "rideOff", "raftOut"];
+export const SERVER_ONLY_KINDS: readonly MoveKind[] = ["houseIn", "fishStop", "tab", "fishStart", "raftBuy", "raftRenew", "rideOn", "rideOff", "raftOut", "farmBuy", "farmRenew", "farmOut"];
 
 /** 누른 버튼·계기 (문구는 lib/logText VIA_LABEL) */
 export const MOVE_VIAS = [

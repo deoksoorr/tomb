@@ -1,6 +1,7 @@
 "use client";
 
-import { StoryTodoCard } from "./StoryTalk";
+import { StoryStepList, StoryTodoCard, useStorySteps } from "./StoryTalk";
+import { STORY_TITLE } from "@/lib/story";
 import { itemById } from "@tomb/protocol";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { bridge } from "@/game/bridge";
@@ -511,6 +512,7 @@ function todoReadyOf(me: Me, items: TodoItem[]): boolean {
  */
 export function RetainPhoneChip() {
   const { me } = useMe();
+  const story = useStorySteps();
   const r = retainOf(me);
   const first = r?.first ?? null;
   const items = me && r ? todoItems(me) : [];
@@ -523,21 +525,30 @@ export function RetainPhoneChip() {
   const firstAll = !!first && (first.mask & FIRST_ALL) === FIRST_ALL;
   const ready = firstAll || !!path?.canClaim || todoReady;
   const extra = [path?.canClaim ? "오늘 꾸러미 받기" : "", todoReady ? "미션 선물 받기" : ""].filter(Boolean).join(", ");
+  // 12/9 이야기 장을 하는 동안은 칩이 이야기 진행을 보여 주고, 누르면 오늘 미션 칸(맨 위 이야기 카드 — 할 일·어디서)을 연다 (새 떠 있는 칸 없이)
+  const st = story[0] ?? null;
+  const stN = st ? `${st.steps.filter((x) => x.done).length}/${st.steps.length}` : "";
   return (
     <TopLeftItem kind="retain" overlay>
       <button
         type="button"
         className={cx(ui.button, ui.top, styles.firstChip, ready && styles.chipReady)}
         onClick={() => {
-          // 첫 걸음이 있으면 첫 걸음 칸부터, 없으면 미션 칸부터 (꾸러미는 그날 처음 들어올 때 저절로 열린다)
-          hubTab = first ? "first" : items.length ? "todo" : "path";
+          // 첫 걸음이 있으면 첫 걸음 칸부터, 없으면 미션 칸부터 (꾸러미는 그날 처음 들어올 때 저절로 열린다). 12/9 이야기 중이면 미션 칸(이야기 카드)부터
+          hubTab = st && items.length ? "todo" : first ? "first" : items.length ? "todo" : "path";
           setPanel("hub");
         }}
-        aria-label={first ? `첫 걸음 미션 ${firstN}/${FIRST_STEPS.length}${extra ? `, ${extra}` : ""} (꾸러미·${TODO_NAME}도 여기서)` : `${TODO_NAME} ${doneN}/${items.length}${extra ? `, ${extra}` : ""}`}
+        aria-label={
+          st
+            ? `이야기 ${STORY_TITLE[st.ch]} 할 일 ${stN} (첫 걸음·꾸러미·${TODO_NAME}도 여기서)`
+            : first
+              ? `첫 걸음 미션 ${firstN}/${FIRST_STEPS.length}${extra ? `, ${extra}` : ""} (꾸러미·${TODO_NAME}도 여기서)`
+              : `${TODO_NAME} ${doneN}/${items.length}${extra ? `, ${extra}` : ""}`
+        }
       >
-        <PixelIcon name={first ? "check" : "todo"} />
-        {first ? "첫 걸음" : "미션"}
-        <b className={styles.count}>{first ? `${firstN}/${FIRST_STEPS.length}` : `${doneN}/${items.length}`}</b>
+        <PixelIcon name={st ? "book" : first ? "check" : "todo"} />
+        {st ? `${st.ch}장` : first ? "첫 걸음" : "미션"}
+        <b className={styles.count}>{st ? stN : first ? `${firstN}/${FIRST_STEPS.length}` : `${doneN}/${items.length}`}</b>
         {ready && <span className={styles.dot} aria-hidden="true" />}
       </button>
     </TopLeftItem>
@@ -559,6 +570,9 @@ export function FirstSteps() {
     }
   });
   const [pending, setPending] = useState(false);
+  const storyPref = useStoryDockPref();
+  const storyN = useStorySteps().length;
+  const storyOpen = storyPref && storyN > 0;
   const r = retainOf(me);
   const first = r?.first ?? null;
   if (!first) return null;
@@ -567,6 +581,11 @@ export function FirstSteps() {
   const total = FIRST_STEPS.length;
 
   const toggle = () => {
+    // 12/9 이야기 목록이 펼쳐져 있으면 그것을 접고 첫 걸음을 편다 (같은 자리 — 하나만)
+    if (storyOpen) {
+      setStoryDockPref(false);
+      if (open) return;
+    }
     setOpen((v) => {
       try {
         window.localStorage.setItem(OPEN_KEY, v ? "0" : "1");
@@ -576,9 +595,10 @@ export function FirstSteps() {
       return !v;
     });
   };
+  const shown = open && !storyOpen;
   return (
     <div className={styles.firstDock}>
-      {open && (
+      {shown && (
         <section className={cx(ui.panel, styles.first)} aria-label="첫 걸음 미션" id="first-steps-panel">
           <div className={styles.firstHead}>
             <b>첫 걸음 미션</b>
@@ -612,9 +632,9 @@ export function FirstSteps() {
       )}
       <button
         type="button"
-        className={cx(ui.button, styles.dockChip, (all || open) && styles.chipReady)}
+        className={cx(ui.button, styles.dockChip, (all || shown) && styles.chipReady)}
         onClick={toggle}
-        aria-expanded={open}
+        aria-expanded={shown}
         aria-controls="first-steps-panel"
         aria-label={`첫 걸음 미션 (${n}/${total})`}
         title="첫 걸음 미션"
@@ -640,7 +660,110 @@ export function RetainDock({ showFirst }: { showFirst: boolean }) {
   return (
     <div className={styles.dock}>
       <RetainChips dock />
+      <StoryDock />
       {showFirst && <FirstSteps />}
+    </div>
+  );
+}
+
+const STORY_OPEN_KEY = "tomb.storyOpen";
+/** 12/9 데스크톱 이야기 칩 펼침 (처음엔 펼침 · 접기 기억). 첫 걸음 목록과 같은 자리라 하나만 펼친다 — 이야기가 먼저 */
+let storyDockPref: boolean | null = null;
+const storyDockSubs = new Set<() => void>();
+function readStoryDockPref(): boolean {
+  if (storyDockPref === null) {
+    try {
+      storyDockPref = window.localStorage.getItem(STORY_OPEN_KEY) !== "0";
+    } catch {
+      storyDockPref = true;
+    }
+  }
+  return storyDockPref;
+}
+function setStoryDockPref(v: boolean): void {
+  storyDockPref = v;
+  try {
+    window.localStorage.setItem(STORY_OPEN_KEY, v ? "1" : "0");
+  } catch {
+    // 저장이 막혀도 이번 화면에서는 바뀐다
+  }
+  storyDockSubs.forEach((fn) => fn());
+}
+function useStoryDockPref(): boolean {
+  return useSyncExternalStore(
+    (fn) => {
+      storyDockSubs.add(fn);
+      return () => storyDockSubs.delete(fn);
+    },
+    readStoryDockPref,
+    () => false,
+  );
+}
+
+/**
+ * 12/9 데스크톱: 이야기 장을 하는 동안 아래 묶음에 「이야기 n/m」 칩 — 처음엔 펼쳐져 지금 할 일·어디서를 늘 보여 준다 (접기 기억).
+ * 첫 걸음 칩처럼 위로 펼친다. 둘 다 펼치면 겹치므로 이야기가 펼쳐져 있는 동안 첫 걸음 목록은 접힌다
+ */
+function StoryDock() {
+  const list = useStorySteps();
+  const pref = useStoryDockPref();
+  // 낚시·일터 창이 같은 오른쪽 아래에 뜨는 동안은 목록만 잠깐 접는다 (칩은 그대로 — 누르면 다시 펼친다)
+  const [busy, setBusy] = useState(false);
+  useBridgeEvent("forage:use", (u) => setBusy(u.kind === "fish" || u.kind === "work"));
+  useBridgeEvent("forage:left", () => setBusy(false));
+  useBridgeEvent("forage:leave", () => setBusy(false));
+  useBridgeEvent("work:left", () => setBusy(false));
+  useBridgeEvent("work:leave", () => setBusy(false));
+  useBridgeEvent("map:changed", () => setBusy(false));
+  if (!list.length) return null;
+  const head = list[0];
+  const n = head.steps.filter((x) => x.done).length;
+  const open = pref && !busy;
+  const toggle = () => {
+    if (busy) {
+      setBusy(false);
+      if (!pref) setStoryDockPref(true);
+      return;
+    }
+    setStoryDockPref(!pref);
+  };
+  return (
+    <div className={styles.firstDock}>
+      {open && (
+        <section className={cx(ui.panel, styles.first, styles.storyPanel)} aria-label="이야기 할 일" id="story-steps-panel">
+          {list.map(({ ch, steps }, i) => (
+            <div key={ch} className={styles.storyBlock}>
+              <div className={styles.firstHead}>
+                <b>이야기 {STORY_TITLE[ch]}</b>
+                <span className={styles.count}>
+                  {steps.filter((x) => x.done).length}/{steps.length}
+                </span>
+                {i === 0 && (
+                  <button type="button" className={styles.fold} onClick={toggle}>
+                    접기
+                  </button>
+                )}
+              </div>
+              <StoryStepList ch={ch} steps={steps} />
+            </div>
+          ))}
+        </section>
+      )}
+      <button
+        type="button"
+        className={cx(ui.button, styles.dockChip, open && styles.chipReady)}
+        onClick={toggle}
+        aria-expanded={open}
+        aria-controls="story-steps-panel"
+        aria-label={`이야기 ${STORY_TITLE[head.ch]} 할 일 (${n}/${head.steps.length})`}
+        title="이야기 할 일"
+      >
+        <PixelIcon name="book" size={12} />
+        <span className={styles.dockText}>{head.ch}장</span>
+        <b className={styles.count}>
+          {n}/{head.steps.length}
+        </b>
+      </button>
     </div>
   );
 }

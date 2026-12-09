@@ -1,6 +1,7 @@
 import * as Phaser from "phaser";
 import { StarScopes } from "../scopes/StarScopes";
 import { storyTakesTalk } from "@/lib/storyHook";
+import { StoryGuideView } from "../story/StoryGuide";
 import {
   CAMP_SCOPES,
   CAMP_ARRIVE,
@@ -177,6 +178,8 @@ export class CampScene extends Phaser.Scene {
   private homes: CampHousing | null = null;
   /** 11/16 캠핑장 주민 (돌아다니는 캠퍼 유령들 — game/camp/campLife) */
   private life: CampLife | null = null;
+  /** 12/9 이야기 3장 안내 (순이 할머니 「!」·할 일 장소 방향 화살표 — game/story/StoryGuide) */
+  private storyGuide: StoryGuideView | null = null;
   /** 11/17 눈사람 만들기 (겨울·크리스마스 판 — game/camp/CampSnowmen) */
   private snow: CampSnowmen | null = null;
   /** 11/18 눈싸움 (겨울·크리스마스 판 — game/world/SnowFight) */
@@ -392,6 +395,7 @@ export class CampScene extends Phaser.Scene {
       },
     });
     this.life = new CampLife({ scene: this, atlas: h.atlas, sfx: h.sfx, reduced: h.reduced, player: () => this.player, net: () => h.net, override: this.hourOverride });
+    this.storyGuide = new StoryGuideView(this, h.atlas, h.reduced, "camp", (id) => CAMP_NPCS.find((n) => n.id === id)?.name ?? id);
     this.goblin = campGoblin(this, h, () => this.player, () => this.rig.labelScale);
     this.stars = new StarScopes(this, {
       spots: CAMP_SCOPES,
@@ -1517,6 +1521,7 @@ export class CampScene extends Phaser.Scene {
     this.rafts?.update(now, s);
     this.awayRoute?.update(now, view, s, this.locked);
     this.life?.update(dt, view, s);
+    this.storyGuide?.update(now, view, s, pl, (id) => CAMP_NPCS.find((n) => n.id === id) ?? null);
     this.homes?.update(L.darkness, s, view);
     this.syncHammocks();
     // 11/26 X·[허물기]를 누르고 있으면 내 눈사람 길게 눌러 허물기
@@ -1888,6 +1893,8 @@ export class CampScene extends Phaser.Scene {
     this.selectShop = null;
     this.life?.destroy();
     this.life = null;
+    this.storyGuide?.destroy();
+    this.storyGuide = null;
     // 게임째 닫힐 때(DESTROY)는 물리 세계가 충돌 묶음을 먼저 비워 집 충돌 정리가 실패할 수 있다 — 장면 정리는 끝까지 간다
     try {
       this.homes?.destroy();

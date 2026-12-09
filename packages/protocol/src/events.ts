@@ -102,6 +102,8 @@ export type C2S =
   | { t: "cookShare"; grant: string }
   /** 11/27 좌대 입장권 증서 (웹이 사기·연장 때 서명 — grants "raft"). 서버가 검증해 그 채널 좌대 주인 표에 넣는다. 옛 서버는 버린다 */
   | { t: "raft"; grant: string }
+  /** 12/9 양식장 입장권 증서 (grants "farm"). 서버가 검증해 그 채널 양식장 주인 표에 넣는다. 옛 서버는 버린다 */
+  | { t: "farm"; grant: string }
   // ── 11/18 캠핑장 눈사람 만드는 과정 (v73 — 11/17 snowman { x, y } 한 번 보내던 것을 바꿨다). 옛 서버는 모르는 t라 버린다 ──
   /** 들고 있는 눈덩이가 바뀌었다 (집기·크기 바뀜·굴리기 시작/멈춤·버리기). h = null이면 빈손. 바뀔 때만 보낸다 */
   | { t: "snowHold"; h: SnowHold | null }
@@ -280,6 +282,10 @@ export type S2C =
   | { t: "raftOut"; n: number; x: number; y: number; why: RaftOutWhy }
   /** 11/27 그 채널 좌대 주인 표 (캠핑장 사람에게 — 들어올 때·바뀔 때). 이름표·낚싯대 그림용. 옛 클라이언트는 모르는 t라 버린다 */
   | { t: "rafts"; b: RaftBoardEntry[] }
+  /** 12/9 받는 사람에게만: 서버가 양식장 좌대 발판에서 내려보냈다 → (x,y) 판 위로 옮긴다. 옛 클라이언트는 모르는 t라 버린다 */
+  | { t: "farmOut"; n: number; x: number; y: number; why: RaftOutWhy }
+  /** 12/9 그 채널 양식장 주인 표 (바닷가 사람에게 — 들어올 때·바뀔 때). 이름표·낚싯대 그림용 */
+  | { t: "farms"; b: RaftBoardEntry[] }
   /** 11/17 확성기 창 고정 공지가 바뀌었다 (운영자가 쓰거나 지움, 사람이 있는 채널 모두에게). 옛 클라이언트는 모르는 t라 버린다 */
   | MegaPinMsg
   // ── 11/17 캠핑장 눈사람 (옛 클라이언트는 모르는 t라 버린다) ──
@@ -553,6 +559,8 @@ export function parseC2S(text: string): C2S | null {
       return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "bbq", grant: m.grant } : null;
     case "raft":
       return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "raft", grant: m.grant } : null;
+    case "farm":
+      return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "farm", grant: m.grant } : null;
     case "cook":
       return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "cook", grant: m.grant } : null;
     case "cookShare":

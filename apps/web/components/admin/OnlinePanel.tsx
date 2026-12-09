@@ -140,6 +140,8 @@ export default function OnlinePanel({ toast, onAuthLost, version, onFindMember }
             <Bars title="이번 접속 유입별" rows={s!.bySession} total={s!.count} />
             {/* 11/27 좌대 입장권 주인 (새로고침하면 다시 부른다) */}
             <RaftCard key={r.at} />
+            {/* 12/9 바닷가 양식장 입장권 주인 */}
+            <RaftCard key={`farm${r.at}`} farm />
           </div>
 
           {rows.length === 0 ? (

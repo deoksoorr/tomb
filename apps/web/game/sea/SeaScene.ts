@@ -29,6 +29,7 @@ import {
   seaCampfireOfSeat,
   SEA_CAMPFIRE,
   seaWet,
+  onSeaFarmDeck,
   onSeaDeck,
   SEA_DECKS,
   SEA_FLAT_Y0,
@@ -84,6 +85,7 @@ import type { BusArrivalApi } from "../bus/busTypes";
 import { SEA_DEPTH, SeaMap } from "./SeaMap";
 // 12/5 달물결 심해 잠수 정류장 (선착장 끝 데크 동쪽 발판 — game/deep)
 import { DiveStop } from "../deep/DiveStop";
+import { SeaFarm } from "./farm/SeaFarm";
 // 12/5 해변 가운데 수족관 문어 (심해 수족관 가구를 진주로 — game/deep/AquaOcto)
 import { AquaOcto } from "../deep/AquaOcto";
 import { duskWeight, SeaToneTint } from "./seaTone";
@@ -125,6 +127,7 @@ import { qaUrlAllowed } from "@/lib/qaUrl";
 import { isSnowy, parseConceptOverride, type MapConcept } from "@/lib/mapConcept";
 import { startMapConceptSync } from "@/lib/mapConceptClient";
 import { SeaConceptDecor, seaConceptNow, type SeaActor } from "./SeaConceptDecor";
+import { storyCampLockMsg } from "@/lib/storyHook";
 
 /** 11/16 선베드에 누운 사람 depth (누운 자리 y + 이만큼 — 선베드 받침 − 4보다 앞) */
 const LOUNGER_LIE_FRONT = 10;
@@ -177,6 +180,8 @@ export class SeaScene extends Phaser.Scene {
   /** 11/17 토요일 밤 유령선 특가 장터 */
   private ghost: GhostShip | null = null;
   private diveStop: DiveStop | null = null;
+  /** 12/9 달물결 양식장 (등대 동쪽 앞바다 — 가두리 좌대 입장권·사다리·관리 오두막 창구, game/sea/farm) */
+  private farm: SeaFarm | null = null;
   private aquaOcto: AquaOcto | null = null;
   private horn: SeaHornSound | null = null;
   /** 11/16 갯바위 낚시 (마을 낚시를 바닷가로) */
@@ -337,7 +342,8 @@ export class SeaScene extends Phaser.Scene {
     this.player.view.setLook([...h.look]);
     // 물때: 물이 덮은 갯벌이면 헤엄 (선착장·방파제 위는 마른 땅)
     // 11/17 유령선 널빤지·갑판 위는 마른 자리
-    this.player.water = (x, y) => seaWet(x, y, this.tide) && !this.ghost?.walkable(x, y);
+    // 12/9 양식장 판자 위도 마른 자리 (걷는다 — protocol onSeaFarmDeck)
+    this.player.water = (x, y) => seaWet(x, y, this.tide) && !this.ghost?.walkable(x, y) && !onSeaFarmDeck(x, y);
     this.physics.add.collider(this.player.sprite, this.map.colliders);
     // 11/16 r17 사용자 "난간을 스치면 데크 안으로 튀어 들어가요" → 데크 밖(물·갯벌)에 있으면 데크 몸 전체와 부딪혀요 (데크 위면 난간만)
     this.physics.add.collider(this.player.sprite, this.map.deckBlocks, undefined, () => !this.player.inBoat && this.deckSide === false);
@@ -444,6 +450,28 @@ export class SeaScene extends Phaser.Scene {
     });
     // 12/5 달물결 심해 잠수 정류장 (E 달물결 심해 입장 → 행선지 창)
     this.diveStop = new DiveStop(this, SEA_DEPTH.deck, seaConceptNow() === "christmas", h.reduced);
+    this.farm = new SeaFarm({
+      scene: this,
+      reduced: h.reduced,
+      deckDepth: SEA_DEPTH.deck,
+      colliders: this.map.colliders,
+      player: () => this.player,
+      net: () => h.net,
+      seats: () => this.seats,
+      toast: (m) => this.toast(m),
+      dark: () => this.atmos?.levels.darkness ?? 0,
+      warp: (x, y) => {
+        const now = this.time.now;
+        if (this.rest) this.leaveRest(now);
+        if (this.player.sitting) this.player.stand(now, this.seatReq);
+        this.player.warp(x, y, now, null);
+      },
+      splash: (x, y) => {
+        if (!this.cleaned) this.fx.splash(x, y);
+      },
+      setItems: (items) => this.map.setCartItems(items, "farm"),
+      labelScale: () => this.rig.labelScale,
+    });
     this.aquaOcto = new AquaOcto(this, h.atlas, h.reduced);
     this.stars = new StarScopes(this, {
       spots: SEA_SCOPES,
@@ -481,7 +509,7 @@ export class SeaScene extends Phaser.Scene {
       setItems: (items) => this.map.setCartItems(items.map((t): SeaInteractable => ({ id: t.id, kind: "selectshop", x: t.x, y: t.y, r: t.r, label: t.label })), "selectshop"),
       talk: { atlas: h.atlas, player: () => this.player ?? null, labelScale: () => this.rig.labelScale },
     });
-    this.forage = new SeaForage({ scene: this, atlas: h.atlas, reduced: h.reduced, colliders: this.map.colliders, player: () => this.player, net: () => h.net, seats: () => this.seats, remotes: () => this.remotes, toast: (m) => this.toast(m), tide: () => this.tide });
+    this.forage = new SeaForage({ scene: this, atlas: h.atlas, reduced: h.reduced, colliders: this.map.colliders, player: () => this.player, net: () => h.net, seats: () => this.seats, remotes: () => this.remotes, toast: (m) => this.toast(m), tide: () => this.tide, farmBlocked: (id) => this.farm?.spotBlocked(id) ?? null, farmRig: (id) => this.farm?.rigOn(id) ?? false });
     this.work = new WorkZones({ scene: this, map: "sea", atlas: h.atlas, reduced: h.reduced, colliders: this.map.colliders, player: () => this.player, net: () => h.net, seats: () => this.seats, remotes: () => this.remotes, toast: (m) => this.toast(m), tide: () => this.tide, concept: seaConceptNow() });
     this.forage.work = this.work;
     this.life = new SeaLife({ scene: this, atlas: h.atlas, sfx: h.sfx, reduced: h.reduced, player: () => this.player, net: () => h.net, water: () => this.map.waterState, override: this.hourOverride });
@@ -656,7 +684,12 @@ export class SeaScene extends Phaser.Scene {
       ...base,
       getPose: (out) => this.player.netPose(out),
       getFps: () => this.game.loop.actualFps,
-      onWelcome: (m) => this.onWelcome(m),
+      onWelcome: (m) => {
+        this.onWelcome(m);
+        void this.farm?.refresh();
+      },
+      onFarmOut: (n, x, y, why) => this.farm?.onOut(n, x, y, why),
+      onFarms: (b) => this.farm?.setBoard(b),
       onJoin: (p) => this.addRemote(p),
       onLeave: (sid) => {
         this.remotes.get(sid)?.destroy();
@@ -955,6 +988,8 @@ export class SeaScene extends Phaser.Scene {
       bridge.on("friend:goto", ({ sid, name, x, y, map, tp, door }) => {
         // 11/19 마을·캠핑장 친구 모두 버스로 (캠핑장은 마을 정류장을 거쳐 이어 타요 — lib/friendRoute). 몸이 커져 있으면 버스를 못 타요
         // 11/26 door: 집에서 나와 그 집 문 앞으로 (창밖 연출 없는 워프라 몸 크기를 보지 않는다. 이 맵이면 그 터 앞으로)
+        // 12/9 2장(바닷가)을 안 끝낸 새 계정: 캠핑장 친구한테 가기는 여기서 막는다 (마을 정류장까지 버스를 타고 나간 뒤에 막히지 않게)
+        if (map === "camp" && storyCampLockMsg()) return void bridge.emit("friend:notice", { message: "캠핑장은 아직이에요. 여기 바닷가에서 조개 할매 일부터 도와드리고 가요." });
         const route = friendRoute("sea", map ?? "village", door !== undefined ? 1 : myBig());
         if (route.do === "warp" && door !== undefined) bridge.emit("sea:lot", { lot: door });
         else if (route.do === "warp") this.goToFriend(sid, name, x, y, tp);
@@ -1080,6 +1115,8 @@ export class SeaScene extends Phaser.Scene {
     // 11/16 r13 가까운 빈 튜브·제트스키가 있으면 타기 (헤엄치는 중에도 — 잠수보다 먼저)
     if (!moving && (this.rides?.interact() || this.kayaks?.interact() || this.stars?.interact())) return;
     // 11/16 물속이면 E = 잠수·떠오르기 (마을 강·호수와 같은 규칙 — 물이 덮은 갯벌·먼바다 어디서든)
+    // 12/9 양식장 사다리 밑이면 오르기 (잠수보다 먼저)
+    if (this.farm?.interact(now)) return;
     if (pl.state === "swim" || pl.state === "dive") {
       const diving = pl.state === "swim";
       pl.toggleDive(now);
@@ -1413,6 +1450,13 @@ export class SeaScene extends Phaser.Scene {
         pl.faceTo(o.x, o.y - 10, now);
         bridge.emit("portal:open", { kind: "selectshop", at: { map: "sea", x: Math.round(pl.x), y: Math.round(pl.y) } });
         break;
+      case "farm":
+        // 12/9 양식장 관리 오두막 창구 → 양식장 입장권 창 (components/camp/RaftBooth kind farm)
+        if (this.rest) this.leaveRest(now);
+        if (pl.sitting) pl.stand(now, this.seatReq);
+        pl.faceTo(o.x, o.y - 10, now);
+        bridge.emit("sea:farm:open");
+        break;
       case "keeper":
         // 11/16 등대지기: 다음 갯벌 열리는 때 셋
         this.toast(keeperTideText(Date.now()));
@@ -1577,6 +1621,8 @@ export class SeaScene extends Phaser.Scene {
     }
     this.host.hub.read(this.move);
     if (this.host.hub.isBlocked || this.locked) this.move.ax = this.move.ay = 0;
+    // 12/9 양식장 사다리 오르내리기 (입력을 사다리 쪽으로 대신 넣는다)
+    this.farm?.steer(this.move, now, this.locked || this.host.hub.isBlocked);
     const started = pl.update(this.benchInput(now), now, this.seatReq);
     // 11/16 r19 움직이는 배 몸통 · 물에 있는 다른 사람 (이번 프레임 — 놀거리·헤엄이 같이 써요)
     this.shipHullsNow = shipHulls(Date.now(), this.atmos.levels.darkness > 0.3);
@@ -1587,6 +1633,7 @@ export class SeaScene extends Phaser.Scene {
     this.ghost?.update(now, this.atmos.levels.darkness, this.rig.frameView(this.view), this.rig.labelScale);
     this.diveStop?.update(now, dt / 1000, this.atmos.levels.darkness, this.rig.labelScale, this.player);
     this.aquaOcto?.update(now, this.atmos.levels.darkness, this.rig.labelScale);
+    this.farm?.update(now);
     this.deckGuard();
     this.drunkGuard(now);
     this.shipPush(now);
@@ -1741,6 +1788,9 @@ export class SeaScene extends Phaser.Scene {
     // 11/17 유령선 상인·밧줄 사다리 안내
     const ghostHint = !this.locked ? (this.ghost?.hint(this.seatHint.prefix) ?? null) : null;
     if (ghostHint) other = ghostHint;
+    // 12/9 양식장 사다리 (물속 밑: E 올라가기 · 부잔교 위 사다리 앞: 아래로 내려가기)
+    const farmHint = !this.locked ? (this.farm?.hint(this.seatHint.prefix) ?? null) : null;
+    if (farmHint) other = farmHint;
     const bench = pl.state === "sitChair" && pl.seat && SEA_MULTI_SEAT.has(pl.seat.furnitureId);
     const keys = this.seatHint.prefix === "E ";
     const standText = bench ? (keys ? "←→ 옆자리 · ↑↓ 일어나기 · T 벤치 상태" : "좌우로 옆자리 · 위아래로 일어나기") : pl.state === "sitChair" && keys ? "이동하면 일어나요 · T 상태 고르기" : null;
@@ -1790,6 +1840,7 @@ export class SeaScene extends Phaser.Scene {
       this.ships?.addLights(lit, L.darkness);
       this.ghost?.addLights(lit, L.darkness);
       this.diveStop?.addLights(lit);
+      this.farm?.addLights(lit);
       this.aquaOcto?.addLights(lit);
       this.housing?.addLights(lit);
     }
@@ -2093,6 +2144,8 @@ export class SeaScene extends Phaser.Scene {
     this.ghost = null;
     this.diveStop?.destroy();
     this.diveStop = null;
+    this.farm?.destroy();
+    this.farm = null;
     this.aquaOcto?.destroy();
     this.aquaOcto = null;
     this.horn?.destroy();

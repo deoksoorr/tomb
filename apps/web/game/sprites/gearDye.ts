@@ -108,6 +108,14 @@ export const GEAR_DYE_REGIONS: Readonly<Record<string, DyeRegion>> = {
   jw_bell: { colors: [0xff8a7a, 0xe04a3c, 0xb03028, 0x7a1e1a], main: 0xe04a3c },
   jw_waders: { colors: [0x5a9c8a, 0x3a7a6a, 0x285a4e, 0x183c34], main: 0x3a7a6a },
   jw_cape: { colors: [0x3e94aa, 0x246a82, 0x194e64, 0x0f3548], main: 0x246a82 },
+  // 12/9 바닷가 양식장 전용 코디 (farmGear.ts — 그 파일 FM_DYE와 같아야 한다: farmGear.test). 천 4톤만 — 은 물결 띠·흰 띠·부표·고무장갑·전복·밧줄·흰 부표·금 넙치·은 버클·흰 장화는 그대로
+  fm_buoycap: { colors: [0xffa868, 0xf2762e, 0xc8541c, 0x8e3812], main: 0xf2762e },
+  fm_apron: { colors: [0xe26a7c, 0xb03c52, 0x862c3e, 0x5c1c2a], main: 0xb03c52 },
+  fm_creel: { colors: [0x7cc88a, 0x3e9a5a, 0x2a7444, 0x1a4e2e], main: 0x3e9a5a },
+  fm_sowester: { colors: [0x7c96e0, 0x4e6ec0, 0x3a5298, 0x263870], main: 0x4e6ec0 },
+  fm_pearl: { colors: [0xfffdf6, 0xeee6d8, 0xd2c6b4, 0xa89a86], main: 0xeee6d8 },
+  fm_oilskin: { colors: [0x8cb0d4, 0x5f86b2, 0x46688e, 0x2e4868], main: 0x5f86b2 },
+  fm_netcape: { colors: [0x6c9cc8, 0x2e5a8c, 0x22466e, 0x15304e], main: 0x2e5a8c },
   // 11/28 비밀 수레 「밤의 셀렉트숍」 (selectGear.ts — 그 파일 SELECT_DYE와 같아야 한다: selectGear.test). 천 4톤만 —
   //  금 체인·금 징·렌즈·미러·금 지퍼·검정 벨트·바퀴·금 술은 그대로 (골드 체인 목걸이는 펜던트 보석만)
   // 11/28 캣아이는 귀를 가리는 샴페인 실크 스카프가 염색 천 (검정 테·렌즈는 그대로)

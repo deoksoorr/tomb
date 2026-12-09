@@ -208,6 +208,8 @@ describe("자동 채집 정산 (자동 낚시와 같은 30초 · 25%)", () => {
     const a = acct();
     await getAccounts().enter(a, { name: "태양", color: "#e8d9b0", body: "hood" }, T0);
     await getAccounts().setTitle(a, "t_burn1m");
+    // 12/9 능력은 능력 칭호 칸 기준
+    await getAccounts().setPerkTitle(a, "t_burn1m");
     forgetTitles(a);
     where.value = { [a]: at(ORE1, "sea") };
     await startAutoFish(a, ORE1.id, 1, T0);

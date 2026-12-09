@@ -136,7 +136,7 @@ export default function HuntLobby({
   // 장비창 가운데 내 아바타 (게임 속 색·몸 + 지금 입은 꾸미기)
   const { me } = useMe();
   // 11/16 야근 빌딩 갈래 칭호: 층마다 더하는 제한 시간 (초)
-  const towerSec = equippedPerk(me?.equipped).towerSec;
+  const towerSec = equippedPerk(me).towerSec;
   const [savedColor] = useState(() => readItem(LS.color));
   const [openedAt] = useState(() => Date.now());
   const figure = {

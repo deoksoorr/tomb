@@ -16,7 +16,7 @@ import {
   type AutoSession,
 } from "./auto";
 import type { AutoFxNow } from "./autoFx";
-import { workZoneOfSpot } from "@tomb/protocol";
+import { seaFarmOfSpot, workZoneOfSpot } from "@tomb/protocol";
 import { speciesById, STACK_MAX } from "./catalog";
 import { conditionsAt, hash01 } from "./rules";
 import { pickSunkenCosmetic, rollAutoSunken, rollAutoSunkenDays, sunkenFallbackFish, sunkenName } from "./sunken";
@@ -26,6 +26,7 @@ import type { AutoFishStatus, CatchResult, LifeDay, RaftGearCatch, SunkenCatch }
 import { everyOf } from "./auto";
 import { grantRaftRange } from "../raft/gear";
 import { gearForced } from "./gearDev";
+import { rollFarmCatch } from "./farmFish";
 
 // 자동 낚시 정산 (서버). 세션은 저장소의 문자열 하나이고 "이전 값과 같을 때만 바꾸기"(autoSwap)로만 바꾼다
 // → 동시에 정산을 여러 번 눌러도 같은 번호의 물고기는 한 번만 지급된다 (바꾸기에 성공한 쪽만 지급).
@@ -71,7 +72,8 @@ export async function settleAuto(store: ForageStore, acct: string, now: number, 
     const kept: AutoSession = { ...beaten, done: Math.max(cur.done, total) };
     const next = !finish && fx ? withAutoFx(kept, now, cur.g ? fx.pick : fx.bite) : kept;
     if (!(await store.autoSwap(acct, raw, finish ? null : JSON.stringify(next)))) continue;
-    const was = { spot: cur.spot, ch: cur.ch, ...(cur.raft ? { n: cur.raft.n } : {}) };
+    const ticket = cur.raft ?? cur.farm;
+    const was = { spot: cur.spot, ch: cur.ch, ...(ticket ? { n: ticket.n } : {}) };
     // 11/30 자동 채집 (일터 자리): 그 일터 갈래 채집물을 굴린다. 가방이 가득 차면 그 자리에서 끝낸다 (쉬지 않는다 — 화면이 일어나 일터 밖으로)
     if (cur.g) {
       const g = await gatherRange(store, acct, beaten, cur.done + 1, total);
@@ -81,8 +83,9 @@ export async function settleAuto(store: ForageStore, acct: string, now: number, 
       return { session: done ? null : next, items: g.items, missed: g.missed, gear: [], ...(g.full ? { full: true } : {}), ...(done ? { ended, was } : {}) };
     }
     const { items, missed, gear, full } = await grantRange(store, acct, beaten, cur.done + 1, total, now);
-    const raftGear = cur.raft ? await grantRaftRange(acct, beaten, cur.done + 1, total, now) : [];
-    const ended = stop ? ("stop" as const) : cur.tide ? ("tide" as const) : cur.raft ? ("raft" as const) : ("stop" as const);
+    // 12/9 양식장 입장권 세션도 좌대 코디를 같이 굴린다 (캠핑장 좌대 코디를 같이 쓴다 — 확률 그대로)
+    const raftGear = ticket ? await grantRaftRange(acct, beaten, cur.done + 1, total, now) : [];
+    const ended = stop ? ("stop" as const) : cur.tide ? ("tide" as const) : ticket ? ("raft" as const) : ("stop" as const);
     return { session: finish ? null : next, items, missed, gear, ...(full ? { full } : {}), ...(raftGear.length ? { raftGear } : {}), ...(finish ? { ended, was } : {}) };
   }
   throw new Error("[forage] 자동 낚시 정산이 계속 겹쳤어요");
@@ -143,6 +146,7 @@ async function grantRange(store: ForageStore, acct: string, s: AutoSession, from
   let missed = 0;
   // 11/28 개발 전용 확인 (lib/forage/gearDev — 운영은 늘 false): 걸린 한 마리마다 꾸미기로
   const force = gearForced(acct, "sunken");
+  const farm = seaFarmOfSpot(s.spot) !== null;
   autoCatchTimes(s, from, to).forEach((t, i) => {
     const k = from + i;
     if (!autoHit(s.seed, k, autoChanceAt(s, t))) {
@@ -150,7 +154,8 @@ async function grantRange(store: ForageStore, acct: string, s: AutoSession, from
       return;
     }
     const cond = conditionsAt(t);
-    const c = rollAutoCatch(s.seed, k, s.water, t, cond);
+    // 12/9 양식장 좌대 자리는 양식장 물고기 표 (시간·날씨 조건 없음 — lib/forage/farmFish)
+    const c = farm ? rollFarmCatch(s.seed, k, t) : rollAutoCatch(s.seed, k, s.water, t, cond);
     if (!c) return;
     const pick = force ? hash01(`auto|${s.seed}|${k}|gp`) : rollAutoSunken(s.seed, k);
     const alt = pick !== null ? sunkenFallbackFish(s.water, cond, hash01(`auto|${s.seed}|${k}|alt`), speciesById(c.id)!, true) : null;
@@ -229,8 +234,10 @@ export function autoStatus(s: AutoSession, day: LifeDay, now: number): AutoFishS
     water: s.water,
     startedAt: s.start,
     // 11/22 끝이 있는 건 바닷가 물때·11/27 좌대 입장권뿐 (나머지는 null)
-    endsAt: s.tide || s.raft ? s.end : null,
+    endsAt: s.tide || s.raft || s.farm ? s.end : null,
+    // 12/9 양식장 좌대도 화면엔 좌대 세션으로 (번호·간격 — farm = 양식장)
     ...(s.raft ? { raft: s.raft.n, every: everyOf(s) } : {}),
+    ...(s.farm ? { raft: s.farm.n, every: everyOf(s), farm: true as const } : {}),
     nextInMs: now >= s.end ? null : autoNextInMs(s),
     hitInMs: hitIn(s, now),
     today: work ? day.autoG : day.auto,

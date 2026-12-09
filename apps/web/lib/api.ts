@@ -177,7 +177,8 @@ export const api = {
   unequip: (slot: string) => request<WearResponse>("/api/me/unequip", jsonInit("POST", { slot })),
   /** 칭호: 얻은 것·낀 것 / 하나 끼우기(null = 빼기) */
   titles: () => request<TitlesResponse>("/api/me/titles", { cache: "no-store" }),
-  setTitle: (id: string | null) => request<WearResponse>("/api/me/titles", jsonInit("POST", { id })),
+  /** 12/9 slot "perk" = 능력 칭호 · "look" = 보이는 칭호 (없으면 두 칸 모두) */
+  setTitle: (id: string | null, slot?: "perk" | "look") => request<WearResponse>("/api/me/titles", jsonInit("POST", slot ? { id, slot } : { id })),
   /** 칭호 알림 기록 (알림 창을 띄운 것·가방에서 본 것) */
   titleMarks: (marks: { announced?: string[]; seen?: string[] }) => request<{ ok: true }>("/api/me/titles/marks", jsonInit("POST", marks)),
   buy: (itemId: string) => request<BuyResponse>("/api/shop/buy", jsonInit("POST", { itemId })),

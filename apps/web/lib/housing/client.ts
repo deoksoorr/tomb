@@ -41,6 +41,9 @@ export const housingApi = {
    */
   buyCamp: (ch: number, lot: number, name = "", intro = "", kind?: CampHomeKind, design?: CaravanDesign) =>
     request<MyHouseResponse>("/api/housing/me/buy", send("POST", { ch, lot, zone: "camp", name, intro, ...(kind ? { kind } : {}), ...(design ? { design } : {}) })),
+  /** 12/9 이사: 내 집을 같은 종류의 빈 자리로 (ch = 지금 채널, kind = 창을 연 캠핑장 NPC의 종류). paid = 낸 포인트 (이전비 + 차액) */
+  move: (zone: HouseZone, ch: number, lot: number, kind?: CampHomeKind) =>
+    request<MyHouseResponse & { paid: number }>("/api/housing/me/move", send("POST", { zone, ch, lot, ...(kind ? { kind } : {}) })),
   /** 11/26 캠핑장 앞마당 다음 단계 (1→2→3, 방도 커진다 — 펜션·촌캉스 넓히기는 여기에 합쳤다) */
   yardUp: (ch: number) => request<MyHouseResponse>("/api/housing/me/yard", send("POST", { ch, zone: "camp" })),
   setCottageStyle: (style: CottageStyleId) => request<MyHouseResponse>("/api/housing/me/style", send("PUT", { style })),

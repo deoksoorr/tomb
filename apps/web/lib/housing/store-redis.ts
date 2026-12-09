@@ -45,6 +45,8 @@ import {
   type CreateResult,
   type GuestReporter,
   type HouseStore,
+  type MoveInput,
+  type MoveResult,
   type NewHouse,
   type PendingReclaim,
   type ReclaimInput,
@@ -280,6 +282,33 @@ local old = redis.call('HGET', KEYS[1], 'lot')
 if old and redis.call('HGET', KEYS[2], old) == ARGV[1] then redis.call('HDEL', KEYS[2], old) end
 redis.call('HSET', KEYS[2], ARGV[2], ARGV[1])
 redis.call('HSET', KEYS[1], 'lot', ARGV[2])
+return 1
+`;
+
+// 12/9 이사: 집 기록·배치·가방·방명록은 집 id에 붙어 그대로, 자리 칸(ch·lot)과 번지 색인만 옮긴다 (옛 칸 비우기 + 새 칸 넣기 한 번에).
+// 집이 읽은 자리(fromCh·fromLot) 그대로이고, 캠핑장 종류가 같고, 마지막 이사에서 cooldown이 지났고, 새 칸이 비었을 때만
+// KEYS: meta, oldLots, newLots, legacyLots  ARGV: id, fromCh, fromLot, toCh, toLot, now, cooldownMs, paidAdd, kind('' = 안 봄), design('' = 안 씀), legacyOld('1'|'0'), legacyNew('1'|'0')
+// 반환: 1 옮김, -1 집 없음, -2 새 칸에 다른 집, -3 자리가 이미 바뀜, -4 이사한 지 얼마 안 됨, -5 종류가 다름
+const MOVE_HOUSE_LUA = `${MIGRATE_FN}
+if redis.call('EXISTS', KEYS[1]) == 0 then return -1 end
+if ARGV[11] == '1' then migrateLegacy(KEYS[4], KEYS[2]) end
+if ARGV[12] == '1' and KEYS[3] ~= KEYS[2] then migrateLegacy(KEYS[4], KEYS[3]) end
+local v = redis.call('HMGET', KEYS[1], 'ch', 'lot', 'movedAt', 'kind', 'design')
+local ch = tonumber(v[1] or '1') or 1
+if ch < 1 then ch = 1 end
+if ch ~= tonumber(ARGV[2]) or tostring(tonumber(v[2] or '0') or 0) ~= ARGV[3] then return -3 end
+if ARGV[9] ~= '' and v[4] and v[4] ~= ARGV[9] then return -5 end
+local moved = tonumber(v[3] or '0') or 0
+if moved > 0 and tonumber(ARGV[6]) - moved < tonumber(ARGV[7]) then return -4 end
+local cur = redis.call('HGET', KEYS[3], ARGV[5])
+if cur and cur ~= ARGV[1] then return -2 end
+if redis.call('HGET', KEYS[2], ARGV[3]) == ARGV[1] then redis.call('HDEL', KEYS[2], ARGV[3]) end
+if ARGV[11] == '1' and redis.call('HGET', KEYS[4], ARGV[3]) == ARGV[1] then redis.call('HDEL', KEYS[4], ARGV[3]) end
+redis.call('HSET', KEYS[3], ARGV[5], ARGV[1])
+redis.call('HSET', KEYS[1], 'ch', ARGV[4], 'lot', ARGV[5], 'movedAt', ARGV[6])
+local add = tonumber(ARGV[8]) or 0
+if add > 0 and redis.call('HEXISTS', KEYS[1], 'paid') == 1 then redis.call('HINCRBY', KEYS[1], 'paid', add) end
+if ARGV[10] ~= '' and (not v[5] or v[5] == '') then redis.call('HSET', KEYS[1], 'design', ARGV[10]) end
 return 1
 `;
 
@@ -687,7 +716,7 @@ function hmgetMap(got: unknown, fields: readonly string[]): Map<string, string> 
 }
 
 /** 집 요약에 읽는 칸 (brief) */
-const BRIEF_FIELDS = ["owner", "zone", "ch", "lot", "tier", "villa", "kind", "yard", "paid", "design"] as const;
+const BRIEF_FIELDS = ["owner", "zone", "ch", "lot", "tier", "villa", "kind", "yard", "paid", "design", "movedAt"] as const;
 
 function toRecord(id: string, m: Map<string, string>, layout: HouseLayout | null): HouseRecord | null {
   if (!m.has("owner")) return null;
@@ -725,6 +754,7 @@ function toRecord(id: string, m: Map<string, string>, layout: HouseLayout | null
     updatedAt: Number(m.get("updatedAt") ?? 0),
     hidden: m.get("hidden") === "1",
     ...(m.has("paid") ? { paid: Number(m.get("paid")) || 0 } : {}),
+    ...(Number(m.get("movedAt")) > 0 ? { movedAt: Number(m.get("movedAt")) } : {}),
   };
 }
 
@@ -885,6 +915,34 @@ export class RedisHouseStore implements HouseStore {
     return r === 1 ? ("ok" as const) : r === -1 ? ("no_house" as const) : ("taken" as const);
   }
 
+  async move(id: string, m: MoveInput): Promise<MoveResult> {
+    const meta = await metaLoc(this.redis, id);
+    const zone = zoneTag(meta?.zone);
+    // 새 칸이 낡았으면(가리키는 집이 없거나 다른 자리) 먼저 비운다 (분양 create와 같다)
+    await this.clearStaleLot(m.ch, m.lot, zone);
+    const r = Number(
+      await this.redis.eval<string[], number>(
+        MOVE_HOUSE_LUA,
+        [HK.meta(id), lotsKey(m.fromCh, zone), lotsKey(m.ch, zone), HK.legacyLots],
+        [
+          id,
+          String(m.fromCh),
+          String(m.fromLot),
+          String(m.ch),
+          String(m.lot),
+          String(m.now),
+          String(m.cooldownMs),
+          String(Math.max(0, Math.floor(m.paidAdd))),
+          m.kind ?? "",
+          m.design ? caravanDesignKey(m.design) : "",
+          isLegacyCh(m.fromCh, zone),
+          isLegacyCh(m.ch, zone),
+        ],
+      ),
+    );
+    return r === 1 ? "ok" : r === -1 ? "no_house" : r === -2 ? "taken" : r === -4 ? "cooldown" : r === -5 ? "kind" : "changed";
+  }
+
   async remove(id: string) {
     const [eids, meta] = await Promise.all([
       this.guestbook(id, true).then((l) => l.map((g) => g.id)),
@@ -944,6 +1002,7 @@ export class RedisHouseStore implements HouseStore {
         ...(m.has("villa") ? { villa: m.get("villa") === "1" } : {}),
         ...(zone === "camp" ? { camp: campInfoOf(m.get("kind"), m.get("yard"), lot, m.get("design")) } : {}),
         ...(m.has("paid") ? { paid: Number(m.get("paid")) || 0 } : {}),
+        ...(Number(m.get("movedAt")) > 0 ? { movedAt: Number(m.get("movedAt")) } : {}),
       };
     });
   }

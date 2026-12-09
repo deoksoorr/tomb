@@ -8,7 +8,7 @@ import { madeKinds } from "@/lib/cooking/rules";
 import { buffNamesText, descOf } from "@/lib/cooking/copy";
 import { bookEntries, foundCount, knownIngLines, pct, titleProgress } from "@/lib/cooking/view";
 import { useMe } from "@/lib/hooks/useMe";
-import { titleOfLook } from "@tomb/protocol";
+import { mePerkTitle } from "@/lib/titles";
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import s from "../forage/forage.module.css";
@@ -55,7 +55,7 @@ export default function CookDex({ view, initialSel }: { view?: CookDexView; /** 
   }, [view]);
   const state = view ?? cook.state;
   const error = view ? null : cook.error;
-  const worn = view ? view.worn : titleOfLook(me?.equipped?.map((e) => e.itemId));
+  const worn = view ? view.worn : mePerkTitle(me);
   const perk = cookPerkOf(worn);
   const entries = useMemo(() => (state ? bookEntries(state, perk) : []), [state, perk]);
   if (!state) return <p className={error ? ui.error : ui.hint}>{error ?? "레시피 북을 펼치는 중…"}</p>;

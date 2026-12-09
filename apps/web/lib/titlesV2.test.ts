@@ -11,6 +11,7 @@ import {
   earnedTitleIds,
   GROUP_FRAME,
   perkShort,
+  progressText,
   titleDef,
   titleDexMark,
   titleFrame,
@@ -105,7 +106,7 @@ describe("갈래 = 판 테두리 모양 (lib/titles titleFrame)", () => {
   it("사냥 칼날 · 야근 빌딩 스카이라인 · 낚시 밧줄 · 채집 바구니 · 의뢰 우표 · 출석 달력 · 이야기 서류 …", () => {
     expect(["t_lv10", "t_kill20k", "t_tlv100", "t_enh15", "t_firstStar100", "t_pioneer"].map(frameOf)).toEqual(Array(6).fill("hunt"));
     expect(["t_floor10", "t_floor200", "t_first100", "t_topFloor", "t_weekFloor"].map(frameOf)).toEqual(Array(5).fill("tower"));
-    expect(["t_fishn50", "t_big250", "t_raftLegend", "t_gShell3"].map(frameOf)).toEqual(Array(4).fill("fish"));
+    expect(["t_fishn50", "t_big250", "t_raftLegend", "t_gShell3", "t_farmReg", "t_farmNight", "t_farmLegend"].map(frameOf)).toEqual(Array(7).fill("fish"));
     expect(["t_gath100", "t_gath20k"].map(frameOf)).toEqual(["gath", "gath"]);
     expect(["t_gOre1", "t_gBug2", "t_gHerb3", "t_gDig1"].map(frameOf)).toEqual(["ore", "bug", "herb", "dig"]);
     expect(["t_quest50", "t_qking", "t_urgKing"].map(frameOf)).toEqual(["quest", "quest", "quest"]);
@@ -138,7 +139,7 @@ describe("갈래 = 판 테두리 모양 (lib/titles titleFrame)", () => {
 describe("희귀 휘장 (등급과 따로)", () => {
   it("서버에 한 사람 = 다이아(only), 주간 1위·반년 넘는 것·다시 못 얻는 기념 = 날개 별(rare)", () => {
     for (const t of TITLES.filter((x) => x.holder)) expect(titleRare(t), t.id).toBe("only");
-    for (const id of ["t_champ_fish", "t_champ3", "t_chairDuo", "t_arenaW1", "t_tlv90", "t_att365", "t_star100", "t_fish100", "t_raftLegend", "t_pioneer", "t_floor200", "t_kill500k", "t_big250"])
+    for (const id of ["t_champ_fish", "t_champ3", "t_chairDuo", "t_arenaW1", "t_tlv90", "t_att365", "t_star100", "t_fish100", "t_raftLegend", "t_farmLegend", "t_pioneer", "t_floor200", "t_kill500k", "t_big250"])
       expect(titleRare(titleDef(id)), id).toBe("rare");
   });
   it("포인트로 사는 칭호(셀렉트숍·계절 세트·꾸미기·집)와 켜 두기만 해도 쌓이는 칭호(접속·낚시·채집 누적)는 휘장이 없다", () => {
@@ -165,6 +166,25 @@ describe("등급 조정 (올리기만) · 새 칭호", () => {
     expect(at({ raftMin: 18_000 })).toBe(true);
     expect(at({ raftSet: 1 })).toBe(true);
     expect(titleDef("t_raftLegend")).toMatchObject({ grade: "legend", metric: "raftMin", need: 18_000 });
+  });
+
+  it("12/9 양식장 칭호 셋: 좌대와 같은 단계·조건 (단골 20장 은 · 밤지기 50시간 금 · 전설 300시간 또는 영구 넷) · 좌대 기록과 따로 센다", () => {
+    const has = (m: Record<string, number>) => earnedTitleIds({ dexTitleNames: [], champBoards: [], metrics: m });
+    expect(titleDef("t_farmReg")).toMatchObject({ name: "양식장 단골", grade: "silver", metric: "farms", need: 20, group: "fish" });
+    expect(titleDef("t_farmNight")).toMatchObject({ name: "가두리 밤지기", grade: "gold", metric: "farmMin", need: 3000, group: "fish" });
+    expect(titleDef("t_farmLegend")).toMatchObject({ name: "양식장의 전설", grade: "legend", metric: "farmMin", need: 18_000, alt: { metric: "farmSet", need: 1 } });
+    expect(has({ farms: 19 })).not.toContain("t_farmReg");
+    expect(has({ farms: 20 })).toContain("t_farmReg");
+    expect(has({ farmMin: 3000 })).toContain("t_farmNight");
+    expect(has({ farmMin: 17_999 })).not.toContain("t_farmLegend");
+    expect(has({ farmMin: 18_000 })).toContain("t_farmLegend");
+    expect(has({ farmSet: 1 })).toContain("t_farmLegend");
+    // 좌대 기록으로는 양식장 칭호가 안 열린다 (반대도)
+    expect(has({ rafts: 99, raftMin: 99_999, raftSet: 1 }).filter((id) => id.startsWith("t_farm"))).toEqual([]);
+    expect(has({ farms: 99, farmMin: 99_999, farmSet: 1 }).filter((id) => id.startsWith("t_raft"))).toEqual([]);
+    expect(progressText(titleDef("t_farmNight")!, 125)).toBe("2시간 / 50시간");
+    expect(progressText(titleDef("t_farmReg")!, 3)).toBe("3장 / 20장");
+    expect(progressText(titleDef("t_farmLegend")!, 0)).toBe("0시간 / 300시간");
   });
 
   it("쉬운데 높던 꼭대기 위로 한 단계: 빌딩 200층 · 처치 50만 · 2.5m (전설 + 희귀), 꾸미기 12,000 · 집 2,500 · 낚시 2만 · 채집 2만 (전설)", () => {
@@ -242,6 +262,6 @@ describe("등급 조정 (올리기만) · 새 칭호", () => {
 
   it("곤충 도감 절반 칭호 문구: 「절반」 대신 종 수만 (24종)", () => {
     expect(titleDef("t_bug50")?.how).toBe("곤충 도감에 24종을 등록하면");
-    expect(titleDef("t_fish50")?.how).toBe("물고기 도감을 절반(40종) 등록하면");
+    expect(titleDef("t_fish50")?.how).toBe("물고기 도감을 절반(42종) 등록하면"); // 12/9 양식장 3종으로 83종 → 42
   });
 });

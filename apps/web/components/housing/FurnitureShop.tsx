@@ -95,7 +95,7 @@ export default function FurnitureShop({ my, placed, onMy, onClose, onTry }: Prop
   const { me } = useMe();
   // 12/3 전설 요리 「상점 구매가 −10%」도 — 큰 할인 하나만 (서버와 같은 계산)
   const foodOff = useFoodBuyDown();
-  const houseDiscount = Math.max(foodOff, furnitureDiscount(equippedPerk(me?.equipped).houseDiscount, me?.champ, chairShopDiscount(me?.chair, "furniture")));
+  const houseDiscount = Math.max(foodOff, furnitureDiscount(equippedPerk(me).houseDiscount, me?.champ, chairShopDiscount(me?.chair, "furniture")));
   const cost = (f: FurnitureDef) => discountedPrice(f.price, houseDiscount);
 
   const items = FURNITURE.filter((f) => f.category === cat && !f.ghost && !f.petShop && !f.boriOnly && !f.officeShop && !f.campOnly && !f.pearl); // 12/5 진주 수족관(수족관 문어)도 · 11/17 유령선 한정은 가구점에 없어요 · 11/19 멍냥 분양소 품종 펫 가구도 · 11/20 분양사 보리만 파는 강아지·고양이 가구도 · 총무팀 문대리 사무실 가구도 · 11/27 캠핑장 전용(그 종류 NPC)도

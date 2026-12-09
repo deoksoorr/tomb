@@ -8,7 +8,7 @@ import { daysBetween, gameDay } from "../gameDay";
 //    지금 점수 = norm × 0.9^지난 날 수. 순서는 norm 순서와 같다
 //  - 동점은 먼저 그 점수에 도달한 사람(마지막 기부 시각이 이른 사람)이 위
 //  - 1·2·3위 = 광장 동상 (모든 채널 하나). 운영자 계정은 기부할 수 없고 순위에서도 빠진다, 정지 계정은 읽을 때 뺀다
-//  - 1위 특권 [축복 내리기]: 5종 중 하나, 지금 접속한 모두에게 BLESS_MS(30분). 쿨타임은 서버 전체 하나 BLESS_COOL_MS(4시간 — 1위가 바뀌어도 이어진다)
+//  - 1위 특권 [축복 내리기]: 5종 중 하나, 지금 접속한 모두에게 BLESS_MS(2시간 — 12/9). 쿨타임은 서버 전체 하나 BLESS_COOL_MS(4시간 — 1위가 바뀌어도 이어진다)
 
 /** 기부 단위 (P) */
 export const STATUE_UNIT = 1; // 12/7 운영자 「최소 1P부터」 (처음 100P 단위)
@@ -21,7 +21,7 @@ export const STATUE_EPOCH_DAY = "20261207";
 /** 동상 수 */
 export const STATUE_TOP = 3;
 
-export const BLESS_MS = 30 * 60_000;
+export const BLESS_MS = 2 * 60 * 60_000; // 12/9 운영자 「30분은 거지」 → 2시간 (쿨타임 4시간 그대로 — 하루의 절반)
 export const BLESS_COOL_MS = 4 * 3600_000;
 
 /** 축복 효과 종류 (서버가 적용하는 자리) */
@@ -41,7 +41,7 @@ export const isBlessId = (v: unknown): v is BlessId => typeof v === "string" && 
 export const blessById = (id: string): BlessBuff | undefined => BLESS_BUFFS.find((b) => b.id === id);
 
 /** 1위가 내린 축복 (서버 전체 하나). until = 효과가 끝나는 때, coolUntil = 다음 축복을 내릴 수 있는 때 */
-export type BlessRecord = { id: string; buff: BlessId; by: string; byId: string; at: number; until: number; coolUntil: number; /** 접속 명단을 못 받아 그 30분 동안 모두에게 */ all?: true };
+export type BlessRecord = { id: string; buff: BlessId; by: string; byId: string; at: number; until: number; coolUntil: number; /** 접속 명단을 못 받아 그 시간 동안 모두에게 */ all?: true };
 
 /** 기준일부터 지난 날 수 (기준일 전이면 음수 — 개발 시계) */
 export const decayDays = (now: number): number => daysBetween(STATUE_EPOCH_DAY, gameDay(now));
@@ -83,7 +83,7 @@ export const crownLine = (name: string): string => `${name} 님, 명예회장 �
 /** 확성기: 1위가 축복을 내렸다 */
 export function blessLine(name: string, id: BlessId): string {
   const b = blessById(id)!;
-  return `${name} 명예회장님 특별 지시: 모두에게 축복! · ${b.name}(${b.short}) 30분`;
+  return `${name} 명예회장님 특별 지시: 모두에게 축복! · ${b.name}(${b.short}) 2시간`;
 }
 
 /** 그 축복 기록이 지금(또는 [since, now] 사이에) 걸려 있는지 */

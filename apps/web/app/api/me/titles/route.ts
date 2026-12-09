@@ -6,16 +6,20 @@ import { rateLimit } from "@/lib/ratelimit";
 import { requireVisitor } from "@/lib/session";
 import { getAccounts } from "@/lib/store";
 import { lookGrant, lookOf, loadMe } from "@/lib/store/accounts";
-import { earnedTitles, forgetTitles, titleHolderCounts, titleStatus } from "@/lib/titlesServer";
+import { forgetTitles, titleHolderCounts, titleStatus } from "@/lib/titlesServer";
 import type { TitlesResponse, WearResponse } from "@/lib/types";
 import { readBody } from "@/lib/validate";
 
-/** 칭호 끼우기 `{ id }` (id = null이면 빼기) */
+/**
+ * 칭호 끼우기 `{ id, slot? }` (id = null이면 빼기). 12/9 칭호 두 칸: slot "perk" = 능력 칭호(효과만), "look" = 보이는 칭호(머리 위·이름 옆).
+ * slot이 없으면 두 칸 모두 (예전 화면 — 칭호 하나가 능력도 보이기도 하던 때와 같게)
+ */
 const TitleSetSchema = z.object({
   id: z
     .string()
     .refine((s) => isTitleId(s), "모르는 칭호예요.")
     .nullable(),
+  slot: z.enum(["perk", "look"]).optional(),
 });
 
 /**
@@ -32,17 +36,20 @@ export const GET = handler(async (req) => {
 });
 
 /**
- * POST: 칭호 하나 끼우기·빼기 + 착용 증서 (머리 위 칭호가 같은 방 사람들에게도 바로 바뀐다).
+ * POST: 칭호 하나 끼우기·빼기 + 착용 증서 (보이는 칭호면 머리 위 칭호가 같은 방 사람들에게도 바로 바뀐다).
  * 얻은 칭호만 낄 수 있다 (도감·주간 1위·집 점수 — lib/titlesServer). 빼기는 언제나 된다
  */
 export const POST = handler(async (req) => {
   const visitorId = await requireVisitor(req);
-  const { id } = await readBody(req, TitleSetSchema);
+  const { id, slot } = await readBody(req, TitleSetSchema);
   await rateLimit("shop", req, visitorId);
   const now = Date.now();
-  if (id && !(await earnedTitles(visitorId, now)).includes(id)) throw new HttpError(403, "TITLE_LOCKED", "아직 얻지 못한 칭호예요.");
+  // titleStatus가 능력 칭호 칸이 없는 옛 계정의 칸을 먼저 채운다 (보이는 칭호만 바꿔도 능력 칭호는 예전 칭호로 남게)
+  //  빼기도 먼저 확인한다 (옛 계정이 보이는 칭호만 빼면 능력 칭호까지 비지 않게)
+  const { earned } = await titleStatus(visitorId, now);
+  if (id && !earned.includes(id)) throw new HttpError(403, "TITLE_LOCKED", "아직 얻지 못한 칭호예요.");
   const accounts = getAccounts();
-  await accounts.setTitle(visitorId, id);
+  await Promise.all([slot !== "perk" ? accounts.setTitle(visitorId, id) : undefined, slot !== "look" ? accounts.setPerkTitle(visitorId, id) : undefined]);
   forgetTitles(visitorId);
   const me = await loadMe(accounts, visitorId, now);
   return json<WearResponse>({ me, lookGrant: await lookGrant(env.joinSecret(), visitorId, lookOf(me), now, me) });

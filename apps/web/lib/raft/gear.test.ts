@@ -1,6 +1,6 @@
 import { nanoid } from "nanoid";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { itemById, PERMANENT_UNTIL, RAFT_GEAR, RAFT_GEAR_IDS, RAFT_GEAR_ODDS, RAFT_GEAR_ON, RAFT_SET_IDS } from "@tomb/protocol";
+import { FARM_GEAR, isFarmGearId, itemById, PERMANENT_UNTIL, RAFT_GEAR, RAFT_GEAR_IDS, RAFT_GEAR_ODDS, RAFT_GEAR_ON, RAFT_SET_IDS } from "@tomb/protocol";
 import { autoHit, newAutoSession, type AutoSession } from "../forage/auto";
 import { getAccounts } from "../store";
 import { kstDay } from "../store/accounts";
@@ -102,4 +102,30 @@ describe("11/27 좌대 전용 코디 굴림", () => {
     expect(RAFT_SET_IDS).toContain(got[0].id);
     expect((await owned(acct2)).get(got[0].id)).toBe(PERMANENT_UNTIL);
   }, 60_000);
+});
+
+// 12/9 양식장 좌대 세션은 양식장 전용 코디 (확률·기간은 같고, 좌대 코디는 안 나온다 — 반대도)
+describe("12/9 양식장 전용 코디 굴림", () => {
+  function farmSession(seed: number, tries: number): AutoSession {
+    const every = 15_000;
+    return { ...newAutoSession(seed, "f_1584_754", "sea", 1, T0), every, farm: { ch: 1, n: 2 }, segs: [[T0, T0 + every * tries]] };
+  }
+  it("고를 수 있는 것: 양식장이면 FARM_GEAR만, 좌대면 RAFT_GEAR만", () => {
+    for (const tier of ["d7", "d30", "perm"] as const) {
+      const f = raftGearChoices(tier, new Set(), true);
+      const r = raftGearChoices(tier, new Set());
+      expect(f.every((id) => isFarmGearId(id))).toBe(true);
+      expect(r.every((id) => (RAFT_GEAR_IDS as readonly string[]).includes(id))).toBe(true);
+      expect(f.length).toBe(FARM_GEAR.filter((g) => g.tier === tier).length);
+    }
+  });
+  it("양식장 세션에서 7일 단계가 걸리면 부표 비니 7일 (farm 표시)", async () => {
+    const a = await account();
+    const { seed, k } = findRoll("d7");
+    const s = farmSession(seed, k);
+    const got = await grantRaftRange(a, s, k, k, T0);
+    expect(got).toEqual([{ id: "fm_buoycap", name: itemById("fm_buoycap")!.name, tier: "d7", farm: true }]);
+    expect((await owned(a)).get("fm_buoycap")).toBe(T0 + 7 * DAY);
+    expect((await owned(a)).has("jw_carphat")).toBe(false);
+  });
 });

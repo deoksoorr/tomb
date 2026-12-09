@@ -23,14 +23,13 @@ import {
 } from "@/lib/story1";
 import { FIRST_STEPS } from "@/lib/retain";
 import { onApiJson } from "@/lib/api";
-import { setStoryCampLock, setStoryTalkHook } from "@/lib/storyHook";
+import { setStoryCampLock, setStoryGuide, setStoryTalkHook } from "@/lib/storyHook";
+import { CAMP_CAMPFIRES, CAMP_GRILLS, CAMP_SCOPES, SEA_BREAKWATER, SEA_PIER } from "@tomb/protocol";
 import { clearPendingSeen, markPendingSeen, readPendingSeen } from "@/lib/storySeenMerge";
 import { managerStage, managerTalk } from "@/lib/storyManager";
-import { setTideMinute } from "@/game/sea/tideClock";
 import {
   pageTaps,
   pendingStory,
-  replayFx,
   STORY_BEAT_LABEL,
   STORY_BEATS,
   STORY_CHS,
@@ -51,10 +50,16 @@ import {
   storyDone,
   storySeen,
   storySteps,
+  storyChain,
+  storyGuide,
+  storyTodo,
+  STORY_GRAN_REMIND,
+  type StoryPlaceSet,
   type StoryBeat,
   type StoryCh,
   type StoryNpc,
   type StoryReadCh,
+  type StoryStep,
   type StoryView,
 } from "@/lib/story";
 import type { StorySpeaker } from "@/lib/story1";
@@ -64,6 +69,7 @@ import { InfoCard } from "../ui/InfoBlocks";
 import ui from "../ui/ui.module.css";
 import styles from "./StoryTalk.module.css";
 import StoryCine, { type CineReq } from "./StoryCine";
+import { StoryTodoLines } from "./StoryTodoLines";
 
 /** 조건을 채운 뒤 대화 창을 띄우기까지 (낚시 끝 연출·앉는 동작이 먼저 보이게) */
 const SHOW_DELAY_MS = 1_200;
@@ -83,10 +89,8 @@ const GRAVE_FACE =
 type Show = {
   pages: StoryPage[];
   replay: boolean;
-  /** 2장 「한 시간 뒤…」: 닫히면 서버에 바지락(op clams) — 끝 장면(목걸이)으로 이어진다 */
-  dig?: true;
-  /** 2장 끝 장면: 닫히면 화면 물때를 되돌린다 */
-  tideBack?: true;
+  /** 12/9 마지막 쪽 아래 남기는 「할 일: …」 (그 장을 하는 중일 때) */
+  todo?: string[];
   /** 옛 계정 도감 읽기: 끝까지 넘기면 그 장 보상 받기 */
   claim?: StoryReadCh;
   /** 12/4 2·3·4장은 장면(영상)으로 (components/overlay/StoryCine) — 그림을 못 불러오면 pages 대화 창으로 */
@@ -102,8 +106,16 @@ const STORY_PATHS: Readonly<Record<StoryCh, readonly string[]>> = {
   4: ["/api/rpg/run/finish", "/api/chairman/finish"],
 };
 
-/** 「한 시간 뒤…」 장면의 물때 (한 바퀴 안의 분 — 90 = 간조 한가운데). 이 손님 화면에서만 (game/sea/tideClock) */
-const LOW_TIDE_MIN = 90;
+/** 12/9 이야기 할 일 장소 (맵 위 방향 화살표 — game/story/StoryGuide): 2장 낚시(선착장·방파제 가운데) · 3장 모닥불·그릴·망원경 */
+const STORY_PLACES: StoryPlaceSet = {
+  fish: [
+    { x: SEA_PIER.x + SEA_PIER.w / 2, y: 620 },
+    { x: SEA_BREAKWATER.x + SEA_BREAKWATER.w / 2, y: 580 },
+  ],
+  fire: CAMP_CAMPFIRES.map((f) => ({ x: f.x, y: f.y })),
+  grill: CAMP_GRILLS.map((g) => ({ x: g.x, y: g.y + 14 })),
+  scope: CAMP_SCOPES.map((c) => ({ x: c.x, y: c.y })),
+};
 
 /** 옛 계정 도감 읽기 보상 이름 */
 export const STORY_REWARD_TEXT: Readonly<Record<StoryReadCh, string>> = {
@@ -159,6 +171,13 @@ export default function StoryTalk({ active }: { active: boolean }) {
   const [talked, setTalked] = useState<ReadonlySet<StoryNpc>>(() => new Set());
   const [faces, setFaces] = useState<Partial<Record<StorySpeaker, string | null>>>({});
   const lunchRef = useRef(false);
+  /** 12/9 다음 장면은 기다리지 않고 바로 (순이 할머니에게 말 건 뒤 도시락 장면 — 할 일을 다 하고 말 걸면 그 자리에서 이어진다) */
+  const instantRef = useRef(false);
+  /** 지금 맵·말 건 NPC (장면을 띄우는 순간 읽는다) */
+  const envRef = useRef<{ map: string | null; talked: ReadonlySet<StoryNpc> }>({ map, talked });
+  useLayoutEffect(() => {
+    envRef.current = { map, talked };
+  }, [map, talked]);
   const shownAt = useRef(0);
   const fresh = !!me?.prologueSeen;
 
@@ -218,24 +237,34 @@ export default function StoryTalk({ active }: { active: boolean }) {
         return;
       }
       if (!cur.story) return;
-      const bit = storyBit(nx.ch, nx.beat);
-      markPendingSeen(cur.accountId, nx.ch, bit);
-      meStore.set({ ...cur, story: withStorySeen(cur.story, nx.ch, bit) });
-      api
-        .seeStory(nx.ch, nx.beat)
-        .then(() => clearPendingSeen(cur.accountId, nx.ch, bit))
-        .catch(() => {
-          // 이 기기에 남겨 두고 다음 접속 때 다시 보낸다
-        });
+      // 12/9 같은 장의 이어진 장면은 한 번에 (2장 고기 → 끝 장면: 창을 닫았다 다시 열지 않고 같은 연출 안에서 바로)
+      const ch = nx.ch;
+      const env = envRef.current;
+      const beats = storyChain(cur.story, ch, nx.beat, env);
+      let bits = 0;
+      for (const b of beats) {
+        const bit = storyBit(ch, b);
+        bits |= bit;
+        markPendingSeen(cur.accountId, ch, bit);
+        api
+          .seeStory(ch, b)
+          .then(() => clearPendingSeen(cur.accountId, ch, bit))
+          .catch(() => {
+            // 이 기기에 남겨 두고 다음 접속 때 다시 보낸다
+          });
+      }
+      const after = withStorySeen(cur.story, ch, bits);
+      meStore.set({ ...cur, story: after });
+      const todo = storyTodo(after, ch, env.map);
       setShow({
-        pages: storyPages(nx.ch, nx.beat, { rec: cur.story.p }),
+        pages: beats.flatMap((b) => storyPages(ch, b, { rec: cur.story!.p })),
         replay: false,
-        cine: { ch: nx.ch, beats: [nx.beat], live: { rec: cur.story.p } },
-        ...(nx.ch === 2 && nx.beat === "dig" ? { dig: true as const } : {}),
-        ...(nx.ch === 2 && nx.beat === "end" ? { tideBack: true as const } : {}),
+        cine: { ch, beats, live: { rec: cur.story.p }, ...(todo.length ? { todo } : {}) },
+        ...(todo.length ? { todo } : {}),
       });
     };
-    t = window.setTimeout(tryShow, SHOW_DELAY_MS);
+    t = window.setTimeout(tryShow, instantRef.current ? 0 : SHOW_DELAY_MS);
+    instantRef.current = false;
     return () => window.clearTimeout(t);
   }, [next]);
 
@@ -273,7 +302,7 @@ export default function StoryTalk({ active }: { active: boolean }) {
           // 읽기 시작을 못 남기면 끝에서 못 받을 뿐이다 (다시 읽으면 된다)
         });
       const pages = allPages(ch);
-      setShow({ pages, replay: true, ...replayFx(pages), ...(claimed ? {} : { claim: ch }), ...(ch !== 1 ? { cine: { ch, beats: [...storyOrder(ch)], live: null } } : {}) });
+      setShow({ pages, replay: true, ...(claimed ? {} : { claim: ch }), ...(ch !== 1 ? { cine: { ch, beats: [...storyOrder(ch)], live: null } } : {}) });
       return;
     }
     if (ch !== 1) {
@@ -283,7 +312,7 @@ export default function StoryTalk({ active }: { active: boolean }) {
       const beats = storyOrder(ch).filter((b) => done || storySeen(v, ch, b));
       if (!beats.length) return;
       const pages = beats.flatMap((b) => storyPages(ch, b, null));
-      setShow({ pages, replay: true, ...replayFx(pages), cine: { ch, beats, live: null } });
+      setShow({ pages, replay: true, cine: { ch, beats, live: null } });
       return;
     }
     const seen = cur.story1?.seen ?? 0;
@@ -319,6 +348,27 @@ export default function StoryTalk({ active }: { active: boolean }) {
       .catch(() => opening.current.delete(ch));
   }, [map, me, fresh]);
 
+  // 12/9 이야기 안내 (맵 위 「!」·방향 화살표·할매 제자리 서기·작은 지도 — game/story/StoryGuide): 새 계정, 그 장을 하는 동안만
+  const story = me?.story;
+  useEffect(() => {
+    setStoryGuide(fresh && story ? storyGuide(story, map, STORY_PLACES) : null);
+  }, [fresh, story, map]);
+  useEffect(() => () => setStoryGuide(null), []);
+
+  // 12/9 2장 바지락 단계를 없앴다: 낚시는 했는데 바지락을 기다리던 옛 진행은 한 번 마무리 (op clams — 끝 장면·목걸이로 이어진다)
+  const legacyRef = useRef(false);
+  const legacy2 = fresh && !!story && storyActive(story.p, 2) && !!story.p.s2f;
+  useEffect(() => {
+    if (!legacy2 || legacyRef.current) return;
+    legacyRef.current = true;
+    api
+      .storyDo("clams")
+      .then((r) => meStore.set(r.me))
+      .catch(() => {
+        legacyRef.current = false;
+      });
+  }, [legacy2]);
+
   // 12/3 캠핑장 잠금 안내 (새 계정, 2장 끝나기 전 — 정류장·친구한테 가기가 lib/storyHook으로 묻는다). 2장을 끝내면 새 입장 토큰(캠핑장 허락)으로 다시 접속
   const s2d = !!me?.story?.p.s2d;
   const lockOn = fresh && !!me?.story && !s2d;
@@ -342,12 +392,22 @@ export default function StoryTalk({ active }: { active: boolean }) {
       const v = cur?.story;
       if (!v || !cur?.prologueSeen) return false;
       if ((npc === "clamgran" && storyActive(v.p, 2) && !storySeen(v, 2, "meet")) || (npc === "keeper" && storyActive(v.p, 3) && !storySeen(v, 3, "start"))) {
+        instantRef.current = true;
         setTalked((s) => new Set([...s, npc]));
+        return true;
+      }
+      // 12/9 첫 만남 뒤 다시 말 걸면: 지금 할 일을 다시 말해 준다 (대사를 외우지 않아도 되게)
+      if (npc === "clamgran" && storyActive(v.p, 2) && !v.p.s2f) {
+        setShow((sh) => sh ?? { pages: [...STORY_GRAN_REMIND], replay: true, todo: storyTodo(v, 2, "sea") });
+        setPage(0);
+        setN(0);
+        setTaps(0);
         return true;
       }
       if (npc === "suni" && storyActive(v.p, 3) && v.p.s3c && v.p.s3b && v.p.s3s) {
         if (!lunchRef.current) {
           lunchRef.current = true;
+          instantRef.current = true;
           api
             .storyDo("lunch")
             .then((r) => meStore.set(r.me))
@@ -441,25 +501,11 @@ export default function StoryTalk({ active }: { active: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cur, len, covered]);
 
-  // 12/3 쪽 효과: 「한 시간 뒤…」 = 이 화면에서만 바닷가 물을 뺀다 (진짜 물때·서버는 그대로 — 끝 장면을 닫으면 되돌린다).
-  // 12/4 도감 다시 읽기도 똑같이 뺀다 (닫으면 되돌린다 — replayFx tideBack)
-  useEffect(() => {
-    if (cur?.fx === "lowTide" && show && !show.cine) setTideMinute(LOW_TIDE_MIN);
-  }, [cur, show]);
-
   /** 창 닫기 (done = 끝까지 넘김 — Esc는 false) */
   function close(done: boolean) {
     const sh = show;
     setShow(null);
     if (!sh) return;
-    if (sh.dig) {
-      // 「한 시간 뒤…」 장면을 봤다 → 바지락 3개 (낚시 뒤에만 — 서버가 본다). 끝 장면(목걸이)은 내 정보가 바뀌면 이어서 뜬다
-      api
-        .storyDo("clams")
-        .then((r) => meStore.set(r.me))
-        .catch(() => setTideMinute(null));
-    }
-    if (sh.tideBack) setTideMinute(null);
     if (sh.claim && done) {
       const ch = sh.claim;
       api
@@ -574,6 +620,7 @@ export default function StoryTalk({ active }: { active: boolean }) {
           </p>
           {cur.title && n >= len && <span className={styles.title}>칭호 「{STORY1_TITLE_NAME}」 획득</span>}
           {cur.reward && n >= len && <span className={styles.title}>{cur.reward}</span>}
+          {last && n >= len && !!show.todo?.length && <StoryTodoLines todo={show.todo} />}
           <div className={styles.foot}>
             <span className={styles.page}>{show.pages.length > 1 ? `${page + 1}/${show.pages.length}` : ""}</span>
             <button
@@ -680,26 +727,43 @@ export function StoryChapterCard({ ch, onClose }: { ch: StoryCh; onClose: () => 
   );
 }
 
-/** 12/3 오늘 미션 창 맨 위: 하고 있는 이야기 장의 할 것 (새 계정만 — 새 떠 있는 칸 없이 있는 창 안에) */
-export function StoryTodoCard() {
+/** 12/9 이야기 할 일 목록 (✓ 했음 · ▸ 지금 할 것 · 진행 · 어디서) — 오늘 미션 창 맨 위 카드와 데스크톱 이야기 칩 펼침이 같이 쓴다 */
+export function StoryStepList({ ch, steps }: { ch: StoryCh; steps: readonly StoryStep[] }) {
+  // 지금 할 것: 2·4장은 차례대로 다음 하나, 3장은 남은 셋 (다 했으면 순이 할머니)
+  const left = steps.filter((x) => !x.done);
+  const now = new Set(ch === 3 ? (left.length > 1 ? left.filter((x) => x !== steps[3]) : left) : left.slice(0, 1));
+  return (
+    <ul className={styles.steps}>
+      {steps.map((st) => (
+        <li key={st.label} data-done={st.done ? "" : undefined} data-now={now.has(st) ? "" : undefined}>
+          {st.done ? "✓ " : now.has(st) ? "▸ " : "· "}
+          {st.label}
+          {st.prog && <span className={styles.stepProg}>{st.prog}</span>}
+          {st.where && <span className={styles.stepWhere}>{st.where}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 지금 하고 있는 이야기 장들의 할 일 (새 계정만) */
+export function useStorySteps(): { ch: StoryCh; steps: StoryStep[] }[] {
   const { me } = useMe();
+  const map = useBridgeValue("map:changed")?.map ?? null;
   const v = me?.story;
-  if (!v || !me?.prologueSeen) return null;
-  const list = STORY_CHS.map((ch) => storySteps(v, ch)).filter((x): x is NonNullable<typeof x> => !!x);
+  if (!v || !me?.prologueSeen) return [];
+  return STORY_CHS.map((ch) => storySteps(v, ch, map)).filter((x): x is NonNullable<typeof x> => !!x);
+}
+
+/** 12/3 오늘 미션 창 맨 위: 하고 있는 이야기 장의 할 것 (새 계정만 — 새 떠 있는 칸 없이 있는 창 안에). 12/9 할 일마다 어디서 하는지 */
+export function StoryTodoCard() {
+  const list = useStorySteps();
   if (!list.length) return null;
   return (
     <>
       {list.map(({ ch, steps }) => (
-        <InfoCard key={ch} title={`이야기 ${STORY_TITLE[ch]}`} aside={STORY_PLACE[ch]}>
-          <ul className={styles.steps}>
-            {steps.map((st) => (
-              <li key={st.label} data-done={st.done ? "" : undefined}>
-                {st.done ? "✓ " : "· "}
-                {st.label}
-                {st.prog && <span className={styles.stepProg}>{st.prog}</span>}
-              </li>
-            ))}
-          </ul>
+        <InfoCard key={ch} title={`이야기 ${STORY_TITLE[ch]}`} aside={`${steps.filter((x) => x.done).length}/${steps.length}`}>
+          <StoryStepList ch={ch} steps={steps} />
         </InfoCard>
       ))}
     </>

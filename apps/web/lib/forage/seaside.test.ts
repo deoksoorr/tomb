@@ -71,7 +71,7 @@ describe("카탈로그 (바닷가)", () => {
   it("바닷물고기 20종(11/26 도감 확장 +10)은 물고기 칸, 갯벌 10종은 발굴품 칸 (새 도감 칸은 없다)", () => {
     expect(SEA_FISH).toHaveLength(20);
     expect(FLAT).toHaveLength(10);
-    expect(dexIdsOf("fish")).toHaveLength(80); // 11/26 캠핑장 물고기 20 · 바닷물고기 +10
+    expect(dexIdsOf("fish")).toHaveLength(83); // 11/26 캠핑장 물고기 20 · 바닷물고기 +10 · 12/9 양식장 +3
     expect(dexIdsOf("dig")).toHaveLength(50); // 11/17 갈매기 깃털 둘 · 11/26 백사장 4 · 캠핑장 10
     for (const s of [...SEA_FISH, ...FLAT]) {
       expect(dexCatOf(s.id), s.id).toBe(s.cat);
@@ -89,7 +89,8 @@ describe("카탈로그 (바닷가)", () => {
   });
 
   it("칭호 기준은 늘어난 칸 수로 (물고기 40·80종 — 11/26 캠핑장 20·바다 10, 발굴품 25·50종 — 11/17 갈매기 깃털 둘·11/26 백사장 4·캠핑장 10)", () => {
-    expect([dexTitleNeed("fish", 50), dexTitleNeed("fish", 100)]).toEqual([40, 80]);
+    // 12/9 양식장 3종으로 83종 → 절반 42 · 전부 83
+    expect([dexTitleNeed("fish", 50), dexTitleNeed("fish", 100)]).toEqual([42, 83]);
     expect([dexTitleNeed("dig", 50), dexTitleNeed("dig", 100)]).toEqual([25, 50]);
   });
 
@@ -99,8 +100,8 @@ describe("카탈로그 (바닷가)", () => {
     expect(titlesOf(old40, {}, ["fish:50", "fish:100"])).toEqual(expect.arrayContaining([DEX_TITLES.fish[50], DEX_TITLES.fish[100]]));
     // 예전 단계 보상으로 받은 칭호도 유지
     expect(titlesOf({}, { "dig:100": "2026-11-01" }, [])).toContain(DEX_TITLES.dig[100]);
-    // 표시가 없으면 지금 기준 (40/80 → 절반만)
-    const now = titlesOf(old40, {}, []);
+    // 표시가 없으면 지금 기준 (12/9 양식장 3종으로 42/83 — 예전 40종 + 바닷물고기 둘이면 절반만)
+    const now = titlesOf({ ...old40, f_mackerel: { n: 1 }, f_horsemack: { n: 1 } }, {}, []);
     expect(now).toContain(DEX_TITLES.fish[50]);
     expect(now).not.toContain(DEX_TITLES.fish[100]);
   });

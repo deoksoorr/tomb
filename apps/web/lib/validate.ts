@@ -237,6 +237,7 @@ export const ShopBuySchema = z.object({
     .refine((id) => !itemById(id)?.stargaze, "유성우 오라는 망원경에서만 나와요.")
     .refine((id) => !itemById(id)?.story, "이야기 보상은 그 장을 끝내면 받아요.")
     .refine((id) => !itemById(id)?.raft, "좌대 전용 코디는 좌대 자동 낚시에서만 나와요.")
+    .refine((id) => !itemById(id)?.farm, "양식장 전용 코디는 양식장 자동 낚시에서만 나와요.")
     .refine((id) => !itemById(id)?.seasonSet, "계절 한정은 계절 보따리상에서만 팔아요.")
     // 11/28 골목 수레 한정은 상점으로 살 수 없다 (영구 구매는 permanentPrice가 이미 막지만 하루짜리 사기가 열려 있었다)
     .refine((id) => !itemById(id)?.alley, "수레에서만 살 수 있어요.")

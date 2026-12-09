@@ -17,7 +17,7 @@ import { env } from "../env";
 const key = (id: string) => `titles:stats:${id}`;
 export const titleStatsKey = key;
 
-export type TitleStats = { stay: number; quests: number; qking: number; urgKing: number; urgLast: number; /** 11/27 좌대 입장권 산 수·산 시간(분) */ rafts?: number; raftMin?: number; /** 12/3 눈싸움 센 승 */ arenaW?: number; /** 12/5 심해 평생 기록 */ deepM?: number; deepBoss?: number };
+export type TitleStats = { stay: number; quests: number; qking: number; urgKing: number; urgLast: number; /** 11/27 좌대 입장권 산 수·산 시간(분) */ rafts?: number; raftMin?: number; /** 12/9 양식장 입장권 산 수·산 시간(분) */ farms?: number; farmMin?: number; /** 12/3 눈싸움 센 승 */ arenaW?: number; /** 12/5 심해 평생 기록 */ deepM?: number; deepBoss?: number };
 /** 12/5 더 클 때만 바꾸는 칸 (평생 최고 기록) */
 export type TitleMaxField = "deepM" | "deepBoss";
 
@@ -36,7 +36,7 @@ export class MemoryTitleStats implements TitleStatStore {
   private rows = new Map<string, TitleStats>();
   async get(accountId: string): Promise<TitleStats> {
     const r = this.rows.get(accountId);
-    return { stay: r?.stay ?? 0, quests: r?.quests ?? 0, qking: r?.qking ?? 0, urgKing: r?.urgKing ?? 0, urgLast: r?.urgLast ?? 0, rafts: r?.rafts ?? 0, raftMin: r?.raftMin ?? 0, arenaW: r?.arenaW ?? 0, deepM: r?.deepM ?? 0, deepBoss: r?.deepBoss ?? 0 };
+    return { stay: r?.stay ?? 0, quests: r?.quests ?? 0, qking: r?.qking ?? 0, urgKing: r?.urgKing ?? 0, urgLast: r?.urgLast ?? 0, rafts: r?.rafts ?? 0, raftMin: r?.raftMin ?? 0, farms: r?.farms ?? 0, farmMin: r?.farmMin ?? 0, arenaW: r?.arenaW ?? 0, deepM: r?.deepM ?? 0, deepBoss: r?.deepBoss ?? 0 };
   }
   async raiseMax(accountId: string, field: TitleMaxField, value: number): Promise<boolean> {
     const r = this.rows.get(accountId) ?? { stay: 0, quests: 0, qking: 0, urgKing: 0, urgLast: 0 };
@@ -51,6 +51,13 @@ export class MemoryTitleStats implements TitleStatStore {
     const r = this.rows.get(accountId) ?? { stay: 0, quests: 0, qking: 0, urgKing: 0, urgLast: 0 };
     r.rafts = (r.rafts ?? 0) + 1;
     r.raftMin = (r.raftMin ?? 0) + min;
+    this.rows.set(accountId, r);
+  }
+  /** 12/9 양식장 입장권 (lib/raft kind farm) */
+  bumpFarm(accountId: string, min: number): void {
+    const r = this.rows.get(accountId) ?? { stay: 0, quests: 0, qking: 0, urgKing: 0, urgLast: 0 };
+    r.farms = (r.farms ?? 0) + 1;
+    r.farmMin = (r.farmMin ?? 0) + min;
     this.rows.set(accountId, r);
   }
   /** 12/3 눈싸움 센 승 +1 (눈싸움 메모리 저장소가 결과 정산과 한 번에 부른다 — 동기). 새 값 */
@@ -88,10 +95,10 @@ export class RedisTitleStats implements TitleStatStore {
     this.redis = redisClient(conn, "titleStats");
   }
   async get(accountId: string): Promise<TitleStats> {
-    const r = (await this.redis.hmget(key(accountId), "stay", "quests", "qking", "urgKing", "urgLast", "rafts", "raftMin", "arenaW", "deepM", "deepBoss")) as unknown;
+    const r = (await this.redis.hmget(key(accountId), "stay", "quests", "qking", "urgKing", "urgLast", "rafts", "raftMin", "arenaW", "deepM", "deepBoss", "farms", "farmMin")) as unknown;
     const o = (r ?? {}) as Record<string, unknown>;
-    const v = Array.isArray(r) ? r : [o.stay, o.quests, o.qking, o.urgKing, o.urgLast, o.rafts, o.raftMin, o.arenaW, o.deepM, o.deepBoss];
-    return { stay: Number(v[0]) || 0, quests: Number(v[1]) || 0, qking: Number(v[2]) || 0, urgKing: Number(v[3]) || 0, urgLast: Number(v[4]) || 0, rafts: Number(v[5]) || 0, raftMin: Number(v[6]) || 0, arenaW: Number(v[7]) || 0, deepM: Number(v[8]) || 0, deepBoss: Number(v[9]) || 0 };
+    const v = Array.isArray(r) ? r : [o.stay, o.quests, o.qking, o.urgKing, o.urgLast, o.rafts, o.raftMin, o.arenaW, o.deepM, o.deepBoss, o.farms, o.farmMin];
+    return { stay: Number(v[0]) || 0, quests: Number(v[1]) || 0, qking: Number(v[2]) || 0, urgKing: Number(v[3]) || 0, urgLast: Number(v[4]) || 0, rafts: Number(v[5]) || 0, raftMin: Number(v[6]) || 0, arenaW: Number(v[7]) || 0, deepM: Number(v[8]) || 0, deepBoss: Number(v[9]) || 0, farms: Number(v[10]) || 0, farmMin: Number(v[11]) || 0 };
   }
   async raiseMax(accountId: string, field: TitleMaxField, value: number): Promise<boolean> {
     const lua = "local c = tonumber(redis.call('HGET', KEYS[1], ARGV[1]) or '0') if tonumber(ARGV[2]) > c then redis.call('HSET', KEYS[1], ARGV[1], ARGV[2]) return 1 end return 0";
