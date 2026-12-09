@@ -11,9 +11,10 @@ import { cx } from "../ui/cx";
 import { FactGrid, InfoCard } from "../ui/InfoBlocks";
 import fs from "./forage.module.css";
 import s from "./MonsterDex.module.css";
+import DexGrid from "./DexGrid";
 
 // 도감의 「몬스터」 칸 (11/16): 사냥터·야근 빌딩에서 처음 쓰러뜨린 몬스터가 등록된다 (서버가 받아들인 판의 처치 수만 — lib/rpg/service recordMobKills).
-// 묶음은 처음 나오는 사냥터·야근 빌딩 테마마다 (고른 칸의 정보는 그 묶음 바로 아래). 등록 전은 검은 실루엣과 「???」, 사는 곳 힌트만 보인다.
+// 묶음은 처음 나오는 사냥터·야근 빌딩 테마마다 (고른 칸의 정보는 그 칸이 있는 줄 바로 아래). 등록 전은 검은 실루엣과 「???」, 사는 곳 힌트만 보인다.
 // 등록하면 게임 속 모습(가만히 프레임)·이름·설명·쓰러뜨린 수·처음 쓰러뜨린 날·처치 표시(100·1,000·10,000마리).
 // 내 도감·이웃 도감 구경이 같은 칸을 쓴다 (dex만 다르다).
 // 12/7 맨 아래 「달물결 심해」 묶음 넷 (유람선·산호 미로·심해 잠수·결재권자 — lib/forage/mobDex DEEP_MOB_GROUPS): 칸·번호·고른 칸 정보는 같은 모양,
@@ -61,7 +62,7 @@ const GROUPS: readonly { key: string; name: string; diff: string | null; ids: re
 
 export default function MonsterDex({ dex }: { dex: Record<string, DexEntry> }) {
   const [sel, setSel] = useState<MonsterId | null>(null);
-  // 칸이 많아 고른 몬스터 정보는 그 묶음 바로 아래에, 안내는 맨 위에 늘 (칸을 눌러도 위치가 밀리지 않게)
+  // 칸이 많아 고른 몬스터 정보는 그 칸이 있는 줄 바로 아래에 (12/9 DexGrid — 전에는 묶음 아래), 안내는 맨 위에 늘 (칸을 눌러도 위치가 밀리지 않게)
   return (
     <>
       <MobGuide dex={dex} />
@@ -76,7 +77,7 @@ export default function MonsterDex({ dex }: { dex: Record<string, DexEntry> }) {
                 {got}/{g.ids.length}
               </span>
             </h4>
-            <div className={fs.grid}>
+            <DexGrid sel={sel ? g.ids.indexOf(sel) : -1} detail={sel && g.ids.includes(sel) ? <MobDetail id={sel} entry={dex[sel]} /> : null}>
               {g.ids.map((id) => {
                 const n = killsOf(dex, id);
                 const known = n > 0;
@@ -92,7 +93,7 @@ export default function MonsterDex({ dex }: { dex: Record<string, DexEntry> }) {
                     data-role={role}
                     aria-pressed={sel === id}
                     aria-label={known ? `${MONSTERS[id].name}${role === "boss" ? " (우두머리)" : ""}` : `${NO.get(id)}번 · 아직 못 쓰러뜨림`}
-                    onClick={() => setSel(id)}
+                    onClick={() => setSel(sel === id ? null : id)}
                   >
                     <span className={fs.num}>{NO.get(id)}</span>
                     <MobPic id={id} size={32} />
@@ -112,8 +113,7 @@ export default function MonsterDex({ dex }: { dex: Record<string, DexEntry> }) {
                   </button>
                 );
               })}
-            </div>
-            {sel && g.ids.includes(sel) && <MobDetail id={sel} entry={dex[sel]} />}
+            </DexGrid>
           </section>
         );
       })}

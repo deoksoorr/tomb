@@ -852,6 +852,17 @@
   opacity: 0.35;
 }
 
+/* 12/9 고른 칸 줄 바로 아래에 끼우는 자세히 상자 (components/forage/DexGrid) */
+.gridDetail {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 2px 0;
+}
+
+.gridDetail > .detail {
+  margin-top: 0;
+}
+
 .titles {
   display: flex;
   flex-wrap: wrap;

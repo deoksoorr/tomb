@@ -64,6 +64,7 @@ import StaffStoryView from "./StaffStoryView";
 import { OddsLink } from "../odds/OddsLayer";
 import { forageStore, useForage } from "./forageStore";
 import s from "./forage.module.css";
+import DexGrid from "./DexGrid";
 
 // 도감 (51번): 물고기·곤충·약초/버섯·광석·발굴품 + 별자리(망원경 별자리 잇기, ConstellationDex) + 11/16 몬스터(사냥터·야근 빌딩, MonsterDex). 처음 잡으면 등록 (실루엣 → 그림, 가장 큰 크기·처음 잡은 날).
 // 모르는 칸도 희귀도·잡히는 곳·시간대·날씨·계절 힌트는 보인다. 보상은 종(칸) 하나를 처음 등록할 때마다 희귀도별 포인트 (등록하는 순간 서버가 지급,
@@ -202,6 +203,47 @@ export default function DexDialog({ accountId, peer, name, cook, onClose }: { ac
       setBusy(false);
     }
   }
+
+  // 12/9 고른 칸의 자세히 상자 — 목록 맨 아래가 아니라 그 칸이 있는 줄 바로 아래 (DexGrid)
+  const pickBox = pick ? (
+    <div className={cx(s.detail, !entry && s.unknown)} role="status">
+      <ItemIcon itemId={pick.id} size={48} />
+      <div>
+        <h4>{entry ? pick.name : "??? (아직 못 잡았어요)"}</h4>
+        <span className={s.stars} aria-label={RARITY_LABEL[pick.rarity]}>
+          {stars(pick.rarity)} {RARITY_LABEL[pick.rarity]}
+        </span>
+        {entry && <p style={{ margin: "4px 0 0" }}>{pick.desc}</p>}
+        <dl>
+          <dt>힌트</dt>
+          <dd>{hints(pick).join(" · ")}</dd>
+          <dt>처음 등록 보상</dt>
+          <dd>{dexRewardLabel(pick.id)}</dd>
+          {entry ? (
+            <>
+              <dt>잡은 수</dt>
+              <dd>{entry.n}</dd>
+              {entry.max > 0 && (
+                <>
+                  <dt>가장 큰</dt>
+                  <dd>{(entry.max / 10).toFixed(1)}cm</dd>
+                </>
+              )}
+              <dt>처음</dt>
+              <dd>{ymd(entry.first)}</dd>
+              <dt>파는 곳</dt>
+              <dd>
+                {NPCS.filter((n) => npcBuys(n, pick))
+                  .map((n) => n.name)
+                  .join("·")}{" "}
+                · {gradedPrice(pick, 0)}P
+              </dd>
+            </>
+          ) : null}
+        </dl>
+      </div>
+    </div>
+  ) : null;
 
   const staffWait = <p className={staffErr ? ui.error : ui.hint}>{staffErr ?? "기록을 펼치는 중…"}</p>;
   const title = mine ? "도감" : `${other?.name ?? name ?? "이웃"}의 도감`;
@@ -392,7 +434,7 @@ export default function DexDialog({ accountId, peer, name, cook, onClose }: { ac
                       </span>
                     </p>
                   )}
-                  <div className={s.grid}>
+                  <DexGrid sel={pick ? grp.list.indexOf(pick) : -1} detail={pickBox}>
                     {grp.list.map((sp) => {
                       const i = list.indexOf(sp);
                       const known = (dex[sp.id]?.n ?? 0) > 0;
@@ -404,7 +446,7 @@ export default function DexDialog({ accountId, peer, name, cook, onClose }: { ac
                           data-known={known}
                           aria-pressed={sel === sp.id}
                           aria-label={known ? sp.name : `${i + 1}번 · 아직 모름`}
-                          onClick={() => setSel(sp.id)}
+                          onClick={() => setSel(sel === sp.id ? null : sp.id)}
                         >
                           <span className={s.num}>{i + 1}</span>
                           <ItemIcon itemId={sp.id} size={32} />
@@ -414,49 +456,10 @@ export default function DexDialog({ accountId, peer, name, cook, onClose }: { ac
                         </button>
                       );
                     })}
-                  </div>
+                  </DexGrid>
                 </div>
               ))}
               {!pick && cat !== "star" && cat !== "mob" && <DexGuide list={list} dex={dex} ambience={ambience} />}
-              {pick && (
-                <div className={cx(s.detail, !entry && s.unknown)} role="status">
-                  <ItemIcon itemId={pick.id} size={48} />
-                  <div>
-                    <h4>{entry ? pick.name : "??? (아직 못 잡았어요)"}</h4>
-                    <span className={s.stars} aria-label={RARITY_LABEL[pick.rarity]}>
-                      {stars(pick.rarity)} {RARITY_LABEL[pick.rarity]}
-                    </span>
-                    {entry && <p style={{ margin: "4px 0 0" }}>{pick.desc}</p>}
-                    <dl>
-                      <dt>힌트</dt>
-                      <dd>{hints(pick).join(" · ")}</dd>
-                      <dt>처음 등록 보상</dt>
-                      <dd>{dexRewardLabel(pick.id)}</dd>
-                      {entry ? (
-                        <>
-                          <dt>잡은 수</dt>
-                          <dd>{entry.n}</dd>
-                          {entry.max > 0 && (
-                            <>
-                              <dt>가장 큰</dt>
-                              <dd>{(entry.max / 10).toFixed(1)}cm</dd>
-                            </>
-                          )}
-                          <dt>처음</dt>
-                          <dd>{ymd(entry.first)}</dd>
-                          <dt>파는 곳</dt>
-                          <dd>
-                            {NPCS.filter((n) => npcBuys(n, pick))
-                              .map((n) => n.name)
-                              .join("·")}{" "}
-                            · {gradedPrice(pick, 0)}P
-                          </dd>
-                        </>
-                      ) : null}
-                    </dl>
-                  </div>
-                </div>
-              )}
             </div>
           )}
         </div>

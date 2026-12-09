@@ -12,13 +12,14 @@ import { mePerkTitle } from "@/lib/titles";
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import s from "../forage/forage.module.css";
+import DexGrid from "../forage/DexGrid";
 import FoodIcon from "./FoodIcon";
 import IngLines from "./IngLines";
 import { cookStore, useCook } from "./cookStore";
 import c from "./CookDex.module.css";
 
 // 12/1 도감 [요리] 칸 (시안 2d): 요리 경험치·다음 칭호 막대, 요리 칭호 5단계(달았을 때만 효과), 등급별 레시피 칸(모르는 것은 실루엣).
-// 레시피별 성공 확률(등급 고정 + 칭호)·대성공·만든 수는 칸을 누르면 아래 자세히에.
+// 레시피별 성공 확률(등급 고정 + 칭호)·대성공·만든 수는 칸을 누르면 그 줄 바로 아래 자세히에.
 // 12/4 view를 주면 운영자가 보는 남의 요리 도감 (그 사람 기록·단 칭호 — 읽기만)
 
 const TITLE_GRADE: Record<CookTitle["grade"], string> = {
@@ -38,7 +39,7 @@ export default function CookDex({ view, initialSel }: { view?: CookDexView; /** 
   const cook = useCook();
   const { me } = useMe();
   const [sel, setSel] = useState<string | null>(initialSel ?? null);
-  // 12/7 알림에서 열었으면 자세히(맨 아래)가 보이게 한 번 내린다
+  // 12/7 알림에서 열었으면 자세히(12/9부터 그 칸 줄 바로 아래)가 보이게 한 번 내린다
   const detailRef = useRef<HTMLDivElement | null>(null);
   const scrolled = useRef(false);
   useEffect(() => {
@@ -69,6 +70,53 @@ export default function CookDex({ view, initialSel }: { view?: CookDexView; /** 
     state.xp >= t.xp &&
     (t.rareKinds === undefined || madeKinds(state.first, "rare") >= t.rareKinds) &&
     (t.legendKinds === undefined || madeKinds(state.first, "legend") >= t.legendKinds);
+
+  // 12/9 고른 레시피 자세히는 그 칸이 있는 줄 바로 아래 (forage/DexGrid — 전에는 맨 아래)
+  const pickBox = pick ? (
+    <div ref={detailRef} className={cx(s.detail, !pick.known && s.unknown)} role="status">
+      {pick.known ? (
+        <FoodIcon foodId={pick.recipe.id} size={48} />
+      ) : (
+        <img src={foodSilhouetteUrl(pick.recipe.id, 3)} width={48} height={48} alt="" aria-hidden="true" style={{ imageRendering: "pixelated" }} />
+      )}
+      <div>
+        <h4>{pick.recipe.name}</h4>
+        {/* 12/4 모르는 레시피도 이름·버프·효과는 보이고, 재료는 등급마다 보이는 칸만 (나머지는 묶음 이름) + 나오는 맵 */}
+        <dl>
+          <dt>등급</dt>
+          <dd>
+            {COOK_GRADE_LABEL[pick.recipe.grade]} 요리 (재료 {pick.recipe.ing.length}개)
+          </dd>
+          <dt>버프</dt>
+          <dd>{buffNamesText(pick.recipe.id)}</dd>
+          <dt>효과</dt>
+          <dd className={c.desc}>{descOf(pick.recipe.id)}</dd>
+          <dt>{pick.known ? "재료" : "재료 힌트"}</dt>
+          <dd className={c.ings}>
+            <IngLines lines={pick.hint ?? knownIngLines(pick.recipe)} />
+          </dd>
+          {pick.known && (
+            <>
+              <dt>성공 확률</dt>
+              <dd>{pct(pick.chance)}</dd>
+              <dt>대성공</dt>
+              <dd>{pct(pick.great)}</dd>
+              <dt>만든 수</dt>
+              <dd>
+                {pick.crafts}번 · 성공 {pick.made}번
+              </dd>
+              {state.first[pick.recipe.id] && (
+                <>
+                  <dt>처음</dt>
+                  <dd>{ymd(state.first[pick.recipe.id])}</dd>
+                </>
+              )}
+            </>
+          )}
+        </dl>
+      </div>
+    </div>
+  ) : null;
 
   return (
     <div className={c.dex}>
@@ -136,7 +184,7 @@ export default function CookDex({ view, initialSel }: { view?: CookDexView; /** 
                 {list.filter((e) => !!state.first[e.recipe.id]).length}/{list.length}
               </span>
             </p>
-            <div className={s.grid}>
+            <DexGrid sel={pick ? list.indexOf(pick) : -1} detail={pickBox}>
               {list.map((e) => {
                 const i = entries.indexOf(e);
                 const has = !!state.first[e.recipe.id];
@@ -148,7 +196,7 @@ export default function CookDex({ view, initialSel }: { view?: CookDexView; /** 
                     data-known={has}
                     aria-pressed={sel === e.recipe.id}
                     aria-label={e.known ? e.recipe.name : `${e.recipe.name} · 아직 못 만듦`}
-                    onClick={() => setSel(e.recipe.id)}
+                    onClick={() => setSel(sel === e.recipe.id ? null : e.recipe.id)}
                   >
                     <span className={s.num}>{i + 1}</span>
                     {/* 아직 못 만든 것은 공개 레시피도 실루엣 (김은 빼고) — 만든 것만 그림 */}
@@ -160,56 +208,11 @@ export default function CookDex({ view, initialSel }: { view?: CookDexView; /** 
                   </button>
                 );
               })}
-            </div>
+            </DexGrid>
           </div>
         );
       })}
 
-      {pick && (
-        <div ref={detailRef} className={cx(s.detail, !pick.known && s.unknown)} role="status">
-          {pick.known ? (
-            <FoodIcon foodId={pick.recipe.id} size={48} />
-          ) : (
-            <img src={foodSilhouetteUrl(pick.recipe.id, 3)} width={48} height={48} alt="" aria-hidden="true" style={{ imageRendering: "pixelated" }} />
-          )}
-          <div>
-            <h4>{pick.recipe.name}</h4>
-            {/* 12/4 모르는 레시피도 이름·버프·효과는 보이고, 재료는 등급마다 보이는 칸만 (나머지는 묶음 이름) + 나오는 맵 */}
-            <dl>
-              <dt>등급</dt>
-              <dd>
-                {COOK_GRADE_LABEL[pick.recipe.grade]} 요리 (재료 {pick.recipe.ing.length}개)
-              </dd>
-              <dt>버프</dt>
-              <dd>{buffNamesText(pick.recipe.id)}</dd>
-              <dt>효과</dt>
-              <dd className={c.desc}>{descOf(pick.recipe.id)}</dd>
-              <dt>{pick.known ? "재료" : "재료 힌트"}</dt>
-              <dd className={c.ings}>
-                <IngLines lines={pick.hint ?? knownIngLines(pick.recipe)} />
-              </dd>
-              {pick.known && (
-                <>
-                  <dt>성공 확률</dt>
-                  <dd>{pct(pick.chance)}</dd>
-                  <dt>대성공</dt>
-                  <dd>{pct(pick.great)}</dd>
-                  <dt>만든 수</dt>
-                  <dd>
-                    {pick.crafts}번 · 성공 {pick.made}번
-                  </dd>
-                  {state.first[pick.recipe.id] && (
-                    <>
-                      <dt>처음</dt>
-                      <dd>{ymd(state.first[pick.recipe.id])}</dd>
-                    </>
-                  )}
-                </>
-              )}
-            </dl>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

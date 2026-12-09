@@ -9,6 +9,7 @@ import { FactGrid, InfoCard } from "../ui/InfoBlocks";
 import ConstellationIcon from "./ConstellationIcon";
 import fs from "./forage.module.css";
 import s from "./ConstellationDex.module.css";
+import DexGrid from "./DexGrid";
 
 // 도감의 "별자리" 칸: 망원경 별자리 잇기에서 한 별자리를 하나도 놓치지 않고 끝까지 이으면 등록된다.
 // 등록 전은 별 자리만 점으로 (실루엣), 등록하면 그림·이름·처음 완성한 날·완성 횟수(완벽으로만 이은 횟수).
@@ -21,9 +22,42 @@ export default function ConstellationDex({ dex }: { dex: Record<string, DexEntry
   const [sel, setSel] = useState<string | null>(null);
   const pick = CONSTELLATIONS.find((c) => c.id === sel) ?? null;
   const entry = pick ? dex[pick.id] : undefined;
+  // 12/9 고른 칸 정보는 그 칸이 있는 줄 바로 아래 (DexGrid)
+  const pickBox = pick ? (
+    <div className={cx(fs.detail, s.detail)} role="status">
+      <ConstellationIcon con={pick} known={!!entry} size={48} />
+      <div>
+        <h4>{entry ? pick.name : "??? (아직 못 이었어요)"}</h4>
+        <span className={fs.stars} aria-label={RARITY_LABEL[pick.rarity]}>
+          {stars(pick.rarity)} {RARITY_LABEL[pick.rarity]}
+        </span>
+        {entry && <p style={{ margin: "4px 0 0" }}>{pick.desc}</p>}
+        <dl>
+          <dt>나오는 판</dt>
+          <dd>{constellationWhen(pick)}</dd>
+          <dt>별</dt>
+          <dd>{pick.stars.length}개</dd>
+          <dt>처음 등록 보상</dt>
+          <dd>{dexRewardLabel(pick.id)}</dd>
+          {entry ? (
+            <>
+              <dt>그림</dt>
+              <dd>{pick.shape}</dd>
+              <dt>완성</dt>
+              <dd>
+                {entry.n}번{entry.pf ? ` (완벽으로만 ${entry.pf}번)` : ""}
+              </dd>
+              <dt>처음</dt>
+              <dd>{ymd(entry.first)}</dd>
+            </>
+          ) : null}
+        </dl>
+      </div>
+    </div>
+  ) : null;
   return (
     <>
-      <div className={fs.grid}>
+      <DexGrid sel={pick ? CONSTELLATIONS.indexOf(pick) : -1} detail={pickBox}>
         {CONSTELLATIONS.map((c, i) => {
           const known = (dex[c.id]?.n ?? 0) > 0;
           return (
@@ -35,7 +69,7 @@ export default function ConstellationDex({ dex }: { dex: Record<string, DexEntry
               data-rarity={c.rarity}
               aria-pressed={sel === c.id}
               aria-label={known ? c.name : `${i + 1}번 · 아직 못 이음`}
-              onClick={() => setSel(c.id)}
+              onClick={() => setSel(sel === c.id ? null : c.id)}
             >
               <span className={fs.num}>{i + 1}</span>
               <ConstellationIcon con={c} known={known} />
@@ -45,41 +79,8 @@ export default function ConstellationDex({ dex }: { dex: Record<string, DexEntry
             </button>
           );
         })}
-      </div>
-      {pick ? (
-        <div className={cx(fs.detail, s.detail)} role="status">
-          <ConstellationIcon con={pick} known={!!entry} size={48} />
-          <div>
-            <h4>{entry ? pick.name : "??? (아직 못 이었어요)"}</h4>
-            <span className={fs.stars} aria-label={RARITY_LABEL[pick.rarity]}>
-              {stars(pick.rarity)} {RARITY_LABEL[pick.rarity]}
-            </span>
-            {entry && <p style={{ margin: "4px 0 0" }}>{pick.desc}</p>}
-            <dl>
-              <dt>나오는 판</dt>
-              <dd>{constellationWhen(pick)}</dd>
-              <dt>별</dt>
-              <dd>{pick.stars.length}개</dd>
-              <dt>처음 등록 보상</dt>
-              <dd>{dexRewardLabel(pick.id)}</dd>
-              {entry ? (
-                <>
-                  <dt>그림</dt>
-                  <dd>{pick.shape}</dd>
-                  <dt>완성</dt>
-                  <dd>
-                    {entry.n}번{entry.pf ? ` (완벽으로만 ${entry.pf}번)` : ""}
-                  </dd>
-                  <dt>처음</dt>
-                  <dd>{ymd(entry.first)}</dd>
-                </>
-              ) : null}
-            </dl>
-          </div>
-        </div>
-      ) : (
-        <StarGuide dex={dex} />
-      )}
+      </DexGrid>
+      {!pick && <StarGuide dex={dex} />}
     </>
   );
 }
