@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- 캔버스로 만든 dataURL 픽셀아트라 next/image 최적화가 필요 없다 */
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { facadePreview, furnitureIcon, furniturePreview } from "@/game/housing/art";
 import { cottagePreviewUrl } from "@/game/sea/seaCottageArt";
 import {
@@ -18,6 +18,9 @@ import {
   type HouseExteriorMap,
   type PlotTierId,
 } from "@/lib/housing/catalog";
+import { cx } from "../ui/cx";
+import ui from "../ui/ui.module.css";
+import d from "./caravanDesign.module.css";
 import styles from "./housing.module.css";
 
 const noop = () => () => undefined;
@@ -126,6 +129,239 @@ export function TitleProgress({ score }: { score: number }) {
 }
 
 export const fmt = (n: number) => n.toLocaleString("ko-KR");
+
+// ── 12/10 분양 창 공용 조각 (분양 사무소·포구 부동산·캠핑장 분양 창 OfficeDialog와 마리나 사무소 창 MarinaOffice가 같이 쓴다 — 창 구성·카드·값 줄을 한 곳에서) ──
+
+/** 창 위 금색 주의 상자 (철거·빠짐 안내) */
+export function SaleWarn({ title, children }: { title: ReactNode; children: ReactNode }) {
+  return (
+    <div className={styles.warn} role="note">
+      <strong>
+        <span className={styles.warnTag}>주의</span>
+        {title}
+      </strong>
+      <p>{children}</p>
+    </div>
+  );
+}
+
+/** 분양 창 탭 줄 (내 집 · 이사하기 · 둘러보기 같은 모양) */
+export function OfficeTabs<T extends string>({
+  id,
+  tabs,
+  value,
+  onChange,
+  label,
+}: {
+  id: string;
+  tabs: readonly (readonly [T, string])[];
+  value: T;
+  onChange: (t: T) => void;
+  label: string;
+}) {
+  return (
+    <div className={styles.tabs} role="tablist" aria-label={label}>
+      {tabs.map(([t, name]) => (
+        <button
+          key={t}
+          type="button"
+          role="tab"
+          id={`${id}-${t}`}
+          aria-selected={value === t}
+          aria-controls={`${id}-panel`}
+          className={styles.tab}
+          onClick={() => onChange(t)}
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 분양 순서 (1 자리 고르기 · 2 모양 고르기 — 지금 단계만 촛불색) */
+export function BuySteps({ steps, step }: { steps: readonly string[]; step: number }) {
+  return (
+    <ol className={styles.buySteps} aria-label="분양 순서">
+      {steps.map((t, i) => (
+        <li key={t} aria-current={step === i + 1 ? "step" : undefined}>
+          <span>{i + 1}</span>
+          {t}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** 그림 카드 하나 (그림 · 이름 · 아래 줄들) */
+export type PicCard<K extends string | number> = { key: K; pic: ReactNode; name: ReactNode; lines: readonly ReactNode[]; ariaLabel?: string };
+
+/**
+ * 그림 카드 줄 (포구 오두막 겉모습·카라반 모델 카드 .pickGrid — 세 칸, 카드 안 줄은 subgrid로 맞춘다).
+ * onChange가 있으면 고르기(radio), 없으면 보기만(터 크기별 모습처럼 list — current = 지금)
+ */
+export function PicCards<K extends string | number>({
+  label,
+  cards,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  cards: readonly PicCard<K>[];
+  value: K | null;
+  onChange?: (k: K) => void;
+  disabled?: boolean;
+}) {
+  const span = (c: PicCard<K>) => ({ gridRow: `span ${2 + c.lines.length}` });
+  return (
+    <div className={styles.pickGrid} role={onChange ? "radiogroup" : "list"} aria-label={label}>
+      {cards.map((c) =>
+        onChange ? (
+          <button
+            key={c.key}
+            type="button"
+            role="radio"
+            aria-checked={c.key === value}
+            aria-label={c.ariaLabel}
+            className={styles.tierCard}
+            data-pick="true"
+            data-current={c.key === value}
+            disabled={disabled}
+            onClick={() => c.key !== value && onChange(c.key)}
+            style={span(c)}
+          >
+            {c.pic}
+            <strong>{c.name}</strong>
+            {c.lines.map((l, i) => (
+              <span key={i} className={styles.small}>
+                {l}
+              </span>
+            ))}
+          </button>
+        ) : (
+          <figure key={c.key} className={styles.tierCard} data-current={c.key === value} role="listitem" aria-label={c.ariaLabel} style={{ margin: 0, ...span(c) }}>
+            {c.pic}
+            <strong>{c.name}</strong>
+            {c.lines.map((l, i) => (
+              <span key={i} className={styles.small}>
+                {l}
+              </span>
+            ))}
+          </figure>
+        ),
+      )}
+    </div>
+  );
+}
+
+/** 색 고르기 칸 (카라반 몸통·차양 색과 같은 모양 — 색 띠 + 이름) */
+export function SwatchRow({
+  label,
+  title = label,
+  swatches,
+  value,
+  onPick,
+  disabled,
+}: {
+  label: string;
+  /** 위에 보이는 글 (없으면 label) */
+  title?: ReactNode;
+  swatches: readonly { name: string; bg: string }[];
+  value: number;
+  onPick: (i: number) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <>
+      <p className={d.label}>{title}</p>
+      <div className={d.swatches} role="radiogroup" aria-label={label}>
+        {swatches.map((s, i) => (
+          <button key={i} type="button" role="radio" aria-checked={i === value} className={d.swatch} data-current={i === value} disabled={disabled} onClick={() => onPick(i)}>
+            <span className={d.chip} style={{ background: s.bg }} aria-hidden="true" />
+            <span>{s.name}</span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** 단계 미리보기 그림 높이 한도 (정수 배율을 올릴 때만 — 칸이 예전 미리보기 높이(약 132px)보다 커지지 않게) */
+const STAGE_PREVIEW_IMG_H = 96;
+
+/**
+ * 12/10 분양 2단계 미리보기 (카라반 앞마당 1·2·3단계 · 마리나 요트 1·2·3단계 공용 .preview 칸):
+ * 단계 그림을 왼쪽→오른쪽 같은 배율로 나란히 (실제 크기 차이 그대로 — 큰 단계가 크게), 그림 아래 단계 이름 (sub = 둘째 줄 단계 값).
+ * 배율 = 칸 폭에 셋이 다 들어가는 가장 큰 정수 배 (그림 높이 한도 안). 1배로도 안 들어가면(폰) 사이를 좁히고 셋 다 같은 비율로 줄인다
+ */
+export function StagePreview({ label, items, style }: { label: string; items: readonly { url: string; w: number; h: number; caption: string; sub?: string }[]; style?: CSSProperties }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const sumW = items.reduce((n, i) => n + i.w, 0);
+  const maxH = Math.max(1, ...items.map((i) => i.h));
+  const PAD = 16; // .preview 좌우 안쪽
+  let gap = 14;
+  const fit = width > 0 ? (width - PAD - gap * (items.length - 1)) / sumW : 1;
+  let k = Math.max(1, Math.min(Math.floor(fit), Math.floor(STAGE_PREVIEW_IMG_H / maxH)));
+  if (fit < 1) {
+    gap = 4;
+    k = Math.min(1, (width - PAD - gap * (items.length - 1)) / sumW);
+  }
+  return (
+    <div ref={ref} className={d.preview} role="img" aria-label={label} style={{ gap, minWidth: 0, width: "100%", overflow: "hidden", ...style }}>
+      {items.map((i) => (
+        <span key={i.caption} className={d.small}>
+          <img src={i.url} width={Math.max(1, Math.round(i.w * k))} height={Math.max(1, Math.round(i.h * k))} alt="" />
+          <span className={styles.small}>{i.caption}</span>
+          {/* 12/10 단계 값 (요트: 낚시·가구) — 단계 이름 아래 둘째 줄 */}
+          {i.sub && <span className={styles.small}>{i.sub}</span>}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** 분양 양식 (이름 칸들 + 철거 안내 한 줄 + 분양받기 단추) */
+export function SaleForm({
+  children,
+  warn,
+  submit,
+  disabled,
+  onSubmit,
+}: {
+  children: ReactNode;
+  warn?: ReactNode;
+  submit: ReactNode;
+  disabled?: boolean;
+  onSubmit: () => void;
+}) {
+  return (
+    <form
+      className={styles.stack}
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
+      {children}
+      {warn && <p className={styles.warnLine}>{warn}</p>}
+      <button type="submit" className={cx(ui.button, ui.primary)} disabled={disabled}>
+        {submit}
+      </button>
+    </form>
+  );
+}
 
 /** 오두막 미리보기 그림 폭 (모두 같다 — cottagePreviewUrl의 터 폭) */
 const COTTAGE_PREVIEW_W = 120;
@@ -262,28 +498,12 @@ export function CottageStylePicker({
 }) {
   const client = useSyncExternalStore(noop, () => true, () => false);
   return (
-    <div className={styles.pickGrid} role="radiogroup" aria-label="오두막 겉모습">
-      {COTTAGE_STYLES.map((c) => {
-        const img = client ? cottagePreviewUrl(c.id, tier, 1) : null;
-        return (
-          <button
-            key={c.id}
-            type="button"
-            role="radio"
-            aria-checked={c.id === value}
-            className={styles.tierCard}
-            data-current={c.id === value}
-            data-pick="true"
-            disabled={disabled}
-            onClick={() => onChange(c.id)}
-            style={{ gridRow: "span 3" }}
-          >
-            <CottageBox img={img} />
-            <strong>{c.name}</strong>
-            <span className={styles.small}>{c.desc}</span>
-          </button>
-        );
-      })}
-    </div>
+    <PicCards
+      label="오두막 겉모습"
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+      cards={COTTAGE_STYLES.map((c) => ({ key: c.id, pic: <CottageBox img={client ? cottagePreviewUrl(c.id, tier, 1) : null} />, name: c.name, lines: [c.desc] }))}
+    />
   );
 }

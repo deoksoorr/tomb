@@ -7,7 +7,10 @@ export const LOOK_GRANT_MAX = 960;
 import type { MegaphoneScope } from "./items";
 import { GOBLIN_ID_RE, type GoblinInfo } from "./npc";
 import type { AvatarDye } from "./dye";
-import { AWAY_HOUSE_RE, isAwayPlace, type AwayPlace } from "./friends";
+import type { OpenSeaSchoolWire } from "./openSea";
+import { AWAY_HOUSE_RE, FRIEND_KEY_RE, isAwayPlace, type AwayPlace } from "./friends";
+import { YACHT_ID_RE, type YachtInvDeny, type YachtJoinDeny, type YachtOutWhy, type YachtRosterEntry } from "./yachtDeck";
+import { isYachtSailMode, type YachtSailDeny, type YachtSailMode } from "./yachtSail";
 import type { PeerInfo, Sid } from "./types";
 import { isMapId, type AwayMapId, type ChatPlace, type MapId } from "./camp";
 import type { BbqItemId } from "./bbq";
@@ -104,6 +107,28 @@ export type C2S =
   | { t: "raft"; grant: string }
   /** 12/9 양식장 입장권 증서 (grants "farm"). 서버가 검증해 그 채널 양식장 주인 표에 넣는다. 옛 서버는 버린다 */
   | { t: "farm"; grant: string }
+  // ── 12/9 달물결 마리나 요트 1차 (yachtDeck.ts — 바닷가 맵만). 옛 서버는 모르는 t라 버린다 ──
+  /** 주인: 내 칸 앞 부잔교에서 E → 웹이 서명한 요트 증서(grants "yacht")로 갑판에 오른다. 서버가 yIn(본인)·yachts(바닷가 사람)로 답한다 */
+  | { t: "yBoard"; grant: string }
+  /** 주인(배 위): 친구 키(k — 친구 목록의 key)에게 초대. 서버가 로비를 거쳐 친구가 있는 채널로 yInvite를 보내고 yInvR로 답한다 */
+  | { t: "yInv"; k: string }
+  /** 손님: 받은 초대(y = 요트 id)로 탄다 (그 칸 앞 부잔교에서 — 화면이 선착장까지 데려간 뒤). 서버가 yIn 또는 yDeny */
+  | { t: "yJoin"; y: string }
+  /** 내리기: sid 없음 = 나 (손님은 정박 중에만 — 주인이 내리면 손님 모두 부잔교로), sid = 주인이 그 손님을 [내려 주기] */
+  | { t: "yOff"; sid?: Sid }
+  // ── 12/10 요트 2차 운전 (yachtSail.ts). 옛 서버는 모르는 t라 버린다 ──
+  /** 주인(정박 중): [출항] → 5초 안내 뒤 출항. m = 연안 항해·먼바다, s = 주인의 짧은 판(그날 두 번째부터) */
+  | { t: "ySail"; m: YachtSailMode; s?: 1 }
+  /** 주인(운전 중): 배 자리 (선체 가운데·물높이·뱃머리 1/-1 — 10Hz까지). 서버가 속도·금지 구역을 보고 yPos로 중계, 못 받으면 yFix */
+  | { t: "yDrv"; x: number; y: number; f: 1 | -1; /** 12/10 위·아래 방향 (1 앞모습 · −1 뒷모습 — 없으면 옆) */ o?: 1 | -1 }
+  /** 주인: 닻 내리기(on)·올리기 */
+  | { t: "yAnc"; on: boolean }
+  /** 주인: [귀항] (s = 짧은 판). 출항 5초 안내 중이면 출항을 그만둔다. 12/10 c = [귀항 그만두기]·방향키 (연안 귀항 자동 항해를 멈추고 그 자리에서 운전 — 옛 서버는 c를 모르고 귀항 중이라 버린다) */
+  | { t: "yRet"; s?: 1; c?: 1; /** 12/10 연안 운전 중 내 칸 자리에 멈춤 → 그 자리에서 정박 (손님은 그대로 — 서버가 자리·멈춘 시간을 다시 본다) */ k?: 1 }
+  /** 손님(항해 중): [내려 달라고 하기] — 선장에게 알린다 (선장이 5분 넘게 조작이 없으면 바로 선착장으로 — yOut idle) */
+  | { t: "yAsk" }
+  /** 12/10 주인(운전 중 · 귀항 5분 전부터): [좀 더 머물기] — 자동 귀항을 4시간 뒤로 (yachts 표 sl.dl·wa가 늘어난다). 옛 서버는 버린다 */
+  | { t: "yStay" }
   // ── 11/18 캠핑장 눈사람 만드는 과정 (v73 — 11/17 snowman { x, y } 한 번 보내던 것을 바꿨다). 옛 서버는 모르는 t라 버린다 ──
   /** 들고 있는 눈덩이가 바뀌었다 (집기·크기 바뀜·굴리기 시작/멈춤·버리기). h = null이면 빈손. 바뀔 때만 보낸다 */
   | { t: "snowHold"; h: SnowHold | null }
@@ -286,6 +311,33 @@ export type S2C =
   | { t: "farmOut"; n: number; x: number; y: number; why: RaftOutWhy }
   /** 12/9 그 채널 양식장 주인 표 (바닷가 사람에게 — 들어올 때·바뀔 때). 이름표·낚싯대 그림용 */
   | { t: "farms"; b: RaftBoardEntry[] }
+  // ── 12/9 달물결 마리나 요트 1차 (옛 클라이언트는 모르는 t라 버린다) ──
+  /** 그 채널 마리나 갑판 위 배들 (바닷가 사람에게 — 들어올 때·바뀔 때). 탄 사람·주인 sid */
+  | { t: "yachts"; b: YachtRosterEntry[] }
+  /** 받는 사람에게만: 갑판에 올랐다 → (x,y)로 옮긴다 (id = 요트, own = 내 배, 12/10 r = 항해 중이면 배 기준 좌표) */
+  | { t: "yIn"; id: string; x: number; y: number; own?: true; r?: [number, number] }
+  /** 받는 사람에게만: 배에서 내렸다(내려졌다) → (x,y) 부잔교로 옮긴다 */
+  | { t: "yOut"; id: string; x: number; y: number; why: YachtOutWhy }
+  /** 받는 사람에게만 (어느 맵·채널이든): from 님이 ch채널 마리나 b번 칸 요트(nm)에 초대했다. exp = 초대가 끝나는 시각(ms) */
+  | { t: "yInvite"; y: string; ch: number; b: number; from: string; nm: string; exp: number }
+  /** 초대한 주인에게만: 결과 (ok면 name = 받은 친구 이름) */
+  | { t: "yInvR"; ok: boolean; why?: YachtInvDeny; name?: string }
+  /** 타려던 사람에게만: 못 탔다 */
+  | { t: "yDeny"; why: YachtJoinDeny }
+  /** 12/10 운전 중인 배 자리 (바닷가 사람에게 — 10Hz까지): [요트 id, x, y, 뱃머리] */
+  | { t: "yPos"; p: ([string, number, number, 1 | -1] | [string, number, number, 1 | -1, 1 | -1])[] }
+  /** 12/10 주인에게만: 보낸 배 자리를 못 받았다 (금지 구역·너무 빠름) → 이 자리로 맞춘다 */
+  | { t: "yFix"; x: number; y: number; f: 1 | -1; o?: 1 | -1 }
+  /** 12/10 같은 바다: 배끼리 부딪혀 튕긴다 (바닷가·먼바다 모두) — p = 두 배 [요트 id, 끝 x, 끝 y, 뱃머리(, 위아래)], ms 동안 감속하며 미끄러진다, k = 세기 0~1, x·y = 부딪힌 곳 */
+  | { t: "yBump"; p: ([string, number, number, 1 | -1] | [string, number, number, 1 | -1, 1 | -1])[]; ms: number; k: number; x: number; y: number }
+  /** 12/10 선장에게만: 손님(sid·name)이 내려 달라고 한다 */
+  | { t: "yAsk"; sid: Sid; name: string }
+  /** 12/10 [내려 달라고 하기]를 누른 손님에게만: ok = 선장에게 알림 (선장이 5분 넘게 비웠으면 yOut idle이 대신 간다) */
+  | { t: "yAskR"; ok: boolean }
+  /** 12/11 선장에게만: 출항(ySail)을 못 받았다 — 화면이 먼저 시작한 연출을 바로 거두고 까닭을 알린다 (protocol yachtSail YACHT_SAIL_DENY). 옛 클라이언트는 모르는 t라 버린다 */
+  | { t: "ySailNo"; why: YachtSailDeny }
+  /** 12/10 먼바다: 그 배에 탄 사람에게만 — 내 배 어군 전부 (출항·새 어군·닻 내림/올림 때). g = protocol openSea OpenSeaSchoolWire */
+  | { t: "yGr"; id: string; g: OpenSeaSchoolWire[] }
   /** 11/17 확성기 창 고정 공지가 바뀌었다 (운영자가 쓰거나 지움, 사람이 있는 채널 모두에게). 옛 클라이언트는 모르는 t라 버린다 */
   | MegaPinMsg
   // ── 11/17 캠핑장 눈사람 (옛 클라이언트는 모르는 t라 버린다) ──
@@ -366,8 +418,9 @@ export type MegaphoneMsg = { t: "megaphone"; id: string; name: string; text: str
 // 누가 집을 분양받거나 외관·카라반 디자인·앞마당·넓히기를 바꾸면 웹이 /internal/homes로 그 채널에 한 번 알린다 (Redis 0 — 서버끼리 한 번).
 // 그 채널 화면들은 같은 주소(/api/housing/village?…&v=)로 다시 받아 5분 주기를 기다리지 않는다 (CDN이 v마다 한 번만 서버에 묻는다).
 
-/** 집 구역 (마을 분양 구역 · 포구 오두막 · 캠핑장 집터) */
-export const HOMES_ZONES = ["village", "sea", "camp"] as const;
+/** 집 구역 (마을 분양 구역 · 포구 오두막 · 캠핑장 집터 · 12/9 달물결 마리나 요트 칸 — 화면은 /api/yacht/berths?ch&v=로 다시 받는다) */
+/** 12/9 marina: 옛 화면은 parseHomesMsg에서 모르는 구역이라 버리고, 옛 실시간 서버는 /internal/homes를 거절해 5분 주기로만 보인다 */
+export const HOMES_ZONES = ["village", "sea", "camp", "marina"] as const;
 export type HomesZone = (typeof HOMES_ZONES)[number];
 /** 그 채널의 zone 집 목록이 바뀌었다. v = 바뀐 시각(ms) */
 export type HomesMsg = { t: "homes"; zone: HomesZone; v: number };
@@ -561,6 +614,27 @@ export function parseC2S(text: string): C2S | null {
       return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "raft", grant: m.grant } : null;
     case "farm":
       return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "farm", grant: m.grant } : null;
+    case "yBoard":
+      return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "yBoard", grant: m.grant } : null;
+    case "yInv":
+      return typeof m.k === "string" && FRIEND_KEY_RE.test(m.k) ? { t: "yInv", k: m.k } : null;
+    case "yJoin":
+      return typeof m.y === "string" && YACHT_ID_RE.test(m.y) ? { t: "yJoin", y: m.y } : null;
+    case "yOff":
+      if (m.sid === undefined || m.sid === null) return { t: "yOff" };
+      return Number.isInteger(m.sid) && (m.sid as number) >= 0 && (m.sid as number) < 2 ** 31 ? { t: "yOff", sid: m.sid as Sid } : null;
+    case "ySail":
+      return isYachtSailMode(m.m) ? { t: "ySail", m: m.m, ...(m.s === 1 ? { s: 1 as const } : {}) } : null;
+    case "yDrv":
+      return typeof m.x === "number" && typeof m.y === "number" && Number.isFinite(m.x) && Number.isFinite(m.y) && Math.abs(m.x) < 1e5 && Math.abs(m.y) < 1e5 && (m.f === 1 || m.f === -1) ? { t: "yDrv", x: m.x, y: m.y, f: m.f, ...(m.o === 1 || m.o === -1 ? { o: m.o } : {}) } : null;
+    case "yAnc":
+      return typeof m.on === "boolean" ? { t: "yAnc", on: m.on } : null;
+    case "yRet":
+      return { t: "yRet", ...(m.s === 1 ? { s: 1 as const } : {}), ...(m.c === 1 ? { c: 1 as const } : {}), ...(m.k === 1 ? { k: 1 as const } : {}) };
+    case "yAsk":
+      return { t: "yAsk" };
+    case "yStay":
+      return { t: "yStay" };
     case "cook":
       return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "cook", grant: m.grant } : null;
     case "cookShare":

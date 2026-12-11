@@ -30,7 +30,7 @@ describe("seaDrunk (11/17)", () => {
       for (const [x, y] of [
         [500, 860],
         [1200, 800],
-        [100, 900],
+        [60, 790], // 12/9 (100,900)은 마리나 몸통
         [SEA_PIER.x - 30, SEA_PIER_END.y + 20],
       ]) {
         const s = seaDrunkStep(x, y, null, level, seaStandable);

@@ -105,50 +105,58 @@
 }
 
 
+/* 12/10 알림은 화면 가운데에 뜬다.
+   12/11 운영자 「왜 왼쪽으로 쏠려 있지?」: 채팅창·행동 단추를 피한다고 옆으로 밀던 것(--toast-skip-l·r)을 없앴다 — 알림은 늘 화면 가로 가운데.
+   피할 것은 높이로 피한다: PC 좁은 창은 아래 가운데 칸째 채팅창 위로(GameShell .bottomCenter --lane-floor), 세로 폰은 조이스틱·행동 단추 무리 위(--hud-bottom) */
 .toasts {
   display: grid;
+  justify-self: stretch;
   justify-items: center;
   gap: 6px;
   max-width: 100%;
 }
 
-/* 12/01 데스크톱: 알림 줄은 왼쪽 아래 채팅창(왼쪽 가장자리부터 --dock-w) 오른쪽에서 시작한다 — 가운데 두면 좁은 창에서 채팅 글을 덮었다.
-   알림 묶음은 아래 가운데 칸(.bottomCenter)의 오른쪽 끝에 붙이고, 폭은 채팅창 오른쪽 끝 + 12px까지 */
+.toastRow {
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+}
+
+/* 12/11 운영자 결정: 좁은 PC 창(아래 가운데 칸이 채팅창에 닿는다 — ChatLog useLaneFloor가 html[data-lane-up])은 알림을 채팅 위로 올리지 않고
+   위쪽 가운데 줄(GameShell .topCenter — 채널·물때·포인트 띠 바로 아래, 작은 지도·왼쪽 칸을 비운 폭)에 쌓는다. 넓은 PC·폰은 아래 그대로 */
+.toastsTop {
+  display: none;
+}
+
 @media (pointer: fine) {
-  .toasts {
-    justify-self: end;
-    justify-items: end;
-    max-width: calc(50vw / var(--uz) + 50% - var(--safe-left) - var(--dock-w, 520px) - 12px);
+  :global(html[data-lane-up]) .toastsTop {
+    display: grid;
+  }
+
+  /* 위 줄이 없는 아주 좁은 창(700px 이하 — 채널 줄도 아래로 간다)은 아래 그대로 */
+  :global(html[data-lane-up]:has([data-toasts="top"])) .toastsBottom {
+    display: none;
   }
 }
 
-/* 12/01 데스크톱: 바닷가 [바다 보기] 단추(아래 가운데 +84px)가 떠 있으면 알림은 그 위로 */
+/* 12/01 데스크톱: 바닷가 [바다 보기] 단추(아래 가운데 +84px — 아래 가운데 칸보다 20px 위)가 떠 있으면 알림은 그 위로 */
 @media (pointer: fine) {
-  :root:has([data-sea-view]) .toasts {
-    margin-bottom: 72px;
+  :root:has([data-sea-view]) .toastsBottom {
+    /* 12/10 요트 상황 버튼 묶음은 안내 줄·두 줄·위로 올림으로 높아진다 (SeaViewHud가 --sea-dock-h·--sea-dock-lift를 알려 준다. 단추 한 줄이면 44px → 72px 그대로) */
+    margin-bottom: calc(var(--sea-dock-h, 44px) + 28px + var(--sea-dock-lift, 0px));
   }
 }
 
-/* 12/01 세로 폰: 알림 줄은 오른쪽 행동 단추 세로줄([타기]·[눈 던지기]·[달리기], 오른쪽에서 약 80px) 왼쪽에서 끊는다 — 고블린·2배 알림이 [타기]를 덮었다 */
+/* 세로 폰: 바닷가 [바다 보기] 단추가 같은 줄(--hud-bottom 가운데)에 떠 있으면 알림은 그 위로 */
 @media (pointer: coarse) and (min-height: 521px) {
-  .toasts {
-    justify-self: start;
-    justify-items: start;
-    max-width: calc(100% - 88px);
-  }
-
-  .toast {
-    text-align: left;
-  }
-
-  /* 바닷가 [바다 보기] 단추가 같은 줄(--hud-bottom 가운데)에 떠 있으면 알림은 그 위로 */
-  :root:has([data-sea-view]) .toasts {
-    margin-bottom: 52px;
+  :root:has([data-sea-view]) .toastsBottom {
+    margin-bottom: calc(var(--sea-dock-h, 44px) + 8px);
   }
 }
 
 .toast {
   max-width: 100%;
+  min-width: 0;
   padding: 8px 14px;
   background: rgba(20, 21, 17, 0.94);
   color: var(--bone);
@@ -172,7 +180,7 @@
 
 /* 낮은 화면(가로 폰): 토스트는 최근 하나만 */
 @media (max-height: 520px) {
-  .toast:not(:last-child) {
+  .toastRow:not(:last-child) {
     display: none;
   }
 

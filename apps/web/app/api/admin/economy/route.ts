@@ -4,6 +4,7 @@ import { handler, json } from "@/lib/http";
 import { staffAccountId } from "@/lib/staff";
 import { getAccounts } from "@/lib/store";
 import { kstDay } from "@/lib/store/accounts";
+import { getForageStore } from "@/lib/forage/store";
 import type { EconomyDay, EconomyResponse } from "@/lib/types";
 
 const MAX_DAYS = 90;
@@ -24,7 +25,18 @@ export const GET = handler(async (req) => {
   const dates = Array.from({ length: days }, (_, i) => kstDay(now - i * 86_400_000)).filter((d) => d >= ECON_STAFF_EXCLUDED_FROM);
   const accounts = getAccounts();
   const withTotals = req.nextUrl.searchParams.get("totals") === "1";
-  const [rows, totals] = await Promise.all([accounts.economy(dates), withTotals ? staffAccountId().then((staff) => accounts.walletTotals(staff)) : undefined]);
+  // 12/10 가방이 가득 차서 못 넣은 수 (하루 키 — 날짜마다 HMGET 한 번, 실패해도 경제 숫자는 그대로)
+  const [rows, totals, bags] = await Promise.all([
+    accounts.economy(dates),
+    withTotals ? staffAccountId().then((staff) => accounts.walletTotals(staff)) : undefined,
+    getForageStore()
+      .bagStats(dates)
+      .catch((e) => {
+        console.error("[admin/economy] 가방 기록 읽기 실패", e);
+        return [];
+      }),
+  ]);
+  const bagOf = new Map(dates.map((d, i) => [d, bags[i] as Record<string, number> | undefined]));
   const out: EconomyDay[] = rows.map(({ date, fields }) => {
     const earned: Record<string, number> = {};
     const spent: Record<string, number> = {};
@@ -38,7 +50,8 @@ export const GET = handler(async (req) => {
       else if (k === "resell") earned.resell = v;
       else if (k.startsWith("gift:")) granted[k.slice(5)] = v;
     }
-    return { date, earned, spent, ...(Object.keys(granted).length ? { granted } : {}) };
+    const bag = bagOf.get(date);
+    return { date, earned, spent, ...(Object.keys(granted).length ? { granted } : {}), ...(bag && Object.keys(bag).length ? { bag } : {}) };
   });
   return json<EconomyResponse>({ days: out, ...(totals ? { totals } : {}) });
 });

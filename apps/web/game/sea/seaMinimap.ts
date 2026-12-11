@@ -25,6 +25,11 @@ import {
   SEA_FARM_PLAT,
   SEA_FARM_X0,
   SEA_FARM_Y0,
+  MARINA_FLOORS,
+  SEA_DIVE_STOP,
+  MARINA_OFFICE,
+  MARINA_SHOP,
+  SEA_GRILLS,
 } from "@tomb/protocol";
 import { AQUA_OCTO_SPOT } from "../deep/aquaOctoSpot";
 import { inRect, SEA_BUYER, SEA_BUYER_STALL, SEA_SNACK_VEND, SEA_TREES, SEA_VEND, seaGroundKind, type SeaGround } from "./seaLayout";
@@ -35,7 +40,7 @@ import { inRect, SEA_BUYER, SEA_BUYER_STALL, SEA_SNACK_VEND, SEA_TREES, SEA_VEND
 
 export const SEA_MINIMAP_CELL = 8;
 export const SEA_MINIMAP_W = Math.ceil(SEA_WIDTH / SEA_MINIMAP_CELL); // 220
-export const SEA_MINIMAP_H = Math.ceil(SEA_HEIGHT / SEA_MINIMAP_CELL); // 120
+export const SEA_MINIMAP_H = Math.ceil(SEA_HEIGHT / SEA_MINIMAP_CELL); // 192
 
 const GROUND: Record<SeaGround, number> = {
   hill: 0x4c5a38,
@@ -101,6 +106,10 @@ export function* seaMinimapSteps(): Generator<void, void> {
       if (SEA_FARM_FLOORS.some((b) => fx >= b.x0 - 3 && fx <= b.x1 + 3 && fy >= b.y0 - 3 && fy <= b.y1 + 3)) c = DECK;
       if (fx >= SEA_FARM_HUT.x0 && fx <= SEA_FARM_HUT.x1 && fy >= SEA_FARM_PLAT.y0 && fy <= SEA_FARM_HUT.base) c = REALTY_ROOF;
       if (Math.abs(wx - SEA_LIGHTHOUSE.x) <= 8 && wy >= SEA_LIGHTHOUSE.y - 20 && wy <= SEA_LIGHTHOUSE.y) c = LIGHTHOUSE;
+      // 12/9 달물결 마리나: 부잔교 판자 · 사무소 남색 지붕 · 선박용품점 초록 지붕 (정박 칸은 물 그대로)
+      if (MARINA_FLOORS.some((b) => wx >= b.x0 - 3 && wx <= b.x1 + 3 && wy >= b.y0 - 3 && wy <= b.y1 + 3)) c = DECK;
+      if (wx >= MARINA_OFFICE.x0 && wx <= MARINA_OFFICE.x1 && wy >= MARINA_OFFICE.base - 30 && wy <= MARINA_OFFICE.base) c = 0x34508c;
+      if (wx >= MARINA_SHOP.x0 && wx <= MARINA_SHOP.x1 && wy >= MARINA_SHOP.base - 30 && wy <= MARINA_SHOP.base) c = 0x3a8a7a;
       const i = (y * SEA_MINIMAP_W + x) * 4;
       out[i] = (c >> 16) & 255;
       out[i + 1] = (c >> 8) & 255;
@@ -116,7 +125,8 @@ export function toSeaMinimap(x: number, y: number): { x: number; y: number } {
   return { x: x / SEA_MINIMAP_CELL, y: y / SEA_MINIMAP_CELL };
 }
 
-export type SeaLandmark = { id: string; label: string; x: number; y: number; kind: "bus" | "realty" | "kiosk" | "cottages" | "pier" | "lighthouse" | "rocks" | "seat" | "bonfire" | "seaBuyer" | "vending" | "snackVend" | "aquaOcto" | "seaFarm" };
+export type SeaLandmark = { id: string; label: string; x: number; y: number; kind: "bus" | "realty" | "kiosk" | "cottages" | "pier" | "lighthouse" | "rocks" | "seat" | "bonfire" | "seaBuyer" | "vending" | "snackVend" | "aquaOcto" | "seaFarm" | "marina" | "marinaOffice" | "marinaShop" | "bbq" | "hunt" };
+/** 12/10 마리나 6칸: 작은 지도 「달물결 마리나」 그림을 놓는 칸 (손가락 B 동쪽 가운데 — 옛 11번 칸 자리) */
 /** 미니맵 주요 장소 (UI가 작은 표시를 그려요) */
 export const SEA_LANDMARKS: readonly SeaLandmark[] = [
   { id: "bus", label: "버스 정류장", x: SEA_BUS_STOP.x, y: SEA_BUS_STOP.y, kind: "bus" },
@@ -138,8 +148,16 @@ export const SEA_LANDMARKS: readonly SeaLandmark[] = [
   // 11/25 지도 이름표용: 음료 자판기(매점 오른쪽)·과자 자판기(선착장 길목) — 자리는 seaLayout 그대로
   { id: "vending", label: "자판기", x: SEA_VEND.x, y: SEA_VEND.y - 10, kind: "vending" },
   { id: "snackVend", label: "과자 자판기", x: SEA_SNACK_VEND.x, y: SEA_SNACK_VEND.y - 10, kind: "snackVend" },
-  // 12/9 달물결 양식장 (등대 동쪽 앞바다 — 가두리 가운데)
-  { id: "seaFarm", label: "달물결 양식장", x: SEA_FARM_X0 + 150, y: SEA_FARM_Y0 + 92, kind: "seaFarm" },
+  // 12/9 달물결 양식장 (등대 동쪽 앞바다 — 가두리 가운데). 12/10 판을 넓혀 가두리 가운데(가운데 칸·가운데 판)로
+  { id: "seaFarm", label: "달물결 양식장", x: SEA_FARM_X0 + 166, y: SEA_FARM_Y0 + 114, kind: "seaFarm" },
+  // 12/9 달물결 마리나 · 12/10 운영자 「마리나 글씨를 마리나 분양 사무소 위치에」 → 마리나 이름표는 사무소(분양 창구) 그림 자리에 (따로 있던 「마리나 사무소」 이름표와 합침).
+  // 선박용품점은 창구 위 (매점·부동산처럼 그림)
+  { id: "marina", label: "달물결 마리나", x: (MARINA_OFFICE.x0 + MARINA_OFFICE.x1) / 2, y: MARINA_OFFICE.base - 14, kind: "marinaOffice" },
+  // 12/10 운영자 「잠수 정류장도 표현해 줘야 할 것 같은데, 사냥터니까」 → 심해 사냥터 들어가는 잠수 정류장 (마을 사냥터 그림 kind "hunt")
+  { id: "diveStop", label: "잠수 정류장", x: SEA_DIVE_STOP.x + SEA_DIVE_STOP.w / 2, y: SEA_DIVE_STOP.y + SEA_DIVE_STOP.h / 2, kind: "hunt" },
+  { id: "marinaShop", label: "선박용품점", x: (MARINA_SHOP.x0 + MARINA_SHOP.x1) / 2, y: MARINA_SHOP.base - 14, kind: "marinaShop" },
+  // 12/10 바베큐 그릴 셋 (캠핑장 바베큐와 같은 그릴 그림 — 요리하는 곳)
+  ...SEA_GRILLS.map((g): SeaLandmark => ({ id: `bbq${g.id.slice(5)}`, label: "바베큐 그릴", x: g.x, y: g.y - 8, kind: "bbq" })),
 ];
 /** 주요 장소 표시 색 */
 export const SEA_LANDMARK_COLOR: Record<SeaLandmark["kind"], string> = {
@@ -157,4 +175,9 @@ export const SEA_LANDMARK_COLOR: Record<SeaLandmark["kind"], string> = {
   vending: "#e05a5a",
   snackVend: "#f0c040",
   seaFarm: "#5ab4d8",
+  marina: "#f4f6f8",
+  marinaOffice: "#8ab0f0",
+  marinaShop: "#6cd0b8",
+  bbq: "#ff8a40",
+  hunt: "#ff6a5a",
 };

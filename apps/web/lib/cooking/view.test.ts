@@ -73,10 +73,11 @@ describe("12/3 비밀 레시피는 찾기 전엔 레시피 북에 없다", () =>
   it("칸·힌트 모두 없고, 처음 성공하면 보인다", () => {
     const none = bookEntries({ crafts: {}, made: {}, first: {} }, { success: 0 });
     expect(none.some((e) => e.recipe.secret)).toBe(false);
-    expect(none).toHaveLength(96);
+    // 12/10 먼바다 20개 더 (비밀 4개 빼고 124)
+    expect(none).toHaveLength(124);
     const one = bookEntries({ crafts: {}, made: {}, first: { r_overtime: "20261203" } }, { success: 0 });
     expect(one.find((e) => e.recipe.id === "r_overtime")).toMatchObject({ known: true, hint: null });
-    expect(one).toHaveLength(97);
+    expect(one).toHaveLength(125);
   });
 });
 

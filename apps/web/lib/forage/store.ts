@@ -1,10 +1,14 @@
 import type { Redis } from "@upstash/redis";
 import { redisClient } from "../redisUsage";
 import { env } from "../env";
-import { BAG_MAX, bagIdOf, DEX_CATS, DEX_REWARD, DEX_REWARD_TABLE, DEX_TIERS, dexCatOf, dexClaimKey, dexRewardOf, takePlan, type DexCat, type FishGrade } from "./catalog";
+import { BAG_MAX, BAG_LEVEL_MAX, BAG_STEP, bagIdOf, bagLevelOf, bagMaxOf, DEX_CATS, DEX_REWARD, DEX_REWARD_TABLE, DEX_TIERS, dexCatOf, dexClaimKey, dexRewardOf, takePlan, type DexCat, type FishGrade } from "./catalog";
 import { nodeBaseWindow, tookMember } from "./rules";
 import type { DexEntry, LifeDay } from "./types";
 import type { QuestHook } from "../store/types";
+import { ECON_TTL_SEC } from "../store/types";
+import { staffAccountIdNow } from "../staff";
+import { econKeyFor, kstDay } from "../store/accounts";
+import { K } from "../store/keys";
 
 // 낚시·채집 저장소. 가방·도감·진행 중 기록은 모두 계정마다 따로이고, 바뀌는 연산은 하나씩 원자적이다
 // (Redis는 Lua 한 번, 메모리는 await 없는 구간). 로컬은 같은 규칙의 메모리 구현을 쓴다. store.test.ts가 두 구현에 같은 계약을 돌린다.
@@ -27,6 +31,8 @@ import type { QuestHook } from "../store/types";
 //                                창을 15분 → 10분으로 줄이며 창마다 키를 만들지 않게 묶었다 (예전 took:{창} = 15분마다 한 키·2시간)
 //                                11/22 긴급 의뢰 5분 창(음수 id — lib/forage/rules nodeBloomRule)도 자기가 든 10분 창의 키에 같이 (키·읽기가 늘지 않는다)
 //  - forage:{a}:auto        STRING 자동 낚시 세션 JSON (lib/forage/auto.ts, 바꿀 때는 이전 값과 같을 때만 = 비교 후 교체)
+//  - forage:{a}:bagLv       STRING 12/10 상점에서 산 가방 확장 단계 (없으면 0 — 한도 catalog bagMaxOf: 500·650·800·950). 넣기 Lua가 같이 읽는다
+//  - forage:bagstat:{KST 날짜}  HASH 12/10 관리자 경제 화면 「가방이 가득 차서 못 넣은 수」 (BagStatField — 운영자 계정은 :staff 키로 따로, 90일)
 
 export type ClaimResult = { status: "ok"; payload: string } | { status: "reused" | "stale" };
 /** grade = 11/22 크기 등급 (직접 낚은 물고기만 — 가방은 등급 칸에, 도감은 종 id에. grantAuto는 보지 않는다) */
@@ -45,6 +51,8 @@ export type DexPay = {
 };
 export type Snapshot = {
   bag: Record<string, number>;
+  /** 12/10 가방 확장 단계 (0~3 — 한도는 catalog bagMaxOf) */
+  bagLv: number;
   dex: Record<string, DexEntry>;
   claims: Record<string, string>;
   pay: DexPay;
@@ -55,6 +63,14 @@ export type Snapshot = {
 export type DayField = keyof LifeDay;
 /** 자동 지급을 어느 그날 기록에 세는지 (store grantAuto) */
 export type AutoField = "fish" | "gather";
+/**
+ * 12/10 가방이 가득 차서 못 넣은 수 (하루 키 forage:bagstat:{날짜}):
+ * autoFish = 자동 낚시가 쉰 마리 · autoGather = 자동 채집이 못 넣은 수 · hand = 직접 낚시·채집에서 놓아준 수 · gatherEnd = 자동 채집이 가방이 차 해제된 횟수
+ */
+export type BagStatField = "autoFish" | "autoGather" | "hand" | "gatherEnd";
+export const BAG_STAT_FIELDS: readonly BagStatField[] = ["autoFish", "autoGather", "hand", "gatherEnd"];
+/** 가방 확장 사기 결과. LEVEL = 그 사이 단계가 바뀌었다(두 번 눌림·다른 창) · MAX = 다 샀다 · POINTS = 포인트 부족 */
+export type BagBuy = { ok: true; level: number; points: number } | { ok: false; why: "LEVEL" | "MAX" | "POINTS"; level: number };
 
 const USED_TTL_SEC = 86_400;
 const DAY_TTL_SEC = 2 * 86_400;
@@ -142,7 +158,26 @@ export interface ForageStore {
    * "gather" = 자동 채집 수(autoG)만 센다 (채집 수 gather·첫 걸음·채집 미션에는 넣지 않는다). 도감은 둘 다 채운다
    */
   grantAuto(acct: string, day: string, items: GrantItem[], stackMax: number, field?: AutoField): Promise<Granted[]>;
+  /** 12/10 가방 확장 단계 (0~3) */
+  bagLevel(acct: string): Promise<number>;
+  /**
+   * 12/10 가방 확장 사기 (원자적): 지금 단계가 from일 때만 price를 빼고 한 단계 올린다 (경제 통계 spend:bag, 포인트 기록 reason).
+   * 두 번 눌러도·창 두 개여도 한 번만 (두 번째는 LEVEL)
+   */
+  buyBag(acct: string, from: number, price: number, reason: string, now: number): Promise<BagBuy>;
+  /** 12/10 가방 가득 기록 더하기 (자동 채집 해제처럼 넣기 밖에서 생기는 것) */
+  bumpBagStat(acct: string, field: BagStatField, n: number, now: number): Promise<void>;
+  /** 12/10 날짜(KST YYYYMMDD)별 가방 가득 기록 (운영자 계정 것은 빠진다, days 차례대로) */
+  bagStats(days: readonly string[]): Promise<Partial<Record<BagStatField, number>>[]>;
 }
+
+/** 12/10 가방 가득 기록 하루 키 (운영자 계정은 :staff로 따로 — 관리자 화면은 일반 키만 읽는다) */
+export const bagStatKey = (day: string, staff = false) => `forage:bagstat:${day}${staff ? ":staff" : ""}`;
+/** 지금 이 계정의 기록 키 (운영자 id는 이 인스턴스가 마지막으로 본 값 — 명령을 더 쓰지 않는다) */
+const bagStatKeyFor = (acct: string, now: number) => bagStatKey(kstDay(now), staffAccountIdNow() === acct);
+export const BAG_STAT_TTL_SEC = ECON_TTL_SEC;
+/** 가방 확장 단계 → 한도 (Lua 안에서 — catalog bagMaxOf와 같은 식) */
+const BAG_MAX_LUA = (key: string) => `(${BAG_MAX} + ${BAG_STEP} * math.max(0, math.min(${BAG_LEVEL_MAX}, math.floor(tonumber(redis.call('GET', ${key}) or '0') or 0))))`;
 
 export const lk = {
   bag: (a: string) => `forage:${a}:bag`,
@@ -155,6 +190,8 @@ export const lk = {
   /** 창 w가 든 묶음 키 (10분 창 TOOK_BUCKET개마다 하나 — 11/22 5분 창은 자기가 든 10분 창의 키) */
   took: (a: string, w: number) => `forage:${a}:tk:${Math.floor(nodeBaseWindow(w) / TOOK_BUCKET)}`,
   auto: (a: string) => `forage:${a}:auto`,
+  /** 12/10 가방 확장 단계 */
+  bagLv: (a: string) => `forage:${a}:bagLv`,
   pay: (a: string) => `forage:${a}:dexpay`,
 };
 
@@ -228,6 +265,24 @@ export class MemoryForageStore implements ForageStore {
   private days = new Map<string, LifeDay>();
   private took = new Map<string, Set<string>>();
   private autos = new Map<string, string>();
+  /** 12/10 가방 확장 단계 (계정 → 0~3) */
+  private bagLvs = new Map<string, number>();
+  /** 12/10 가방 가득 기록 (bagStatKey → 칸별 수) */
+  private bagStatMap = new Map<string, Partial<Record<BagStatField, number>>>();
+
+  /** 12/10 지금 가방 한도 (동기 — 선물·긴급 의뢰 메모리 저장소도 본다) */
+  bagMaxNow(acct: string): number {
+    return bagMaxOf(this.bagLvs.get(acct) ?? 0);
+  }
+  private stat(acct: string, field: BagStatField, n: number, now = Date.now()) {
+    if (!(n > 0)) return;
+    // HMR로 옛 인스턴스를 이어받으면 맵이 없을 수 있다
+    this.bagStatMap ??= new Map();
+    const k = bagStatKeyFor(acct, now);
+    const row = this.bagStatMap.get(k) ?? {};
+    row[field] = (row[field] ?? 0) + n;
+    this.bagStatMap.set(k, row);
+  }
 
   private acct(a: string): Acct {
     let x = this.accts.get(a);
@@ -250,6 +305,7 @@ export class MemoryForageStore implements ForageStore {
     const a = this.acct(acct);
     return {
       bag: Object.fromEntries([...a.bag].filter(([, n]) => n > 0)),
+      bagLv: this.bagLvs.get(acct) ?? 0,
       dex: dexFromHash(Object.fromEntries(a.dex)),
       claims: Object.fromEntries(a.claims),
       pay: payFromHash(Object.fromEntries(a.pay)),
@@ -309,15 +365,17 @@ export class MemoryForageStore implements ForageStore {
     this.days.set(dk, d);
     const a = this.acct(acct);
     let total = [...a.bag.values()].reduce((n, v) => n + v, 0);
-    return items.map(({ id, size, grade = 0 }) => {
+    const bagMax = this.bagMaxNow(acct);
+    let released = 0;
+    const out = items.map(({ id, size, grade = 0 }) => {
       // 11/22 대물·월척은 가방의 등급 칸에 (도감은 종 id 그대로)
       const bid = bagIdOf(id, grade);
       const have = a.bag.get(bid) ?? 0;
-      const kept = have < stackMax && total < BAG_MAX;
+      const kept = have < stackMax && total < bagMax;
       if (kept) {
         a.bag.set(bid, have + 1);
         total++;
-      }
+      } else if (total >= bagMax) released++;
       const n = Number(a.dex.get(`n:${id}`) ?? 0) + 1;
       a.dex.set(`n:${id}`, String(n));
       const isNew = n === 1;
@@ -335,6 +393,8 @@ export class MemoryForageStore implements ForageStore {
       }
       return { id, size, kept, isNew, record, ...(grade > 0 ? { grade } : {}) };
     });
+    this.stat(acct, "hand", released);
+    return out;
   }
 
   async remove(acct: string, items: Record<string, number>) {
@@ -496,9 +556,14 @@ export class MemoryForageStore implements ForageStore {
     const d = this.days.get(dk) ?? emptyDay();
     const a = this.acct(acct);
     let total = [...a.bag.values()].reduce((n, v) => n + v, 0);
+    const bagMax = this.bagMaxNow(acct);
+    let rested = 0;
     const out = items.map(({ id, size }) => {
       // 11/19 가방이 차 있으면 쉰다 (세지도 넣지도 않는다)
-      if (total >= BAG_MAX) return { id, size, kept: false, isNew: false, record: false, rest: true };
+      if (total >= bagMax) {
+        rested++;
+        return { id, size, kept: false, isNew: false, record: false, rest: true };
+      }
       if (field === "gather") d.autoG++;
       else {
         d.fish++;
@@ -529,7 +594,35 @@ export class MemoryForageStore implements ForageStore {
       return { id, size, kept, isNew: n === 1, record };
     });
     this.days.set(dk, d);
+    this.stat(acct, field === "gather" ? "autoGather" : "autoFish", rested);
     return out;
+  }
+
+  async bagLevel(acct: string) {
+    return this.bagLvs.get(acct) ?? 0;
+  }
+
+  async buyBag(acct: string, from: number, price: number, reason: string, now: number): Promise<BagBuy> {
+    // 확인과 단계 올리기를 await 앞에서 한 번에 (두 번 눌러도 두 번째는 LEVEL). 포인트가 모자라면 되돌린다
+    const cur = this.bagLvs.get(acct) ?? 0;
+    if (cur !== from) return { ok: false, why: "LEVEL", level: cur };
+    if (cur >= BAG_LEVEL_MAX) return { ok: false, why: "MAX", level: cur };
+    this.bagLvs.set(acct, cur + 1);
+    const { getAccounts } = await import("../store");
+    const points = await getAccounts().spend(acct, price, reason, now);
+    if (points === null) {
+      if (this.bagLvs.get(acct) === cur + 1) this.bagLvs.set(acct, cur);
+      return { ok: false, why: "POINTS", level: cur };
+    }
+    return { ok: true, level: cur + 1, points };
+  }
+
+  async bumpBagStat(acct: string, field: BagStatField, n: number, now: number) {
+    this.stat(acct, field, n, now);
+  }
+
+  async bagStats(days: readonly string[]) {
+    return days.map((d) => ({ ...(this.bagStatMap?.get(bagStatKey(d)) ?? {}) }));
   }
 }
 
@@ -570,9 +663,10 @@ redis.call('DEL', KEYS[2])
 return v
 `;
 
-// KEYS: bag, dex, day, took, dexpay, [11/18 오늘 적립 해시 — 오늘의 할 일]  ARGV: day, countField, take('1'/'0'), `${창}:${지점}`, tookTtl, dayTtl, stackMax, 개수, (id, size, cat, 보상)...
+// KEYS: bag, dex, day, took, dexpay, 12/10 bagLv(가방 확장 단계), bagstat(가방 가득 기록), [11/18 오늘 적립 해시 — 오늘의 할 일]  ARGV: day, countField, take('1'/'0'), `${창}:${지점}`, tookTtl, dayTtl, stackMax, 개수, (id, size, cat, 보상)...
 // 돌려주는 값: 'taken' 또는 아이템마다 "id:{kept}{isNew}{record}" (각 0/1). 처음 등록이면 정산한 계정만 p:{cat}에 보상을 쌓는다
-// 11/19 가방 전체가 BAG_MAX만큼 차 있으면 넣지 않는다 (kept 0, 도감에는 남는다). 가방 칸은 많아야 수십 개라 HVALS 한 번이 가볍다
+// 11/19 가방 전체가 한도만큼 차 있으면 넣지 않는다 (kept 0, 도감에는 남는다). 가방 칸은 많아야 수십 개라 HVALS 한 번이 가볍다
+// 12/10 한도는 계정마다 (bagLv 단계 — catalog bagMaxOf), 가득 차서 놓아준 수는 bagstat hand에 센다
 export const GRANT_LUA = `
 local settled = redis.call('HEXISTS', KEYS[5], 'settled') == 1
 if ARGV[3] == '1' then
@@ -582,18 +676,20 @@ end
 redis.call('HINCRBY', KEYS[3], ARGV[2], tonumber(ARGV[8]))
 redis.call('EXPIRE', KEYS[3], tonumber(ARGV[6]))
 local stackMax = tonumber(ARGV[7])
+local bagMax = ${BAG_MAX_LUA("KEYS[6]")}
+local released = 0
 local total = 0
 for _, v in ipairs(redis.call('HVALS', KEYS[1])) do total = total + tonumber(v) end
 local out = {}
--- 11/18 오늘 미션 (KEYS[6] = 오늘 적립 해시가 있을 때만): 하나라도 들어가면 그 미션 칸 +1, 값은 맨 뒤 '#q:{값}'.
+-- 11/18 오늘 미션 (KEYS[8] = 오늘 적립 해시가 있을 때만): 하나라도 들어가면 그 미션 칸 +1, 값은 맨 뒤 '#q:{값}'.
 -- 11/19 칸 이름은 아이템 뒤 ARGV[9 + 4n] (바닷가·캠핑장 미션 _q:seaFish 등 — 예전엔 _q:fish·_q:gather로 고정돼 그 미션이 안 채워졌다)
 local n = tonumber(ARGV[8])
 local q = nil
-if KEYS[6] and n > 0 then
+if KEYS[8] and n > 0 then
   local field = ARGV[9 + 4 * n]
   if not field or field == '' then field = '_q:' .. ARGV[2] end
-  q = redis.call('HINCRBY', KEYS[6], field, 1)
-  if q == 1 then redis.call('EXPIRE', KEYS[6], tonumber(ARGV[6])) end
+  q = redis.call('HINCRBY', KEYS[8], field, 1)
+  if q == 1 then redis.call('EXPIRE', KEYS[8], tonumber(ARGV[6])) end
 end
 for i = 9, 8 + 4 * n, 4 do
   local id = ARGV[i]
@@ -601,10 +697,12 @@ for i = 9, 8 + 4 * n, 4 do
   local sp = (string.gsub(id, '~%d$', ''))
   local size = tonumber(ARGV[i + 1])
   local kept = '0'
-  if total < ${BAG_MAX} and tonumber(redis.call('HGET', KEYS[1], id) or '0') < stackMax then
+  if total < bagMax and tonumber(redis.call('HGET', KEYS[1], id) or '0') < stackMax then
     redis.call('HINCRBY', KEYS[1], id, 1)
     total = total + 1
     kept = '1'
+  elseif total >= bagMax then
+    released = released + 1
   end
   local isNew = '0'
   if redis.call('HINCRBY', KEYS[2], 'n:' .. sp, 1) == 1 then
@@ -622,6 +720,10 @@ for i = 9, 8 + 4 * n, 4 do
     end
   end
   out[#out + 1] = id .. ':' .. kept .. isNew .. rec
+end
+if released > 0 then
+  redis.call('HINCRBY', KEYS[7], 'hand', released)
+  redis.call('EXPIRE', KEYS[7], ${BAG_STAT_TTL_SEC})
 end
 if q then out[#out + 1] = '#q:' .. q end
 return out
@@ -688,10 +790,10 @@ if ARGV[2] == '' then redis.call('DEL', KEYS[1]) else redis.call('SET', KEYS[1],
 return 1
 `;
 
-// KEYS: bag, dex, day, dexpay  ARGV: day, stackMax, dayTtl, (id, size, cat, 보상)..., field (11/30 맨 끝 — "fish"면 fish·auto, "gather"면 autoG만 센다)
+// KEYS: bag, dex, day, dexpay, 12/10 bagLv, bagstat  ARGV: day, stackMax, dayTtl, (id, size, cat, 보상)..., field (11/30 맨 끝 — "fish"면 fish·auto, "gather"면 autoG만 센다)
 // 전부 넣는다 (11/19 하루 한도를 없애며 오늘 수를 읽던 HGET 2번을 뺐다). 돌려주는 값: 넣은 아이템마다 "id:{kept}{isNew}{record}"
 // (도감 최대 크기도 GRANT_LUA처럼 기록한다. 최대어 순위에는 넣지 않는다 — 그건 직접 낚은 것만). "@"로 시작하는 id(물에 빠진 꾸미기 자리)는 수만 센다 → "id:0000"
-// 11/19 가방 전체가 BAG_MAX만큼 차 있으면 그 뒤로는 쉰다 → "id:0001" (오늘 수·가방·도감 모두 그대로)
+// 11/19 가방 전체가 한도(12/10 계정마다 — bagLv)만큼 차 있으면 그 뒤로는 쉰다 → "id:0001" (오늘 수·가방·도감 모두 그대로). 쉰 수는 bagstat autoFish·autoGather에
 // 처음 등록 보상은 GRANT_LUA와 같다 (정산한 계정만 p:{cat}에)
 export const GRANT_AUTO_LUA = `
 local settled = redis.call('HEXISTS', KEYS[4], 'settled') == 1
@@ -702,6 +804,8 @@ if room <= 0 then return out end
 local total = 0
 for _, v in ipairs(redis.call('HVALS', KEYS[1])) do total = total + tonumber(v) end
 local stackMax = tonumber(ARGV[2])
+local bagMax = ${BAG_MAX_LUA("KEYS[5]")}
+local rested = 0
 local counted = 0
 for j = 0, room - 1 do
   local id = ARGV[4 + j * 4]
@@ -709,8 +813,9 @@ for j = 0, room - 1 do
   local isNew = '0'
   local rec = '0'
   local rest = '0'
-  if total >= ${BAG_MAX} then
+  if total >= bagMax then
     rest = '1'
+    rested = rested + 1
   else
     counted = counted + 1
   end
@@ -746,7 +851,29 @@ if counted > 0 then
   end
   redis.call('EXPIRE', KEYS[3], tonumber(ARGV[3]))
 end
+if rested > 0 then
+  if field == 'gather' then redis.call('HINCRBY', KEYS[6], 'autoGather', rested) else redis.call('HINCRBY', KEYS[6], 'autoFish', rested) end
+  redis.call('EXPIRE', KEYS[6], ${BAG_STAT_TTL_SEC})
+end
 return out
+`;
+
+// 12/10 가방 확장 사기. KEYS: bagLv, acct, ledger, econ  ARGV: 지금 단계(from), 값, 포인트 기록 JSON
+// 돌려주는 값: {1, 새 단계, 남은 포인트} | {-1, 지금 단계}(단계가 바뀌었다) | {-2, 지금 단계}(다 샀다) | {-3, 지금 단계}(포인트 부족)
+// 확인·포인트 빼기·단계 올리기가 한 번에라 두 번 눌러도 한 번만 산다. 포인트 기록·경제 통계는 accounts-redis SPEND_LUA와 같은 모양 (spend:bag)
+export const BAG_BUY_LUA = `
+local lv = math.floor(tonumber(redis.call('GET', KEYS[1]) or '0') or 0)
+if lv ~= tonumber(ARGV[1]) then return {-1, lv} end
+if lv >= ${BAG_LEVEL_MAX} then return {-2, lv} end
+local price = tonumber(ARGV[2])
+if tonumber(redis.call('HGET', KEYS[2], 'points') or '0') < price then return {-3, lv} end
+local left = redis.call('HINCRBY', KEYS[2], 'points', -price)
+redis.call('LPUSH', KEYS[3], ARGV[3])
+redis.call('LTRIM', KEYS[3], 0, 99)
+redis.call('HINCRBY', KEYS[4], 'spend:bag', price)
+redis.call('EXPIRE', KEYS[4], ${ECON_TTL_SEC})
+redis.call('SET', KEYS[1], lv + 1)
+return {1, lv + 1, left}
 `;
 
 // KEYS: dex, dexpay  ARGV: day, (id, perfect '1'/'0', 보상)...  돌려주는 값: 항목마다 처음 등록이면 1, 아니면 0
@@ -883,10 +1010,12 @@ export class RedisForageStore implements ForageStore {
     p.hgetall(lk.day(acct, day));
     p.smembers(lk.took(acct, window));
     p.hgetall(lk.pay(acct));
-    const [bag, dex, claims, d, took, pay] = await p.exec<[unknown, unknown, unknown, unknown, unknown, unknown]>();
+    p.get(lk.bagLv(acct));
+    const [bag, dex, claims, d, took, pay, lv] = await p.exec<[unknown, unknown, unknown, unknown, unknown, unknown, unknown]>();
     const bagH = hashOf(bag);
     return {
       bag: Object.fromEntries(Object.entries(bagH).map(([k, v]) => [k, Number(v) || 0]).filter(([, n]) => (n as number) > 0)),
+      bagLv: bagLevelOf(lv),
       dex: dexFromHash(hashOf(dex)),
       claims: hashOf(claims),
       pay: payFromHash(hashOf(pay)),
@@ -927,7 +1056,7 @@ export class RedisForageStore implements ForageStore {
     const argv = [day, count, take ? "1" : "0", take ? tookMember(take.window, take.node) : "", String(TOOK_TTL_SEC), String(DAY_TTL_SEC), String(stackMax), String(items.length), ...grantArgs(items), ...(quest ? [quest.field] : [])];
     const r = await this.redis.eval<string[], unknown>(
       GRANT_LUA,
-      [lk.bag(acct), lk.dex(acct), lk.day(acct, day), lk.took(acct, take?.window ?? 0), lk.pay(acct), ...(quest ? [quest.key] : [])],
+      [lk.bag(acct), lk.dex(acct), lk.day(acct, day), lk.took(acct, take?.window ?? 0), lk.pay(acct), lk.bagLv(acct), bagStatKeyFor(acct, Date.now()), ...(quest ? [quest.key] : [])],
       argv,
     );
     // 11/18 맨 뒤 '#q:{값}' = 오늘의 할 일 진행 (아이템 줄과 섞이지 않게 떼어 낸다)
@@ -1028,9 +1157,48 @@ export class RedisForageStore implements ForageStore {
     // 11/22 자동 낚시는 늘 보통 (등급을 넘겨도 버린다)
     items = items.map(({ id, size }) => ({ id, size }));
     const argv = [day, String(stackMax), String(DAY_TTL_SEC), ...grantArgs(items), field];
-    const r = await this.redis.eval<string[], unknown>(GRANT_AUTO_LUA, [lk.bag(acct), lk.dex(acct), lk.day(acct, day), lk.pay(acct)], argv);
+    const r = await this.redis.eval<string[], unknown>(GRANT_AUTO_LUA, [lk.bag(acct), lk.dex(acct), lk.day(acct, day), lk.pay(acct), lk.bagLv(acct), bagStatKeyFor(acct, Date.now())], argv);
     if (!Array.isArray(r)) return [];
     return parseGranted(r, items.slice(0, r.length)) ?? [];
+  }
+
+  async bagLevel(acct: string) {
+    return bagLevelOf(await this.redis.get(lk.bagLv(acct)));
+  }
+
+  async buyBag(acct: string, from: number, price: number, reason: string, now: number): Promise<BagBuy> {
+    const entry = JSON.stringify({ at: now, amount: -price, reason });
+    const r = await this.redis.eval<string[], unknown>(BAG_BUY_LUA, [lk.bagLv(acct), K.acct(acct), K.ledger(acct), await econKeyFor(acct, kstDay(now))], [String(from), String(price), entry]);
+    const a = (Array.isArray(r) ? r : []).map(Number);
+    if (a[0] === 1) return { ok: true, level: a[1], points: a[2] };
+    const why = a[0] === -2 ? "MAX" : a[0] === -3 ? "POINTS" : "LEVEL";
+    return { ok: false, why, level: bagLevelOf(a[1]) };
+  }
+
+  async bumpBagStat(acct: string, field: BagStatField, n: number, now: number) {
+    if (!(n > 0)) return;
+    const k = bagStatKeyFor(acct, now);
+    const p = this.redis.pipeline();
+    p.hincrby(k, field, n);
+    p.expire(k, BAG_STAT_TTL_SEC);
+    await p.exec();
+  }
+
+  async bagStats(days: readonly string[]) {
+    if (!days.length) return [];
+    // HMGET은 배열로 온다 (메모리 redis-hmget-array — 칸 차례 그대로)
+    const p = this.redis.pipeline();
+    for (const d of days) p.hmget(bagStatKey(d), ...BAG_STAT_FIELDS);
+    const rows = await p.exec<unknown[]>();
+    return rows.map((row) => {
+      const vals: unknown[] = Array.isArray(row) ? row : row && typeof row === "object" ? BAG_STAT_FIELDS.map((f) => (row as Record<string, unknown>)[f]) : [];
+      const out: Partial<Record<BagStatField, number>> = {};
+      BAG_STAT_FIELDS.forEach((f, i) => {
+        const n = Number(vals[i]) || 0;
+        if (n > 0) out[f] = n;
+      });
+      return out;
+    });
   }
 }
 

@@ -21,8 +21,10 @@ import {
   TITLE_SUBS,
   titleSub,
   TITLES,
+  TITLE_PERK_GROUP,
   type TitleDef,
 } from "./titles";
+import { isLegacyTitle } from "./titleLook";
 
 // 12/5 칭호 개편 v2 (시안 ~/Desktop/목요일작업/칭호시안/v2): 판 모양·등급 색이 시안 그림 스크립트와 픽셀까지 같은지, 갈래·세부 종류·희귀 휘장, 등급 올림, 새 칭호
 
@@ -189,7 +191,8 @@ describe("등급 조정 (올리기만) · 새 칭호", () => {
 
   it("쉬운데 높던 꼭대기 위로 한 단계: 빌딩 200층 · 처치 50만 · 2.5m (전설 + 희귀), 꾸미기 12,000 · 집 2,500 · 낚시 2만 · 채집 2만 (전설)", () => {
     const rows: [string, string, number][] = [
-      ["t_floor200", "floor", 200],
+      // 12/11 야근 빌딩 완화 곡선: 200 → 400층
+      ["t_floor200", "floor", 400],
       ["t_kill500k", "kills", 500_000],
       ["t_big250", "big", 2500],
       ["t_look12k", "look", 12_000],
@@ -203,6 +206,23 @@ describe("등급 조정 (올리기만) · 새 칭호", () => {
     expect(TITLES.every((t) => t.name !== t.id)).toBe(true);
     expect(TITLES.map((t) => t.name).filter((n) => n.includes("유령") && TITLES.find((t) => t.name === n)!.id.match(/^t_(floor200|kill500k|big250|look12k|house2500|fishn20k|gath20k|g[A-Z])/))).toEqual([]);
     expect(TITLE_IDS.length).toBe(TITLES.length);
+  });
+
+  it("12/10 가장 큰 물고기 위로 두 단계: 5m 「바다의 주인」(전설) · 10m 「대표님을 낚은 자」(신화) — 둘 다 희귀 휘장, 낚시 갈래·밧줄 테", () => {
+    const has = (big: number) => earnedTitleIds({ dexTitleNames: [], champBoards: [], metrics: { big } }).filter((id) => id.startsWith("t_big"));
+    expect(titleDef("t_big500")).toMatchObject({ name: "바다의 주인", grade: "legend", metric: "big", need: 5000, group: "fish" });
+    expect(titleDef("t_big1000")).toMatchObject({ name: "대표님을 낚은 자", grade: "mythic", metric: "big", need: 10_000, group: "fish" });
+    expect(has(9999)).not.toContain("t_big1000");
+    expect(has(4999)).toEqual(["t_big50", "t_big100", "t_big150", "t_big250"]);
+    expect(has(5000)).toEqual(["t_big50", "t_big100", "t_big150", "t_big250", "t_big500"]);
+    expect(has(11_000)).toEqual(["t_big50", "t_big100", "t_big150", "t_big250", "t_big500", "t_big1000"]);
+    for (const id of ["t_big500", "t_big1000"]) {
+      expect(titleRare(titleDef(id)), id).toBe("rare");
+      expect(titleFrame(titleDef(id)!), id).toBe("fish");
+      expect(TITLE_PERK_GROUP[id as "t_big500"], id).toBe("fish");
+      expect(isLegacyTitle(id), id).toBe(false);
+    }
+    expect(progressText(titleDef("t_big1000")!, 5120)).toBe("512.0cm / 1000cm");
   });
 
   it("채집 종류별 누적 동·은·금 (광석·곤충·약초·발굴·갯벌) — 갈래 능력은 희귀 채집", () => {

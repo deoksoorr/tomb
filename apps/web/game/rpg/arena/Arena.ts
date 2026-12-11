@@ -130,7 +130,12 @@ const STORM: Partial<Record<ZoneId, StormCfg>> = {
 const SHELTER_MUL = 0.2;
 /** 파쇄기: 이 간격마다 최대 HP의 비율만큼 (플레이어 무적 시간 450ms보다 길게) */
 const SHRED_TICK_MS = 500;
-const SHRED_PCT = 0.1;
+/** 12/11 운영자 「지형 피해 30% 줄이기」: 최대 HP 비율로 깎는 지형 피해(끓는 늪·파쇄기·폭죽·하락 그래프·해고 명단)에 곱한다 */
+export const TERRAIN_HURT_MUL = 0.7;
+/** 파쇄기: 0.5초마다 최대 HP 10% → 12/11 7% */
+const SHRED_PCT = 0.1 * TERRAIN_HURT_MUL;
+/** 결재 늪 끓어오름: 최대 HP 8% → 12/11 5.6% */
+const BOIL_PCT = 0.08 * TERRAIN_HURT_MUL;
 const SHRED_MON_PCT = 0.08;
 /** 어둠 속에서도 빛나는 몬스터 (소등되면 어둠 위에 그린다) */
 const GLOW_IN_DARK = new Set<MonsterId>(["afterglow_monitor"]);
@@ -872,7 +877,7 @@ export class Arena {
       if (left <= 0) {
         m.next = now + period;
         H.sfx("slam", 0.35);
-        if (inRegion(m.r, player.x, player.y)) H.hurtPlayer(Math.max(1, Math.round(H.maxHp() * 0.08)));
+        if (inRegion(m.r, player.x, player.y)) H.hurtPlayer(Math.max(1, Math.round(H.maxHp() * BOIL_PCT)));
         for (const mon of mons) if (mon.alive && !mon.boss && inRegion(m.r, mon.x, mon.y)) H.hurtMonster(mon, Math.max(1, Math.round(mon.st.maxHp * 0.12)));
         for (let i = 0; i < 6; i++) this.bubble(m.r, true);
       }
@@ -984,7 +989,8 @@ export class Arena {
         this.burst(s.x, s.y - 4, 18, false, s.cols);
         H.sfx("slam", 0.4);
         H.shake(70, 0.002);
-        if (Math.hypot((player.x - s.x) / s.rx, (player.y - s.y) / s.ry) <= 1) H.hurtPlayer(Math.max(1, Math.round(H.maxHp() * s.pct)));
+        // 12/11 폭죽(10%)·하락 그래프(12%)·해고 명단(11%)도 지형 피해라 30% 줄인다
+        if (Math.hypot((player.x - s.x) / s.rx, (player.y - s.y) / s.ry) <= 1) H.hurtPlayer(Math.max(1, Math.round(H.maxHp() * s.pct * TERRAIN_HURT_MUL)));
         if (s.monPct > 0)
           for (const mon of mons)
             if (mon.alive && Math.hypot((mon.x - s.x) / s.rx, (mon.y - s.y) / s.ry) <= 1) H.hurtMonster(mon, Math.max(1, Math.round(mon.st.maxHp * (mon.boss ? 0.03 : s.monPct))));

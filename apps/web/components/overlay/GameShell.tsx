@@ -66,6 +66,7 @@ import { openDevNotes } from "@/lib/devNotes/open";
 import DevNoteCard from "./DevNoteCard";
 import CookAlertCard from "../cook/CookAlertCard";
 import CookAlertChip from "../cook/CookAlertChip";
+import CookWalkHint from "../cook/CookWalkHint";
 import { cookAlertStore } from "../cook/cookAlertStore";
 import StaffMenu from "./StaffMenu";
 import PotChip from "./PotChip";
@@ -96,6 +97,7 @@ import FireworkButton from "./FireworkButton";
 import GuideDialog from "./GuideDialog";
 import { RideStopHost } from "./RideStopDialog";
 import Hud, { StatusBanners, ToastList } from "./Hud";
+import { useLaneItem, useTopClear } from "./screenLanes";
 import MenuSheet, { type MenuTarget } from "./MenuSheet";
 import MobileControls from "./MobileControls";
 import NetHud from "./NetHud";
@@ -108,6 +110,7 @@ import { escOpensSettings } from "./settingsEsc";
 import ReportLayer from "./ReportLayer";
 import SproutTip from "./SproutTip";
 import Tutorial from "./Tutorial";
+import OpenSeaGuide from "../yacht/OpenSeaGuide";
 import Prologue from "./Prologue";
 import StoryTalk from "./StoryTalk";
 import { shouldPlayPrologue } from "@/lib/prologue";
@@ -179,6 +182,10 @@ import CampBbq from "../camp/CampBbq";
 import CookWindow from "../cook/CookWindow";
 import CookShareChip from "../cook/CookShareChip";
 import RaftBooth from "../camp/RaftBooth";
+import MarinaLayer from "../yacht/MarinaLayer";
+import YachtChip from "../yacht/YachtChip";
+import YachtInvite from "../yacht/YachtInvite";
+import YachtShopLayer from "../yacht/YachtShop";
 import RaftRenew from "../camp/RaftRenew";
 import MegaphoneFeed from "./MegaphoneFeed";
 import { installViewKeyGuard } from "@/lib/viewKeyGuard";
@@ -462,6 +469,8 @@ export default function GameShell({
   }, [coarse]);
   // 11/22 큰 데스크톱 화면(27인치 등): HTML HUD·창 전체를 화면 크기만큼 키운다 (html[data-uiz] + zoom — lib/uiScale, 터치는 그대로)
   useUiScale(coarse);
+  // 12/11 위 가운데 카드(낚음·채집 결과·관람차·요트 초대·외치기)는 위쪽 줄 맨 아래(--top-clear)부터 (components/overlay/screenLanes)
+  useTopClear(ready);
   // 11/19 폰 새 이웃(가입 이틀 안·첫 걸음 선물 전): 위쪽을 단순하게 — 긴급 의뢰·고정 공지 칩을 숨긴다 (RetainHud isNewbie).
   // 접속 보너스 창은 받을 보너스가 있을 때만 뜨므로 그대로 둔다
   const newbie = useNewbie();
@@ -517,6 +526,8 @@ export default function GameShell({
   // 11/20 집 없는 손님 거절 창 [분양 사무소로 가기] (components/noHouse)
   const housingWalking =
     portalWalk?.kind === "housing" && walkingAfter(portalWalk.status);
+  // 12/11 아래 가운데 걸어가기 안내가 떠 있는 동안 (좁은 PC에서 펼친 이야기·첫 걸음 목록과 겹치면 목록을 접는다 — RetainHud)
+  useLaneItem(!!(huntWalking || shopWalking || housingWalking));
   const mapNow = useBridgeValue("map:changed")?.map ?? "village";
   useBridgeEvent("portal:walk", ({ kind, status }) => {
     if (status === "unreachable")
@@ -623,6 +634,12 @@ export default function GameShell({
   useEffect(() => {
     bridge.emit("tutorial:on", { on: showTutorial });
   }, [showTutorial]);
+  // 12/10 QA: 처음 화면 안내(프롤로그·첫 방문 안내·이야기 대화·장면)가 떠 있는 동안 → 첫 접속 맵 이름 카드가 그 뒤에 뜬다 (game/fx/MapCard)
+  const [storyBusy, setStoryBusy] = useState(false);
+  const introOn = showPrologue || showTutorial || storyCine || storyBusy;
+  useEffect(() => {
+    bridge.emit("intro:on", { on: introOn });
+  }, [introOn]);
 
   // 즐겨찾기 원형 목록은 내 캐릭터가 보이는 월드·마을·집에서만 (상점·사냥터·미니게임 제외)
   const canRadial = !scene || scene === "world" || scene === "house";
@@ -1171,6 +1188,7 @@ export default function GameShell({
         <GameCanvas {...options} />
         {/* 12/2 이야기 대화 창 (12/3 2·3·4장 — 마을·바닷가·캠핑장): 프롤로그·첫 방문 안내·상점·버스 창밖 연출 밖일 때 */}
         <StoryTalk
+          onBusy={setStoryBusy}
           active={
             ready &&
             !away &&
@@ -1212,6 +1230,12 @@ export default function GameShell({
           <RaftBooth avatar={{ color: options.color, body: options.body }} />
         )}
         {ready && <RaftRenew />}
+        {/* 12/9 달물결 마리나: 사무소 창(marina:office) · 바닷가에서 이 채널 요트 목록 → 장면 (marina:boats) */}
+        {ready && <MarinaLayer startChannel={options.channel} />}
+        {/* 12/9 요트 초대 알림 (어느 맵에서든 [타기] → 선착장을 거쳐 갑판에) */}
+        {ready && <YachtInvite />}
+        {/* 12/9 선박용품점 (창구 E) · 갑판 꾸미기 */}
+        {ready && <YachtShopLayer />}
         {/* 4·32·51번 낚시·채집·판매·도감 (자기 창·HUD를 스스로 연다) */}
         {ready && <ForageLayer />}
         {ready && <ZooLayer />}
@@ -1256,7 +1280,7 @@ export default function GameShell({
           >
             {coarse ? (
               // 터치: 위 가장자리 바(메뉴 · 음악 · ⚙ 설정 · 채널·날씨) + 아래 조이스틱(그 위 확성기)·행동 버튼. 바로 가기 줄은 없고 모두 메뉴 시트에
-              <div className={styles.touchBar}>
+              <div className={styles.touchBar} data-top-clear="">
                 {/* 맨 왼쪽 [메뉴], 그 오른쪽에 노래 버튼·설정 */}
                 <div className={styles.touchLeft} data-touch-left="">
                   <button
@@ -1324,6 +1348,8 @@ export default function GameShell({
                 <Hud compact onOpenChannels={() => setPanel("channels")} />
                 {/* 12/01 좌대·먹거리·요리 효과는 칩 줄 [냄비] 칩 하나로 (오른쪽 세로 게이지를 뺐다) */}
                 <PotChip />
+                {/* 12/9 요트 갑판 위 칩 [배 이름 n/m] (탄 동안만 — 누르면 초대·내려 주기·내리기) */}
+                <YachtChip />
                 <KingBlessChip onOpen={() => setPanel("bless")} />
               </div>
             ) : (
@@ -1334,6 +1360,7 @@ export default function GameShell({
                   {/* 12/01 데스크톱도 좌대·먹거리·요리 효과를 [냄비] 칩 하나로 (누르면 아래로 펼침 — 요리 버프가 PC 월드에 안 보이던 것) */}
                   <div className={styles.potPc}>
                     <PotChip />
+                    <YachtChip />
                   </div>
                   {!(
                     away ||
@@ -1345,14 +1372,18 @@ export default function GameShell({
                   ) && <DevNoteCard ready={ready} flow />}
                   {/* 12/7 요리 재료 알림 (폰은 [소식] 칩) */}
                   {!(away || inShop || riding || campfire || viewing || photo) && <CookAlertCard />}
+                  {/* 12/11 요리 자리로 걷는 중 (폰은 칩 줄) */}
+                  {!coarse && <CookWalkHint />}
                   {options.debug && <NetHud />}
                 </div>
                 {!narrow && (
-                  <div className={styles.topCenter}>
+                  <div className={styles.topCenter} data-top-clear="">
                     <Hud onOpenChannels={() => setPanel("channels")} />
+                    {/* 12/11 좁은 PC 창은 알림이 여기 (Hud.module.css .toastsTop — 넓은 창에서는 숨는다) */}
+                    <ToastList toasts={toasts} top />
                   </div>
                 )}
-                <div className={styles.topRight}>
+                <div className={styles.topRight} data-top-clear="">
                   {/* 불멍·놀이기구 중엔 아래 바로 가기 줄(폭죽 포함)이 숨으니 폭죽만 위쪽 줄 맨 앞에 */}
                   {campfire && (
                     <FireworkButton
@@ -1520,6 +1551,7 @@ export default function GameShell({
             {coarse && !showTutorial && <RetainPhoneChip />}
             {/* 12/7 터치: 요리 재료 알림은 칩 줄에 잠깐 (맵 위 따로 뜨는 카드 없이) */}
             {coarse && <CookAlertChip />}
+            {coarse && <CookWalkHint />}
             {/* 바로 가기 줄: 데스크톱만 왼쪽 아래 모서리. 터치는 위쪽 [메뉴] 시트에 모두 있고 [표현]만 행동 버튼 옆(MobileControls) */}
             {!coarse && (
               <nav ref={dockRef} className={styles.dock} aria-label="바로 가기">
@@ -1654,6 +1686,8 @@ export default function GameShell({
               {showTutorial && (
                 <Tutorial touch={coarse} onDone={() => setTutorialOn(false)} />
               )}
+              {/* 12/11 먼바다에 처음 나가면 어군 안내 한 번 (첫 방문 안내 카드와 같은 모양 — components/yacht/OpenSeaGuide) */}
+              {ready && !away && <OpenSeaGuide touch={coarse} blocked={introOn} />}
               <ToastList toasts={toasts} />
               {/* 12/4 모닥불 나눠먹기: 같은 모닥불 옆 이웃의 나눔 칩 (한 번에 하나) */}
               <CookShareChip />
@@ -1662,6 +1696,7 @@ export default function GameShell({
                 <button
                   type="button"
                   className={cx(ui.button, styles.walkHint)}
+                  data-lane-item=""
                   onClick={() => bridge.emit("portal:walkTo", { kind: null })}
                   aria-live="polite"
                 >

@@ -420,7 +420,8 @@ describe("11/15 부드러운 거절 (의심 판) · 긴 판", () => {
   it("관리자가 거절한 의심 판은 붙잡아 둔 것을 주지 않는다 (11/18)", async () => {
     const v = await newVisitor();
     const s = await begin(v, 1);
-    const off = cardOffer(s.seed, "l", 0, 0, {}, 1);
+    // 12/11 서버는 묶음 3(갈래 가중치 후보 모두)·2·1로 다시 굴려 본다 → 어느 후보에도 없는 카드 (기본 제안만 피하면 판 시드에 따라 다른 후보에 걸려 의심 판이 안 됐다)
+    const off = [...([null, "ember", "frost", "soul", "worker"] as const).flatMap((m) => cardOffer(s.seed, "l", 0, 0, {}, 1, 3, m)), ...cardOffer(s.seed, "l", 0, 0, {}, 1, 2), ...cardOffer(s.seed, "l", 0, 0, {}, 1, 1)];
     const c = CARD_IDS.find((id) => !off.includes(id))!;
     await end(v, s, climbed(s, 5, { cards: [{ k: "l", i: 0, r: 0, c, f: 1 }] }), climbMs(5));
     const item = (await listReviews()).find((i) => i.kind === "tower" && i.acct === v.id)!;

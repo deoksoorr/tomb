@@ -3,6 +3,7 @@
 
 import { darken, hash2, mix, vnoise, type Color } from "../sprites/pixel";
 import { ICE, SNOW } from "../sprites/winterArt";
+import { fillChunkTail } from "../sprites/chunkTail";
 import { CAMP_BUS_BAY } from "../bus/busBays";
 import { hashU } from "./campLayout";
 import * as L from "./campLayout";
@@ -518,5 +519,7 @@ export function* valleyGroundSteps(cx: number, cy: number, size: number, band: n
       }
     }
   }
+  // 12/11 맵 끝 덩어리(x 1024~·y 512~)의 맵 밖 빈 칸을 채운다 — 투명 칸이 경계에 검은 1px 줄로 비치지 않게 (sprites/chunkTail)
+  fillChunkTail(out, size, w, h);
   return out;
 }

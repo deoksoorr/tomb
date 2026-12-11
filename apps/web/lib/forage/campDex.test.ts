@@ -231,9 +231,9 @@ describe("캠핑장 낚시터 사장님 (trader)", () => {
 });
 
 describe("맵별 도감 완성 배지", () => {
-  it("마을·바닷가·캠핑장으로 모든 종이 한 맵에 들고, 별자리·몬스터는 넣지 않는다", () => {
+  it("마을·바닷가·캠핑장으로 모든 종이 한 맵에 들고(12/10 먼바다 40종은 빼고 — 「먼바다」 칸 칭호가 따로), 별자리·몬스터는 넣지 않는다", () => {
     const all = DEX_MAPS.flatMap((m) => [...dexMapIds(m)]);
-    expect(all.sort()).toEqual(SPECIES.map((s) => s.id).sort());
+    expect(all.sort()).toEqual(SPECIES.filter((s) => !s.where.includes("opensea")).map((s) => s.id).sort());
     expect(dexMapIds("camp")).toHaveLength(72);
     expect(dexMapIds("sea")).toHaveLength(73); // 12/9 달물결 양식장 물고기 +3
     expect(DEX_MAP_REWARD).toEqual({ village: 200, sea: 150, camp: 150 });

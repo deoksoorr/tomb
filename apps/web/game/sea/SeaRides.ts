@@ -1,15 +1,17 @@
 import * as Phaser from "phaser";
-import { DIR, SEA_HEIGHT, SEA_JET_SHALLOW_MSG, SEA_JETSKI_SPEED, SEA_RIDES, SEA_WIDTH, seaJetDismount, seaJetWater, SEA_TUBE_SPEED, onSeaDeck, seaTubeDriftAt, seaTubeWater, seaWet, type DirId, type SeaRide, type Sid } from "@tomb/protocol";
+import { DIR, SEA_HEIGHT, SEA_JET_SHALLOW_MSG, SEA_JETSKI_SPEED, SEA_RIDES, SEA_WIDTH, seaJetDismount, SEA_TUBE_SPEED, onSeaDeck, onSeaFarmDeck, seaFarmRideBlocked, seaFarmRideExit, seaTubeDriftAt, seaWet, type DirId, type SeaRide, type Sid } from "@tomb/protocol";
+import { FARM_NO_RIDE } from "@/lib/ridePolicy";
 import { BIG_RIDE_TOAST, myBig } from "../camp/foodState";
 import type { Player } from "../entities/Player";
 import type { RemoteAvatar } from "../entities/RemoteAvatar";
 import { hullBlocks } from "../logic/boat";
-import { Bounce, knockMove, nudgeAmp, nudgeOffset, resolveHulls, SHIP_GAIN, strongerGain, touchContact, touchHit, type BounceKind, type Box } from "../logic/bounce";
+import { Bounce, knockMove, nudgeAmp, nudgeOffset, resolveHulls, shipBounceOpts, strongerGain, touchContact, touchHit, type BounceKind, type Box, type ShipHeavy } from "../logic/bounce";
 import type { MoveInput } from "../logic/movement";
 import { RideSound } from "../world/RideSound";
 import { bystanderGain } from "../world/rides";
 import * as Art from "./seaArt";
-import { rideBox, stepJet, stepTube, type RideMotion } from "./seaRideLogic";
+import { jetWaterAt, rideArtBox, rideBox, stepJet, stepTube, tubeWaterAt, type RideMotion } from "./seaRideLogic";
+import { ShoveOffset, yachtShoveHit, yachtShoveTarget } from "./yachtShove";
 import { planRideReturn, returnBlend, returnPoseAt, tubeReturnWater, type ReturnPlan } from "./seaRideReturn";
 import { SeaEngineSound } from "./seaRideSound";
 
@@ -42,9 +44,11 @@ export type SeaRideHost = {
   beforeBoard(): boolean;
   /** 11/16 r19 바다의 모든 놀거리 몸 (튜브·제트스키·카약 — 부딪혀 튕기기) · 빈 놀거리를 살짝 밀기 */
   hulls(): readonly SeaHull[];
+  /** 12/10 요트 선체 상자 전부 (내가 탄 배 포함 — 빈 놀거리를 선체 밖으로 밀어 그리기) */
+  yachtBoxes?(): readonly Box[];
   nudge(id: string, nx: number, ny: number, amp: number): void;
   /** 11/16 r19 움직이는 배에 부딪혔어요 (큰 물보라 · 큰 배는 뱃고동) · 그 자리 배 물결 세기 0..1 (튜브·카약이 흔들려요) */
-  shipHit(heavy: "big" | "medium", x: number, y: number): void;
+  shipHit(heavy: ShipHeavy, x: number, y: number): void;
   wake(x: number, y: number): number;
 };
 
@@ -54,7 +58,7 @@ export type SeaRideHost = {
  * vx·vy = 그것의 속도 (다른 사람이 탄 것·헤엄치는 사람·배 — 서로 다가간 만큼 세게), kind = 그것의 종류 (더 센 쪽 세기로)
  */
 /** remote = 다른 사람 (헤엄·그 사람이 탄 것) — 가까이 닿기만 해도 튕겨요 (logic/bounce touchHit) */
-export type SeaHull = { id: string; box: Box; empty: boolean; vx?: number; vy?: number; kind?: BounceKind; ship?: { heavy: "big" | "medium" }; remote?: boolean };
+export type SeaHull = { id: string; box: Box; empty: boolean; vx?: number; vy?: number; kind?: BounceKind; ship?: { heavy: ShipHeavy }; remote?: boolean };
 
 /**
  * 11/16 r19 겹치지 않았어도 다른 사람과 가까이 닿았고 서로 다가가는 중이면 튕기기 (상대는 자기 화면에서 이미 튕겨 나가 겹치지 않아요).
@@ -99,6 +103,8 @@ type View = {
   blockKey: string;
   /** 내가 막 내린 놀거리는 잠깐 통과 (내린 자리에서 밀려나지 않게) */
   passUntil: number;
+  /** 12/10 빈 놀거리를 요트 선체 밖으로 밀어 그리는 만큼 (그림만) */
+  shove: ShoveOffset;
 };
 
 /** 튜브에 탄 사람이 물에 잠기는 깊이 · 제트스키 안장 높이 (px) */
@@ -152,7 +158,7 @@ export class SeaRides {
         : s.add.image(def.x, def.y, key).setOrigin(0.5, 1).setVisible(false);
       const block = s.add.zone(def.x, def.y, 1, 1).setOrigin(0, 0);
       block.removeFromDisplayList();
-      this.views.push({ def, body, front, x: def.x, y: def.y, dir: DIR.down, owner: null, leftFrom: null, leftAt: 0, ret: null, fade: 1, speed: 0, lastX: def.x, lastY: def.y, wakeAt: 0, sprayAt: 0, vx: 0, vy: 0, nudge: null, block, blockKey: "", passUntil: 0 });
+      this.views.push({ def, body, front, x: def.x, y: def.y, dir: DIR.down, owner: null, leftFrom: null, leftAt: 0, ret: null, fade: 1, speed: 0, lastX: def.x, lastY: def.y, wakeAt: 0, sprayAt: 0, vx: 0, vy: 0, nudge: null, block, blockKey: "", passUntil: 0, shove: new ShoveOffset() });
     }
     // 11/16 r14 사용자: 헤엄치다 제트스키·튜브를 그냥 지나가요 → 부딪혀요 (내가 탄 것·막 내린 것은 빼요)
     // 마을 배(BoatRide hullBlocks)와 같은 규칙: 헤엄·잠수 중이고 아무것도 안 탔을 때만, 보이는 놀거리만, 막 내린 것은 잠깐 통과.
@@ -334,6 +340,11 @@ export class SeaRides {
     const now = h.scene.time.now;
     const m = this.motion;
     const level = h.tide();
+    // 12/10 양식장 둘레 안에서 타고 있으면(옛 화면에서 들어갔거나 다시 접속) 내린다 — 판 위면 그 자리, 물이면 둘레 밖 가장 가까운 물
+    if (seaFarmRideBlocked(m.x, m.y, 0)) {
+      this.leave(v, onSeaFarmDeck(m.x, m.y) ? { x: m.x, y: m.y } : seaFarmRideExit(m.x, m.y), FARM_NO_RIDE);
+      return;
+    }
     // 11/16 r19 부딪혀 튕긴 직후엔 방향키가 잠깐 덜 먹어요
     const ctrl = this.bounce.control(now);
     const input = { ax: move.ax * ctrl, ay: move.ay * ctrl };
@@ -360,12 +371,20 @@ export class SeaRides {
         this.shallowAt = now;
         h.toast(SEA_JET_SHALLOW_MSG);
       }
-      if (r.bumped) this.bump(now, 0.7);
+      // 12/11 운영자 「부표·부잔교에 박으면 튕겨 나가야」: 고정물에 들이받으면 살짝 튕겨요 (놀거리끼리 부딪힘과 같은 세기)
+      if (r.hit && this.bounce.hit(now, r.hit, "jetski", r.hit.vx, r.hit.vy) > 0) {
+        this.sound.thump(0.55, 1.05);
+        if (!h.reduced) h.splash(m.x - r.hit.nx * 10, m.y - r.hit.ny * 4);
+      } else if (r.bumped) this.bump(now, 0.7);
     }
     // 11/16 r19 다른 놀거리(튜브·제트스키·카약)에 닿으면 튕겨 나가요 — 밀려나는 길은 물만 (데크·바위로는 안 밀어요)
-    const ok = tube ? (x: number, y: number) => seaTubeWater(x, y, level) : (x: number, y: number) => seaJetWater(x, y);
+    // 12/10 밀려나는 자리도 놀거리 몸 상자가 데크·정박 칸에 닿지 않는 물만 (tubeWaterAt·jetWaterAt)
+    const ok = tube ? (x: number, y: number) => tubeWaterAt(x, y, level) : (x: number, y: number) => jetWaterAt(x, y, m.dir);
     knockMove(m, this.bounce.take(dtMs), ok, this.bounce);
-    const others = h.hulls().filter((o) => o.id !== v.def.id);
+    // 12/10 요트 선체는 튕기지 않고 밀어내요 (아래 yachtShoveStep) — 나머지(놀거리·지나가는 배·헤엄)는 예전처럼 튕겨요
+    const all = h.hulls().filter((o) => o.id !== v.def.id);
+    const others = all.filter((o) => o.ship?.heavy !== "yacht");
+    const yachts = all.filter((o) => o.ship?.heavy === "yacht").map((o) => o.box);
     const hit = resolveHulls(m, (x, y) => rideBox(v.def.kind, m.dir, x, y), others.map((o) => o.box), ok, {
       gentle: (i) => !others[i].ship,
       vel: (i) => ({ vx: others[i].vx ?? 0, vy: others[i].vy ?? 0 }),
@@ -376,7 +395,7 @@ export class SeaRides {
       const rvx = hit.vx - (o.vx ?? 0);
       const rvy = hit.vy - (o.vy ?? 0);
       const sp = o.ship
-        ? this.bounce.hit(now, hit.contact, v.def.kind, rvx, rvy, { gain: SHIP_GAIN[o.ship.heavy], minInto: 0 })
+        ? this.bounce.hit(now, hit.contact, v.def.kind, rvx, rvy, shipBounceOpts(o.ship.heavy))
         : this.bounce.hit(now, hit.contact, v.def.kind, rvx, rvy, { gain: strongerGain(v.def.kind, o.kind) });
       if (sp > 0) {
         this.sound.thump(tube ? 0.3 : 0.55, tube ? 1.3 : 1.05);
@@ -392,10 +411,31 @@ export class SeaRides {
         if (!h.reduced) h.splash(m.x - t.contact.nx * 8, m.y - t.contact.ny * 4);
       }
     }
+    // 12/10 운영자 「놀거리가 요트에 겹치면 안 된다」: 요트 선체 밖 가장 가까운 물로 (배가 다가오면 붙어 밀리고, 먼 쪽이면 미끄러져 — 순간이동처럼 튀지 않게)
+    // 12/11 운영자 「배랑 박으면 튕겨 나가야지」: 제트스키로 요트 선체에 들이받으면 살짝 튕겨요 (튜브는 막히며 비껴가요 — 밀어내기만)
+    const sh = yachts.length ? yachtShoveHit(m, (x, y) => rideArtBox(v.def.kind, m.dir, x, y), yachts, ok, dtMs) : null;
+    if (sh) {
+      if (!tube && this.bounce.hit(now, sh, "jetski", sh.vx, sh.vy) > 0) this.sound.thump(0.55, 1.05);
+      this.yachtTouch(now, m.x, m.y);
+    }
     v.x = m.x;
     v.y = m.y;
     v.dir = m.dir;
     pl.boatTo(Math.round(m.x * 10) / 10, Math.round(m.y * 10) / 10, m.dir, now);
+  }
+
+  /** 12/10 요트 선체에 밀렸을 때 (잔잔한 물보라 — 0.5초에 한 번) */
+  private yachtFxAt = 0;
+  private yachtTouch(now: number, x: number, y: number): void {
+    if (now - this.yachtFxAt < 500 || this.host.reduced) return;
+    this.yachtFxAt = now;
+    this.host.splash(x, y + 2);
+  }
+
+  /** 12/10 그 사람이 탄 튜브·제트스키 (남의 화면 요트 밀어내기 — 몸 상자) */
+  rideOf(sid: Sid): { kind: "tube" | "jetski"; dir: DirId } | null {
+    const v = this.views.find((w) => w.owner === sid);
+    return v ? { kind: v.def.kind, dir: v.dir } : null;
   }
 
   /** 11/16 r19 헤엄치다 튜브·제트스키에 부딪혔어요 (물리 충돌 콜백): 살짝 튕겨 나가고, 빈 놀거리는 살짝 밀려요 */
@@ -454,6 +494,7 @@ export class SeaRides {
     const seen = new Set<RemoteAvatar>();
     let engineLevel = 0;
     let engineRpm = 0;
+    const yachtBoxes = h.yachtBoxes?.() ?? h.hulls().filter((o) => o.ship?.heavy === "yacht").map((o) => o.box);
     for (const v of this.views) {
       const prev = v.owner;
       const owner = this.ownerOf(v);
@@ -507,6 +548,11 @@ export class SeaRides {
       }
       v.lastX = v.x;
       v.lastY = v.y;
+      // 12/10 빈 튜브·제트스키도 요트 선체에 겹쳐 그리지 않는다 (선체 밖으로 밀어 그리기만 — 떠다니는 길은 모두의 화면에서 같게 둔다)
+      if (owner === null) {
+        const t = yachtBoxes.length ? yachtShoveTarget(v.x, v.y, rideArtBox(v.def.kind, v.dir, v.x, v.y), yachtBoxes, (x, y) => (v.def.kind === "tube" ? tubeWaterAt(x, y, level) : jetWaterAt(x, y, v.dir))) : null;
+        v.shove.step(t ? t.x - v.x : 0, t ? t.y - v.y : 0, dtMs);
+      } else v.shove.step(0, 0, 1_000);
       this.draw(v, now, wall, rider);
       if (rider) seen.add(rider);
       if (owner !== null) this.trail(v, now);
@@ -567,8 +613,8 @@ export class SeaRides {
     // 11/16 r19 받힌 빈 놀거리는 살짝 밀렸다 돌아와요
     const nd = v.nudge && !ridden ? nudgeOffset(v.nudge.amp, now - v.nudge.at) : 0;
     if (v.nudge && now - v.nudge.at > 1000) v.nudge = null;
-    const x = Math.round(v.x + (v.nudge?.nx ?? 0) * nd);
-    const y = Math.round(v.y + bob + (v.nudge?.ny ?? 0) * nd);
+    const x = Math.round(v.x + v.shove.x + (v.nudge?.nx ?? 0) * nd);
+    const y = Math.round(v.y + v.shove.y + bob + (v.nudge?.ny ?? 0) * nd);
     let alpha = ridden ? 1 : v.fade;
     if (!ridden && v.def.kind === "jetski" && v.leftFrom) {
       const t = now - v.leftAt - JET_RETURN_MS;

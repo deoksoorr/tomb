@@ -1,0 +1,399 @@
+import * as Phaser from "phaser";
+import { YACHT_VIEW_C, yachtDeckLift, yachtGeom, yachtViewPivot, yachtViewToWorld, type YachtGeom } from "@tomb/protocol";
+import type { MapConcept } from "@/lib/mapConcept";
+import { gearOf, type YachtGear } from "@/lib/yacht/gear";
+import { DEPTH } from "../../config";
+import type { Grid } from "../../sprites/pixel";
+import { dyeColor, type Dressed } from "./yachtDress";
+import { FURN_TOGGLE_V } from "./yachtDressView";
+import { YACHT_WAKE_IDS, yachtShopFurniture, type YachtShopFurnId, type YachtWakeId } from "./yachtShopArt";
+import { stepViewName, stripMy, turnFurnDir, turnAtlas, turnData, turnLayers, turnLightColor, turnPalette, turnStrips, turnTheme, turnWake, type TurnData, type TurnLightTheme, type TurnStrip, type TurnView, type TurnViewName } from "./yachtTurnArt";
+
+// 12/10 요트 위·아래 방향 그림 (마리나 그림 game/sea/marina/SeaMarina가 움직이는 배마다 하나 — 옆모습 층들은 숨기고 이것을 보인다).
+// 한 장(앞·뒤·돌기)마다 텍스처 두 장(배 · 밤 불빛 — 갑판 길이 방향 조각을 모은 판)을 처음 보일 때 한 번 만들고, 조각 그림은 그림 묶음(pool)으로 돌려 쓴다.
+// 깊이: 조각마다 그 조각 갑판 깊이의 월드 y → 배 덩어리 깊이(lens — 갑판 위 사람·가구와 같은 규칙). 사람·가구는 그 사이에 끼어 구조물 뒤로 가려진다.
+// 갑판 가구는 같은 자리(그림 좌표)를 돌린 자리에, 방향도 돌려서 (앞모습: 아래를 보던 의자는 왼쪽을 본다). 깃발(고물 깃대)·이름판(뒷모습 고물 판)·물살도 그 장 자리에.
+// 거울 쪽 모형(place.flip — 서쪽 옆모습에서 출발한 돌기)은 통째로 좌우 뒤집는다 (옆모습과 같은 규칙).
+// 12/11 원래 모형이 서쪽으로 돌면 뒤집지 않고 앞·뒷모습 너머 장(p·q)을 그대로 — 돌기 중엔 거울 ↔ 원래를 바꾸지 않는다 (yachtTurnStep yachtSeenView)
+
+const GLOW = "marina-glow";
+
+type ViewTex = { v: TurnView; strips: TurnStrip[]; body: string; lit: string; at: { k: number; sx: number; sy: number }[] };
+type Lamp = { img: Phaser.GameObjects.Image; c: number; r: number; x: number; y: number };
+
+export type TurnViewOpts = {
+  scene: Phaser.Scene;
+  /** 텍스처 열쇠 앞 (배·염색·판·장착마다 다르게 — 마리나 그림 열쇠) */
+  key: string;
+  design: string;
+  tier: number;
+  hull?: number;
+  accent?: number;
+  concept: MapConcept;
+  gear?: YachtGear;
+  dress: Dressed | null;
+  name: string;
+  deckDepth: number;
+};
+
+export class YachtTurnView {
+  private readonly s: Phaser.Scene;
+  private readonly g: YachtGeom | null;
+  private data: TurnData | null | undefined;
+  private pal: Uint32Array | null = null;
+  private theme: TurnLightTheme;
+  private readonly views = new Map<TurnViewName, ViewTex>();
+  private readonly bodies: Phaser.GameObjects.Image[] = [];
+  private readonly lits: Phaser.GameObjects.Image[] = [];
+  private lamps: Lamp[] = [];
+  private readonly furn = new Map<string, Phaser.GameObjects.Image>();
+  private flag: Phaser.GameObjects.Image | null = null;
+  private plate: Phaser.GameObjects.Image | null = null;
+  private plateText: Phaser.GameObjects.Text | null = null;
+  private wake: Phaser.GameObjects.Image | null = null;
+  private bowSpray: Phaser.GameObjects.Image | null = null;
+  private cur: TurnViewName | null = null;
+  private visible = false;
+  private alpha = 1;
+  /** 지금 장 월드 불빛 (밤 어둠 구멍) · 배 덩어리 물높이 */
+  lightsWorld: { x: number; y: number; r: number; a: number }[] = [];
+  W = 0;
+
+  constructor(private readonly o: TurnViewOpts) {
+    this.s = o.scene;
+    this.g = yachtGeom(o.design, o.tier);
+    this.theme = turnTheme(gearOf(o.gear ?? {}, "navLight"), gearOf(o.gear ?? {}, "deckLight"), gearOf(o.gear ?? {}, "underLight"));
+    this.data = turnData(`${o.design}${o.tier}`);
+  }
+
+  /** 3차 QA: 지금 보이는 배 그림 조각 (몸통·깃발·이름판·가구 — 이름표 높이 셈) */
+  images(): Phaser.GameObjects.Image[] {
+    const out = [...this.bodies, ...this.furn.values()];
+    if (this.flag) out.push(this.flag);
+    if (this.plate) out.push(this.plate);
+    return out.filter((im) => im.visible);
+  }
+
+  /** 그림 자료가 왔는지 (아직이면 불러 오는 중 — 옆모습으로 그린다) */
+  ready(): boolean {
+    if (this.data === undefined) this.data = turnData(`${this.o.design}${this.o.tier}`);
+    return !!this.data && !!this.g;
+  }
+
+  private viewTex(n: TurnViewName): ViewTex | null {
+    const have = this.views.get(n);
+    if (have) return have;
+    const d = this.data;
+    if (!d) return null;
+    const v = d.views.find((x) => x.n === n);
+    if (!v) return null;
+    this.pal ??= turnPalette(d, this.o.hull, this.o.accent, this.theme);
+    const { body, lit } = turnLayers(d, v, this.pal, this.o.concept);
+    // 12/10 조각 이음매 밑칠 (정수가 아닌 줌에서 조각 경계 1px 구멍 — yachtTurnArt turnUnder). 밤 불빛 층도 같은 상자로 놓는다
+    const strips = turnStrips(v, true);
+    const ab = turnAtlas(v, body, strips.filter((x) => x.k > 0), false, true);
+    const al = turnAtlas(v, lit, strips, true);
+    const T = this.s.textures;
+    const bk = `${this.o.key}-t${n}`;
+    const lk = `${this.o.key}-t${n}L`;
+    if (!T.exists(bk)) {
+      const t = T.addCanvas(bk, ab.g.toCanvas());
+      strips.filter((x) => x.k > 0).forEach((s, i) => t?.add(`s${s.k}`, 0, ab.at[i].sx, ab.at[i].sy, s.w, s.h));
+    }
+    if (!T.exists(lk)) {
+      const t = T.addCanvas(lk, al.g.toCanvas());
+      strips.forEach((s, i) => t?.add(`s${s.k}`, 0, al.at[i].sx, al.at[i].sy, s.w, s.h));
+    }
+    const vt: ViewTex = { v, strips, body: bk, lit: lk, at: al.at };
+    this.views.set(n, vt);
+    return vt;
+  }
+
+  private img(list: Phaser.GameObjects.Image[], i: number, add: boolean): Phaser.GameObjects.Image {
+    while (list.length <= i) {
+      const im = this.s.add.image(0, 0, "__DEFAULT").setOrigin(0, 0).setVisible(false);
+      if (add) im.setBlendMode(Phaser.BlendModes.NORMAL);
+      list.push(im);
+    }
+    return list[i];
+  }
+
+  private setDepth(o: Phaser.GameObjects.Image | Phaser.GameObjects.Text, d: number): void {
+    if (o.depth !== d) o.setDepth(d);
+  }
+
+  /**
+   * 그 장으로 보인다. step = 돌린 각 ÷ 22.5 (−4 뒷모습 … 4 앞모습 · 12/11 ±5~±7 앞·뒷모습 너머) · place = 그림 왼쪽 위 월드 자리(옆모습 기준 — 배 가운데를 셈) · bob = 출렁임(px) · lens = 배 덩어리 깊이 · on = 켠 가구 · wake = 물살 세기(px/s)
+   */
+  show(step: number, place: { ox: number; oy: number; flip: boolean }, bob: number, lens: (W: number, d: number) => number, on: ReadonlySet<string>, t: number, speed: number): boolean {
+    const n = stepViewName(step);
+    const g = this.g;
+    const d = this.data;
+    if (!n || !g || !d) return false;
+    const vt = this.viewTex(n);
+    if (!vt) return false;
+    const v = vt.v;
+    const C = YACHT_VIEW_C;
+    const flip = place.flip;
+    const piv = yachtViewPivot({ g, flip, ox: place.ox, oy: place.oy });
+    const left = flip ? Math.round(piv.x + v.ax - (v.w - 1)) : Math.round(piv.x - v.ax);
+    const top = Math.round(piv.y - v.ay + bob);
+    const sn = Math.sin((v.phi * Math.PI) / 180);
+    const L = g.hb.w;
+    const liftAt = (my: number) => yachtDeckLift(g, Math.abs(sn) > 0.3 ? L / 2 + my / sn : L / 2);
+    const yOf = (my: number) => piv.y + C * my - d.S - liftAt(my);
+    const maxK = vt.strips.reduce((m, s) => Math.max(m, s.k), 1);
+    const W = piv.y + C * stripMy(v, maxK + 1);
+    this.W = W;
+    const depthOf = (my: number) => lens(W, yOf(my));
+    const a = this.alpha;
+    let bi = 0;
+    let li = 0;
+    for (const s of vt.strips) {
+      const x = flip ? left + (v.w - s.x - s.w) : left + s.x;
+      const y = top + s.y;
+      const dz = s.k > 0 ? depthOf(stripMy(v, s.k)) : depthOf(v.my0) - 0.02;
+      if (s.k > 0) {
+        const im = this.img(this.bodies, bi++, false);
+        if (im.texture.key !== vt.body || im.frame.name !== `s${s.k}`) im.setTexture(vt.body, `s${s.k}`);
+        if (im.x !== x || im.y !== y) im.setPosition(x, y);
+        if (im.flipX !== flip) im.setFlipX(flip);
+        this.setDepth(im, dz);
+        if (!im.visible) im.setVisible(true);
+        if (im.alpha !== a) im.setAlpha(a);
+      }
+      const lm = this.img(this.lits, li++, false);
+      if (lm.texture.key !== vt.lit || lm.frame.name !== `s${s.k}`) lm.setTexture(vt.lit, `s${s.k}`);
+      if (lm.x !== x || lm.y !== y) lm.setPosition(x, y);
+      if (lm.flipX !== flip) lm.setFlipX(flip);
+      this.setDepth(lm, dz + 0.001);
+      if (!lm.visible) lm.setVisible(true);
+    }
+    for (let i = bi; i < this.bodies.length; i++) if (this.bodies[i].visible) this.bodies[i].setVisible(false);
+    for (let i = li; i < this.lits.length; i++) if (this.lits[i].visible) this.lits[i].setVisible(false);
+    const wx = (px: number) => (flip ? left + (v.w - 1 - px) : left + px);
+    // 점광원 (밤 번짐 · 어둠 구멍) — 장이 바뀔 때만 다시
+    if (this.cur !== n || !this.visible) {
+      for (const l of this.lamps) l.img.destroy();
+      this.lamps = v.lights
+        .filter((l) => l[4] === 1)
+        .map((l) => ({ img: this.s.add.image(0, 0, GLOW).setDepth(DEPTH.lights).setBlendMode(Phaser.BlendModes.ADD).setScale(Math.max(0.12, l[3] / 60)).setTint(turnLightColor(l[2], this.theme)).setAlpha(0), c: l[2], r: l[3], x: l[0], y: l[1] }));
+    }
+    this.lightsWorld = [];
+    for (const l of this.lamps) {
+      const x = wx(l.x) + 0.5;
+      const y = top + l.y + 0.5;
+      l.img.setPosition(x, y);
+      this.lightsWorld.push({ x, y: y + 4, r: Math.max(10, l.r), a: 0.55 });
+    }
+    // 창·네온 불빛 자리 (밤 어둠 구멍 — 옆모습 창 불빛처럼) · 크리스마스 전구 번짐
+    for (const [px, py] of this.winPts(n, vt)) this.lightsWorld.push({ x: wx(px) + 0.5, y: top + py + 4, r: 9, a: 0.5 });
+    this.bulbGlows(vt, wx, top);
+    // 깃발 (고물 깃대 끝 — 옆모습 깃발 그림 그대로, 깊이는 고물 쪽 갑판)
+    const sternMy = sn * (-L / 2);
+    const dr = this.o.dress;
+    if (dr?.flag && v.flag && dr.art.flagAt) {
+      const fg = dr.flag.g;
+      const k = `${this.o.key}-flag`;
+      if (!this.s.textures.exists(k)) this.s.textures.addCanvas(k, fg.toCanvas());
+      // 옆모습에서 깃대 끝에 붙인 자리 그대로 (flag.x·y는 flagAt 기준)
+      const fx = v.flag[0] + (dr.flag.x - dr.art.flagAt.x);
+      const fy = v.flag[1] + (dr.flag.y - dr.art.flagAt.y);
+      this.flag ??= this.s.add.image(0, 0, k).setOrigin(0, 0);
+      this.flag.setTexture(k).setFlipX(flip).setPosition(flip ? wx(fx) - (fg.w - 1) : wx(fx), top + Math.round(fy)).setVisible(true).setAlpha(a);
+      this.setDepth(this.flag, depthOf(sternMy) + 0.002);
+    } else this.flag?.setVisible(false);
+    // 이름판 (뒷모습 — 고물 판 가운데)
+    if (dr?.plate && (n === "b" || n === "u3" || n === "q3")) {
+      const pl = dr.plate;
+      const k = `${this.o.key}-plate`;
+      if (!this.s.textures.exists(k)) this.s.textures.addCanvas(k, pl.g.toCanvas());
+      const px = Math.round(wx(v.plate[0]) - pl.g.w / 2);
+      const py = Math.round(top + v.plate[1] - pl.g.h / 2);
+      this.plate ??= this.s.add.image(0, 0, k).setOrigin(0, 0);
+      this.plate.setTexture(k).setPosition(px, py).setVisible(true).setAlpha(a);
+      const pd = depthOf(sternMy) + 0.003;
+      this.setDepth(this.plate, pd);
+      if (this.o.name) {
+        if (!this.plateText) {
+          const col = `#${pl.color.toString(16).padStart(6, "0")}`;
+          this.plateText = this.s.add.text(0, 0, this.o.name.slice(0, 6), { fontFamily: '"Galmuri9", "Galmuri11", monospace', fontSize: "24px", color: col, resolution: 2 }).setOrigin(0.5, 0.5).setScale(0.25);
+          if (this.plateText.displayWidth > pl.text.w) this.plateText.setScale((0.25 * pl.text.w) / this.plateText.displayWidth);
+        }
+        this.plateText.setPosition(px + pl.text.x + pl.text.w / 2, py + pl.text.y + pl.text.h / 2 + 0.5).setVisible(true).setAlpha(a);
+        this.setDepth(this.plateText, pd + 0.001);
+      }
+    } else {
+      this.plate?.setVisible(false);
+      this.plateText?.setVisible(false);
+    }
+    // 갑판 가구 (같은 칸 자리를 돌린 자리에 · 방향도 돌려서)
+    const seen = new Set<string>();
+    for (const f of dr?.furn ?? []) {
+      seen.add(f.u);
+      const dir = f.row.dirs === 4 ? turnFurnDir(f.dir, n) : f.dir;
+      const tv = on.has(f.u) ? (FURN_TOGGLE_V[f.row.id] ?? "") : "";
+      const k = `${this.o.key}-tf-${f.row.id}-${dir}${f.c ? `-${f.c.slice(1)}` : ""}${tv ? `-${tv}` : ""}`;
+      let art: { g: Grid; ax: number; ay: number } | null = null;
+      if (!this.s.textures.exists(k)) {
+        const cloth = f.row.dye ? dyeColor(f.c) : undefined;
+        art = yachtShopFurniture(f.row.id as YachtShopFurnId, dir, { concept: this.o.concept, v: tv, ...(cloth !== undefined ? { dye: cloth } : {}) });
+        const tx = this.s.textures.addCanvas(k, art.g.toCanvas());
+        if (tx) tx.customData = { ax: art.ax, ay: art.ay };
+      }
+      const cd = this.s.textures.get(k).customData as { ax?: number; ay?: number };
+      const ax = cd.ax ?? 0;
+      const ay = cd.ay ?? 0;
+      const w = yachtViewToWorld({ g, flip, ox: place.ox, oy: place.oy }, v.phi, f.fx, f.fy);
+      let im = this.furn.get(f.u);
+      if (!im) {
+        im = this.s.add.image(0, 0, k).setOrigin(0, 0);
+        this.furn.set(f.u, im);
+      }
+      if (im.texture.key !== k) im.setTexture(k);
+      const gw = im.width;
+      // 뒤집힌 배: 그림을 좌우로 뒤집고 붙는 점도 거울로
+      const x = Math.round(flip ? w.x - (gw - 1 - ax) : w.x - ax);
+      const y = Math.round(w.y - f.lift - ay + bob);
+      im.setPosition(x, y).setFlipX(flip).setVisible(true).setAlpha(a);
+      this.setDepth(im, lens(W, w.y) + 0.0004);
+    }
+    for (const [u, im] of this.furn)
+      if (!seen.has(u)) {
+        im.destroy();
+        this.furn.delete(u);
+      }
+    // 물살 (앞·뒷모습만 — 달릴 때)
+    this.wakeOf(n, v, wx, top, speed, t);
+    this.cur = n;
+    this.visible = true;
+    return true;
+  }
+
+  private readonly winMemo = new Map<TurnViewName, [number, number][]>();
+  /** 밤 불빛 층에서 진한 불빛 칸 (10px 칸마다 하나 — 창·계기판·네온) */
+  private winPts(n: TurnViewName, vt: ViewTex): [number, number][] {
+    const have = this.winMemo.get(n);
+    if (have) return have;
+    const v = vt.v;
+    const L = this.o.concept === "default" ? v.l0 : v.l1;
+    const pal = this.pal;
+    const out: [number, number][] = [];
+    const G = 10;
+    if (pal)
+      for (let cy = 0; cy < v.h; cy += G)
+        for (let cx = 0; cx < v.w; cx += G) {
+          let hit: [number, number] | null = null;
+          for (let y = cy; y < Math.min(v.h, cy + G) && !hit; y++)
+            for (let x = cx; x < Math.min(v.w, cx + G) && !hit; x++) {
+              const i = y * v.w + x;
+              if (L[i] && v.sl[i] && (pal[L[i]] & 255) >= 200) hit = [x, y];
+            }
+          if (hit) out.push(hit);
+        }
+    this.winMemo.set(n, out);
+    return out;
+  }
+
+  private bulbs: Phaser.GameObjects.Image[] = [];
+  private bulbView: TurnViewName | null = null;
+  /** 크리스마스 전구 번짐 (옆모습 bulbs처럼 작은 빛 — 장이 바뀔 때만 다시) */
+  private bulbGlows(vt: ViewTex, wx: (px: number) => number, top: number): void {
+    if (this.o.concept !== "christmas") return;
+    const v = vt.v;
+    if (this.bulbView !== v.n) {
+      for (const b of this.bulbs) b.destroy();
+      const cols = [0xff5a4a, 0x5ad86a, 0xffd04a, 0x5ab4ff];
+      this.bulbs = v.bulbs.filter(([x, y]) => x >= 0 && y >= 0 && x < v.w && y < v.h && v.sl[y * v.w + x]).map(([, , k]) => this.s.add.image(0, 0, GLOW).setDepth(DEPTH.lights).setBlendMode(Phaser.BlendModes.ADD).setScale(0.09).setTint(cols[k & 3]).setAlpha(0));
+      this.bulbView = v.n;
+    }
+    let i = 0;
+    for (const [x, y] of v.bulbs) {
+      if (x < 0 || y < 0 || x >= v.w || y >= v.h || !v.sl[y * v.w + x]) continue;
+      this.bulbs[i++]?.setPosition(wx(x) + 0.5, top + y + 0.5);
+    }
+  }
+
+  private wakeOf(n: TurnViewName, v: TurnView, wx: (px: number) => number, top: number, speed: number, t: number): void {
+    const run = speed >= 4 && (n === "f" || n === "b");
+    if (!run) {
+      this.wake?.setVisible(false);
+      this.bowSpray?.setVisible(false);
+      return;
+    }
+    const id = (this.o.gear?.wake ?? "yw_basic") as YachtWakeId;
+    const wid = YACHT_WAKE_IDS.includes(id) ? id : "yw_basic";
+    const frame = Math.floor(t / 160) % 2;
+    // 고물 반폭 (지도 px — 배 폭 D/C의 반)
+    const hw = (this.data?.D ?? 30) / YACHT_VIEW_C / 2;
+    const k = `yacht-twake-${wid}-${n}-${Math.round(hw)}-${this.o.tier}-${frame}`;
+    if (!this.s.textures.exists(k)) {
+      const w = turnWake(wid, n === "b" ? "b" : "f", hw, this.o.tier, frame);
+      const tx = this.s.textures.addCanvas(k, w.g.toCanvas());
+      if (tx) tx.customData = { ax: w.ax, ay: w.ay };
+      if (w.bow) {
+        const tb = this.s.textures.addCanvas(`${k}-bow`, w.bow.g.toCanvas());
+        if (tb) tb.customData = { ax: w.bow.ax, ay: w.bow.ay };
+      }
+    }
+    const cd = this.s.textures.get(k).customData as { ax: number; ay: number };
+    const al = Math.min(1, 0.3 + speed / 70) * this.alpha;
+    this.wake ??= this.s.add.image(0, 0, k).setOrigin(0, 0).setDepth(this.o.deckDepth - 9);
+    this.wake.setTexture(k).setPosition(Math.round(wx(v.stern[0]) - cd.ax), Math.round(top + v.stern[1] - cd.ay)).setVisible(true).setAlpha(al);
+    if (n === "f" && this.s.textures.exists(`${k}-bow`)) {
+      const cb = this.s.textures.get(`${k}-bow`).customData as { ax: number; ay: number };
+      this.bowSpray ??= this.s.add.image(0, 0, `${k}-bow`).setOrigin(0, 0).setDepth(this.o.deckDepth - 9);
+      this.bowSpray.setTexture(`${k}-bow`).setPosition(Math.round(wx(v.bow[0]) - cb.ax), Math.round(top + v.bow[1] - cb.ay)).setVisible(true).setAlpha(al);
+    } else this.bowSpray?.setVisible(false);
+  }
+
+  /** 밤: 불빛 층 · 번짐 (어둠 0~1) */
+  night(dark: number): void {
+    const la = Math.min(1, dark * 1.4) * this.alpha;
+    for (const im of this.lits) if (im.visible && im.alpha !== la) im.setAlpha(la);
+    for (const l of this.lamps) l.img.setAlpha(this.visible ? (0.05 + 0.8 * dark) * this.alpha : 0);
+    const t = Date.now() / 1000;
+    this.bulbs.forEach((b, i) => b.setAlpha(this.visible ? (0.3 + 0.65 * dark) * this.alpha * ((Math.floor(t * 2.5) + i) % 3 ? 1 : 0.35) : 0));
+  }
+
+  /** 먼바다 멀리 흐리게 (불투명도) */
+  setAlpha(a: number): void {
+    this.alpha = a;
+  }
+
+  hide(): void {
+    if (!this.visible) return;
+    this.visible = false;
+    for (const im of [...this.bodies, ...this.lits]) im.setVisible(false);
+    for (const l of this.lamps) l.img.setAlpha(0);
+    for (const b of this.bulbs) b.setAlpha(0);
+    for (const im of this.furn.values()) im.setVisible(false);
+    this.flag?.setVisible(false);
+    this.plate?.setVisible(false);
+    this.plateText?.setVisible(false);
+    this.wake?.setVisible(false);
+    this.bowSpray?.setVisible(false);
+    this.lightsWorld = [];
+  }
+
+  get shown(): boolean {
+    return this.visible;
+  }
+
+  destroy(): void {
+    for (const im of [...this.bodies, ...this.lits]) im.destroy();
+    for (const l of this.lamps) l.img.destroy();
+    for (const b of this.bulbs) b.destroy();
+    this.bulbs = [];
+    for (const im of this.furn.values()) im.destroy();
+    this.flag?.destroy();
+    this.plate?.destroy();
+    this.plateText?.destroy();
+    this.wake?.destroy();
+    this.bowSpray?.destroy();
+    this.bodies.length = 0;
+    this.lits.length = 0;
+    this.lamps = [];
+    this.furn.clear();
+  }
+}

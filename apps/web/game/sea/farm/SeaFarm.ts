@@ -74,8 +74,8 @@ const toCanvas = (g: G): HTMLCanvasElement => {
 };
 const LABEL_TINT = "#ffe8b0";
 const MINE_TINT = "#b8f0c8";
-/** 사다리 밑(물속)에서 이만큼 안이면 오를 수 있다 */
-const LADDER_REACH = 14;
+/** 사다리 밑(물속)에서 이만큼 안이면 오를 수 있다 (12/10 「사다리 찾기 어렵다」 → 14 → 26: 근처까지 헤엄쳐 오면 「E 사다리 오르기」가 뜬다) */
+const LADDER_REACH = 26;
 
 type Glow = { img: Phaser.GameObjects.Image; day: number; night: number; kind: "lamp" | "win" | "beacon" | "bulb" };
 type Fish = { img: Phaser.GameObjects.Image; pen: (typeof PENS)[number]; cx: number; cy: number; rx: number; ry: number; sp: number; ph: number };
@@ -115,6 +115,8 @@ export class SeaFarm {
   private glows: Glow[] = [];
   private readonly fish: Fish[] = [];
   private readonly rings: Ring[] = [];
+  private nextLadderRing = 0;
+  private ladderRingI = 0;
   private readonly fx: Phaser.GameObjects.Graphics;
   private nextRing = 0;
   private dark = 0;
@@ -309,6 +311,8 @@ export class SeaFarm {
     for (const [wx, wy] of A.windows) add(X0 + wx, Y0 + wy, 0.7, 0xffd890, 0.0, 0.85, "win");
     for (const [bx, by, c] of A.beacons) add(X0 + bx, Y0 + by, 0.3, c, 0.15, 0.95, "beacon");
     for (const [bx, by, c] of A.bulbs) add(X0 + bx, Y0 + by, 0.1, c, 0.35, 0.95, "bulb");
+    // 12/10 사다리 기둥 꼭대기 주황 등 (낮에도 살짝 — 헤엄쳐 오는 사람이 사다리를 찾게)
+    for (const [lx, ly] of A.ladderLamps) add(X0 + lx, Y0 + ly, 0.22, 0xffa040, 0.25, 0.95, "lamp");
   }
 
   private setConcept(c: MapConcept): void {
@@ -622,7 +626,7 @@ export class SeaFarm {
     if (this.climb) return null;
     if (pl.inWater) {
       const l = this.ladderAt(pl.x, pl.y, true);
-      return l ? { x: l.foot.x, y: l.foot.y + 2, text: `${prefix}사다리로 올라가기` } : null;
+      return l ? { x: l.foot.x, y: l.foot.y + 2, text: `${prefix}사다리 오르기` } : null;
     }
     const l = this.ladderAt(pl.x, pl.y, false);
     return l ? { x: l.top.x, y: l.top.y + 4, text: "위로 가면 사다리로 내려가요" } : null;
@@ -648,7 +652,8 @@ export class SeaFarm {
     }
     const c = this.climb;
     const done = c.up ? !pl.inWater && pl.y >= c.lad.top.y : pl.inWater && pl.y <= c.lad.foot.y + 2;
-    if (done || now - c.t0 > 1800) {
+    // 12/10 사다리 밑 반경을 넓혀(26) 옆에서 시작해도 끝까지 오르게 2.6초
+    if (done || now - c.t0 > 2600) {
       if (!c.up) this.d.splash(pl.x, pl.y);
       this.climb = null;
       return;
@@ -688,6 +693,12 @@ export class SeaFarm {
       const dk = penDeck(p);
       this.rings.push({ x: X0 + p.x0 + 8 + Math.random() * (p.x1 - p.x0 - 16), y: Y0 + dk.y1 + 6 + Math.random() * (p.y1 - dk.y1 - 10), t: now });
       this.nextRing = now + 700 + Math.random() * 1400;
+    }
+    // 12/10 사다리 밑 물결 (헤엄쳐 오는 사람이 사다리 자리를 찾게 — 1.6초마다 두 사다리 번갈아)
+    if (!reduced && now > this.nextLadderRing) {
+      const l = SEA_FARM_LADDERS[this.ladderRingI++ % SEA_FARM_LADDERS.length];
+      this.rings.push({ x: l.foot.x - 0.5, y: l.foot.y - 2, t: now });
+      this.nextLadderRing = now + 800;
     }
     const g = this.fx.clear();
     for (let i = this.rings.length - 1; i >= 0; i--) {
@@ -740,6 +751,7 @@ export class SeaFarm {
     for (const [lx, ly] of A.lamps) lit.add(X0 + lx, Y0 + ly + 6, 30, 0.75);
     for (const [wx, wy] of A.windows) lit.add(X0 + wx, Y0 + wy + 6, 22, 0.6);
     for (const [bx, by] of A.beacons) lit.add(X0 + bx, Y0 + by + 4, 14, 0.5);
+    for (const [lx, ly] of A.ladderLamps) lit.add(X0 + lx, Y0 + ly + 3, 12, 0.5);
     lit.add(SEA_FARM_COUNTER.x, SEA_FARM_COUNTER.y + 4, 40, 0.6);
     for (const l of this.lamps) if (l.big) lit.add(l.img.x + 1, l.img.y + 1, 7, 0.35);
     for (const r of this.rigs.values()) {

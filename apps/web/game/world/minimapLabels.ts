@@ -9,11 +9,24 @@ import { ridesHidden } from "./statuePlazaLayout";
 /** 이름표 갈래: 다른 맵으로 가는 정류장 · 상점·상인 · 가 볼 곳 */
 export type LabelGroup = "bus" | "shop" | "place";
 /** 이름표 하나: 글자 · 갈래 · 앞 순위(작을수록 먼저 자리를 잡아요) · snow = 겨울·크리스마스 판 글자 (그 판에서 모습이 바뀌는 곳) */
-export type MapLabel = { text: string; group: LabelGroup; pri: number; snow?: string };
+/**
+ * corner = 작은 지도(화면 구석)에도 다는 이름표면 그 글자 (작은 지도는 정류장 + 이것만 — 12/10 운영자 「미니맵에도 마리나라고 표시」).
+ * cornerShort = 폰 작은 지도(폭 200px 아래)처럼 좁을 때 글자 (긴 이름이 걷는 곳을 피할 자리가 없을 때)
+ */
+export type MapLabel = { text: string; group: LabelGroup; pri: number; snow?: string; corner?: string; cornerShort?: string };
 
-/** 지금 판에 맞는 이름표 글자 (snowy = 겨울·크리스마스 판) */
-export function labelText(l: MapLabel, snowy: boolean): string {
+/** 좁은 작은 지도 (폰 — 이 폭 아래면 cornerShort) */
+export const CORNER_NARROW_PX = 200;
+
+/** 지금 판에 맞는 이름표 글자 (snowy = 겨울·크리스마스 판, corner = 작은 지도, narrow = 폰 작은 지도) */
+export function labelText(l: MapLabel, snowy: boolean, corner = false, narrow = false): string {
+  if (corner && l.corner) return narrow && l.cornerShort ? l.cornerShort : l.corner;
   return snowy && l.snow ? l.snow : l.text;
+}
+
+/** 작은 지도에도 다는 이름표 (다른 맵으로 가는 정류장 + corner 글자가 있는 곳) */
+export function onCorner(l: MapLabel): boolean {
+  return l.group === "bus" || !!l.corner;
 }
 
 export const LABEL_GROUP_NAME: Record<LabelGroup, string> = { bus: "다른 맵으로", shop: "상점·상인", place: "가 볼 곳" };
@@ -87,7 +100,16 @@ export const MAP_LABELS: Record<MapId, Readonly<Record<string, MapLabel>>> = {
     lighthouse: { text: "방파제 등대", group: "place", pri: 2 },
     bonfire: { text: "모닥불", group: "place", pri: 3 },
     rocks: { text: "갯바위", group: "place", pri: 4 },
-    seaFarm: { text: "달물결 양식장", group: "place", pri: 2 },
+    seaFarm: { text: "달물결 양식장", group: "place", pri: 2, corner: "양식장" },
+    // 12/10 운영자 「잠수 정류장도 표현해 줘야 할 것 같은데, 사냥터니까」 — 심해 사냥터 입구 (게임 안 간판 이름 그대로, 작은 지도에도)
+    diveStop: { text: "잠수 정류장", group: "place", pri: 1, corner: "잠수 정류장", cornerShort: "잠수" },
+    // 12/10 운영자 「미니맵에도 마리나라고 표시해 줘야지」 → 작은 지도에도 「마리나」 (양식장도 「양식장」 — corner)
+    marina: { text: "달물결 마리나", group: "place", pri: 2, corner: "마리나" },
+    marinaShop: { text: "선박용품점", group: "shop", pri: 3 },
+    // 12/10 바베큐 그릴 셋 (요리하는 곳 — seaMinimap SEA_LANDMARKS bbqW·bbqP·bbqK)
+    bbqW: { text: "바베큐 그릴", group: "shop", pri: 4 },
+    bbqP: { text: "바베큐 그릴", group: "shop", pri: 4 },
+    bbqK: { text: "바베큐 그릴", group: "shop", pri: 4 },
   },
 };
 

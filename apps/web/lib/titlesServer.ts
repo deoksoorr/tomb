@@ -18,6 +18,7 @@ import { ARENA_WEEK_TITLE_IDS } from "./arena/rules";
 import { deepHolders } from "./deep/raceSettle";
 import { DEEP_TITLE_IDS } from "./deep/raceRewards";
 import { getTowerStore } from "./rpg/towerStore";
+import { towerScore } from "./rpg/tower";
 import { prevWeek } from "./gameDay";
 import { isSuperHunter, testServerEnv } from "./rpg/superHunter";
 import { isManager } from "./managers";
@@ -32,7 +33,8 @@ import { getReferrals } from "./store/referrals";
 import { getTitleStats } from "./store/titleStats";
 import { getStatueStore } from "./statue/store";
 import type { EquippedItem } from "./store/types";
-import { earnedTitleIds, titleDef, titlePerk, titleRare, TITLES, type TitleFacts, type TitleMetric, type TitlePerk } from "./titles";
+import { earnedTitleIds, titleDef, titlePerk, titleRare, TITLE_RECHECK, TITLES, type TitleFacts, type TitleMetric, type TitlePerk } from "./titles";
+import { putLeftNoteSafe } from "./runLeftNote";
 import { forgetWornTitle, recallWornTitle, rememberWornTitle } from "./wornTitle";
 
 // 칭호를 얻었는지 서버에서 확인 (가방 [칭호] 칸 목록·진행도·착용 검증·새 칭호 알림). 읽기에 실패한 갈래는 "아직 없음"으로 본다
@@ -72,6 +74,17 @@ export function forgetTitles(accountId?: string): void {
   else memo().clear();
   // 11/16 칭호 능력용 단 칭호 기억도 (lib/wornTitle — 다음 loadMe·wornTitle이 새로 적는다)
   forgetWornTitle(accountId);
+}
+
+/** 12/10 「가장 큰 물고기」 칭호 문턱 중 가장 낮은 것 (mm — 50cm) */
+const BIG_TITLE_MIN = Math.min(...TITLES.filter((t) => t.metric === "big").map((t) => t.need ?? Infinity));
+
+/**
+ * 12/10 QA: 잡은 물고기가 그 종 최대 크기를 새로 바꿨고 「가장 큰 물고기」 칭호 문턱(50cm~) 이상이면 칭호 기억을 지운다
+ * (5m 넘는 물고기를 잡자마자 칭호 탭을 열면 FACTS_TTL_MS 동안 「아직 못 얻었어요」가 남았다). 직접 낚시·자동 낚시 정산이 부른다
+ */
+export function forgetTitlesOnBigFish(accountId: string, got: readonly { size: number; isNew: boolean; record: boolean }[] | null | undefined): void {
+  if (got?.some((g) => (g.isNew || g.record) && g.size >= BIG_TITLE_MIN)) forgetTitles(accountId);
 }
 
 /** 11/15 신화 칭호 주인을 기억하는 시간 (서버 최초·꼭대기 층 주인·지난주 최고층 1위 — 모든 계정이 같이 쓴다) */
@@ -273,6 +286,7 @@ async function readFacts(accountId: string, now: number): Promise<{ facts: Title
     hard: l?.hard ?? 0,
     hell: l?.hell ?? 0,
     fishn: sum(speciesOf("fish").filter((s) => !s.junk).map((s) => dex[s.id]?.n ?? 0)),
+    // 12/10 운영자 확정: 먼바다 물고기(고래상어 8~12m·대왕오징어 5~10m·만타 3~6m …)도 「가장 큰 물고기」에 넣는다 (위로 5m·10m 두 단계 — lib/titles)
     big: Math.max(0, ...speciesOf("fish").filter((s) => !s.junk).map((s) => dex[s.id]?.max ?? 0)),
     gath: sum((["bug", "herb", "ore", "dig"] as const).flatMap((c) => speciesOf(c).map((s) => dex[s.id]?.n ?? 0))),
     // 12/5 채집 종류별 누적 (같은 도감 마릿수에서 — 명령 추가 없음, 예전 기록도 그대로 들어간다). 갯벌 = 발굴품 칸 중 갯벌에서만 나오는 것
@@ -377,6 +391,12 @@ export type TitleStatus = {
 /** 운영자 계정이 얻은 것으로 보는 칭호: 전부 — 매니저 전용은 매니저일 때만. 12/7 운영자 「B」: 평생 소각 칭호도 확인용으로 다 열어 둔다 (운영자는 소각·순위·동상에서는 빠진다) */
 const staffTitleIds = (manager: boolean): string[] => TITLE_IDS.filter((id) => manager || id !== MANAGER_TITLE_ID);
 
+/** 12/11 기준이 올라 빠진 칭호 알림 한 줄 */
+export function recheckNote(id: string): string {
+  const t = titleDef(id);
+  return `야근 빌딩이 쉬워져 층 칭호 기준이 올라갔어요. 「${t?.name ?? id}」 칭호는 ${t?.need ?? 0}층을 깨면 다시 받을 수 있어서 끼고 있던 칸을 비웠어요.`;
+}
+
 /**
  * 칭호 상태: 얻은 칭호(지금 기록으로 닿은 것 ∪ 예전에 알린 것), 새로 알릴 칭호(fresh = 얻었는데 아직 알림 창을 안 띄운 것),
  * 가방에서 아직 안 본 칭호(unseen), first = 이 계정을 처음 확인 (기능 전에 얻어 둔 칭호를 "칭호가 n개 생겼어요"로 묶어 알린다), 진행 수치
@@ -411,15 +431,19 @@ export async function titleStatus(accountId: string, now = Date.now()): Promise<
   // 한 번 알린 칭호는 기록이 내려가도 남는다 (연속 출석이 끊기거나 집·꾸미기 점수가 내려가도).
   // 11/15 꼭대기 층 주인·이번 주 최고층은 지금 주인일 때만 — 뺏기면 끼고 있던 것도 뺀다 (이 확인은 입장·칭호 창을 열 때)
   // 11/18 보안: 신화(서버에 한 사람 — holder)는 알림 기록으로 남기지 않는다 (지금 주인 기록으로만). 알림 기록은 marks 경로가 닿은 칭호만 적는다
-  const earned = TITLE_IDS.filter((id) => reached.has(id) || (marks.announced.includes(id) && !titleDef(id)?.transient && !titleDef(id)?.holder));
+  // 12/11 TITLE_RECHECK(야근 빌딩 기준 층을 올린 칭호)도 알림 기록 대신 지금 기록으로만
+  const earned = TITLE_IDS.filter((id) => reached.has(id) || (marks.announced.includes(id) && !titleDef(id)?.transient && !titleDef(id)?.holder && !TITLE_RECHECK.has(id)));
   // 12/9 두 칸 모두 같은 규칙 (보이는 칭호 · 능력 칭호 따로 뺀다)
-  const lost = (id: string | null) => !!id && !!titleDef(id)?.transient && !(earned as readonly string[]).includes(id);
+  const lost = (id: string | null) => !!id && (!!titleDef(id)?.transient || TITLE_RECHECK.has(id)) && !(earned as readonly string[]).includes(id);
   const [dropLook, dropPerk] = [lost(equipped), lost(perk)];
   if (dropLook || dropPerk) {
     const accounts = getAccounts();
     await Promise.all([dropLook ? accounts.setTitle(accountId, null) : undefined, dropPerk ? accounts.setPerkTitle(accountId, null) : undefined])
       .then(() => forgetTitles(accountId))
       .catch(() => undefined);
+    // 12/11 기준 층을 올린 칭호를 끼고 있었으면 다음 접속에 한 줄 알림 (lib/runLeftNote — 판 알림과 같은 칸)
+    const re = [dropLook ? equipped : null, dropPerk ? perk : null].find((id): id is string => !!id && TITLE_RECHECK.has(id));
+    if (re) await putLeftNoteSafe(accountId, recheckNote(re));
     if (dropLook) equipped = null;
     if (dropPerk) perk = null;
   }
@@ -491,8 +515,20 @@ export async function titleHolderCounts(now = Date.now()): Promise<Record<string
   if (c && now - c.at < HOLDERS_TTL_MS) return c.counts;
   const [raw, holders] = await Promise.all([getTitleMarks().holders().catch(() => ({}) as Record<string, number>), towerHolders(now).catch(() => new Map<string, string>())]);
   const counts: Record<string, number> = {};
+  // 12/11 기준 층을 올린 층 칭호(TITLE_RECHECK)는 알림 기록 수가 아니라 지금 그 층을 넘은 사람 수 (야근 빌딩 전체 랭킹 — 확인된 최고 층)
+  const recheck = new Map<string, number>();
+  await Promise.all(
+    [...TITLE_RECHECK].map(async (id) => {
+      const need = titleDef(id)?.need;
+      if (need) recheck.set(id, await getTowerStore().countAbove(towerScore(need, Number.MAX_SAFE_INTEGER) - 1).catch(() => raw[id] ?? 0));
+    }),
+  );
   for (const t of TITLES) {
     if (!titleRare(t)) continue;
+    if (recheck.has(t.id)) {
+      counts[t.id] = recheck.get(t.id)!;
+      continue;
+    }
     counts[t.id] = t.holder || CHAIR_TITLE_IDS.includes(t.id) || ARENA_WEEK_TITLE_IDS.includes(t.id) || DEEP_TITLE_IDS.includes(t.id) ? (holders.has(t.id) ? 1 : 0) : (raw[t.id] ?? 0);
   }
   g.__tombTitleHolders = { at: now, counts };

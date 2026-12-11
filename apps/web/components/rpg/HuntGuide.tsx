@@ -37,6 +37,7 @@ import {
   TOWER_CHECKPOINT_EVERY,
   TOWER_CHEST_FROM,
   TOWER_CHEST_GEAR_CHANCE,
+  TOWER_EASE_TO,
   TOWER_FLOOR_SEC,
   TOWER_STEEP_FROM,
   TOWER_THEMES,
@@ -46,6 +47,10 @@ import {
   towerFloorPointsText,
 } from "@/lib/rpg/tower";
 import { HUNT_POINT_T_STOP } from "@/lib/rpg/formulas";
+import { titleDef } from "@/lib/titles";
+
+/** 12/11 층 칭호 (기준 층은 lib/titles — 야근 빌딩 완화로 원래의 2배 20·40·60·100·200·400층) */
+const FLOOR_TITLE_IDS = ["t_floor10", "t_floor20", "t_floor30", "t_floor50", "t_floor100", "t_floor200"] as const;
 import { monsterIdleCanvas } from "@/game/rpg/monsterArt";
 import { RESPEC_MAX_COST, respecCost } from "@/lib/rpg/skillRules";
 import { BUILDS, buildSteps } from "@/lib/rpg/builds";
@@ -554,8 +559,8 @@ function pages(): Page[] {
             <Item art={skillArt("so_lamp")} title="야근 빌딩">
               마을 북쪽 판교의 등대 왼쪽에 있는 높은 건물이에요. 사냥 레벨 50부터 들어가요. 1층부터 쓰러질 때까지 쭉쭉 올라가는 레이스예요. 한 층은 방 하나이고{" "}
               {TOWER_FLOOR_SEC}초 안에 깨야 해요. 첫 무리를 모두 처치하면 {TOWER_WAVE_GAP_SEC}초 뒤 다음 무리가 와요. {TOWER_BOSS_EVERY}층마다 우두머리 층이 있어요. 우두머리 층은{" "}
-              {TOWER_BOSS_FLOOR_SEC}초이고, 깨면 최대 HP의 {Math.round(TOWER_BOSS_HEAL * 100)}%를 회복해요. HP, SP, 버프는 다음 층까지 이어져요. {TOWER_STEEP_FROM}층까지는 몬스터가 약한 편이라 금방 올라가고, {TOWER_STEEP_FROM}층부터는
-              빠르게 강해져요. 높은 층은 장비와 카드를 연구해야 해요. 층을 깨면 엘리베이터를 타고 다음 층으로 가요. 층 표시가 붉게 깜빡이면 우두머리 층이에요. 쓰러지면 끝이고 부활
+              {TOWER_BOSS_FLOOR_SEC}초이고, 깨면 최대 HP의 {Math.round(TOWER_BOSS_HEAL * 100)}%를 회복해요. HP, SP, 버프는 다음 층까지 이어져요. {TOWER_STEEP_FROM}층까지는 몬스터가 약한 편이라 금방 올라가고, {TOWER_STEEP_FROM}층부터 {TOWER_EASE_TO}층까지는
+              천천히 강해져요. {TOWER_EASE_TO}층부터는 빠르게 강해져서 장비와 카드를 연구해야 해요. 층을 깨면 엘리베이터를 타고 다음 층으로 가요. 층 표시가 붉게 깜빡이면 우두머리 층이에요. 쓰러지면 끝이고 부활
               쿠키는 못 써요. Esc로 그만두면 그 층까지 기록돼요. 몇 번이든 다시 도전할 수 있어요.
             </Item>
             {/* 11/15 테마는 판마다 무작위 (lib/rpg/tower towerBlock) */}
@@ -592,7 +597,7 @@ function pages(): Page[] {
               {TOWER_CHECKPOINT_EVERY}층마다(121층, 141층 …) 엘리베이터가 켜져요.
             </Item>
             <Item art={GEAR.find((g) => g.kind === "acc")?.art} title="칭호와 랭킹">
-              층 칭호는 10층 「야근 입문」, 20층 「번아웃 생존자」, 30층 「야근이 일상」, 50층 「퇴근을 잊은 자」, 100층 「사무실이 집」이에요. 서버에서 한 사람만 받는 신화 칭호도 있어요.
+              층 칭호는 {FLOOR_TITLE_IDS.map((id) => `${titleDef(id)?.need ?? 0}층 「${titleDef(id)?.name ?? ""}」`).join(", ")}이에요. 서버에서 한 사람만 받는 신화 칭호도 있어요.
               30층에 처음 오르면 「최초 결재자」, 50층은 「최초 임원」, 100층은 「빌딩의 전설」, ★100에 처음 닿으면 「첫 번째 상무」예요. 이런 서버 최초 칭호는 운영자가 확인한 뒤에 드려요. 지금 가장 높은 층 기록을 가진 사람은 「최고층 기록 보유자」를 달아요.
               기록을 뺏기면 칭호도 넘어가요. 지난주 가장 높이 오른 사람은 한 주 동안 신화 칭호 「지난주 최고층」을 달아요. 랭킹 창 [야근 빌딩]은 높은 층 순서예요. 층이 같으면 먼저 오른 사람이 앞이에요.
               끝판이 열리고 {PIONEER_DAYS}일 안에 야근 빌딩 {PIONEER_FLOOR}층을 깨거나 초월 레벨을 처음 올리면 칭호 「개척자」와 순번을 받아요. 운영자는 랭킹, 최초 칭호, 개척자 번호에서 빠져요.

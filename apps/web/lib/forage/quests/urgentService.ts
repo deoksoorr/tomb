@@ -10,7 +10,7 @@ import { loadMe } from "../../store/accounts";
 import { getTitleStats, type MemoryTitleStats } from "../../store/titleStats";
 import { forgetTitles } from "../../titlesServer";
 import { pushVillageNotice } from "../../weeklyChamp";
-import { dexCatOf, dexRewardOf, speciesById, STACK_MAX } from "../catalog";
+import { bagMaxOf, dexCatOf, dexRewardOf, speciesById } from "../catalog";
 import type { NodeUrgent } from "../rules";
 import { getForageStore, type MemoryForageStore } from "../store";
 import { STAMP_CAP } from "./catalog";
@@ -46,7 +46,10 @@ import {
   urgentPct,
   urgentCosRoll,
   urgentLucky,
+  urgentKingShare,
+  urgentMinGive,
   urgentReward,
+  URGENT_RULE,
   urgentSchedule,
   urgentStage,
   type UrgentKind,
@@ -82,6 +85,7 @@ function memDeps(): UrgentMemDeps {
   return {
     takeBag: (a, items) => forage().takeSpeciesNow(a, items),
     bagHas: (a, id) => forage().bagNow(a, id),
+    bagTotal: (a) => forage().bagTotalNow(a),
     giveBag: (a, id, n) => forage().giveNow(a, id, n),
     hasAccount: (a) => accts().questHas(a),
     giveInv: (a, id) => accts().questGive(a, id, false),
@@ -106,8 +110,8 @@ const g = globalThis as typeof globalThis & {
   };
 };
 const memo = () => (g.__tombUrgentMemo ??= { sched: new Map(), goals: new Map(), names: new Map(), fest: new Map(), test: null });
-/** 11/16 목표와 한 사람 상한 (cap 0 = 상한 없음 — 그 전 의뢰) */
-type Goal = { goal: number; cap: number };
+/** 11/16 목표와 한 사람 상한 (cap 0 = 상한 없음 — 그 전 의뢰). 12/9 rv = 보상 규칙 버전 (1 = 순위 · 2 = 낸 비율 — 그 전 의뢰는 1) */
+type Goal = { goal: number; cap: number; rv: number };
 
 /** 그날 일정 (인스턴스 기억) */
 /**
@@ -169,16 +173,19 @@ function secondsToNext(now: number): number {
  * 목표·한 사람 상한 (처음 정한 값 — 그때 접속자 수로). 인스턴스 기억 → 저장소 → 없으면 지금 접속자 수로 정해 남긴다 (로비를 못 물으면 20명으로).
  * 11/16 목표만 있고 상한이 없는 저장 값은 그 전 코드가 정한 의뢰 → 상한 0 (예전 규칙 그대로: 상한 없음 · 1등만 배달왕 · 목표 그대로)
  */
-async function goalOf(ev: UrgentSlot, stored?: { goal: number; cap: number }): Promise<Goal> {
+async function goalOf(ev: UrgentSlot, stored?: { goal: number; cap: number; rv: number }): Promise<Goal> {
   const m = (memo().goals ??= new Map());
-  const hit = m.get(ev.id) ?? (stored && stored.goal > 0 ? { goal: stored.goal, cap: stored.cap } : undefined);
+  // 12/9 rv가 없는 인스턴스 기억(개발 서버 HMR에 남은 옛 값)은 저장소를 다시 본다
+  const mem = m.get(ev.id);
+  const hit = (mem && mem.rv ? mem : undefined) ?? (stored && stored.goal > 0 ? { goal: stored.goal, cap: stored.cap, rv: stored.rv } : undefined);
   if (hit) {
     m.set(ev.id, hit);
     return hit;
   }
   const online = (await fetchLobbyServer(1500).catch(() => null))?.total ?? URGENT_REF_ONLINE;
   const goal = urgentGoal(ev.kind, online);
-  const got = await urgentStore().setGoal(ev.id, goal, urgentCap(goal, online));
+  // 12/9 새로 여는 의뢰는 지금 보상 규칙 (이미 목표가 있으면 저장된 규칙 버전 그대로 돌아온다)
+  const got = await urgentStore().setGoal(ev.id, goal, urgentCap(goal, online), URGENT_RULE);
   if (m.size > 50) m.delete(m.keys().next().value!);
   m.set(ev.id, got);
   return got;
@@ -211,6 +218,17 @@ async function notice(ev: UrgentSlot, field: "a0" | "a1" | "a2", text: string, n
 export type UrgentPublicResult = { body: UrgentPublic; cacheSec: number };
 
 /**
+ * 「아슬아슬 마감」 계정 (게시판 표시용). 12/9 새 규칙(rv 2)은 목표의 5% 이상 낸 사람만 — 막타를 친 사람이 그보다 적게 냈으면 없음
+ * (그 사람 수는 앞 3명에 있으면 거기서, 아니면 명령 2개)
+ */
+async function lastOf(id: string, st: UrgentState, goal: number, rv: number, top: readonly UrgentTop[]): Promise<string | null> {
+  const acct = urgentLastAcct(st);
+  if (!acct || rv < 2) return acct;
+  const n = top.find((t) => t.acct === acct)?.n ?? (await urgentStore().mine([id], acct))[0]?.n ?? 0;
+  return n >= urgentMinGive(goal) ? acct : null;
+}
+
+/**
  * 서버 전체 상태 (위쪽 막대·게시판). 진행 중이거나 끝난 지 URGENT_SHOW_MS 안의 의뢰만 저장소를 읽는다.
  * 처음 본 요청이 시작·축제·끝 확성기를 한 번씩 남긴다. cacheSec = CDN 캐시 (진행 중 5초, 없으면 다음 시작까지 최대 10초)
  */
@@ -221,7 +239,7 @@ export async function urgentPublic(now = Date.now()): Promise<UrgentPublicResult
   if (!ev) return { body: { at: now, ev: null }, cacheSec: Math.max(1, Math.min(10, secondsToNext(now) - 1)) };
   const store = urgentStore();
   const [st, top] = await Promise.all([store.state(ev.id), store.top(ev.id, 3)]);
-  const { goal, cap } = await goalOf(ev, st);
+  const { goal, cap, rv } = await goalOf(ev, st);
   // 11/16 상한까지 다 낸 사람 수 (공동 배달왕) — 1등이 상한에 닿았을 때만 센다 (명령 1개, 아니면 0명이 확실하다)
   const kings = cap > 0 && (top[0]?.n ?? 0) >= cap ? await store.capped(ev.id, cap) : 0;
   // 11/15 150%에 닿았으면 그 시각에 끝난 것으로 (배포 전에 닿은 진행 중 의뢰도 저장된 fest로 바로 끝난다)
@@ -229,18 +247,18 @@ export async function urgentPublic(now = Date.now()): Promise<UrgentPublicResult
   const early = end < ev.end;
   const live = now < end;
   const festUntil = st.fest > 0 && now < st.fest + FEST_MS ? st.fest + FEST_MS : 0;
-  const lastAcct = urgentLastAcct(st);
+  const lastAcct = await lastOf(ev.id, st, goal, rv, top);
   const lastName = lastAcct ? (top.find((t) => t.acct === lastAcct)?.name ?? (await nameOf(lastAcct, now).catch(() => null))) : null;
   const body: UrgentPublic = {
     at: now,
-    ev: { id: ev.id, kind: ev.kind, goal, n: st.n, start: ev.start, end, festUntil, goalAt: st.at100, top: top.map((t) => ({ name: t.name || NO_NAME, n: t.n })), lastName, ...(early ? { early } : {}), ...(lastAcct && !st.last ? { lastFest: true } : {}), ...(cap > 0 ? { cap, kings } : {}) },
+    ev: { id: ev.id, kind: ev.kind, goal, n: st.n, start: ev.start, end, festUntil, goalAt: st.at100, top: top.map((t) => ({ name: t.name || NO_NAME, n: t.n })), lastName, ...(rv >= 2 ? { rv } : {}), ...(early ? { early } : {}), ...(lastAcct && !st.last ? { lastFest: true } : {}), ...(cap > 0 ? { cap, kings } : {}) },
   };
   // 확성기: 시작 · 150%(축제) · 끝 — 각각 한 번
   if (live && !st.a0) await notice(ev, "a0", `📢 ${urgentAnnounce(ev.kind, goal)} (${Math.ceil((end - now) / 60_000)}분)`, now);
   if (st.fest > 0 && !st.a2) await notice(ev, "a2", `🎆 긴급 의뢰 150% 달성! 불꽃축제가 열렸어요`, now);
-  if (!live && !st.a1) await notice(ev, "a1", urgentEndNotice(ev.kind, goal, st.n, early), now);
+  if (!live && !st.a1) await notice(ev, "a1", urgentEndNotice(ev.kind, goal, st.n, early, rv), now);
   // 11/22 끝나면 관리자 결과 기록을 한 번 남긴다 (처음 본 요청 — 저장소가 rs 표시로 한 번만 받는다)
-  if (!live && !st.rs) await recordUrgentResult(ev, st, goal, cap, now);
+  if (!live && !st.rs) await recordUrgentResult(ev, st, goal, cap, rv, now);
   return { body, cacheSec: live ? 5 : 15 };
 }
 
@@ -294,16 +312,25 @@ const parseClaimed = (raw: string | null): UrgentClaimed | null => {
 /** 11/19 행운의 배달부 (끝난 의뢰는 낸 사람이 바뀌지 않으니 인스턴스 메모리에 기억) */
 const LUCKY_LOOK = 2000;
 const gl = globalThis as typeof globalThis & { __tombUrgLucky?: Map<string, string | null> };
-/** 낸 사람 전체(많이 낸 순)로 행운의 배달부 — 배달왕은 꾸미기가 겹치는 150% 판에서만 뺀다 (11/22 100%~149% 배달왕은 칭호만이라 그대로 후보) */
-function luckyFrom(id: string, all: readonly UrgentTop[], stage: number): string | null {
+/**
+ * 낸 사람 전체(많이 낸 순)로 행운의 배달부 — 배달왕은 꾸미기가 겹치는 150% 판에서만 뺀다 (11/22 100%~149% 배달왕은 칭호만이라 그대로 후보).
+ * 12/9 새 규칙(rv 2): 목표의 5% 이상 낸 사람만 후보, 빼는 배달왕도 전체의 30% 이상 낸 1등일 때만 (아니면 배달왕이 없다)
+ */
+function luckyFrom(id: string, all: readonly UrgentTop[], n: number, goal: number, rv: number): string | null {
+  const stage = urgentStage(n, goal);
   if (stage < 100) return null;
-  return urgentLucky(id, all.filter((r) => r.n > 0).map((r) => r.acct), stage >= 150 ? (all[0]?.acct ?? null) : null);
+  const given = all.filter((r) => r.n > 0);
+  if (rv < 2) return urgentLucky(id, given.map((r) => r.acct), stage >= 150 ? (all[0]?.acct ?? null) : null);
+  const top = given[0];
+  const king = stage >= 150 && top && urgentKingShare(top.n, n) ? top.acct : null;
+  const min = urgentMinGive(goal);
+  return urgentLucky(id, given.filter((r) => r.n >= min).map((r) => r.acct), king);
 }
-async function luckyOf(id: string, store: UrgentStore, stage: number): Promise<string | null> {
-  if (stage < 100) return null;
+async function luckyOf(id: string, store: UrgentStore, n: number, goal: number, rv: number): Promise<string | null> {
+  if (urgentStage(n, goal) < 100) return null;
   const memo = (gl.__tombUrgLucky ??= new Map());
   if (memo.has(id)) return memo.get(id) ?? null;
-  const lucky = luckyFrom(id, await store.top(id, LUCKY_LOOK), stage);
+  const lucky = luckyFrom(id, await store.top(id, LUCKY_LOOK), n, goal, rv);
   if (memo.size > 200) memo.clear();
   memo.set(id, lucky);
   return lucky;
@@ -338,10 +365,10 @@ export async function urgentMine(acct: string, now = Date.now()): Promise<Urgent
     // 지금 진행 중인 것은 늘, 끝난 것은 내가 낸 것만
     if (done && m.n <= 0) continue;
     const top = done && !m.got ? await store.top(ev.id, RANK_LOOK) : [];
-    const { goal, cap } = await goalOf(ev, st);
+    const { goal, cap, rv } = await goalOf(ev, st);
     const claimed = parseClaimed(m.got);
-    const lucky = done && !claimed ? await luckyOf(ev.id, store, urgentStage(st.n, goal)) : null;
-    const r = done && !claimed ? urgentReward({ id: ev.id, acct, n: st.n, goal, cap, mine: m.n, top: top[0]?.acct ?? null, ranks: top.map((t) => t.acct), last: urgentLastAcct(st), lucky }) : null;
+    const lucky = done && !claimed ? await luckyOf(ev.id, store, st.n, goal, rv) : null;
+    const r = done && !claimed ? urgentReward({ id: ev.id, acct, n: st.n, goal, cap, mine: m.n, top: top[0]?.acct ?? null, ranks: top.map((t) => t.acct), last: urgentLastAcct(st), lucky, rv }) : null;
     rows.push({
       id: ev.id,
       kind: ev.kind,
@@ -370,9 +397,9 @@ export async function claimUrgent(acct: string, id: string, now = Date.now()): P
   // 11/15 150%를 채웠으면 그 순간 끝난 것 → 남은 시간과 상관없이 바로 받는다
   if (now < urgentEndAt(ev.end, st.fest)) throw new HttpError(409, "URGENT_LIVE", "아직 진행 중이에요. 끝나면 받을 수 있어요.");
   if (m.got) throw new HttpError(409, "URGENT_CLAIMED", "이미 받았어요.");
-  const { goal, cap } = await goalOf(ev, st);
-  const lucky = await luckyOf(ev.id, store, urgentStage(st.n, goal));
-  const r = urgentReward({ id: ev.id, acct, n: st.n, goal, cap, mine: m.n, top: top[0]?.acct ?? null, ranks: top.map((t) => t.acct), last: urgentLastAcct(st), lucky });
+  const { goal, cap, rv } = await goalOf(ev, st);
+  const lucky = await luckyOf(ev.id, store, st.n, goal, rv);
+  const r = urgentReward({ id: ev.id, acct, n: st.n, goal, cap, mine: m.n, top: top[0]?.acct ?? null, ranks: top.map((t) => t.acct), last: urgentLastAcct(st), lucky, rv });
   if (!hasReward(r)) throw new HttpError(409, "NO_REWARD", m.n > 0 ? "목표의 절반을 못 채워서 이번엔 받을 보상이 없어요." : "이번 의뢰에 낸 것이 없어요.");
   // 「수집가의 뒷주머니」는 바로 열지 않고 가방에 넣는다 (가방에서 [열기] — openUrgentPocket). 내용물은 (의뢰, 계정) 시드로 이미 정해져 있다
   // 11/19 배달왕·행운의 배달부: 상점 꾸미기 하나를 무작위 기간제로 (영구로 가진 것은 빼고, (의뢰, 계정) 시드라 다시 받아도 같다)
@@ -386,15 +413,17 @@ export async function claimUrgent(acct: string, id: string, now = Date.now()): P
     king: r.king,
     ...(r.kingCos ? { kingCos: true } : {}),
     ...(r.rank > 0 ? { rank: r.rank, rankStamps: r.rankStamps } : {}),
+    // 12/9 새 규칙은 규칙 버전·내 몫·비율 보너스를 남긴다 (화면이 순위 대신 비율 줄을 쓴다)
+    ...(r.rv >= 2 ? { rv: r.rv, share: r.share, shareStamps: r.shareStamps } : {}),
     lucky: r.lucky,
     cos,
     last: r.last,
     at: now,
   };
-  // 단계 도장 + 순위 보너스 도장을 받은 표시와 같은 Lua 한 번에 (표시 HSETNX가 먼저 — 두 번 받을 수 없다)
+  // 단계 도장 + 순위(또는 12/9 비율) 보너스 도장을 받은 표시와 같은 Lua 한 번에 (표시 HSETNX가 먼저 — 두 번 받을 수 없다)
   const plan: ClaimPlan = {
     record: JSON.stringify(claimed),
-    stamps: r.stamps + r.rankStamps,
+    stamps: r.stamps + r.rankStamps + r.shareStamps,
     stampCap: STAMP_CAP,
     pocket: r.box ? URGENT_POCKET : "",
     hat: cos ? { id: cos.id, slot: itemById(cos.id)?.slot ?? "head", until: now + cos.days * 86_400_000 } : null,
@@ -429,7 +458,7 @@ export async function openUrgentPocket(acct: string): Promise<UrgentOpenResponse
     dye: prize.kind === "dye_pick" ? DYE_PICK : prize.kind === "dye_special" ? DYE_SPECIAL : "",
     fish: prize.kind === "fish" ? prize.id : "",
     fishFallback: FISH_FALLBACK_STAMPS,
-    stackMax: STACK_MAX,
+    bagMax: bagMaxOf(await getForageStore().bagLevel(acct)),
   });
   if (res.status !== "ok") throw new HttpError(409, "NO_POCKET", "이미 연 주머니예요. 가방을 다시 열어 주세요.");
   // 11/16 주머니 물고기도 도감에 (가방이 가득해 도장으로 바뀌었어도 얻은 건 맞다)
@@ -492,24 +521,28 @@ export const URGENT_RESULT_ROWS = 50;
  * 끝난 의뢰의 결과 기록을 한 번 남긴다 (낸 사람·순위·받을 보상·행운의 배달부). 받는 사람마다 계산하는 urgentReward 그대로라
  * 실제로 받는 것과 같다 (무작위 꾸미기는 받을 때 정해져 관리자 화면이 받은 기록에서 덧붙인다). 실패해도 의뢰는 그대로
  */
-async function recordUrgentResult(ev: UrgentSlot, st: UrgentState, goal: number, cap: number, now: number): Promise<void> {
+async function recordUrgentResult(ev: UrgentSlot, st: UrgentState, goal: number, cap: number, rv: number, now: number): Promise<void> {
   try {
     const store = urgentStore();
     const all = st.n > 0 ? await store.top(ev.id, LUCKY_LOOK) : [];
     const given = all.filter((r) => r.n > 0);
     const stage = urgentStage(st.n, goal);
-    const lucky = luckyFrom(ev.id, given, stage);
+    const lucky = luckyFrom(ev.id, given, st.n, goal, rv);
     const last = urgentLastAcct(st);
     const end = urgentEndAt(ev.end, st.fest);
     const ranks = given.slice(0, RANK_LOOK).map((r) => r.acct);
+    const rewardOf = (acct: string, mine: number) => urgentReward({ id: ev.id, acct, n: st.n, goal, cap, mine, top: given[0]?.acct ?? null, ranks, last, lucky, rv });
+    // 12/9 새 규칙은 막타를 친 사람이 목표의 5% 미만이면 「아슬아슬 마감」이 없다 (받는 판정 그대로)
+    const lastOk = rv < 2 ? stage >= 100 && !!last : !!last && !!rewardOf(last, given.find((g) => g.acct === last)?.n ?? 0)?.last;
     const rowOf = (t: UrgentTop, i: number): UrgentResultRow => {
-      const r = urgentReward({ id: ev.id, acct: t.acct, n: st.n, goal, cap, mine: t.n, top: given[0]?.acct ?? null, ranks, last, lucky });
+      const r = rewardOf(t.acct, t.n);
       return {
         acct: t.acct,
         name: t.name || NO_NAME,
         n: t.n,
         rank: i + 1,
-        stamps: r ? r.stamps + r.rankStamps : 0,
+        ...(rv >= 2 ? { share: r?.share ?? 0 } : {}),
+        stamps: r ? r.stamps + r.rankStamps + r.shareStamps : 0,
         box: !!r?.box,
         king: !!r?.king,
         kingCos: !!r?.kingCos,
@@ -532,7 +565,8 @@ async function recordUrgentResult(ev: UrgentSlot, st: UrgentState, goal: number,
       count: given.length,
       rows: given.slice(0, URGENT_RESULT_ROWS).map(rowOf),
       lucky: await who(lucky),
-      last: stage >= 100 ? await who(last) : null,
+      last: lastOk ? await who(last) : null,
+      ...(rv >= 2 ? { rv } : {}),
     };
     await store.saveResult(ev.id, JSON.stringify(rec), URGENT_RESULTS_KEEP);
   } catch (e) {
@@ -551,7 +585,7 @@ export async function adminUrgentResults(now = Date.now()): Promise<AdminUrgentR
     const st = await store.state(ev.id);
     // 목표가 없으면 아무도 보지 않은 의뢰 (빈 키를 만들지 않는다)
     if (st.goal <= 0 || st.rs || now < urgentEndAt(ev.end, st.fest)) continue;
-    await recordUrgentResult(ev, st, st.goal, st.cap, now);
+    await recordUrgentResult(ev, st, st.goal, st.cap, st.rv, now);
   }
   const results: AdminUrgentResult[] = [];
   for (const raw of await store.results(URGENT_RESULTS_KEEP)) {

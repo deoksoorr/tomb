@@ -9,6 +9,7 @@ import { beatAutoFish } from "./autoSettle";
 import { BAG_MAX } from "./catalog";
 import { rollAutoSunken } from "./sunken";
 import { getFishRank } from "./fishRank";
+import { FISH_RANK_OPEN_AT, FISH_RANK_OPEN_WEEK } from "./fishRankRule";
 import { castLine, startAutoFish, stopAutoFish, syncAutoFish } from "./service";
 import { getForageStore } from "./store";
 import type { AutoFishResponse } from "./types";
@@ -180,7 +181,7 @@ describe("자동 낚시 정산", () => {
     expect(r2.items.filter((x) => x.id === first.id).every((x) => !x.record)).toBe(true);
   });
 
-  it("최대어 순위(물고기별·전체, 주간·전체)에는 넣지 않는다 (직접 낚은 것만)", async () => {
+  it("12/14 주 전에 걸린 것은 최대어 순위(물고기별·전체, 주간·전체)에 넣지 않는다 (도감에만)", async () => {
     const a = acct();
     const rank = vi.spyOn(getFishRank(), "record");
     await startAutoFish(a, PIER, 1, T0);
@@ -193,6 +194,44 @@ describe("자동 낚시 정산", () => {
       expect((await getFishRank().board(null, w, 50, a)).mine).toBeNull();
       for (const id of new Set(r.items.map((x) => x.id))) expect((await getFishRank().board(id, w, 50, a)).mine).toBeNull();
     }
+  });
+
+  it("12/10 낚시왕 자동 포함: 12/14 주부터 걸린 것은 직접 낚은 것과 같은 판에 (종마다 가장 큰 것, 주간 = 정산한 주)", async () => {
+    const a = acct();
+    const T1 = FISH_RANK_OPEN_AT + 3 * 60 * MIN;
+    await startAutoFish(a, PIER, 1, T1);
+    for (let t = T1 + 10 * MIN; t < T1 + 30 * MIN; t += 10 * MIN) await beatAutoFish(a, t);
+    const r = await stopAutoFish(a, T1 + 30 * MIN);
+    const best = new Map<string, number>();
+    for (const x of r.items) if (x.size > 0) best.set(x.id, Math.max(best.get(x.id) ?? 0, x.size));
+    expect(best.size).toBeGreaterThan(0);
+    const week = kstWeek(T1);
+    expect(week).toBe(FISH_RANK_OPEN_WEEK);
+    for (const w of [week, null]) {
+      for (const [id, size] of best) expect((await getFishRank().board(id, w, 50, a)).mine?.size).toBe(size);
+      expect((await getFishRank().board(null, w, 50, a)).mine?.size).toBe(Math.max(...best.values()));
+    }
+  });
+
+  it("12/14 05:00을 걸친 세션: 그 뒤에 걸린 것만 순위에 (앞은 도감에만)", async () => {
+    const a = acct();
+    const from = FISH_RANK_OPEN_AT - 20 * MIN;
+    await startAutoFish(a, PIER, null, from);
+    const s0 = JSON.parse((await getForageStore().autoGet(a))!) as ReturnType<typeof newAutoSession>;
+    const rank = vi.spyOn(getFishRank(), "record");
+    const end = FISH_RANK_OPEN_AT + 20 * MIN;
+    await syncAutoFish(a, end);
+    const s = beatAuto(s0, end);
+    const want = new Map<string, number>();
+    autoCatchTimes(s, 1, tries(40 * MIN)).forEach((t, i) => {
+      const k = i + 1;
+      if (t < FISH_RANK_OPEN_AT || !autoHit(s0.seed, k) || rollAutoSunken(s0.seed, k) !== null) return;
+      const c = rollAutoCatch(s0.seed, k, "lake", t)!;
+      if (c.size > 0) want.set(c.id, Math.max(want.get(c.id) ?? 0, c.size));
+    });
+    expect(want.size).toBeGreaterThan(0);
+    expect(new Map(rank.mock.calls.map((c) => [c[1], c[2]]))).toEqual(want);
+    expect(rank.mock.calls.every((c) => c[0] === a && c[3] === FISH_RANK_OPEN_WEEK && c[4] === undefined)).toBe(true);
   });
 
   it("11/22 시간 제한 없음: 7시간이 지나도 끝나지 않고 그동안 걸린 것을 다 넣는다", async () => {

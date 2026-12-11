@@ -486,7 +486,8 @@ export type ErrorReport = { message: string; stack?: string; url: string; kind: 
 
 /** 관리자: GET /api/admin/economy?days=14 → 날짜별 적립(항목별)·사용(사유별) 합계 */
 /** granted = 12/2 관리자 선물로 준 재료(mat)·요리(food) 개수 (포인트 아님, 있을 때만) */
-export type EconomyDay = { date: string; earned: Record<string, number>; spent: Record<string, number>; granted?: Record<string, number> };
+/** bag = 12/10 가방이 가득 차서 못 넣은 수 (lib/forage/store BagStatField — autoFish·autoGather·hand·gatherEnd, 운영자 계정 제외) */
+export type EconomyDay = { date: string; earned: Record<string, number>; spent: Record<string, number>; granted?: Record<string, number>; bag?: Record<string, number> };
 /** totals는 `?totals=1`일 때만 (계정마다 Redis 명령이 들어 화면은 잔액 보기 API를 쓴다) */
 export type EconomyResponse = { days: EconomyDay[]; totals?: { wallets: number; accounts: number } };
 

@@ -1,7 +1,7 @@
 import * as Phaser from "phaser";
 import { ambienceAt, kstHour, parseAmbienceOverride, type Ambience, type AmbienceOverride } from "@/lib/ambience";
 import { TEX } from "../assets/manifest";
-import { DEPTH, ZOOM_MIN } from "../config";
+import { DEPTH, ZOOM_FLOOR } from "../config";
 import { drawnAmbience, fireflyLevel, LevelBlender, levelsFor, recheckDelay, TRANSITION_MS, type Levels } from "./ambienceMix";
 import { isQuietHour, THUNDER_MIN_RAIN, thunderDelaySec, thunderFlash, thunderGapMs } from "./weatherMath";
 import { centerFade, gust, pulse, smooth01, wrapInto } from "./weatherNoise";
@@ -214,8 +214,9 @@ export class Atmosphere {
   /** 화면 크기가 바뀌면 화면 고정 레이어를 다시 덮는다 */
   resize(): void {
     const cam = this.scene.cameras.main;
-    const w = cam.width / ZOOM_MIN + 64;
-    const h = cam.height / ZOOM_MIN + 64;
+    // 12/11 폰 요트 탑승 줌(1배)까지 덮는다
+    const w = cam.width / ZOOM_FLOOR + 64;
+    const h = cam.height / ZOOM_FLOOR + 64;
     const cx = cam.width / 2;
     const cy = cam.height / 2;
     this.tint.setPosition(cx, cy).setDisplaySize(w, h);

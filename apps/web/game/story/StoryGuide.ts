@@ -17,8 +17,9 @@ const TEX_BANG = "fx-story-bang";
 const NEAR = 52;
 /** 「!」 자리: 발에서 위로 (이름표 위) */
 const BANG_UP = 31;
-/** 화면 밖일 때 가장자리 화살표 여백 (화면 px — 위 HUD 줄·아래 바로 가기 줄에 가리지 않게) */
-const EDGE_MARGIN = 84;
+/** 화면 밖일 때 가장자리 화살표 여백 (화면 px — 위 HUD 줄·아래 바로 가기 줄에 가리지 않게).
+ *  12/10 QA: 좌우는 좁게 — 84px를 좌우에도 두면 폰(390px)에서 화살표·이름이 화면 가운데 쪽(밤 그릴 선반 위 「조개 할매」)에 떴다 */
+const EDGE_MARGIN = { x: 30, y: 84 };
 
 /** 촛불빛 말풍선 「!」 (9×13, 원점 = 꼬리 끝) */
 function bangCanvas(): HTMLCanvasElement {
@@ -100,6 +101,14 @@ export class StoryGuideView {
     if (!t) return;
     if (Math.hypot(foot.x - pl.x, foot.y - pl.y) < NEAR) this.arrow.hide();
     else this.arrow.update(now, view, labelScale);
+  }
+
+  /** 12/10 이 맵을 잠시 떠나 있다 (요트 먼바다): 화살·느낌표를 모두 숨긴다 (돌아오면 update가 다시 그린다) */
+  hideAll(): void {
+    this.key = "";
+    this.arrow.set(null);
+    this.arrow.hide();
+    for (const img of this.bangs.values()) img.setVisible(false);
   }
 
   destroy(): void {

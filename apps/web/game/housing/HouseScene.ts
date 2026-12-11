@@ -29,7 +29,9 @@ import { standUpSpot } from "../logic/standUp";
 import { emoSlotOfKey } from "../logic/emoBoard";
 import { atExitDoor, type DoorGap } from "../logic/doorExit";
 import { setDoorHint } from "../logic/doorHint";
-import type { MoveInput } from "../logic/movement";
+import { DEADZONE_ENTER, type MoveInput } from "../logic/movement";
+import { CookWalker } from "../world/CookWalker";
+import { COOK_NO_KITCHEN_MSG, COOK_NOT_MY_HOUSE_MSG, COOK_RURAL_MSG, type CookGoSpot } from "../world/cookGo";
 import { RoomPresence } from "../net/RoomPresence";
 import type { NetPose } from "../net/sendThrottle";
 import type { EmoteIcon } from "../sprites/emotes";
@@ -57,8 +59,10 @@ import {
   houseSpots,
   houseTargets,
   itemDepthY,
+  NEAR as USE_NEAR,
   pickTarget,
   PIANO_NOTES,
+  rectDist,
   pickPondSeat,
   pondSeats,
   rugSeat,
@@ -79,6 +83,7 @@ import { BREED_PET_P1_MS, BREED_PET_P2_MS, isBreedFurniture, isCatFurniture } fr
 import { CAMP_GLINT, CAMP_WINDOW_STYLE } from "./campFurnitureArt";
 import { AQ_FRAME_MS, AQ_FRAMES } from "./aquariumArt";
 import { isAqId } from "@/lib/deep/aquaCatalog";
+import { installPetSolid } from "../world/petSolid";
 
 // 개인 집(하우징) 씬 — 3번 집 안 개편. 방문자끼리 같은 방(room "house:{id}")으로 서로 보이고 들린다.
 //  - 집 안: 안쪽 벽(벽지·몰딩·걸레받이·창문·벽등) + 옆벽 + 앞벽(현관문) + 바닥 스킨. 넓은 터·대저택은 칸막이 벽으로 방이 나뉜다(lib/housing/rooms.ts).
@@ -191,6 +196,8 @@ export class HouseScene extends Phaser.Scene {
   private follow: { name: string; until: number } | null = null;
   private readonly view = new Phaser.Geom.Rectangle();
   private exiting = false;
+  /** 12/11 요리 바로 가기: 미리 고르기 창 [만들기] → 내 집 부엌 가구 앞까지 걷기 (game/world/CookWalker) */
+  private cookWalk: CookWalker | null = null;
 
   // ── 3번 가구 쓰기 ──
   private sfx!: HouseSfx;
@@ -373,7 +380,26 @@ export class HouseScene extends Phaser.Scene {
     this.physics.add.collider(this.player.sprite, this.wallBodies);
     // 연못가에 걸터앉은 동안은 연못 몸통과 부딪히지 않는다 (발이 물 안까지 들어간다)
     this.physics.add.collider(this.player.sprite, this.itemBodies, undefined, () => !this.pondSit, this);
+    // 12/11 펫도 같은 충돌 (벽은 나는 펫도 막힘, 가구는 나는 펫만 넘어 남)
+    installPetSolid(this, () => ({ solid: [this.wallBodies], low: [this.itemBodies] }));
     this.physics.world.setBounds(T, this.oy - 12, this.W - 2 * T, this.H - (this.oy - 12));
+    this.cookWalk?.destroy();
+    this.cookWalk = new CookWalker({
+      scene: this,
+      spots: () => this.kitchenSpots(),
+      noSpotMsg: () => {
+        if (!this.data0.mine) return COOK_NOT_MY_HOUSE_MSG;
+        const h = this.data0.house;
+        return h.zone === "camp" && houseShape(h).camp === "rural" ? COOK_RURAL_MSG : COOK_NO_KITCHEN_MSG;
+      },
+      player: () => this.player,
+      groups: () => [this.wallBodies, this.itemBodies],
+      active: () => !this.exiting && !this.editing && this.sys.isActive(),
+      beforeWalk: () => {
+        if (this.using) this.exitSpot();
+        else if (this.player.sitting) this.player.stand(this.time.now, NO_SEATS);
+      },
+    });
 
     // 집 안: 비·눈·낙엽은 그리지 않고 빗소리·천둥은 벽 너머로 먹먹하게
     this.atmos = new Atmosphere(this, this.data0.reduced, window.location.search, { indoor: true });
@@ -410,6 +436,8 @@ export class HouseScene extends Phaser.Scene {
       }),
     );
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.cookWalk?.destroy();
+      this.cookWalk = null;
       // 방을 나가도 마지막으로 바꾼 상태는 저장한다
       this.flushStates();
       canvas.removeEventListener("pointerdown", this.onDown);
@@ -2262,6 +2290,28 @@ export class HouseScene extends Phaser.Scene {
   }
 
   /** 자리에서 일어나 원래 서 있던 곳(막혔으면 그 둘레 빈 칸)으로 */
+  /** 12/11 요리 바로 가기: 내 집 부엌 가구 (서서 E로 쓰는 자리 — 가구 앞 설 자리까지 걷고, 가구에 닿으면 요리 창). 남의 집은 없음 */
+  private kitchenSpots(): CookGoSpot[] {
+    if (!this.data0.mine) return [];
+    return this.cxOpenTargets()
+      .filter((t) => isCookKitchenItem(t.item))
+      .map((t) => {
+        const cx = (t.rect.x0 + t.rect.x1) / 2;
+        const cy = (t.rect.y0 + t.rect.y1) / 2;
+        const at = t.stand ?? { x: cx, y: t.rect.y1 + USE_NEAR / 2 };
+        return {
+          id: t.key,
+          where: "kitchen" as const,
+          x: at.x,
+          y: at.y,
+          face: { x: cx, y: cy },
+          label: "부엌",
+          name: furnitureById(t.item)?.name,
+          near: (x: number, y: number) => rectDist(t.rect, x, y) <= USE_NEAR,
+        };
+      });
+  }
+
   private exitSpot(): void {
     const u = this.using;
     if (!u) return;
@@ -2688,6 +2738,7 @@ export class HouseScene extends Phaser.Scene {
     const input = this.data0.input;
     input.read(this.move);
     if (input.isBlocked || this.editing) this.move.ax = this.move.ay = 0;
+    this.cookWalk?.steer(this.move, Math.hypot(this.move.ax, this.move.ay) >= DEADZONE_ENTER, time);
     if (!this.stepCxTransit(time)) {
       this.cxPickMove();
       this.player.update(this.move, time, this.using ? this.seatReq : NO_SEATS);
@@ -2890,6 +2941,7 @@ export class HouseScene extends Phaser.Scene {
       this.refreshAll();
     }
     this.editing = on;
+    if (on) this.cookWalk?.cancel();
     this.selected = null;
     this.drag = null;
     this.grid.setVisible(on);

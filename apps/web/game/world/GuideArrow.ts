@@ -3,7 +3,7 @@ import { addCanvasTexture } from "../assets/manifest";
 import { DEPTH } from "../config";
 import { Grid } from "../sprites/pixel";
 import { FONT_KEY, FONT_PX, type GlyphAtlas } from "../text/GlyphAtlas";
-import { EDGE, edgePoint } from "./guideMath";
+import { EDGE, edgePoint, type EdgeMargin } from "./guideMath";
 
 // 첫 방문 안내 화살표 (guide:point): 대상 위에서 깜빡이며 통통 튀는 화살표 + 라벨.
 // 대상이 화면 밖이면 화면 가장자리에 그 방향을 가리키는 화살표(+라벨)를 띄운다.
@@ -32,7 +32,7 @@ export class GuideArrow {
     private readonly atlas: GlyphAtlas,
     private readonly reduced: boolean,
     /** 12/9 화면 가장자리 여백 (화면 px) — 이야기 안내는 위·아래 HUD 줄에 가리지 않게 넓게 */
-    private readonly margin = EDGE,
+    private readonly margin: number | EdgeMargin = EDGE,
   ) {
     if (!scene.textures.exists(TEX_ARROW)) addCanvasTexture(scene, TEX_ARROW, { canvas: arrowCanvas() });
     this.arrow = scene.add.image(0, 0, TEX_ARROW).setOrigin(0.5, 1).setDepth(DEPTH.tooltip + 2).setVisible(false);

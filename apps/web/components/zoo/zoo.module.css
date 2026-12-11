@@ -212,7 +212,9 @@
 }
 
 .rideDesk:disabled,
-.rideTouch:disabled {
+.rideTouch:disabled,
+.rideDesk[data-blocked],
+.rideTouch[data-blocked] {
   opacity: 0.55;
   cursor: default;
 }

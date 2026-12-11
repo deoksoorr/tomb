@@ -18,9 +18,10 @@ import { AWNING_COLORS, caravanBodySwatch, caravanDesignArt } from "@/game/camp/
 import type { Grid } from "@/game/sprites/pixel";
 import styles from "./housing.module.css";
 import d from "./caravanDesign.module.css";
+import { PicCards, StagePreview, SwatchRow } from "./parts";
 
 // 11/26 카라반 디자인 고르기 (포구 오두막 겉모습 고르기 CottageStylePicker와 같은 그림 카드 — 분양 창에서 터를 고른 다음, 주인은 관리 창에서 무료로 바꾼다).
-// 모델 3(에어스트림·티어드롭·버스 개조) × 몸통 색 4 × 차양 색 4. 위에는 고른 디자인으로 그린 카라반 (앞마당 1단계 크게 + 3단계 작게 — 차양·줄전구는 2단계부터).
+// 모델 3(에어스트림·티어드롭·버스 개조) × 몸통 색 4 × 차양 색 4. 위에는 고른 디자인으로 그린 카라반 (12/10 앞마당 1·2·3단계 같은 배율로 나란히 — 차양·줄전구는 2단계부터).
 
 const noop = () => () => undefined;
 const pics = new Map<string, { url: string; w: number; h: number }>();
@@ -82,73 +83,61 @@ export function CaravanDesignPicker({
   preview?: boolean;
 }) {
   const client = useSyncExternalStore(noop, () => true, () => false);
-  const big = client && preview ? caravanPicture(value, 1, xmas) : null;
-  const full = client && preview ? caravanPicture(value, 3, xmas) : null;
   const set = (p: Partial<CaravanDesign>) => onChange({ ...value, ...p });
   return (
     <div className={d.box}>
       {preview && (
         <>
-          <div className={d.preview} aria-label={`고른 디자인: ${caravanDesignName(value)}`} role="img">
-            <span className={d.big}>{big && <img src={big.url} width={big.w * 2} height={big.h * 2} alt="" />}</span>
-            <span className={d.small}>
-              {full && <img src={full.url} width={full.w} height={full.h} alt="" />}
-              <span className={styles.small}>앞마당 3단계</span>
-            </span>
-          </div>
+          {client && (
+            <StagePreview
+              label={`고른 디자인: ${caravanDesignName(value)} — 앞마당 1·2·3단계 모습`}
+              items={([1, 2, 3] as const).map((st) => ({ ...caravanPicture(value, st, xmas), caption: st === 1 && !owned ? "앞마당 1단계(분양 때)" : `앞마당 ${st}단계` }))}
+            />
+          )}
           <p className={d.name}>{caravanDesignName(value)}</p>
           <p className={d.label}>모델</p>
         </>
       )}
       {/* 모델 카드 = 포구 오두막 겉모습 카드(CottageStylePicker)와 같은 칸 (그림 · 이름 · 한 줄 설명) */}
-      <div className={styles.pickGrid} role="radiogroup" aria-label="카라반 모델">
-        {CARAVAN_MODELS.map((m: CaravanModel) => {
+      <PicCards
+        label="카라반 모델"
+        value={value.model}
+        onChange={(m) => set({ model: m })}
+        disabled={disabled}
+        cards={CARAVAN_MODELS.map((m: CaravanModel) => {
           const pic = client ? caravanPicture({ model: m, color: value.model === m ? value.color : 0, awning: value.awning }, 1, xmas) : null;
-          return (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={m === value.model}
-              className={styles.tierCard}
-              data-pick="true"
-              data-current={m === value.model}
-              disabled={disabled}
-              onClick={() => m !== value.model && set({ model: m })}
-              style={{ gridRow: "span 3" }}
-            >
+          return {
+            key: m,
+            pic: (
               <span className={d.modelPic} aria-hidden="true">
                 {pic && <img src={pic.url} width={pic.w} height={pic.h} alt="" />}
               </span>
-              <strong>{CARAVAN_MODEL_NAME[m]}</strong>
-              <span className={styles.small}>{MODEL_DESC[m]}</span>
-            </button>
-          );
+            ),
+            name: CARAVAN_MODEL_NAME[m],
+            lines: [MODEL_DESC[m]],
+          };
         })}
-      </div>
+      />
 
-      <p className={d.label}>몸통 색{value.model === "airstream" ? " (은색 몸통의 색 띠)" : ""}</p>
-      <div className={d.swatches} role="radiogroup" aria-label="몸통 색">
-        {Array.from({ length: CARAVAN_COLOR_COUNT }, (_, i) => (
-          <button key={i} type="button" role="radio" aria-checked={i === value.color} className={d.swatch} data-current={i === value.color} disabled={disabled} onClick={() => set({ color: i })}>
-            <span className={d.chip} style={{ background: hex(caravanBodySwatch(value.model, i)) }} aria-hidden="true" />
-            <span>{CARAVAN_COLOR_NAMES[value.model][i]}</span>
-          </button>
-        ))}
-      </div>
+      <SwatchRow
+        label="몸통 색"
+        title={`몸통 색${value.model === "airstream" ? " (은색 몸통의 색 띠)" : ""}`}
+        swatches={Array.from({ length: CARAVAN_COLOR_COUNT }, (_, i) => ({ name: CARAVAN_COLOR_NAMES[value.model][i], bg: hex(caravanBodySwatch(value.model, i)) }))}
+        value={value.color}
+        onPick={(i) => set({ color: i })}
+        disabled={disabled}
+      />
 
-      <p className={d.label}>차양 색</p>
-      <div className={d.swatches} role="radiogroup" aria-label="차양 색">
-        {CARAVAN_AWNING_NAMES.map((n, i) => {
+      <SwatchRow
+        label="차양 색"
+        swatches={CARAVAN_AWNING_NAMES.map((n, i) => {
           const [a, b] = AWNING_COLORS[i];
-          return (
-            <button key={i} type="button" role="radio" aria-checked={i === value.awning} className={d.swatch} data-current={i === value.awning} disabled={disabled} onClick={() => set({ awning: i })}>
-              <span className={d.chip} style={{ background: `repeating-linear-gradient(90deg, ${hex(a)} 0 5px, ${hex(b)} 5px 10px)` }} aria-hidden="true" />
-              <span>{n}</span>
-            </button>
-          );
+          return { name: n, bg: `repeating-linear-gradient(90deg, ${hex(a)} 0 5px, ${hex(b)} 5px 10px)` };
         })}
-      </div>
+        value={value.awning}
+        onPick={(i) => set({ awning: i })}
+        disabled={disabled}
+      />
       <p className={styles.small}>{owned ? "차양은 앞마당 2단계부터 펼쳐져요." : "차양은 앞마당 2단계부터 펼쳐져요. 디자인은 분양가와 상관없고, 분양받은 뒤에도 무료로 바꿀 수 있어요."}</p>
     </div>
   );

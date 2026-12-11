@@ -422,12 +422,15 @@ export default function RunHud({
     if (!noHint && !readItem(LS_AUTO_HINT)) {
       writeItem(LS_AUTO_HINT, "1");
       const touch = window.matchMedia?.("(pointer: coarse)").matches;
-      setHint(
-        touch
-          ? "[자동]을 누르면 자동 스킬을 모두 켜고 꺼요. 화면 왼쪽을 끌면 이동해요."
-          : "H를 누르면 키 안내가 다시 떠요",
-      );
-      timer = setTimeout(() => setHint(null), AUTO_HINT_MS);
+      // 키 안내처럼 렌더가 끝난 뒤 띄운다 (effect 안에서 바로 setState하지 않게)
+      timer = setTimeout(() => {
+        setHint(
+          touch
+            ? "[자동]을 누르면 자동 스킬을 모두 켜고 꺼요. 화면 왼쪽을 끌면 이동해요."
+            : "H를 누르면 키 안내가 다시 떠요",
+        );
+        timer = setTimeout(() => setHint(null), AUTO_HINT_MS);
+      }, 0);
     }
     return () => {
       window.removeEventListener("keydown", onKey);

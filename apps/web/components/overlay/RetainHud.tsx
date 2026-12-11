@@ -47,6 +47,7 @@ import { isMatId, MAT_INFO } from "@/lib/rpg/setGear";
 import { useMediaQuery } from "@/lib/hooks/useMedia";
 import type { Me } from "@/lib/types";
 import RpgIcon from "../rpg/RpgIcon";
+import { usePcYachtAboard } from "../sea/SeaViewHud";
 import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
 import ItemIcon from "../ui/ItemIcon";
@@ -54,6 +55,7 @@ import { watchMoreBelow } from "../ui/moreBelow";
 import PixelIcon from "../ui/PixelIcon";
 import ui from "../ui/ui.module.css";
 import styles from "./RetainHud.module.css";
+import { panelHitsLane, useLaneItemsUp, useRetainClear } from "./screenLanes";
 import { TopLeftItem } from "./TopLeftCluster";
 
 // 11/18 둘째 날 다시 오게 (lib/retain.ts): 새 이웃 꾸러미(가입 첫 7일) · 첫 걸음 미션 · 오늘 미션(11/19 「오늘의 할 일」에서 바꿈). 11/19 보상은 모두 아이템
@@ -556,6 +558,46 @@ export function RetainPhoneChip() {
 }
 
 /**
+ * 12/10 요트 상황 버튼(components/sea/SeaViewHud — 아래 가운데)이 떠 있는 동안은 오른쪽 아래 이야기·첫 걸음 목록을 접는다.
+ * 2560×1600(배율 1280 폭) 같은 좁은 화면에서 [낚시하기]·[귀항]·[먼바다로]·[키 놓기]가 펼친 목록과 겹쳤다. 칩은 그대로 — 누르면 그때만 다시 펼친다
+ */
+function useYachtFold(panelId: string): [boolean, () => void] {
+  // 12/10 PC는 배에 타 있는 동안 늘 아래 가운데 요트 버튼 묶음이 뜬다 (components/sea/SeaViewHud) → 그동안 접는다
+  //  12/11 폰은 맵 위에 요트 버튼이 없어 접지 않는다
+  const yacht = usePcYachtAboard();
+  // 12/11 좁은 PC: 아래 가운데 안내(걸어가기 안내·상태 띠·좌대 연장·새 버전 띠 — screenLanes data-lane-item)가 펼친 목록과 겹치면
+  //  그 안내가 떠 있는 동안 같은 식으로 접는다 (안 겹치는 넓은 화면은 그대로)
+  const lane = useLaneItemsUp();
+  const [laneHit, setLaneHit] = useState(false);
+  useEffect(() => {
+    if (!lane || laneHit) return;
+    const check = () => {
+      if (panelHitsLane(document.getElementById(panelId))) setLaneHit(true);
+    };
+    const raf = requestAnimationFrame(check);
+    const t = window.setInterval(check, 400);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearInterval(t);
+    };
+  }, [lane, laneHit, panelId]);
+  const up = yacht || (lane && laneHit);
+  const [peek, setPeek] = useState(false);
+  // 배에서 내리면(묶음이 사라지면)·안내가 사라지면 다음에 다시 접히게
+  const [was, setWas] = useState(up);
+  if (was !== up) {
+    setWas(up);
+    if (!up) setPeek(false);
+  }
+  const [wasLane, setWasLane] = useState(lane);
+  if (wasLane !== lane) {
+    setWasLane(lane);
+    if (!lane) setLaneHit(false);
+  }
+  return [up && !peek, () => setPeek(true)];
+}
+
+/**
  * 첫 걸음 미션 (데스크톱): 오른쪽 아래 확대·축소 단추 왼쪽의 칩(RetainDock) — 누르면 위로 목록이 펼쳐진다(접힘 기억).
  * 폰은 RetainPhoneChip → 창
  */
@@ -573,8 +615,11 @@ export function FirstSteps() {
   const storyPref = useStoryDockPref();
   const storyN = useStorySteps().length;
   const storyOpen = storyPref && storyN > 0;
+  const [yachtFold, yachtPeek] = useYachtFold("first-steps-panel");
   const r = retainOf(me);
   const first = r?.first ?? null;
+  // 12/11 펼친 목록이 화면 가운데 띠에 걸치면 친구 띠(FriendNotice)가 그 위로 (screenLanes)
+  useRetainClear("first-steps-panel", !!first && open && !storyOpen && !yachtFold);
   if (!first) return null;
   const n = FIRST_STEPS.filter((s) => first.mask & s.bit).length;
   const all = (first.mask & FIRST_ALL) === FIRST_ALL;
@@ -586,6 +631,11 @@ export function FirstSteps() {
       setStoryDockPref(false);
       if (open) return;
     }
+    // 요트 상황 버튼 때문에 접혀 있던 것이면 다시 펼치기만 한다
+    if (yachtFold) {
+      yachtPeek();
+      if (open) return;
+    }
     setOpen((v) => {
       try {
         window.localStorage.setItem(OPEN_KEY, v ? "0" : "1");
@@ -595,7 +645,7 @@ export function FirstSteps() {
       return !v;
     });
   };
-  const shown = open && !storyOpen;
+  const shown = open && !storyOpen && !yachtFold;
   return (
     <div className={styles.firstDock}>
       {shown && (
@@ -715,13 +765,17 @@ function StoryDock() {
   useBridgeEvent("work:left", () => setBusy(false));
   useBridgeEvent("work:leave", () => setBusy(false));
   useBridgeEvent("map:changed", () => setBusy(false));
+  const [yachtFold, yachtPeek] = useYachtFold("story-steps-panel");
+  const open = list.length > 0 && pref && !busy && !yachtFold;
+  // 12/11 펼친 목록이 화면 가운데 띠에 걸치면 친구 띠(FriendNotice)가 그 위로 (screenLanes)
+  useRetainClear("story-steps-panel", open);
   if (!list.length) return null;
   const head = list[0];
   const n = head.steps.filter((x) => x.done).length;
-  const open = pref && !busy;
   const toggle = () => {
-    if (busy) {
+    if (busy || yachtFold) {
       setBusy(false);
+      if (yachtFold) yachtPeek();
       if (!pref) setStoryDockPref(true);
       return;
     }
@@ -987,7 +1041,12 @@ function TodoBody({ me, onRoute }: { me: Me; onRoute?: () => void }) {
                 {it.claimed ? (
                   <span className={styles.claimed}>받았어요</span>
                 ) : (
-                  <button type="button" className={cx(ui.button, done && ui.primary, styles.small)} disabled={!done || pending !== null} onClick={() => claim(i)}>
+                  <button
+                    type="button"
+                    className={cx(ui.button, done && ui.primary, styles.small)}
+                    disabled={!done || pending !== null}
+                    onClick={() => claim(i)}
+                  >
                     {done ? "받기" : "아직"}
                   </button>
                 )}
@@ -1040,36 +1099,50 @@ function HubDialog({ me, onOpenBag }: { me: Me; onOpenBag: () => void }) {
   return (
     <Dialog title={r?.first ? "마을 첫 걸음" : TODO_NAME} onClose={() => setPanel(null)} fitHeight phoneCard>
       {tabs.length > 1 && (
-      <div ref={tabsRef} className={styles.hubTabs} role="tablist" aria-label="마을 안내">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={cur === t.id}
-            className={cx(ui.button, styles.hubTab, cur === t.id && styles.hubTabOn)}
-            onClick={() => {
-              hubTab = t.id;
-              setTab(t.id);
-              // 11/22 새 칸은 맨 위부터 (칸 줄은 창 본문 맨 위에 붙어 있다 — 본문 = 칸 줄의 부모)
-              const body = tabsRef.current?.parentElement;
-              if (body) {
-                body.scrollTop = 0;
-                // 칸 안에서 스크롤하는 목록(첫 걸음·오늘 미션)도 맨 위로
-                for (const el of body.querySelectorAll<HTMLElement>(`[data-pane="${t.id}"] .more-fade`)) el.scrollTop = 0;
-              }
-            }}
-          >
-            {t.label}
-            {t.ready && <span className={styles.dot} aria-hidden="true" />}
-          </button>
-        ))}
-      </div>
+        <div ref={tabsRef} className={styles.hubTabs} role="tablist" aria-label="마을 안내">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={cur === t.id}
+              className={cx(ui.button, styles.hubTab, cur === t.id && styles.hubTabOn)}
+              onClick={() => {
+                hubTab = t.id;
+                setTab(t.id);
+                // 11/22 새 칸은 맨 위부터 (칸 줄은 창 본문 맨 위에 붙어 있다 — 본문 = 칸 줄의 부모)
+                const body = tabsRef.current?.parentElement;
+                if (body) {
+                  body.scrollTop = 0;
+                  // 칸 안에서 스크롤하는 목록(첫 걸음·오늘 미션)도 맨 위로
+                  for (const el of body.querySelectorAll<HTMLElement>(`[data-pane="${t.id}"] .more-fade`)) el.scrollTop = 0;
+                }
+              }}
+            >
+              {t.label}
+              {t.ready && <span className={styles.dot} aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
       )}
       <div className={styles.hubPanes}>
         {tabs.map((t) => (
-          <div key={t.id} className={styles.hubPane} role="tabpanel" aria-label={t.label} data-pane={t.id} data-on={cur === t.id || undefined} inert={cur !== t.id}>
-            {t.id === "first" ? <FirstBody me={me} /> : t.id === "path" ? <PathBody me={me} onOpenBag={onOpenBag} /> : <TodoBody me={me} onRoute={() => setPanel(null)} />}
+          <div
+            key={t.id}
+            className={styles.hubPane}
+            role="tabpanel"
+            aria-label={t.label}
+            data-pane={t.id}
+            data-on={cur === t.id || undefined}
+            inert={cur !== t.id}
+          >
+            {t.id === "first" ? (
+              <FirstBody me={me} />
+            ) : t.id === "path" ? (
+              <PathBody me={me} onOpenBag={onOpenBag} />
+            ) : (
+              <TodoBody me={me} onRoute={() => setPanel(null)} />
+            )}
           </div>
         ))}
       </div>
@@ -1222,8 +1295,9 @@ export function RetainLayer({ onOpenBag }: { onOpenBag: () => void }) {
   });
   useBridgeEvent("input:interact", () => markFirstStep("look"));
   // 벤치·의자에 앉으면 게임이 앉은 상태를 알린다 (키보드·폰 모두)
+  // 12/10 QA: 요트 위 자리(키·갑판 낚시 자리·갑판 가구)는 「벤치에 앉기」로 세지 않는다 — 키를 잡자마자 첫 걸음 대화가 출항 화면을 가렸다
   useBridgeEvent("mood:state", ({ seated }) => {
-    if (seated) markFirstStep("sit");
+    if (seated && !bridge.last("yacht:state")) markFirstStep("sit");
   });
   // 데스크톱 키 (게임이 직접 받는 키라 화면에서 엿듣는다 — 글자를 쓰는 중이거나 창이 열려 있으면 세지 않는다)
   const firstOn = !!r?.first;

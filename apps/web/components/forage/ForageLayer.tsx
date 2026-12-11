@@ -7,7 +7,9 @@ import { bridge, type ForageUse } from "@/game/bridge";
 import { meadowTone } from "@/game/rpg/meadowLayout";
 import type { TimePhase } from "@/lib/ambience";
 import { errorMessage } from "@/lib/api";
-import { gatherNodeById, GRADE_LABEL, gradedPrice, NODE_LABEL, RARITY_LABEL, speciesById, type NpcId } from "@/lib/forage/catalog";
+import { BAG_WIDEN_HINT, gatherNodeById, GRADE_LABEL, gradedPrice, isOpenSeaSpecies, NODE_LABEL, RARITY_LABEL, speciesById, type NpcId } from "@/lib/forage/catalog";
+import { openSeaFishById } from "@/lib/yacht/openSeaFish";
+import { openSeaSpotOf } from "@/lib/yacht/openSeaGuide";
 import { forageApi, type DexPeer } from "@/lib/forage/client";
 import { BUG_DIFFICULTY } from "@/lib/forage/rules";
 import type { CatchResult, SunkenCatch } from "@/lib/forage/types";
@@ -46,7 +48,8 @@ type Insect = { ticket: string; node: string; seed: number; timeLimitSec: number
 /** 곤충 채집 결과 카드. items가 null이면 아직 서버 답을 기다리는 중 */
 type InsectDone = { result: BugsResult; aborted: boolean; items: CatchResult[] | null; message?: string; points?: number };
 /** 잡은 것 카드. cosmetic이면 물에 빠진 꾸미기 (11/28 기간제 — days) */
-type Card = { item: CatchResult; more: number; cosmetic?: SunkenCatch };
+/** big = 12/11 큰 어군 위에서 낚음 (낚은 그때 요트 자리 — 낚음 카드 「큰 어군」 표시) */
+type Card = { item: CatchResult; more: number; cosmetic?: SunkenCatch; big?: boolean };
 
 /** 12/5 들어온 뒤 이만큼 낚시 자리로 되살아나지 않으면 남은 자동 세션을 끈다 (폰: 마을 화면 → 서버 맵 따라가기 → 장면 만들기까지) */
 const LEFTOVER_STOP_MS = 25_000;
@@ -134,7 +137,7 @@ export default function ForageLayer() {
     // 새로 등록·기록 경신을 앞에
     const sorted = [...items].sort((a, b) => Number(b.isNew) - Number(a.isNew) || Number(b.record) - Number(a.record));
     if (cardTimer.current) clearTimeout(cardTimer.current);
-    setCard({ item: sorted[0], more: items.length - 1 });
+    setCard({ item: sorted[0], more: items.length - 1, ...(openSeaSpotOf(bridge.last("yacht:state")) === "big" ? { big: true } : {}) });
     cardTimer.current = setTimeout(() => setCard(null), 3_200);
   }
 
@@ -436,7 +439,7 @@ function InsectResultCard({ done, onClose }: { done: InsectDone; onClose: () => 
 }
 
 function CatchCard({ card }: { card: Card }) {
-  const { item, more, cosmetic } = card;
+  const { item, more, cosmetic, big } = card;
   if (cosmetic)
     return (
       <div className={s.catchCard} role="status" aria-live="polite">
@@ -452,13 +455,26 @@ function CatchCard({ card }: { card: Card }) {
   if (!sp) return null;
   // 11/22 직접 낚은 대물·월척 (값은 등급 배수)
   const grade = item.grade ?? 0;
+  // 12/11 먼바다 물고기면 「먼바다」, 큰 어군 위에서 낚았거나 큰 어군 전용 물고기면 「큰 어군」 (운영자 「어군에서 낚시를 해야 할 의미를」)
+  const sea = isOpenSeaSpecies(sp);
+  const bigTag = sea && (big || !!openSeaFishById(sp.id)?.bigOnly);
   return (
     <div className={s.catchCard} role="status" aria-live="polite">
       <ItemIcon itemId={sp.id} size={48} />
       <div className={s.catchMeta}>
-        {grade > 0 && (
-          <span className={s.catchGrade} data-grade={grade}>
-            {GRADE_LABEL[grade]}!
+        {(grade > 0 || sea) && (
+          <span className={s.catchTags}>
+            {grade > 0 && (
+              <span className={s.catchGrade} data-grade={grade}>
+                {GRADE_LABEL[grade]}!
+              </span>
+            )}
+            {sea && <span className={s.catchSea}>먼바다</span>}
+            {bigTag && (
+              <span className={s.catchSea} data-big="">
+                큰 어군
+              </span>
+            )}
           </span>
         )}
         <strong>
@@ -472,7 +488,7 @@ function CatchCard({ card }: { card: Card }) {
         </span>
         {item.isNew && <span className={s.badgeNew}>도감에 새로 등록!</span>}
         {item.record && <span className={s.badgeNew}>가장 큰 기록을 새로 세웠어요!</span>}
-        {!item.kept && <span>가방이 가득 차서 놓아줬어요 (도감에는 남아요)</span>}
+        {!item.kept && <span>가방이 가득 차서 놓아줬어요 (도감에는 남아요). {BAG_WIDEN_HINT}</span>}
         {more > 0 && <span>외 {more}개</span>}
       </div>
     </div>

@@ -194,16 +194,16 @@ describe("레시피 북 카드 (12/1 개편)", () => {
     ]);
   });
 
-  it("거르기: 바로 가능·등급별, 기본 40개는 처음부터 다 보인다", () => {
+  it("거르기: 바로 가능·등급별, 기본 47개(12/9 양식장 2개 · 12/10 먼바다 5개 포함)는 처음부터 다 보인다", () => {
     const rows = bookRows(bookEntries({ crafts: {}, made: {}, first: {} }, { success: 0 }), { f_mackerel: 3, o_coal: 1 });
     expect(filterRows(rows, "all")).toHaveLength(RECIPES.filter((r) => !r.secret).length);
     expect(filterRows(rows, "ready").map((r) => r.recipe.id)).toEqual(["r_mackgrill"]);
     const basic = filterRows(rows, "basic");
-    expect(basic).toHaveLength(40);
+    expect(basic).toHaveLength(47);
     expect(basic.every((r) => r.status !== "unknown")).toBe(true);
     expect(filterRows(rows, "adv").every((r) => r.status === "unknown")).toBe(true);
-    // 12/3 2차: 희귀 20 (비밀은 찾기 전엔 없다) · 전설 6
-    expect(filterRows(rows, "rare")).toHaveLength(20);
-    expect(filterRows(rows, "legend")).toHaveLength(6);
+    // 12/3 2차: 희귀 20 (비밀은 찾기 전엔 없다) · 전설 6 — 12/9 양식장 희귀 3 · 전설 1 더 · 12/10 먼바다 희귀 5 · 전설 3 더
+    expect(filterRows(rows, "rare")).toHaveLength(28);
+    expect(filterRows(rows, "legend")).toHaveLength(10);
   });
 });

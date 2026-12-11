@@ -6,6 +6,8 @@ import {
   SEA_DIG_HOLES,
   SEA_FLAT_Y0,
   SEA_HEIGHT,
+  SEA_OLD_HEIGHT,
+  TIDE_HIGH_Y,
   SEA_LOT_GATE_W,
   SEA_PIER,
   SEA_PIER_END,
@@ -31,6 +33,7 @@ import { SEA_TEX_PREFIX } from "./seaTypes";
 import { SEA_BUS_BAY } from "../bus/busBays";
 import { seaWinterColor } from "./seaWinterGround";
 import { padded, padOfGrid, type SeaPad } from "./seaPad";
+import { fillChunkTail } from "../sprites/chunkTail";
 
 // ── 11/26 둘레 여백 (seaPad · seaSpriteEdge.test) ── 그림을 캔버스 끝 열·줄까지 칠해 윤곽이 잘리거나(옆·위), 눈판에서 윗면 눈이 맨 윗줄에 닿던 그림.
 // 원점 바닥 가운데(0.5, 1)면 좌우 같은 폭·위만(아래 0) → 맵 자리가 픽셀 그대로. 가운데 원점(카약·노)은 위아래도 같은 폭.
@@ -234,6 +237,10 @@ export const SEA_TEX = {
   keeper: `${P}keeper`,
   boat: `${P}boat`,
   buoy: `${P}buoy`,
+  /** 12/10 요트 연안 물길 부표 (빨강·초록 기둥 부표) · 닻 부표 (노란 공) */
+  chanRed: `${P}chanRed`,
+  chanGreen: `${P}chanGreen`,
+  mooring: `${P}mooring`,
   rock: (i: number) => `${P}rock${i}`,
   rockFoam: (i: number) => `${P}rockFoam${i}`,
   footbath: `${P}footbath`,
@@ -286,6 +293,9 @@ export const SEA_TEX = {
   crab: `${P}crab`,
   ledge: `${P}ledge`,
   duskWater: `${P}duskWater`,
+  /** 12/9 넓힌 아래 먼바다 (물 몸통 타일이 끝나는 깊이부터 맵 아래 끝까지 — 낮·저녁) */
+  ocean: `${P}ocean`,
+  duskOcean: `${P}duskOcean`,
   duskFoam: `${P}duskFoam`,
   goldStreak: `${P}goldStreak`,
   ground: (cx: number, cy: number) => `${P}ground-${cx}-${cy}`,
@@ -1257,6 +1267,45 @@ export function boatArt(): Grid {
   softOutline(g);
   return g.done();
 }
+/** 12/10 연안 물길 부표: 물에 뜬 둥근 몸 + 기둥 + 꼭대기 표지 (빨강 원통 · 초록 원뿔) + 등불 점 */
+export function channelBuoyArt(c: "red" | "green"): Grid {
+  const g = padded(11, 22, BUOY_PAD);
+  const [hi, base, lo] = c === "red" ? [0xf08070, 0xd03c34, 0x8e2626] : [0x7ad88a, 0x2f9a4c, 0x1e6234];
+  // 기둥
+  g.vline(5, 4, 12, RAMP.rock[4]);
+  // 꼭대기 표지: 빨강은 네모(원통), 초록은 세모(원뿔)
+  if (c === "red") {
+    g.rect(3, 3, 5, 4, base);
+    g.vline(3, 3, 6, hi);
+    g.vline(7, 3, 6, lo);
+  } else
+    for (let y = 2; y <= 6; y++) {
+      const w = y - 2;
+      g.hline(5 - w, 5 + w, y, y === 6 ? lo : base);
+      g.set(5 - w, y, hi);
+    }
+  g.set(5, 1, 0xfff2b0);
+  // 뜬 몸 (흰 띠)
+  g.ellipse(5, 14, 4.4, 3.4, base);
+  g.hline(1, 9, 13, 0xf2eee6);
+  g.set(3, 12, hi);
+  softOutline(g, true);
+  for (let x = 1; x < 10; x++) if (x % 2) g.set(x, 19, 0xe8f6f4, 180);
+  return g.done();
+}
+/** 12/10 닻 부표: 노란 공 + 고리 */
+export function mooringBuoyArt(): Grid {
+  const g = padded(11, 14, BUOY_PAD);
+  g.ellipse(5, 6, 4.4, 4, 0xf2c23a);
+  g.ellipse(4, 5, 1.6, 1.4, 0xffe68a);
+  g.hline(2, 8, 8, 0xc88a1e);
+  g.set(5, 1, 0x6a6a72);
+  g.set(4, 1, 0x6a6a72);
+  g.set(6, 1, 0x6a6a72);
+  softOutline(g, true);
+  for (let x = 1; x < 10; x++) if (x % 2) g.set(x, 11, 0xe8f6f4, 180);
+  return g.done();
+}
 export function buoyArt(): Grid {
   const g = padded(10, 14, BUOY_PAD);
   g.vline(5, 0, 5, RAMP.rock[4]);
@@ -1607,6 +1656,56 @@ export function waterArt(): Grid {
     for (let k = 0; k < len; k++) {
       const xx = (x + k) % WATER_TILE_W;
       g.set(xx, y, mix(waterBand(xx, y - WATER_ROW0), 0xffffff, 0.28));
+    }
+  }
+  return g;
+}
+/**
+ * 12/9 아래로 넓힌 먼바다 (맵 y SEA_OLD_HEIGHT ~ 맵 아래 끝, 가로 256마다 이어짐 — 세로는 반복하지 않아요).
+ * 물 몸통 타일은 물가에서 깊이 448까지라, 그 아래는 이 그림이 깔려요 (물 몸통이 그 위를 덮고 물때 따라 아래 끝이 오르내려요).
+ * 깊이 440 넘으면 물 몸통과 같은 색 분포(짙은 남색 디더)라 이음이 안 보여요 — 깊이 = max(448, y − 만조 물가)
+ */
+export const OCEAN_TOP = SEA_OLD_HEIGHT;
+export const OCEAN_H = SEA_HEIGHT - SEA_OLD_HEIGHT + 8;
+const oceanDepth = (y: number): number => Math.max(WATER_TILE_H - WATER_ROW0, OCEAN_TOP + y - TIDE_HIGH_Y);
+export function oceanArt(): Grid {
+  const g = new Grid(WATER_TILE_W, OCEAN_H);
+  for (let y = 0; y < OCEAN_H; y++) {
+    const d = oceanDepth(y);
+    for (let x = 0; x < WATER_TILE_W; x++) g.set(x, y, waterBand(x, d));
+  }
+  const r = rng(1009);
+  for (let i = 0; i < Math.round((260 * OCEAN_H) / (WATER_TILE_H - WATER_ROW0 - 40)); i++) {
+    const x = Math.floor(r() * WATER_TILE_W);
+    const y = Math.floor(r() * OCEAN_H);
+    const len = 8 + Math.floor(r() * 20);
+    for (let k = 0; k < len; k++) {
+      const xx = (x + k) % WATER_TILE_W;
+      g.set(xx, y, mix(waterBand(xx, oceanDepth(y)), 0xffffff, 0.28));
+    }
+  }
+  return g;
+}
+/** 저녁 먼바다 (낮 그림을 노을빛으로 — duskWaterArt와 같은 옮김, 깊은 물이라 늘 먼바다 주황 쪽) */
+export function duskOceanArt(): Grid {
+  const day = oceanArt();
+  const g = new Grid(WATER_TILE_W, OCEAN_H);
+  for (let y = 0; y < OCEAN_H; y++)
+    for (let x = 0; x < WATER_TILE_W; x++) {
+      const v = day.get(x, y);
+      if ((v & 255) === 0) continue;
+      g.set(x, y, duskOf(v >>> 8, oceanDepth(y)), v & 255);
+    }
+  const r = rng(1779);
+  for (let i = 0; i < 260; i++) {
+    const x = Math.floor(r() * WATER_TILE_W);
+    const y = Math.floor(r() * OCEAN_H);
+    const len = 10 + Math.floor(r() * 26);
+    for (let k = 0; k < len; k++) {
+      const xx = (x + k) % WATER_TILE_W;
+      const v = g.get(xx, y);
+      if ((v & 255) === 0) continue;
+      g.set(xx, y, mix(v >>> 8, 0x6a5a96, 0.16));
     }
   }
   return g;
@@ -2006,7 +2105,7 @@ export function* seaGroundSteps(cx: number, cy: number, size = SEA_CHUNK, band =
   const ox = cx * size;
   const oy = cy * size;
   const w = Math.max(0, Math.min(size, SEA_WIDTH - ox));
-  const h = Math.max(0, Math.min(size, SEA_HEIGHT - oy));
+  const h = Math.max(0, Math.min(size, SEA_OLD_HEIGHT - oy)); // 12/9 넓힌 아래 먼바다는 먼바다 그림(oceanArt)이 덮어요
   const hw = Math.ceil(w / 2);
   const kinds: SeaGround[] = new Array(hw * Math.ceil(h / 2));
   const step = Math.max(2, band & ~1);
@@ -2035,6 +2134,8 @@ export function* seaGroundSteps(cx: number, cy: number, size = SEA_CHUNK, band =
         // 11/16 파스텔: 구멍도 옅은 회보라로 (예전엔 짙은 갈색 점이 지저분해 보였어요)
         put(out, (py * size + px) * 4, d > 0.6 ? (y < 0 ? RAMP.wet[2] : RAMP.wet[0]) : RAMP.wet[3]);
       }
+  // 12/11 맵 끝 덩어리(x 1536~·y 512~)의 맵 밖 빈 칸을 채운다 — 투명 칸이 경계에 검은 1px 줄로 비치지 않게 (sprites/chunkTail)
+  fillChunkTail(out, size, w, h);
   return out;
 }
 

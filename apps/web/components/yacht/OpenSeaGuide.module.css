@@ -1,0 +1,6 @@
+/* 12/11 PC: 아래 가운데 요트 상황 버튼 묶음(SeaViewHud data-sea-view)이 떠 있으면 먼바다 안내 카드는 그 위로 (알림 toastsBottom과 같은 규칙 — Hud.module.css) */
+@media (pointer: fine) {
+  :root:has([data-sea-view]) .lift {
+    margin-bottom: calc(var(--sea-dock-h, 44px) + 28px + var(--sea-dock-lift, 0px));
+  }
+}

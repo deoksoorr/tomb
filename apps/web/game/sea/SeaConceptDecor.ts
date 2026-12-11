@@ -1,5 +1,5 @@
 import * as Phaser from "phaser";
-import { DIR, SEA_BOARDWALK, SEA_BUS_STOP, SEA_KIOSK, SEA_LIGHTHOUSE, SEA_LOTS, SEA_LOT_GATE_W, SEA_PIER_ARM, SEA_PONTOON_RAMP, SEA_REALTY, type DirId, type SeaLot } from "@tomb/protocol";
+import { DIR, SEA_BOARDWALK, SEA_BUS_STOP, SEA_GRILLS, SEA_KIOSK, SEA_LIGHTHOUSE, SEA_LOTS, SEA_LOT_GATE_W, SEA_PIER_ARM, SEA_PONTOON_RAMP, SEA_REALTY, type DirId, type SeaLot } from "@tomb/protocol";
 import { isCottageStyle, type PlotTierId } from "@/lib/housing/catalog";
 import { isSnowy, parseConceptOverride, type MapConcept } from "@/lib/mapConcept";
 import { addCanvasTexture } from "../assets/manifest";
@@ -10,6 +10,7 @@ import { addTwinkle } from "../world/conceptLights";
 import { GULL_TEX, GULL_VEND_PAD, GULL_VEND_W } from "./gullArt";
 import * as Art from "./seaArt";
 import { cottageRoofArea } from "./seaCottageArt";
+import { GRILL_FRINGE, GRILL_LIFT, GRILL_SNOW_MAX_Y, SEA_GRILL_TEX } from "./seaGrillArt";
 import * as Lay from "./seaLayout";
 import type { SeaMap } from "./SeaMap";
 import type { SeaShips } from "./seaShips";
@@ -128,6 +129,9 @@ function skinOf(name: string): Skin | null {
     case "gullVend":
       // 11/17 r2 과자 자판기: 차양·위에 앉은 갈매기 머리에 소복이 · 크리스마스엔 차양 끝 전구 줄
       return { cap: { depth: 2 }, xmas: eaveDress({ x: 1, y: 10 }, { x: GULL_VEND_W - 2, y: 10 }, 1, undefined, GULL_VEND_PAD) };
+    case "grill":
+      // 12/10 바베큐 그릴: 눈은 파라솔 갓에만 (석쇠·숯불엔 안 쌓여요) · 크리스마스엔 갓 끝 술에 전구 줄
+      return { cap: { depth: 2, maxY: GRILL_SNOW_MAX_Y }, xmas: eaveDress(GRILL_FRINGE.a, GRILL_FRINGE.b, 2) };
     case "kiosk":
       // 차양 위에 소복이 · 크리스마스엔 차양 끝 전구 + 앞판 리스
       return { cap: { depth: 3 }, xmas: eaveDress({ x: 2, y: 23 }, { x: Art.KIOSK_ART_W - 3, y: 23 }, 2, { x: Art.KIOSK_ART_W / 2 - 5, y: 44 }, Art.KIOSK_PAD) };
@@ -332,6 +336,7 @@ export class SeaConceptDecor {
       [GULL_TEX.vend, Lay.SEA_SNACK_VEND.x, Lay.SEA_SNACK_VEND.y + 2, 0.5, 1],
       [T.lighthouse, SEA_LIGHTHOUSE.x, SEA_LIGHTHOUSE.y + 3, 0.5, 1],
       ...SEA_LOTS.map((l): [string, number, number, number, number] => [T.lot(l.n), Art.lotArtOrigin(l).x, Art.lotArtOrigin(l).y, 0, 0]),
+      ...SEA_GRILLS.map((g): [string, number, number, number, number] => [SEA_GRILL_TEX.grill, g.x, g.y + GRILL_LIFT, 0.5, 1]),
     ];
     glows.forEach(([key, x, y, ox, oy], i) => {
       if (s.textures.exists(`${key}~xglow`)) this.add(addTwinkle(s, `${key}~xglow`, x, y, ox, oy, { reduced, phase: i % 2 }));

@@ -103,6 +103,23 @@ export const RARE_MIN = 3;
 export const rareSpawnMul = (s: Pick<Species, "rarity">, rate: number): number => (rate > 0 && s.rarity >= RARE_MIN ? 1 + rate : 1);
 
 /**
+ * 12/10 요트 선장 「희귀 +」(lib/yacht/captain): ★3 이상 확률을 정확히 (1 + rate)배로, 늘어난 몫은 ★1~2에서 비율대로 뺀다.
+ * list·w = 지금 뽑을 목록과 그 무게(다른 배율을 이미 곱한 것) → 종마다 곱할 배율. rate가 0이거나 한쪽이 비면 늘 1
+ */
+export function rareBoostMul<T extends Pick<Species, "rarity">>(list: readonly T[], w: (s: T) => number, rate: number): (s: T) => number {
+  if (!(rate > 0)) return () => 1;
+  let rare = 0;
+  let common = 0;
+  for (const s of list) {
+    if (s.rarity >= RARE_MIN) rare += w(s);
+    else common += w(s);
+  }
+  if (rare <= 0 || common <= 0) return () => 1;
+  const cut = Math.max(0, (common - rate * rare) / common);
+  return (s) => (s.rarity >= RARE_MIN ? 1 + rate : cut);
+}
+
+/**
  * 11/16 채집 갈래 칭호(희귀 채집물 확률): chance 확률로 희귀 이상에서만 뽑는다 (그런 게 없으면 보통 뽑기).
  * chance가 0이면 예전과 똑같이 pickWeighted 한 번 (난수도 하나만 쓴다)
  */

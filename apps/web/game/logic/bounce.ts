@@ -58,11 +58,18 @@ export function hullContact(me: Box, o: Box): Contact | null {
 /**
  * 11/16 r19 움직이는 큰 배에 부딪혔을 때 (내 놀거리·헤엄 종류와 상관없이 배가 세게 밀어내요): 화물선·유조선은 세게, 오징어잡이배·고깃배는 중간
  */
-export const SHIP_GAIN: Readonly<Record<"big" | "medium", { base: number; k: number; max: number }>> = {
+export type ShipHeavy = "big" | "medium" | "yacht";
+export const SHIP_GAIN: Readonly<Record<ShipHeavy, { base: number; k: number; max: number }>> = {
   big: { base: 70, k: 1, max: 170 },
   medium: { base: 42, k: 0.8, max: 100 },
+  // 12/10 요트 (운영자 확정): 요트는 안 튕기고 부딪힌 쪽이 물보라와 함께 멀리 튕겨 나간다 (피해 없음)
+  yacht: { base: 150, k: 1, max: 260 },
 };
-export type BounceOpts = { gain?: { base: number; k: number; max: number }; minInto?: number };
+/** 12/10 요트에 튕긴 뒤 잠깐 무적 (연속으로 안 튕기게) */
+export const YACHT_BOUNCE_IMMUNE_MS = 1_200;
+/** 움직이는 배에 부딪혔을 때 튕김 설정 (요트면 잠깐 무적) */
+export const shipBounceOpts = (heavy: ShipHeavy): BounceOpts => ({ gain: SHIP_GAIN[heavy], minInto: 0, ...(heavy === "yacht" ? { immuneMs: YACHT_BOUNCE_IMMUNE_MS } : {}) });
+export type BounceOpts = { gain?: { base: number; k: number; max: number }; minInto?: number; /** 12/10 튕긴 뒤 이만큼 더 쉬기 (잠깐 무적) */ immuneMs?: number };
 
 /** 튕겨 나가는 첫 속도: 법선 쪽으로 들이받던 속도에 비례 (base부터). gain을 주면 그 세기로 (움직이는 배) */
 export function bounceSpeed(kind: BounceKind, vx: number, vy: number, c: Pick<Contact, "nx" | "ny">, gain = BOUNCE_GAIN[kind]): number {
@@ -84,7 +91,7 @@ export class Bounce {
     const s = bounceSpeed(kind, vx, vy, c, opts.gain);
     this.vx = c.nx * s;
     this.vy = c.ny * s;
-    this.lastAt = now;
+    this.lastAt = now + (opts.immuneMs ?? 0);
     this.dampUntil = now + BOUNCE_DAMP_MS;
     return s;
   }

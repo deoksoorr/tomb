@@ -20,6 +20,8 @@ export type LifeDay = { fish: number; gather: number; auto: number; autoG: numbe
 export type ForageState = {
   /** 가방의 물고기·채집물 (가방 칸 id → 개수). 11/22 직접 낚은 대물·월척은 `${종}~1`·`${종}~2` 칸 (catalog bagIdOf·bagSpecies) */
   bag: Record<string, number>;
+  /** 12/10 이 계정의 가방 한도 (상점 가방 확장 — 500·650·800·950). 옛 서버 응답엔 없다 (없으면 catalog BAG_MAX) */
+  bagMax?: number;
   dex: Record<string, DexEntry>;
   /** 예전 단계 보상으로 받은 기록 (`${cat}:${tier}` → 받은 날). 11/14부터 새로 생기지 않는다 (옛 화면 호환·정산 근거) */
   claims: Record<string, string>;
@@ -87,6 +89,8 @@ export type AutoFishStatus = {
   farm?: true;
   /** 11/30 자동 채집(일터 자리) 세션이면 그 일터 (today = 오늘 자동 채집으로 캔 수) */
   work?: WorkZoneId;
+  /** 12/11 먼바다 어군 위에서 켠 세션 (1 어군 · 2 지금 큰 어군 구간 — lib/forage/openSea). 낚시 창 자리 줄·칩 이름 */
+  os?: 1 | 2;
 };
 
 /** 11/27 자동 낚시로 건진 좌대 전용 코디 (tier = 7일·30일·영구) */

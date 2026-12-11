@@ -45,25 +45,64 @@ export function CampLotPicker({
   const client = useSyncExternalStore(noop, () => true, () => false);
   const caravan = lots[0]?.lot.kind === "caravan";
   return (
-    <div className={styles.lotGrid} data-wide={!caravan || undefined} role="radiogroup" aria-label="분양받을 터">
-      {lots.map(({ lot: l, price, owner, mine, free, design, hint }) => {
-        const img = client ? lotPicture(l, xmas, design) : null;
-        const name = campLotShort(l.lot);
-        const tag = campLotTag(l);
+    <LotCards
+      label="분양받을 터"
+      wide={!caravan}
+      value={value}
+      onChange={onChange}
+      points={points}
+      disabled={disabled}
+      cards={lots.map(({ lot: l, price, owner, mine, free, design, hint }) => ({
+        key: l.lot,
+        pic: client ? lotPicture(l, xmas, design) : null,
+        name: campLotShort(l.lot),
+        tag: campLotTag(l),
+        price,
+        status: mine ? "내 집" : owner ? `${owner}의 집` : free ? null : "분양됨",
+        free,
+        hint,
+      }))}
+    />
+  );
+}
+
+/** 12/10 터·칸 카드 하나 (그림 · 이름 · 위치 · 값 또는 주인) — 캠핑장 터와 마리나 정박 칸이 같이 쓴다 */
+export type LotCard = { key: number; pic: { url: string; w: number; h: number } | null; name: string; tag: string; price: number | null; status: string | null; free: boolean; hint?: string };
+
+/** 터·칸 고르기 카드 줄 (빈 터는 값, 분양된 터는 주인 — 못 고름). wide = 두 칸 (펜션·촌캉스 2터) */
+export function LotCards({
+  label,
+  cards,
+  value,
+  onChange,
+  points,
+  disabled,
+  wide = false,
+}: {
+  label: string;
+  cards: readonly LotCard[];
+  value: number | null;
+  onChange: (key: number) => void;
+  points: number;
+  disabled?: boolean;
+  wide?: boolean;
+}) {
+  return (
+    <div className={styles.lotGrid} data-wide={wide || undefined} role="radiogroup" aria-label={label}>
+      {cards.map(({ key, pic: img, name, tag, price, status, free, hint }) => {
         const short = free && price !== null && points < price;
-        const status = mine ? "내 집" : owner ? `${owner}의 집` : free ? null : "분양됨";
         return (
           <button
-            key={l.lot}
+            key={key}
             type="button"
             role="radio"
-            aria-checked={l.lot === value}
+            aria-checked={key === value}
             aria-label={`${name}, ${tag}, ${status ?? (price !== null ? `${fmt(price)}P` : "빈 터")}`}
             className={styles.tierCard}
             data-pick="true"
-            data-current={l.lot === value}
+            data-current={key === value}
             disabled={disabled || !free}
-            onClick={() => onChange(l.lot)}
+            onClick={() => onChange(key)}
           >
             <span className={styles.lotPic} aria-hidden="true">
               {img && <img src={img.url} width={img.w} height={img.h} alt="" />}

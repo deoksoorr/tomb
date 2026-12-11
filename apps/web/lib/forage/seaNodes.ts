@@ -12,8 +12,9 @@ import type { GatherNode, NodeKind, Where } from "./catalog";
 // game/sea/* 는 고치지 않아요 (Foraging이 map "sea" 지점을 그대로 그려요).
 
 /** id = s + 종류 첫 글자 + 좌표 (갯벌 구멍 sc… 와 같은 규칙, 마을·캠핑장 id와 겹치지 않아요) */
-const seaNode = (kind: NodeKind, where: Where, x: number, y: number, also?: Where): GatherNode => ({
-  id: `s${kind[0]}${x}_${y}`,
+/** 12/9 자리를 옮긴 지점은 옛 id를 그대로 (at — 캔 기록·티켓이 안 깨진다) */
+const seaNode = (kind: NodeKind, where: Where, x: number, y: number, also?: Where, at?: { x: number; y: number }): GatherNode => ({
+  id: `s${kind[0]}${at?.x ?? x}_${at?.y ?? y}`,
   kind,
   where,
   x,
@@ -44,7 +45,7 @@ export const SEA_LAND_NODES: readonly GatherNode[] = [
   seaNode("dig", "lakeside", 1350, 470, "beach"),
   seaNode("dig", "lakeside", 324, 482, "beach"),
   // 갯바위 광석 (4): 별장 언덕 아래 바위 · 방파제 쪽 바위 곶 · 동쪽 갯바위 · 서쪽 바위 해안 (모두 바위 위쪽 마른 자리)
-  seaNode("ore", "hill", 250, 494, "searock"),
+  seaNode("ore", "hill", 186, 496, "searock", { x: 250, y: 494 }), // 12/9 달물결 마리나 입구 판에 걸려 서쪽으로 (id는 예전 자리 그대로)
   seaNode("ore", "hill", 1318, 494, "searock"),
   seaNode("ore", "hill", 1560, 496, "searock"),
   seaNode("ore", "hill", 70, 506, "searock"),

@@ -14,6 +14,7 @@ import { atExitDoor } from "../logic/doorExit";
 import { setDoorHint } from "../logic/doorHint";
 import type { MoveInput } from "../logic/movement";
 import { FONT_KEY, FONT_PX, type GlyphAtlas } from "../text/GlyphAtlas";
+import { installPetSolid } from "../world/petSolid";
 
 // 유령 잡화점 실내. 혼자 들어오는 작은 방이다 (원격 아바타는 그리지 않는다).
 //  - 주인장 앞에서 E/Space/탭 → shop:open (UI가 상점 창을 연다)
@@ -127,6 +128,7 @@ export class ShopScene extends Phaser.Scene {
     this.player.view.setLook(this.ctx.look);
     this.player.dir = DIR.up;
     this.physics.add.collider(this.player.sprite, walls);
+    installPetSolid(this, () => ({ solid: [walls], low: [] })); // 12/11 펫도 같은 충돌
 
     const browse = interactLabel("둘러보기");
     const out = interactLabel("나가기");

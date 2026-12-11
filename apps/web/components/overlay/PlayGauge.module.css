@@ -17,7 +17,8 @@
 /* 범퍼카·불멍: 아래 가운데, 알림(토스트) 한 줄 위 (관람차·열기구는 SkyHud 묶음 안 — 셋은 함께 할 수 없다) */
 .fixed {
   position: fixed;
-  bottom: calc(var(--safe-bottom, 0px) + 132px);
+  /* 12/11 좁은 PC 창에서 아래 가운데 칸이 채팅창 위로 올라가면(--lane-floor, ChatLog useLaneFloor) 같이 올라간다 — 옆으로 밀지 않고 늘 화면 가운데 */
+  bottom: max(calc(var(--safe-bottom, 0px) + 132px), calc(var(--lane-floor, 0px) + 68px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 11;

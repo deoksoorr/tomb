@@ -6,7 +6,7 @@ import { Riding } from "./Riding";
 
 type FakePl = { state: string; sitting: boolean; anchored: boolean; inBoat: boolean; inCar: boolean; inWater: boolean; rideMul: number; view: { wearing: string[]; on: boolean; setRiding(on: boolean): void } };
 
-function setup(pet = "pet_hound") {
+function setup(pet = "pet_hound", blocked: () => string | null = () => null) {
   const pl: FakePl = {
     state: "idle",
     sitting: false,
@@ -19,8 +19,9 @@ function setup(pet = "pet_hound") {
   };
   const sent: boolean[] = [];
   const net = { online: true, mySid: 7, ride: (on: boolean) => sent.push(on) };
-  const r = new Riding({ player: () => pl as never, net: () => net as never, remotes: () => new Map(), toast: () => {} });
-  return { pl, r, sent };
+  const toasts: string[] = [];
+  const r = new Riding({ player: () => pl as never, net: () => net as never, remotes: () => new Map(), toast: (m) => toasts.push(m), blocked });
+  return { pl, r, sent, toasts };
 }
 
 describe("타는 펫 다시 올라타기", () => {
@@ -153,5 +154,63 @@ describe("버스로 다른 맵에 다녀온 뒤 타기 버튼 (12/1 폰에서 �
     // 마을로 돌아와 다음 프레임
     village.r.update();
     expect(bridge.last("ride:state")).toEqual({ pet: "ns_horse", riding: true, can: true });
+  });
+});
+
+describe("12/10 요트 위에서는 타는 펫을 못 타요", () => {
+  it("배에 오르면 저절로 내리고, 갑판에서 R·[타기]는 안내만, 배에서 내리면 다시 타요", () => {
+    let aboard = false;
+    const { pl, r, sent, toasts } = setup("pet_hound", () => (aboard ? "요트 위에서는 탈 수 없어요." : null));
+    r.toggle();
+    expect(r.on).toBe(true);
+    aboard = true;
+    r.update();
+    expect(r.on).toBe(false);
+    expect(pl.view.on).toBe(false);
+    expect(bridge.last("ride:state")).toMatchObject({ riding: false, can: false, why: "요트 위에서는 탈 수 없어요." });
+    r.toggle();
+    expect(r.on).toBe(false);
+    expect(toasts.at(-1)).toBe("요트 위에서는 탈 수 없어요.");
+    r.update();
+    expect(r.on).toBe(false);
+    aboard = false;
+    r.update();
+    expect(r.on).toBe(true);
+    expect(bridge.last("ride:state")?.why).toBeUndefined();
+    expect(sent).toEqual([true, false, true]);
+  });
+
+  it("실제 순서: 서버 ride off·장면 boarded()가 update보다 먼저 내려도, 배에서 내리면 다시 타요 (12/10 QA)", () => {
+    for (const first of ["server", "scene"] as const) {
+      let aboard = false;
+      const { r } = setup("pet_hound", () => (aboard ? "요트 위에서는 탈 수 없어요." : null));
+      r.toggle();
+      r.onRide(7, true);
+      (r as unknown as { sentAt: number }).sentAt = 0;
+      r.update();
+      // 서버가 yachtPlace에서 ride off를 먼저 보내거나(서 있어서 freeToRide), 장면 boarded()가 dismount(true)
+      if (first === "server") r.onRide(7, false);
+      else r.dismount(true);
+      aboard = true;
+      expect(r.on).toBe(false);
+      r.update();
+      expect(r.on).toBe(false);
+      aboard = false;
+      r.update();
+      expect(r.on).toBe(true);
+    }
+  });
+
+  it("R로 직접 내린 뒤 배에 타면 내려도 다시 타지 않아요", () => {
+    let aboard = false;
+    const { r } = setup("pet_hound", () => (aboard ? "요트 위에서는 탈 수 없어요." : null));
+    r.toggle();
+    r.update();
+    r.toggle();
+    aboard = true;
+    r.update();
+    aboard = false;
+    r.update();
+    expect(r.on).toBe(false);
   });
 });

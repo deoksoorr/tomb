@@ -14,6 +14,7 @@ import type { Sfx } from "../world/Sfx";
 import { BUS_BAY, BUS_DOOR_X, BUS_FROM_LEFT, BUS_LANE_Y, BUS_STOP } from "../world/fishZone";
 import { SEA_STOP, SEA_STOP_DOOR, SEA_STOP_FROM_LEFT, SEA_STOP_LAND, SEA_STOP_LANE_Y } from "../world/seaStop";
 import { createBusArrival } from "../bus/BusArrival";
+import { showMapArrivalCard } from "../fx/MapCard";
 import { BUS_TEX, ensureBusTextures } from "../bus/busArt";
 import { rideBake, type RideBake } from "../bus/busRideBake";
 import { campMinimapSteps } from "./campMinimap";
@@ -477,12 +478,15 @@ export class CampTrip {
     if (friend) {
       pl.view.fade = 1;
       this.finishVillage(friend);
+      showMapArrivalCard(w.scene, "village", { reduced: w.reduced });
       return;
     }
     // 손님을 내린 뒤 앞으로 지나가지 않고, 캠핑장처럼 잠깐 섰다가 부드럽게 흐려지며 사라진다 (11/15 사용자)
     this.bus = createBusArrival(w.scene, { doorX: d.door.x, laneY: d.laneY, fromLeft: d.fromLeft, reduced: w.reduced, leave: "fade", waitMs: VILLAGE_BUS_WAIT_MS });
     this.bus.arrive(() => {
       if (this.phase !== "toVillage") return;
+      // 12/10 버스에서 내린 순간 마을 이름 카드
+      showMapArrivalCard(w.scene, "village", { reduced: w.reduced });
       this.stepOut(d.land, () => {
         this.bus?.depart(() => this.dropBus());
         this.finishVillage(null);

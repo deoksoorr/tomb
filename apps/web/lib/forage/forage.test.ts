@@ -28,7 +28,7 @@ import {
   speciesOf,
   nodeWheres as wheresOfNode,
   WATER_WHERES,
-  type Where, GULL_FEATHER_IDS, FARM_FISH_IDS } from "./catalog";
+  type Where, GULL_FEATHER_IDS, FARM_FISH_IDS, isOpenSeaSpecies } from "./catalog";
 import type { FishWater } from "@tomb/protocol";
 import { autoCandidates, autoRareFactor, pickAuto } from "./auto";
 import { sunkenFallbackFish } from "./sunken";
@@ -91,7 +91,8 @@ describe("카탈로그", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const prefix: Record<string, string> = { fish: "f_", bug: "b_", herb: "h_", ore: "o_", dig: "d_" };
     for (const s of SPECIES) {
-      expect(s.id.startsWith(prefix[s.cat]), s.id).toBe(true);
+      // 12/10 먼바다 물고기는 os_ (lib/forage/openSeaData)
+      expect(s.id.startsWith(isOpenSeaSpecies(s) ? "os_" : prefix[s.cat]), s.id).toBe(true);
       expect(s.price, s.id).toBeGreaterThan(0);
       if (s.size) expect(s.size[1], s.id).toBeGreaterThan(s.size[0]);
     }
@@ -107,7 +108,8 @@ describe("카탈로그", () => {
       for (const w of wheresOfNode(n)) nodeWheres.get(cat)!.add(w);
     }
     // 11/17 갈매기 깃털은 채집·낚시가 아니라 포구 갈매기에게서만 (lib/sea/gull.test). 12/9 양식장 3종은 양식장 표에서만 (lib/forage/farmFish.test)
-    for (const s of SPECIES.filter((x) => !GULL_FEATHER_IDS.includes(x.id) && !FARM_FISH_IDS.includes(x.id))) {
+    // 12/10 먼바다 40종은 먼바다 표에서만 (lib/forage/openSea.test)
+    for (const s of SPECIES.filter((x) => !GULL_FEATHER_IDS.includes(x.id) && !FARM_FISH_IDS.includes(x.id) && !isOpenSeaSpecies(x))) {
       const wheres = s.cat === "fish" ? fishWheres : nodeWheres.get(s.cat)!;
       const ok = [...wheres].some((w) => ALL_CONDS.some((c) => fits(s, w, c)));
       expect(ok, `${s.id} ${s.name}`).toBe(true);
@@ -148,14 +150,16 @@ describe("카탈로그", () => {
     // 2차: 물고기 40 · 곤충 30 · 약초 28 · 광석 20 · 발굴품 24. 11/16 바닷가: 바닷물고기 10 → 물고기 50, 갯벌 10 → 발굴품 34. 11/17 갈매기 깃털 2 → 발굴품 36
     // 11/26 캠핑장 36종: 물고기 +20 → 70, 곤충 +6 → 36, 약초·버섯 +6 → 34, 광석(돌) +4 → 24
     // 11/26 도감 확장 84종 (바닷가 48 · 캠핑장 36): 물고기 80 · 곤충 57 · 약초·버섯 55 · 광석 42 · 발굴품 50
-    // 12/9 달물결 양식장 물고기 3 → 물고기 83
-    expect(LIFE_CATS.map((c) => speciesOf(c).length)).toEqual([83, 57, 55, 42, 50]);
+    // 12/9 달물결 양식장 물고기 3 → 물고기 83. 12/10 먼바다 물고기 40 → 물고기 123 (도감은 「먼바다」 칸 — 물고기 칸은 83 그대로)
+    expect(LIFE_CATS.map((c) => speciesOf(c).length)).toEqual([123, 57, 55, 42, 50]);
+    expect(dexIdsOf("fish")).toHaveLength(83);
+    expect(dexIdsOf("open")).toHaveLength(40);
   });
 
   it("실제 한 해의 하늘(시간대·날씨·계절)에서 모든 종이 잡힐 때가 있다", () => {
     // 여름 눈처럼 실제로는 없는 조합만 맞는 종이 생기지 않게 (ALL_CONDS보다 엄격)
     expect(REAL_CONDS.some((c) => c.season === "summer" && c.weather === "snow")).toBe(false);
-    for (const s of SPECIES.filter((x) => !GULL_FEATHER_IDS.includes(x.id) && !FARM_FISH_IDS.includes(x.id))) {
+    for (const s of SPECIES.filter((x) => !GULL_FEATHER_IDS.includes(x.id) && !FARM_FISH_IDS.includes(x.id) && !isOpenSeaSpecies(x))) {
       const ok = [...wheresOf(s.cat)].some((w) => REAL_CONDS.some((c) => fits(s, w, c) && candidates(s.cat, w, c).includes(s)));
       expect(ok, `${s.id} ${s.name}`).toBe(true);
     }
@@ -174,7 +178,8 @@ describe("카탈로그", () => {
     const first = SPECIES.filter((s) => FIRST_IDS.includes(s.id));
     for (const r of [1, 2, 3, 4, 5] as const) {
       const [lo, hi] = range(first.filter((s) => s.rarity === r && !s.junk));
-      for (const s of SPECIES.filter((x) => x.rarity === r && !x.junk)) {
+      // 12/10 먼바다 물고기는 시안 표 값 그대로 (요트를 사야 나가는 곳 — 희귀 22·아주 희귀 48·전설 120~140으로 조금 위. 한 마리 평균은 lib/forage/openSea.test)
+      for (const s of SPECIES.filter((x) => x.rarity === r && !x.junk && !isOpenSeaSpecies(x))) {
         expect(s.price, s.id).toBeGreaterThanOrEqual(lo);
         expect(s.price, s.id).toBeLessThanOrEqual(hi);
       }
@@ -184,8 +189,8 @@ describe("카탈로그", () => {
   });
 
   it("물고기마다: 그 조건에서 직접·자동 낚시 후보에 들고, 자동 낚시로도 걸릴 수 있다. 꾸미기 대체는 희귀(★3 이상)만", () => {
-    // 12/9 양식장 3종은 낚시 물이 아니라 양식장 자동 낚시 표에서만 (lib/forage/farmFish.test)
-    for (const s of speciesOf("fish").filter((x) => !FARM_FISH_IDS.includes(x.id))) {
+    // 12/9 양식장 3종은 낚시 물이 아니라 양식장 자동 낚시 표에서만 (lib/forage/farmFish.test). 12/10 먼바다 40종은 먼바다 표에서만 (lib/forage/openSea.test)
+    for (const s of speciesOf("fish").filter((x) => !FARM_FISH_IDS.includes(x.id) && !isOpenSeaSpecies(x))) {
       const hit = WATERS.flatMap((w) => REAL_CONDS.filter((c) => fits(s, WATER_WHERES[w], c)).map((c) => ({ w, c })));
       expect(hit.length, s.id).toBeGreaterThan(0);
       const { w, c } = hit[0];
@@ -240,12 +245,13 @@ describe("카탈로그", () => {
     expect(DEX_REWARD_TABLE.filter((r) => DEEP_MOB_IDS.includes(r.id as (typeof DEEP_MOB_IDS)[number])).reduce((n, r) => n + r.pts, 0)).toBe(191);
     expect(total).toBeLessThanOrEqual(legacy * DEX_CATS.length * 2.4);
     for (const c of DEX_CATS) {
-      expect(DEX_TITLES[c][50]).toBeTruthy();
+      // 12/10 먼바다 칸은 전부 칭호만 (절반 칭호 없음)
+      if (c !== "open") expect(DEX_TITLES[c][50]).toBeTruthy();
       expect(DEX_TITLES[c][100]).toBeTruthy();
       expect(dexTitleNeed(c, 100)).toBe(dexIdsOf(c).length);
       // 12/5 절반 칭호는 어느 계절에 시작해도 그 계절 안에서 닿게 (곤충만 29 → 24 — 겨울 곤충 26종)
       expect(dexTitleNeed(c, 50)).toBeLessThanOrEqual(Math.ceil(dexIdsOf(c).length / 2));
-      if (c !== "star" && c !== "mob") for (const s of ["spring", "summer", "autumn", "winter"] as const) expect(dexTitleNeed(c, 50)).toBeLessThan(seasonSpeciesCount(c, s));
+      if (c !== "star" && c !== "mob" && c !== "open") for (const s of ["spring", "summer", "autumn", "winter"] as const) expect(dexTitleNeed(c, 50)).toBeLessThan(seasonSpeciesCount(c, s));
     }
     expect(dexTitleNeed("bug", 50)).toBe(24);
     expect(seasonSpeciesCount("bug", "winter")).toBe(26);

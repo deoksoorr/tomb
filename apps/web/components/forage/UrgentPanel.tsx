@@ -14,6 +14,10 @@ import {
   URGENT_RANK_STAMPS,
   URGENT_STAMPS,
   urgentRankLine,
+  urgentShareStamps,
+  URGENT_KING_SHARE,
+  URGENT_MIN_SHARE,
+  URGENT_SHARE_MAX,
   urgentAnnounce,
   urgentCapLine,
   urgentCutLine,
@@ -21,7 +25,7 @@ import {
   urgentRoom,
   urgentRoomLine,
   urgentFilled,
-  URGENT_KING_LINE,
+  urgentKingLine,
   URGENT_REGROW_LINE,
   urgentRewardLine,
   urgentStage,
@@ -233,20 +237,23 @@ function Top3({ ev, ended = false }: { ev: UrgentLive; ended?: boolean }) {
   return (
     <>
       <p className={u.subhead}>가장 많이 낸 사람</p>
-      <p className={ui.hint}>{URGENT_KING_LINE}</p>
+      <p className={ui.hint}>{urgentKingLine(ev.rv)}</p>
       <ol className={u.top3}>
-        {ev.top.map((t, i) => (
-          <li key={`${t.name}-${i}`}>
-            <span className={u.rankNo}>{i + 1}</span>
-            <span className={u.who}>{t.name}</span>
-            <span>
-              {t.n}
-              {unit}
-              {/* 11/22 100%를 넘겨 끝났으면 순위 보너스 도장을 옆에 */}
-              {ended && rankOn && URGENT_RANK_STAMPS[i] ? <small className={ui.hint}> 도장 +{URGENT_RANK_STAMPS[i]}</small> : null}
-            </span>
-          </li>
-        ))}
+        {ev.top.map((t, i) => {
+          // 11/22 100%를 넘겨 끝났으면 보너스 도장을 옆에 (12/9 새 규칙은 낸 비율, 그 전 의뢰는 1·2·3등 순위)
+          const bonus = !ended || !rankOn ? 0 : (ev.rv ?? 1) >= 2 ? urgentShareStamps(t.n, ev.n) : (URGENT_RANK_STAMPS[i] ?? 0);
+          return (
+            <li key={`${t.name}-${i}`}>
+              <span className={u.rankNo}>{i + 1}</span>
+              <span className={u.who}>{t.name}</span>
+              <span>
+                {t.n}
+                {unit}
+                {bonus > 0 ? <small className={ui.hint}> 도장 +{bonus}</small> : null}
+              </span>
+            </li>
+          );
+        })}
       </ol>
     </>
   );
@@ -453,6 +460,10 @@ function Prizes({ c, isNew, boxPending }: { c: UrgentClaimed; isNew: boolean; bo
   // 11/22 100%를 넘긴 판의 1·2·3등 보너스 도장 (받기 전엔 "받아요", 받은 뒤엔 "받았어요")
   if (c.rank && c.rankStamps)
     items.push({ key: "rank", icon: RANK_ICON[c.rank - 1] ?? "印", title: `${c.rank}등 보너스 도장 ${c.rankStamps}개`, sub: urgentRankLine(c.rank, c.at > 0) });
+  // 12/9 새 규칙: 전체 중 내 몫 10%마다 1개
+  const share = (c.rv ?? 1) >= 2;
+  if (share && c.shareStamps)
+    items.push({ key: "share", icon: "印", title: `비율 보너스 도장 ${c.shareStamps}개`, sub: `전체의 ${c.share ?? 0}%를 냈어요. 10%마다 1개, 최대 ${URGENT_SHARE_MAX}개` });
   if (c.box) {
     const b = c.box;
     const icon = b.kind === "stamps" ? "印" : <ItemIcon itemId={b.kind === "fish" ? b.id : b.kind === "dye_pick" ? "q_dye_pick" : "q_dye_special"} size={24} />;
@@ -460,9 +471,9 @@ function Prizes({ c, isNew, boxPending }: { c: UrgentClaimed; isNew: boolean; bo
     items.push({ key: "box", icon, title: `수집가의 뒷주머니에서 ${prizeText(b)}`, sub });
   } else if (c.pocket) items.push({ key: "box", icon: <ItemIcon itemId="u_box_pocket" size={24} />, title: "수집가의 뒷주머니를 가방에 넣었어요", sub: "가방 [소모품]에서 열어 보세요" });
   else if (boxPending) items.push({ key: "box", icon: <ItemIcon itemId="u_box_pocket" size={24} />, title: "수집가의 뒷주머니", sub: "가방에 들어가요. 열면 도장이나 염색권, 희귀 물고기가 나와요" });
-  if (c.king) items.push({ key: "king", icon: "👑", title: "칭호 「긴급 배달왕」", sub: "가장 많이 낸 1등. 하루 동안 가방 [칭호]에서 달아요" });
+  if (c.king) items.push({ key: "king", icon: "👑", title: "칭호 「긴급 배달왕」", sub: share ? `가장 많이 내고 전체의 ${URGENT_KING_SHARE}% 이상을 냈어요. 하루 동안 가방 [칭호]에서 달아요` : "가장 많이 낸 1등. 하루 동안 가방 [칭호]에서 달아요" });
   // 11/22 배달왕 꾸미기는 150% 판에서만 (kingCos). 예전 기록(kingCos 없음)은 받은 꾸미기(cos)로 보인다
-  if (c.lucky) items.push({ key: "lucky", icon: "🍀", title: "행운의 배달부로 뽑혔어요!", sub: "낸 사람 중 한 명을 뽑아 무작위 꾸미기를 드려요" });
+  if (c.lucky) items.push({ key: "lucky", icon: "🍀", title: "행운의 배달부로 뽑혔어요!", sub: share ? `목표의 ${URGENT_MIN_SHARE}% 이상 낸 사람 중 한 명을 뽑아 무작위 꾸미기를 드려요` : "낸 사람 중 한 명을 뽑아 무작위 꾸미기를 드려요" });
   // 11/19 무작위 꾸미기 (배달왕·행운의 배달부): 받으면 무엇인지, 받기 전엔 무작위
   if (c.cos) {
     const it = itemById(c.cos.id);

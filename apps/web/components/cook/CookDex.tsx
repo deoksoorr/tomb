@@ -87,6 +87,13 @@ export default function CookDex({ view, initialSel }: { view?: CookDexView; /** 
           <dd>
             {COOK_GRADE_LABEL[pick.recipe.grade]} 요리 (재료 {pick.recipe.ing.length}개)
           </dd>
+          {/* 12/10 선상 요리 (요트 「선상 그릴」에서만) */}
+          {pick.recipe.deck && (
+            <>
+              <dt>만드는 곳</dt>
+              <dd>요트 갑판 「선상 그릴」에서만</dd>
+            </>
+          )}
           <dt>버프</dt>
           <dd>{buffNamesText(pick.recipe.id)}</dd>
           <dt>효과</dt>

@@ -209,3 +209,50 @@ describe("40번 출현 계획·서버 검증 (사냥터마다)", () => {
     }
   });
 });
+
+// 12/11 몬스터 너프: 체력·공격력만 줄고 EXP는 그대로, 심해·회장님 독대 잣대(towerMonsterStats)는 안 바뀐다
+describe("12/11 사냥터·야근 빌딩 너프", () => {
+  it("보통 사냥터: 표의 배율만큼 체력·공격력이 줄고 EXP·방어는 그대로, 우두머리는 체력을 더", async () => {
+    const { huntScale, HUNT_NERF, HUNT_BOSS_HP } = await import("./formulas");
+    for (const id of ZONE_IDS) {
+      const z = HUNT_ZONES[id];
+      const n = HUNT_NERF[id]!;
+      expect(n.hp).toBeLessThan(1);
+      expect(n.atk).toBeLessThan(1);
+      const m = z.pool[0];
+      const a = monsterStats(m, z.difficulty, z.power);
+      const b = monsterStats(m, z.difficulty, z.power, huntScale(z, m));
+      expect(b.exp).toBe(a.exp);
+      expect(b.def).toBe(a.def);
+      expect(b.maxHp / a.maxHp).toBeCloseTo(n.hp, 1);
+      expect(b.atk).toBeLessThan(a.atk);
+      const boss = monsterStats(z.boss, z.difficulty, z.power, huntScale(z, z.boss));
+      expect(boss.maxHp / monsterStats(z.boss, z.difficulty, z.power).maxHp).toBeCloseTo(n.hp * HUNT_BOSS_HP, 1);
+    }
+  });
+
+  it("야근 빌딩: 판 몬스터만 약해지고 심해·회장님 잣대는 그대로 · 250층 = 옛 125층 세기", async () => {
+    const { towerMonsterStats, towerRunMonsterStats, towerScale, towerDiffFloor, towerTExpFloor } = await import("./tower");
+    const id = "sv_hot_fan" as const;
+    // 1~100층은 세기 층 그대로, 250층 = 옛 125층, 251층부터 층마다 옛 1/2층
+    expect([1, 50, 100, 130, 250, 252, 404].map(towerDiffFloor)).toEqual([1, 50, 100, 105, 125, 126, 202]);
+    expect([100, 101, 130, 250, 301].map(towerTExpFloor)).toEqual([100, 101, 105, 125, 151]);
+    // 심해·회장님 독대 잣대는 예전 그대로
+    expect(towerMonsterStats(id, 130)).toEqual(monsterStats(id, "hell", 1.2, towerScale(130)));
+    // 실제 층 f의 판 몬스터 = 옛 세기 층 d(f) 몬스터 × 고른 너프 (EXP는 그대로)
+    for (const [f, d, hp, atk] of [[50, 50, 0.9, 0.9], [110, 101.6667, 0.8, 0.8], [250, 125, 0.75, 0.7], [300, 150, 0.75, 0.7]] as const) {
+      const b = towerRunMonsterStats(id, f);
+      const a = towerMonsterStats(id, Math.round(d));
+      if (Number.isInteger(d)) {
+        expect(b.maxHp / a.maxHp).toBeCloseTo(hp, 2);
+        expect(b.atk / a.atk).toBeCloseTo(atk, 2);
+      }
+      expect(b.exp).toBe(a.exp);
+      expect(towerRunMonsterStats(id, f, true).maxHp / b.maxHp).toBeCloseTo(0.8, 2);
+    }
+    // 한 층 오를 때 세기: 101~250층은 체력·공격력이 예전보다 훨씬 천천히
+    const g = (f: number) => towerRunMonsterStats(id, f + 1).atk / towerRunMonsterStats(id, f).atk;
+    expect(g(200)).toBeLessThan(1.03);
+    expect(g(300)).toBeGreaterThan(1.05);
+  });
+});

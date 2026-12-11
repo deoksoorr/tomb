@@ -1,12 +1,14 @@
 import { AVATAR_BODIES, DYE_COLOR_SLOTS_MAX, DYE_ITEM_ID_RE, DYE_PARTS, DYE_SPECIALS, isCharDyePart, isFixedDyeId, itemById, normalizeDyeColor, permanentPrice } from "@tomb/protocol";
 import { z } from "zod";
 import { DYE_LIMIT } from "./palette";
+import { isYachtDyeTarget } from "../yacht/catalog";
 
 // 46·25·30번 요청 검증. 사용자가 색 값을 직접 보내는 경로는 없다 (무작위 = 판 좌표, 고정 = 아이템 id).
 
 const part = z.enum(DYE_PARTS);
 /** 11/22 염색 대상: 캐릭터 부위 또는 꾸미기 아이템 id (칠할 수 있는지는 서버가 가방·카탈로그로 따진다 — lib/dye/rules dyeTargetBlock) */
-const target = z.string().max(40).refine((t) => isCharDyePart(t) || DYE_ITEM_ID_RE.test(t), "염색할 수 없는 대상이에요.");
+/** 12/9 요트 선체·포인트 띠 ("yacht:hull"·"yacht:accent" — lib/yacht/catalog YACHT_DYE_TARGETS)도 같은 염색권으로 칠한다 */
+const target = z.string().max(40).refine((t) => isCharDyePart(t) || DYE_ITEM_ID_RE.test(t) || isYachtDyeTarget(t), "염색할 수 없는 대상이에요.");
 /** 아이템이면 칠할 색 보관함 칸 (0부터) */
 const slot = z.number().int().min(0).max(DYE_COLOR_SLOTS_MAX - 1).optional();
 const item = z.string().regex(DYE_ITEM_ID_RE);

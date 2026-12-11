@@ -5,6 +5,8 @@ import { CONSTELLATIONS } from "../rpg/constellations";
 import { DEEP_MOB_IDS, isMobId, MOB_DEX_IDS, mobRarity } from "./mobDex";
 // 11/16 바닷가 뭍 채집 지점 (풀밭 곤충·정원 약초·백사장 모래·갯바위 광석·갯벌 구멍 더)
 import { SEA_LAND_NODES } from "./seaNodes";
+// 12/10 요트 2차 먼바다 물고기 40종 (순수 표 — lib/forage/openSeaData)
+import { OPEN_SEA_FISH } from "./openSeaData";
 
 // 낚시·채집·도감 (NEXT.md 4·32·51) 카탈로그 — 서버(lib/forage/service)와 UI·게임이 같은 표를 쓴다 (순수 데이터).
 // 값(가격·확률)은 서버만 믿는다. 잡는 순간 무엇이 걸렸는지는 서버가 굴려 저장해 두고, 끝낼 때 확인한다.
@@ -43,7 +45,9 @@ export type Where =
   | "beach"
   | "campbank"
   // 12/9 바닷가 달물결 양식장 (자동 낚시만 — 양식장 표 lib/forage/farmFish. 낚시 물 FishWater에는 없어요)
-  | "farm";
+  | "farm"
+  // 12/10 요트 2차 먼바다 (요트 갑판에서 닻 내리고 — 먼바다 표 lib/yacht/openSeaFish·lib/forage/openSea. 낚시 물 FishWater에는 없어요)
+  | "opensea";
 export const WHERE_LABEL: Record<Where, string> = {
   lake: "호수",
   river: "강",
@@ -67,6 +71,7 @@ export const WHERE_LABEL: Record<Where, string> = {
   beach: "백사장",
   campbank: "계곡 물가",
   farm: "달물결 양식장",
+  opensea: "먼바다",
 };
 /** 11/26 캠핑장에서만 나오는 곳 (맵별 도감·수집 의뢰 제외에 쓴다) */
 export const CAMP_WHERES: readonly Where[] = ["valley", "pool", "reservoir", "rowboat", "campwood", "camprock", "campbank"];
@@ -102,6 +107,8 @@ export type Species = {
   weight?: number;
   /** 11/26 직접 낚시로만 (자동 낚시·자동 낚시의 꾸미기 대신 물고기로는 안 나와요 — 캠핑장·도감 확장 바다의 희귀 이상 새 물고기) */
   directOnly?: true;
+  /** 12/10 먼바다 큰 어군(금빛 물결) 위에서만 (도감 힌트 — 뽑기는 lib/yacht/openSeaFish) */
+  bigOnly?: true;
   desc: string;
 };
 
@@ -489,6 +496,23 @@ const CAMP_DIGS: Species[] = [
   { id: "d_goldaxe", cat: "dig", name: "산신령의 금도끼", rarity: 5, price: 80, where: ["campbank"], time: ["dawn"], weather: ["snow", "fog"], desc: "전설. '이 도끼가 네 도끼냐?' 정직하게 답한 사람만 눈 오는 새벽 계곡에서 줍는다." },
 ];
 
+// ── 12/10 요트 2차 먼바다 물고기 (40) ── 요트를 몰고 나가 닻을 내린 어장에서만 (where "opensea" — 뽑기 표·확률은 lib/yacht/openSeaFish, 낚기는 lib/forage/openSea).
+// 도감은 물고기 칸이 아니라 「먼바다」 칸 (DexCat "open" — 물고기 전부 칭호에는 넣지 않고 「먼바다 전부」 칭호를 따로). 가방·판매·요리 재료는 물고기 그대로
+const OPEN_SEA_SPECIES: Species[] = OPEN_SEA_FISH.map((f) => ({
+  id: f.id,
+  cat: "fish",
+  name: f.name,
+  rarity: f.rarity,
+  price: f.price,
+  where: ["opensea"],
+  ...(f.time ? { time: f.time } : {}),
+  ...(f.weather ? { weather: f.weather } : {}),
+  ...(f.season ? { season: f.season } : {}),
+  ...(f.bigOnly ? { bigOnly: true as const } : {}),
+  size: f.size,
+  desc: f.desc,
+}));
+
 /** 11/26 캠핑장 전용 72종 id (시험·맵별 도감) — 개편 36 + 도감 확장 36 */
 export const CAMP_SPECIES_IDS: readonly string[] = [...CAMP_FISH, ...CAMP_BUGS, ...CAMP_HERBS, ...CAMP_ORES, ...CAMP_BUGS2, ...CAMP_HERBS2, ...CAMP_ORES2, ...CAMP_DIGS].map((s) => s.id);
 /** 11/26 도감 확장으로 더한 84종 id (시험) */
@@ -507,6 +531,7 @@ export const SPECIES: readonly Species[] = [
   ...CAMP_FISH,
   ...SEA_FISH2,
   ...FARM_FISH,
+  ...OPEN_SEA_SPECIES,
   ...BUGS,
   ...CAMP_BUGS,
   ...CAMP_BUGS2,
@@ -533,8 +558,10 @@ export const isSpeciesId = (id: unknown): id is string => typeof id === "string"
 export const isSeasideSpecies = (s: Species): boolean => s.where.some((w) => SEA_WHERES.includes(w));
 /** 11/26 캠핑장에서만 나오는 것 (캠핑장 전용 물·숲·바위) */
 export const isCampSpecies = (s: Species): boolean => s.where.some((w) => CAMP_WHERES.includes(w));
-/** 11/26 마을 밖(바닷가·캠핑장)에서만 나오는 것 — 수집 의뢰·긴급 의뢰 상자는 예전처럼 마을에서도 나오는 것만 */
-export const isAwaySpecies = (s: Species): boolean => isSeasideSpecies(s) || isCampSpecies(s);
+/** 12/10 먼바다에서만 나오는 것 (요트 — 도감 「먼바다」 칸) */
+export const isOpenSeaSpecies = (s: Pick<Species, "where">): boolean => s.where.includes("opensea");
+/** 11/26 마을 밖(바닷가·캠핑장, 12/10 먼바다)에서만 나오는 것 — 수집 의뢰·긴급 의뢰 상자는 예전처럼 마을에서도 나오는 것만 */
+export const isAwaySpecies = (s: Species): boolean => isSeasideSpecies(s) || isCampSpecies(s) || isOpenSeaSpecies(s);
 
 /**
  * 11/26 낚시 물 → 뽑는 곳 (서버 castLine·자동 낚시·화면 힌트가 같이 쓴다). 캠핑장 물은 전용 종 + 이어진 물의 종:
@@ -804,10 +831,36 @@ export function nearestSeller(map: NpcMap, x: number, y: number): Npc | null {
 }
 
 // ── 숫자 ──
-/** 한 칸(종류)에 쌓을 수 있는 수 */
-export const STACK_MAX = 99;
-/** 11/19 가방 전체(물고기·채집물 합) 한도 (11/30 운영자 300 → 500). 차면 직접 잡은 것은 놓아주고(도감에는 남는다) 자동 낚시는 쉰다 */
+/** 11/19 가방 전체(물고기·채집물 합) 기본 한도 (11/30 운영자 300 → 500). 차면 직접 잡은 것은 놓아주고(도감에는 남는다) 자동 낚시는 쉰다.
+ *  12/10 상점 「가방 확장」으로 계정마다 늘어난다 (bagMaxOf — 이 값은 확장 전 기본) */
 export const BAG_MAX = 500;
+/** 12/10 가방 확장 한 단계에 늘어나는 칸 (운영자 확정: 500 → 650 → 800 → 950) */
+export const BAG_STEP = 150;
+/** 12/10 가방 확장 단계 값 (차례대로만 — 1단계 20,000P · 2단계 50,000P · 3단계 90,000P). 길이 = 마지막 단계 */
+export const BAG_EXPAND_PRICES: readonly number[] = [20_000, 50_000, 90_000];
+export const BAG_LEVEL_MAX = BAG_EXPAND_PRICES.length;
+/** 저장된 단계 → 0..BAG_LEVEL_MAX (모르는 값은 0) */
+export const bagLevelOf = (v: unknown): number => {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) ? Math.max(0, Math.min(BAG_LEVEL_MAX, n)) : 0;
+};
+/** 그 단계의 가방 한도 (0단계 500 · 1단계 650 · 2단계 800 · 3단계 950) */
+export const bagMaxOf = (level: unknown): number => BAG_MAX + BAG_STEP * bagLevelOf(level);
+/** 가장 큰 가방 */
+export const BAG_MAX_TOP = bagMaxOf(BAG_LEVEL_MAX);
+/** 다음에 살 수 있는 단계 (다 샀으면 null) */
+export function nextBagExpand(level: unknown): { level: number; price: number; from: number; to: number } | null {
+  const lv = bagLevelOf(level);
+  if (lv >= BAG_LEVEL_MAX) return null;
+  return { level: lv + 1, price: BAG_EXPAND_PRICES[lv], from: bagMaxOf(lv), to: bagMaxOf(lv + 1) };
+}
+/** 12/10 가방이 찼을 때 안내 끝에 붙이는 한 줄 */
+export const BAG_WIDEN_HINT = "상점에서 가방을 넓힐 수 있어요";
+/**
+ * 한 칸(종류)에 쌓을 수 있는 수. 12/10 운영자 「한 종 99개 제한 없애기」: 가장 큰 가방 한도와 같게 둬서
+ * 한 종도 가방이 찰 때까지 담긴다 (가방 합 ≤ 가방 한도 ≤ BAG_MAX_TOP라 이 값이 먼저 막는 일이 없다 — 예전 99로 잘린 칸도 그대로 이어서 쌓인다)
+ */
+export const STACK_MAX = BAG_MAX_TOP;
 /** 가방에 든 수 (모든 칸 합) */
 export const bagCount = (bag: Record<string, number> | undefined): number => Object.values(bag ?? {}).reduce((n, v) => n + Math.max(0, v), 0);
 // 11/19 하루에 잡을·캘 수 있는 수 한도(물고기 150·채집 200)는 없앴다. 자동화 막이는 시간당 시작 수(service FORAGE_STARTS_PER_HOUR)·
@@ -816,7 +869,7 @@ export const bagCount = (bag: Record<string, number> | undefined): number => Obj
 // ── 11/22 물고기 크기 등급 (대물·월척) ──
 // 직접 낚은 물고기만 크기로 등급이 붙는다 (lib/forage/rules sizeGrade — 자동 낚시·가라앉은 보물·채집은 늘 보통).
 // 가방에는 등급마다 따로 쌓인다: 보통 = 종 id 그대로, 대물 = `${종}~1`, 월척 = `${종}~2` (종 id에는 "~"가 없고, "@"는 가방에 들어가지 않는 자리).
-// 한 칸 STACK_MAX·가방 전체 BAG_MAX는 그대로 (등급 칸도 한 칸). 팔 때 값은 등급 배수 (gradedPrice), 의뢰 납품은 등급을 가리지 않고 보통부터 낸다
+// 가방 전체 한도(계정마다 bagMaxOf)는 등급 칸까지 합쳐서 (등급 칸도 한 칸). 팔 때 값은 등급 배수 (gradedPrice), 의뢰 납품은 등급을 가리지 않고 보통부터 낸다
 export type FishGrade = 0 | 1 | 2;
 export const GRADE_LABEL: Record<FishGrade, string> = { 0: "보통", 1: "대물", 2: "월척" };
 /** 파는 값 배수 */
@@ -886,12 +939,20 @@ export function takePlan(bag: Readonly<Record<string, number>>, items: Readonly<
 
 // ── 도감 칸 ── 잡는 것(LifeCat) + 별자리 + 11/16 몬스터. 별자리·몬스터는 별자리 잇기·사냥으로 모으는 도감 표시용 칸이라
 // 가방·NPC 판매·상점 값과는 상관없다 (LifeCat을 넓히지 않는다 — 판매·가방 코드는 LifeCat·SPECIES만 본다).
-export type DexCat = LifeCat | "star" | "mob";
-export const DEX_CATS: readonly DexCat[] = [...LIFE_CATS, "star", "mob"];
-export const DEX_CAT_LABEL: Record<DexCat, string> = { ...CAT_LABEL, star: "별자리", mob: "몬스터" };
+// 12/10 「먼바다」(open) 칸: 먼바다 물고기 40종 — 종은 물고기(cat "fish")라 가방·판매·요리는 물고기 그대로, 도감·칭호·처음 등록 보상만 따로 센다
+// (물고기 칸 「호수의 전설」 칭호 기준에 넣지 않는다). 탭 차례 = 물고기 바로 뒤
+export type DexCat = LifeCat | "open" | "star" | "mob";
+export const DEX_CATS: readonly DexCat[] = ["fish", "open", "bug", "herb", "ore", "dig", "star", "mob"];
+export const DEX_CAT_LABEL: Record<DexCat, string> = { ...CAT_LABEL, open: "먼바다", star: "별자리", mob: "몬스터" };
+/** 그 도감 칸의 종 (별자리·몬스터는 빈 목록). 물고기 칸은 먼바다 물고기를 뺀다 */
+export function dexSpeciesOf(cat: DexCat): Species[] {
+  if (cat === "star" || cat === "mob") return [];
+  if (cat === "open") return SPECIES.filter(isOpenSeaSpecies);
+  return speciesOf(cat).filter((s) => !isOpenSeaSpecies(s));
+}
 /** 그 도감 칸의 항목 id (채우는 비율·보상 계산) */
 export const dexIdsOf = (cat: DexCat): string[] =>
-  cat === "star" ? CONSTELLATIONS.map((c) => c.id) : cat === "mob" ? [...MOB_DEX_IDS] : speciesOf(cat).map((s) => s.id);
+  cat === "star" ? CONSTELLATIONS.map((c) => c.id) : cat === "mob" ? [...MOB_DEX_IDS] : dexSpeciesOf(cat).map((s) => s.id);
 
 /**
  * 예전 도감 달성 보상 (종류마다 25·50·75·100%, 11/14 종 하나마다 보상으로 바뀌며 새로 주지 않는다).
@@ -903,6 +964,8 @@ export const DEX_REWARD: Record<DexTier, number> = { 25: 20, 50: 40, 75: 80, 100
 /** 칭호: 50 = 그 칸의 절반을 등록, 100 = 전부 등록 (지금 종 수 기준, 자동으로 붙는다. 예전 단계 보상으로 받은 칭호도 유지) */
 export const DEX_TITLES: Record<DexCat, Partial<Record<DexTier, string>>> = {
   fish: { 50: "주말 낚시꾼", 100: "호수의 전설" },
+  // 12/10 먼바다 전부 (절반 칭호는 두지 않는다 — 전설 넷이 여름 한낮·눈 오는 새벽처럼 계절을 타서 다 모으려면 한 해가 걸린다)
+  open: { 100: "먼바다의 전설" },
   bug: { 50: "곤충 채집단", 100: "곤충 박사" },
   herb: { 50: "약초꾼", 100: "산신령의 제자" },
   ore: { 50: "초보 광부", 100: "보석 감정사" },
@@ -919,8 +982,8 @@ export type DexTitleTier = (typeof DEX_TITLE_TIERS)[number];
 export const isShellSpecies = (s: Pick<Species, "cat" | "where">): boolean => s.cat === "dig" && s.where.length > 0 && s.where.every((w) => w === "flat");
 
 /** 12/5 그 계절에 나올 수 있는 종 수 (계절 표시 + 눈은 11~3월에만 와서 여름엔 눈 날씨 종이 안 나온다 — lib/ambience) */
-export function seasonSpeciesCount(cat: LifeCat, season: Season): number {
-  return speciesOf(cat).filter((s) => (!s.season || s.season.includes(season)) && (!s.weather || season !== "summer" || s.weather.some((w) => w !== "snow"))).length;
+export function seasonSpeciesCount(cat: LifeCat | "open", season: Season): number {
+  return dexSpeciesOf(cat).filter((s) => (!s.season || s.season.includes(season)) && (!s.weather || season !== "summer" || s.weather.some((w) => w !== "snow"))).length;
 }
 /** 12/5 절반 칭호 여유: 한 계절에 나오는 종을 다 잡지 않아도 닿게 (희귀 몇 종은 빼고) */
 const DEX_HALF_SLACK = 2;
@@ -947,7 +1010,9 @@ const STAR_BY_ID = new Map(CONSTELLATIONS.map((c) => [c.id, c]));
 export function dexCatOf(id: string): DexCat | null {
   if (STAR_BY_ID.has(id)) return "star";
   if (isMobId(id)) return "mob";
-  return BY_ID.get(id)?.cat ?? null;
+  const s = BY_ID.get(id);
+  if (!s) return null;
+  return isOpenSeaSpecies(s) ? "open" : s.cat;
 }
 /** 보상 계산용 희귀도 (잡동사니 ★1, 모르는 id면 null) */
 export function dexRarityOf(id: string): Rarity | null {
@@ -978,7 +1043,7 @@ export function dexBadgeBits(dex: Record<string, { n: number }>, titles: readonl
   let bits = 0;
   LIFE_CATS.forEach((cat, i) => {
     const full = DEX_TITLES[cat][100];
-    if ((full && titles.includes(full)) || speciesOf(cat).every((s) => (dex[s.id]?.n ?? 0) > 0)) bits |= 1 << i;
+    if ((full && titles.includes(full)) || dexSpeciesOf(cat).every((s) => (dex[s.id]?.n ?? 0) > 0)) bits |= 1 << i;
   });
   return bits;
 }
@@ -997,9 +1062,11 @@ export const DEX_MAP_BADGE: Record<DexMap, string> = { village: "마을 도감 �
  */
 export const DEX_MAP_REWARD: Record<DexMap, number> = { village: 200, sea: 150, camp: 150 };
 /** 이 종이 어느 맵 도감에 드는지 (바닷가 전용 → 바닷가, 캠핑장 전용 → 캠핑장, 나머지 → 마을) */
-export const dexMapOf = (s: Species): DexMap => (isSeasideSpecies(s) ? "sea" : isCampSpecies(s) ? "camp" : "village");
+// 12/10 먼바다 물고기는 바닷가 마리나에서 요트로 나가 낚으니 「바닷가」로 친다 (요리 재료 얻는 곳 등) — 맵 도감 배지에는 넣지 않는다 (MAP_IDS)
+export const dexMapOf = (s: Species): DexMap => (isSeasideSpecies(s) || isOpenSeaSpecies(s) ? "sea" : isCampSpecies(s) ? "camp" : "village");
 const MAP_IDS: Record<DexMap, string[]> = { village: [], sea: [], camp: [] };
-for (const sp of SPECIES) MAP_IDS[dexMapOf(sp)].push(sp.id);
+// 12/10 먼바다 물고기는 맵 도감(마을·바닷가·캠핑장 완성 배지)에 넣지 않는다 — 「먼바다」 칸 칭호가 따로 있다
+for (const sp of SPECIES) if (!isOpenSeaSpecies(sp)) MAP_IDS[dexMapOf(sp)].push(sp.id);
 /** 그 맵 도감의 종 id */
 export const dexMapIds = (m: DexMap): readonly string[] => MAP_IDS[m];
 /** 받은 기록 열쇠 (forage claims) */

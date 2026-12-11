@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/admin";
 import { requireVisitor } from "@/lib/session";
 import { staffAccountId } from "@/lib/staff";
 import { readBody } from "@/lib/validate";
+import { forgetTitlesOnBigFish } from "@/lib/titlesServer";
 
 const DevSchema = z.object({
   items: z.record(z.string().max(40).refine(isSpeciesId, "모르는 재료예요."), z.number().int().min(1).max(20)),
@@ -31,5 +32,7 @@ export const POST = handler(async (req) => {
   } else visitorId = await requireVisitor(req);
   const items = Object.entries(body.items).flatMap(([id, n]) => Array.from({ length: n }, () => ({ id, size: (speciesById(id)?.size?.[0] ?? 1) * 10 })));
   const r = await getForageStore().grant(visitorId, kstDay(Date.now()), "gather", items, STACK_MAX);
+  // 12/10 QA: 큰 물고기 칭호 확인용 — 낚시와 같이 칭호 기억을 지운다
+  forgetTitlesOnBigFish(visitorId, r);
   return json({ ok: !!r, n: r?.length ?? 0, kept: r?.filter((x) => x.kept).length ?? 0 });
 });

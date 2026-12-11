@@ -8,6 +8,7 @@ import {
   seaRideById,
   type ConnRaftExtra,
   type ConnRideExtra,
+  type ConnYachtExtra,
   type MapId,
   type RaftOutWhy,
   type RideGear,
@@ -15,7 +16,7 @@ import {
 } from "@tomb/protocol";
 
 // 11/28 실시간 서버 안에서만 일어나는 동작 → 접속 기록 "r" 줄 (protocol maint.ts ConnActExtra).
-// 탈것(튜브·제트스키·카약·나룻배·조각배·오리배) 타고 내림, 좌대에서 내려보냄. 채널 DO가 만들어 로비에 넘기고(RPC 한 번),
+// 탈것(튜브·제트스키·카약·나룻배·조각배·오리배) 타고 내림, 좌대에서 내려보냄, 12/10 요트 [좀 더 머물기]·4시간 자동 귀항. 채널 DO가 만들어 로비에 넘기고(RPC 한 번),
 // 로비가 들어옴·나감처럼 모았다가 1분마다 웹으로 (connLog.ts — 바로 타고 내린 줄은 거기서 한 줄로 접는다).
 // 잦은 동작이라 한 사람이 ACT_CAP 안에서만 (넘은 줄은 세었다가 다음 줄의 s로). 좌대 「입장권 없이 올라가려 함」은 걸음마다 올 수 있어 같은 좌대·까닭은 RAFT_OUT_REPEAT_MS에 한 번만.
 
@@ -98,8 +99,13 @@ export class ActLog {
     return this.capped(visitorId, now, { g: "raft", n, w: why });
   }
 
+  /** 12/10 요트 4시간 귀항: 선장 [좀 더 머물기] · 자동 귀항 (n = 마리나 칸) */
+  yacht(visitorId: string, n: number, why: ConnYachtExtra["w"], now: number): ConnYachtExtra | null {
+    return this.capped(visitorId, now, { g: "yacht", n, w: why });
+  }
+
   /** 1분 상한 안이면 그 줄 (앞서 건너뛴 수는 s로), 넘으면 null */
-  private capped<X extends ConnRideExtra | ConnRaftExtra>(visitorId: string, now: number, x: X): X | null {
+  private capped<X extends ConnRideExtra | ConnRaftExtra | ConnYachtExtra>(visitorId: string, now: number, x: X): X | null {
     let c = this.cap.get(visitorId);
     if (!c || now - c.start >= ACT_CAP.windowMs) {
       c = { start: now, n: 0, skipped: c?.skipped ?? 0 };

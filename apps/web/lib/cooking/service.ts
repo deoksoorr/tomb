@@ -12,6 +12,7 @@ import { wornPerk } from "../titlesServer";
 import {
   burntIdOf,
   COOK_XP_DAILY_PER_RECIPE,
+  DECK_ONLY_MSG,
   MYSTERY_XP_KEY,
   FOOD_STACK_MAX,
   FOOD_TOTAL_MAX,
@@ -138,6 +139,12 @@ export async function cook(
     matches = matches.filter((r) => !r.needBurnt || st.burntEaten >= r.needBurnt);
   }
   if (pick && !recipeById(pick)) throw new HttpError(400, "INVALID_INPUT", "모르는 레시피예요.");
+  // 12/10 선상 요리는 요트 「선상 그릴」에서만: 다른 곳에서 그 재료면 재료를 쓰지 않고 거절한다 (정체불명 죽으로 빼앗지 않는다)
+  if (where !== "deck" && matches.some((r) => r.deck)) {
+    const land = matches.filter((r) => !r.deck);
+    if (pick ? matches.some((r) => r.id === pick && r.deck) : !land.length) throw new HttpError(409, "DECK_ONLY", DECK_ONLY_MSG);
+    matches = land;
+  }
   if (!matches.length || (pick && !matches.some((r) => r.id === pick))) return cookMystery(acct, items, now, store);
   // 12/6 슬롯 각인 「요리 성공률」: 칭호 성공 확률에 더한다 (lib/deep/engraveLife)
   const [snap, perk0, eg] = await Promise.all([store.snapshot(acct), cookPerk(acct, now), egLifeOf(acct, now)]);

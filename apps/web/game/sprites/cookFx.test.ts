@@ -18,8 +18,8 @@ const slotOf = (id: string) => id.slice(0, id.indexOf("."));
 
 describe("요리 꾸미기 버프 — 그림이 다 있다", () => {
   it("레시피 버프는 칸마다 그리는 길이 있다", () => {
-    const AURA = new Set(["firefly", "steam", "coin", "petal", "butterfly", "bubble", "fish", "heart", "note", "ring", "paper", "snow", "wisp", "foam", "rain", "zap", "star"]);
-    const FOOT = new Set(["fire", "shell", "puddle", "ink", "star", "flower", "snow", "gold", "note"]);
+    const AURA = new Set(["firefly", "steam", "coin", "petal", "butterfly", "bubble", "fish", "heart", "note", "ring", "paper", "snow", "wisp", "foam", "rain", "zap", "star", "gull"]);
+    const FOOT = new Set(["fire", "shell", "puddle", "ink", "star", "flower", "snow", "gold", "note", "cat"]);
     for (const id of ALL) {
       const k = keyOf(id);
       switch (slotOf(id)) {
@@ -322,8 +322,33 @@ describe("둘레·발자국 움직임", () => {
     }
   });
 
+  it("12/10 갈매기 맴돌기: 머리 위를 돌며 앞뒤로 지나가고 날갯짓 세 장을 다 쓴다 (움직임 줄이기도 상자 안)", () => {
+    for (const reduced of [false, true]) {
+      const sim = new CookFxSim();
+      sim.set("gull", null, null);
+      const frames = new Set<number>();
+      const depths = new Set<boolean>();
+      const flips = new Set<boolean>();
+      for (let t = 0; t < 30000; t += 53) {
+        const out: CkCmd[] = [];
+        sim.step(input({ now: t, reduced }), out);
+        const c = out.find((x) => x.art === "ckGull")!;
+        expect(c).toBeDefined();
+        expect(Math.abs(c.x - 100)).toBeLessThanOrEqual(26);
+        expect(c.y).toBeLessThan(182);
+        expect(c.y).toBeGreaterThanOrEqual(182 - 22);
+        frames.add(c.frame);
+        depths.add(c.depth > 200);
+        flips.add(c.flip);
+      }
+      expect([...frames].sort()).toEqual([0, 1, 2]);
+      expect(depths.size).toBe(2);
+      expect(flips.size).toBe(2);
+    }
+  });
+
   it("발자국은 바닥 층, 지나온 자리에 — 빛나는 불꽃 발자국이 몸과 겹치면 몸 뒤로", () => {
-    for (const f of ["fire", "shell", "puddle", "ink", "star", "flower", "snow", "gold", "note"]) {
+    for (const f of ["fire", "shell", "puddle", "ink", "star", "flower", "snow", "gold", "note", "cat"]) {
       const sim = new CookFxSim();
       sim.set(null, f, null);
       let out: CkCmd[] = [];

@@ -1,4 +1,5 @@
 import { darken, Grid, lighten, type Color } from "./pixel";
+import { openSeaFishIconGrid } from "./openSeaFishIcons";
 
 // 낚시·채집물 픽셀아트 아이콘 16×16 (가방·도감·NPC 창·잡았을 때 머리 위). 종마다 틀(물고기·나비·딱정벌레·풀·버섯·광석 …)에
 // 색과 무늬를 넣어 그린다. itemIcons.ts가 forage 아이템 id(f_/b_/h_/o_/d_)를 여기로 넘긴다. Phaser 없이 캔버스만.
@@ -8,7 +9,7 @@ const g16 = () => new Grid(16, 16);
 
 // ── 물고기 ──
 type FishShape = "round" | "slim" | "long" | "big" | "sturgeon" | "deep" | "torpedo";
-type FishSpec = {
+export type FishSpec = {
   shape: FishShape;
   body: Color;
   belly?: Color;
@@ -26,7 +27,7 @@ type FishSpec = {
   extra?: (g: Grid) => void;
 };
 
-function fish(f: FishSpec): Grid {
+export function fish(f: FishSpec): Grid {
   const g = g16();
   const belly = f.belly ?? lighten(f.body, 0.45);
   const fin = f.fin ?? darken(f.body, 0.25);
@@ -510,7 +511,7 @@ function gem(c: Color): Grid {
 }
 
 // ── 발굴품 ──
-function art(rows: string[], pal: Record<string, Color>): Grid {
+export function art(rows: string[], pal: Record<string, Color>): Grid {
   const g = g16();
   const oy = Math.floor((16 - rows.length) / 2);
   rows.forEach((r, y) => {
@@ -697,7 +698,7 @@ function sheer(g: Grid, colors: readonly Color[], a = 170): Grid {
   return g;
 }
 /** 은은한 빛무리를 뒤에 깐 점 그림 (전설·빛나는 것) */
-function glowArt(rows: string[], pal: Record<string, Color>, glow: Color, r = 7): Grid {
+export function glowArt(rows: string[], pal: Record<string, Color>, glow: Color, r = 7): Grid {
   const g = g16();
   g.ellipse(8, 8, r, r, glow, 60);
   g.ellipse(8, 8, r - 2.5, r - 2.5, glow, 90);
@@ -706,7 +707,7 @@ function glowArt(rows: string[], pal: Record<string, Color>, glow: Color, r = 7)
 }
 
 /** 12/9 빛무리 위에 물고기 틀 (전설 물고기 — 황금 넙치) */
-function glowFish(f: FishSpec, glow: Color, r = 7): Grid {
+export function glowFish(f: FishSpec, glow: Color, r = 7): Grid {
   const g = g16();
   g.ellipse(8, 8, r, r, glow, 60);
   g.ellipse(8, 8, r - 2.5, r - 2.5, glow, 90);
@@ -1263,6 +1264,8 @@ const EXP_ICONS: Record<string, () => Grid> = {
 
 function draw(id: string): Grid | null {
   if (EXP_ICONS[id]) return EXP_ICONS[id]();
+  // 12/10 요트 2차 먼바다 물고기 40종 (game/sprites/openSeaFishIcons — 그 파일은 여기 art·fish를 부를 때만 쓴다)
+  if (id.startsWith("os_")) return openSeaFishIconGrid(id);
   if (FISH_SPECS[id]) return fish(FISH_SPECS[id]);
   if (SEA_ART[id]) return SEA_ART[id]();
   if (JUNK_ART[id]) return JUNK_ART[id]();
@@ -1472,5 +1475,5 @@ export function forageIconCanvas(id: string): HTMLCanvasElement | null {
 
 /** 이 id가 forage 아이템 아이콘인지 (그림이 있는지) */
 export function isForageIcon(id: string): boolean {
-  return /^[fbhod]_/.test(id) && draw(id) !== null;
+  return /^(?:[fbhod]|os)_/.test(id) && draw(id) !== null;
 }

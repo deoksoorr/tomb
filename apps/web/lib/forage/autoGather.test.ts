@@ -62,7 +62,7 @@ function tideAt(open: boolean): number {
   for (let t = T0; t < T0 + 6 * 60 * MIN; t += MIN) if (tideOpen(t) === open) return t;
   throw new Error("no tide");
 }
-/** 가방을 n칸 채운다 (서로 다른 물고기 한 칸 한도 STACK_MAX씩 — BAG_MAX가 바뀌어도 종을 더 쓴다) */
+/** 가방을 n칸 채운다 (12/10 한 종 한도가 없어져 대개 붕어 한 종으로 — STACK_MAX씩 종을 바꾼다) */
 async function fillBag(a: string, n: number) {
   const ids = ["f_carp", "f_crucian", "f_catfish", "f_bass", "f_bluegill", "f_minnow", "f_chub", "f_loach", "f_smelt", "f_sweetfish", "f_bullhead"];
   let left = n;
@@ -74,6 +74,13 @@ async function fillBag(a: string, n: number) {
     left -= k;
   }
   expect(left).toBe(0);
+  expect(bagCount((await getForageStore().snapshot(a, kstDay(T0), 1)).bag)).toBe(n);
+}
+
+/** 가방 합을 n으로 (모자란 만큼 붕어를 더 넣는다) */
+async function fillBag2(a: string, n: number) {
+  const have = bagCount((await getForageStore().snapshot(a, kstDay(T0), 1)).bag);
+  if (n > have) await getForageStore().grantAuto(a, kstDay(T0), Array.from({ length: n - have }, () => ({ id: "f_crucian", size: 0 })), STACK_MAX);
   expect(bagCount((await getForageStore().snapshot(a, kstDay(T0), 1)).bag)).toBe(n);
 }
 
@@ -287,7 +294,7 @@ describe("자동 채집 정산 (자동 낚시와 같은 30초 · 25%)", () => {
     );
   });
 
-  it("그 종이 한 칸 한도(99)라 못 넣어도 가득으로 끝난다 (텃밭처럼 나올 종이 몇 안 되면 가방 합이 BAG_MAX에 안 닿는다)", async () => {
+  it("12/10 한 종 99개 제한 없음: 그 종이 99개를 넘어도 가방 한도 전이면 계속 넣는다", async () => {
     const a = acct();
     where.value = { [a]: at(HERB1, "camp") };
     await startAutoFish(a, HERB1.id, 1, T0);
@@ -296,12 +303,37 @@ describe("자동 채집 정산 (자동 낚시와 같은 30초 · 25%)", () => {
     while (!autoHit(seed, k)) k++;
     const t = autoCatchTimes({ ...(await session(a))!, segs: [[T0, T0 + (k + 1) * AUTO_FISH_EVERY_MS]] }, k, k)[0];
     const c = rollAutoGather(seed, k, "garden", t)!;
-    // 그 종을 한 칸 한도까지 미리 채운다 (가방 합은 STACK_MAX — 가득 아님)
-    await getForageStore().grantAuto(a, kstDay(T0), Array.from({ length: STACK_MAX }, () => ({ id: c.id, size: 0 })), STACK_MAX, "gather");
-    expect(STACK_MAX).toBeLessThan(BAG_MAX);
+    // 그 종을 예전 한 칸 한도(99)보다 많이 미리 채운다 (가방 합 150 — 가득 아님)
+    await getForageStore().grantAuto(a, kstDay(T0), Array.from({ length: 150 }, () => ({ id: c.id, size: 0 })), STACK_MAX, "gather");
     const r = await syncAutoFish(a, T0 + k * AUTO_FISH_EVERY_MS + 1);
+    expect(r.ended).toBeUndefined();
+    expect(r.auto).not.toBeNull();
+    expect(r.items.every((x) => x.kept)).toBe(true);
+    expect(r.state.bag[c.id]).toBeGreaterThan(150);
+  });
+
+  it("12/10 가방을 넓히면(650) 가득이던 가방으로 다시 켤 수 있고, 새 한도에서 끝난다 · 관리자 기록 「자동 채집 해제」", async () => {
+    const a = acct();
+    await fillBag(a, BAG_MAX);
+    where.value = { [a]: at(ORE1, "sea") };
+    await expect(startAutoFish(a, ORE1.id, 1, T0)).rejects.toMatchObject({ code: "BAG_FULL" });
+    await getAccounts().enter(a, { name: `채집${a.slice(-4)}`, color: "#9fc5a8", body: "hood" }, T0);
+    await getAccounts().adjustPoints(a, 20_000);
+    expect(await getForageStore().buyBag(a, 0, 20_000, "bag:시험", T0)).toMatchObject({ ok: true, level: 1 });
+    const on = await startAutoFish(a, ORE1.id, 1, T0);
+    expect(on.state.bagMax).toBe(650);
+    expect(on.auto?.work).toBe("quarry");
+    await fillBag2(a, 649);
+    const seed = (await session(a))!.seed;
+    let k = 1;
+    while (!autoHit(seed, k)) k++;
+    // 해제 기록은 그 정산 시각(now)의 날짜 키에
+    const before = (await getForageStore().bagStats([kstDay(T0)]))[0].gatherEnd ?? 0;
+    const r = await syncAutoFish(a, T0 + (k + 4) * AUTO_FISH_EVERY_MS + 1);
     expect(r.ended).toBe("full");
-    expect(r.auto).toBeNull();
+    expect(bagCount(r.state.bag)).toBe(650);
+    await new Promise((res) => setTimeout(res, 0));
+    expect((await getForageStore().bagStats([kstDay(T0)]))[0].gatherEnd).toBe(before + 1);
   });
 
   it("끄기: 정산하고 끝 (ended stop)", async () => {

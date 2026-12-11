@@ -69,8 +69,15 @@ export class SeaLife {
     return ch !== null && Number.isFinite(ch) && ch > 0 ? ch : 1;
   }
 
+  /** 12/10 요트 먼바다에 나가 있다 (바닷가 사람들·이야기 화살은 쉰다) */
+  offstage = false;
+
   update(dt: number, view: Phaser.Geom.Rectangle, labelScale: number): void {
     if (this.destroyed) return;
+    if (this.offstage) {
+      this.story.hideAll();
+      return;
+    }
     this.folk.setSeed(this.seed());
     // 12/9 2장 진행 중인 손님 화면: 조개 할매는 이야기 자리에 늘 서 있다 (밤·비에도 안 나가고 안 돌아다닌다 — 다른 손님 화면은 평소 생활)
     const g = storyGuideNow();

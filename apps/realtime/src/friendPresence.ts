@@ -50,6 +50,17 @@ export class FriendPresence {
     this.dirty = true;
   }
 
+  /** 12/9 요트 초대: from의 친구 중 친구 키가 key인 사람 (방문자 id·이름 — 서로 친구일 때만, 없으면 null) */
+  friendByKey(from: string, key: string): { to: string; name: string } | null {
+    const rec = this.store.get(from);
+    if (!rec) return null;
+    for (const f of rec.friends) {
+      const r = this.store.get(f);
+      if (r && r.key === key && r.friends.includes(from)) return { to: f, name: r.name };
+    }
+    return null;
+  }
+
   /** 다음 "나감" 알림 시각 (없으면 null) */
   due(): number | null {
     let at: number | null = null;

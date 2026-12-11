@@ -1,14 +1,15 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- 캔버스로 만든 dataURL 픽셀아트 */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { bridge } from "@/game/bridge";
 import { npcPortraitUrl } from "@/game/world/forage/art";
 import { currentMapConcept } from "@/lib/mapConceptClient";
 import { errorMessage } from "@/lib/api";
-import { bagSpecies, CAT_LABEL, GRADE_LABEL, gradedPrice, gradeOf, LIFE_CATS, npcBuys, npcBuysAll, npcById, RARITY_LABEL, type FishGrade, type NpcId, type Species } from "@/lib/forage/catalog";
+import { BAG_MAX, BAG_MAX_TOP, bagCount, bagSpecies, CAT_LABEL, GRADE_LABEL, gradedPrice, gradeOf, LIFE_CATS, npcBuys, npcBuysAll, npcById, RARITY_LABEL, type FishGrade, type NpcId, type Species } from "@/lib/forage/catalog";
 import { forageApi } from "@/lib/forage/client";
 import { meStore } from "@/lib/hooks/useMe";
+import BagWidenDialog from "../shop/BagWidenDialog";
 import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
 import ItemIcon from "../ui/ItemIcon";
@@ -45,6 +46,13 @@ export default function NpcShop({ npcId, onClose }: { npcId: NpcId; onClose: () 
   const [notice, setNotice] = useState<string | null>(null);
   /** 11/22 월척을 같이 팔지 묻는 중 (전부 팔기 = true, 고른 것 팔기 = false) */
   const [askBig, setAskBig] = useState<{ all: boolean; n: number } | null>(null);
+  // 12/10 열 때 가방을 새로 (자동 낚시·채집으로 늘었거나 가방을 넓혔으면 칸 수·한도가 바로 맞게 — 가방 창 ForageBag과 같다)
+  useEffect(() => {
+    void forageStore.refresh();
+  }, []);
+  const bagMax = state?.bagMax ?? BAG_MAX;
+  /** 12/10 [가방 넓히기] 작은 확인 창 (상점 창 대신 — components/shop/BagWidenDialog) */
+  const [widen, setWiden] = useState(false);
   const portrait = useMemo(() => (typeof document === "undefined" ? "" : npcPortraitUrl(npc.id, 2, currentMapConcept())), [npc.id]);
 
   // 가방 칸마다 한 장 (11/22 같은 종의 보통·대물·월척은 나란히)
@@ -113,6 +121,21 @@ export default function NpcShop({ npcId, onClose }: { npcId: NpcId; onClose: () 
           <>
           <div className={s.limits}>
             <span>사는 것: {npcBuysAll(npc) ? "물고기와 채집물 전부" : npc.where === "flat" ? "갯벌에서 캔 것" : npc.buys.map((c) => CAT_LABEL[c]).join("·")}</span>
+            {/* 12/10 가방 칸 수 + [가방 넓히기] → 작은 확인 창 (마을·바닷가·캠핑장 어느 상인 앞에서나 같다 — 다 넓혔으면 단추는 빼요) */}
+            {state && (
+              <span className={s.bagWiden}>
+                가방 {bagCount(state.bag)}/{bagMax}
+                {bagMax < BAG_MAX_TOP && (
+                  <button
+                    type="button"
+                    className={cx(ui.button, s.bagWidenBtn)}
+                    onClick={() => setWiden(true)}
+                  >
+                    가방 넓히기
+                  </button>
+                )}
+              </span>
+            )}
           </div>
           {rows.length === 0 ? (
             <p className={s.empty}>{EMPTY[npc.id]}</p>
@@ -210,6 +233,7 @@ export default function NpcShop({ npcId, onClose }: { npcId: NpcId; onClose: () 
           </>
         )}
       </div>
+      {widen && <BagWidenDialog onClose={() => setWiden(false)} />}
     </Dialog>
   );
 }

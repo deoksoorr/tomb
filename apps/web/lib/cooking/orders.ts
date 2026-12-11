@@ -1,6 +1,6 @@
 import { dayStartMs } from "../gameDay";
 import { hash01 } from "../forage/rules";
-import { foodBasePrice, RECIPES, type CookGrade, type Recipe } from "./catalog";
+import { foodBasePrice, OPEN_SEA_RECIPE_IDS, RECIPES, type CookGrade, type Recipe } from "./catalog";
 
 // 12/3 요리 2차 「오늘의 주문」 (기획안 1장 — NPC가 하루 3개 요리를 1.5배에 주문, 의뢰 게시판 창 재사용).
 // 주문은 게임 날짜(KST 새벽 5시)마다 모두에게 같다 (날짜로 정한 차례 — 서버·화면이 같은 함수). 계정마다 주문 하나에 한 번, 요리 하나씩 납품.
@@ -16,13 +16,32 @@ export type CookOrder = { idx: number; recipe: string; reward: number };
 
 export const orderReward = (recipeId: string): number => Math.round(foodBasePrice(recipeId) * ORDER_MUL);
 
-const pool = (grades: readonly CookGrade[]): Recipe[] => RECIPES.filter((r) => !r.secret && grades.includes(r.grade));
+// ── 12/10 뽑는 법 v2: 목록 차례가 아니라 레시피 id로 (레시피를 더해도 다른 날 주문이 섞이지 않게) ──
+// 예전(v1)은 풀 목록의 「몇 번째」를 골라서 레시피를 하나만 더해도 그 뒤 모든 날 주문이 바뀌었다 (배포하는 날 낮에 주문이 바뀌면 이미 낸 주문 번호와 요리가 어긋난다).
+// v2는 주문 칸마다 후보 레시피 id를 날짜와 함께 해시해 가장 작은 것 — 레시피를 더해도 그 레시피가 이기는 칸만 바뀐다.
+// 새 레시피는 ORDER_FROM(그날 새벽 5시부터 후보)에 배포 다음 날 이후로 두면 배포하는 날 주문은 그대로다.
+// ORDER_V2_DAY 전 날짜는 v1 그대로 (예전 판과 같은 결과 — orders.test가 옛 함수와 맞춰 본다). 배포가 이 날짜 뒤로 밀리면 이 날짜를 배포 다음 날로 옮긴다.
+
+/** v2(id 뽑기)를 쓰는 첫 게임 날짜 (KST 새벽 5시 기준) */
+export const ORDER_V2_DAY = "20261221";
+/**
+ * 12/10 주문에 넣지 않는 레시피: 먼바다 레시피 20개 (요트를 타고 먼바다에 나가야 재료를 낚는다 — 요트 없는 사람은 그 주문을 못 낸다).
+ * 넣으려면 여기서 빼고 ORDER_FROM에 배포 다음 날 이후 날짜를 적는다
+ */
+const ORDER_SKIP: ReadonlySet<string> = new Set(OPEN_SEA_RECIPE_IDS);
+/** 레시피 id → 주문 후보가 되는 첫 날 (v2만 — 없으면 늘 후보). 앞으로 더하는 레시피는 여기 적는다 */
+export const ORDER_FROM: Readonly<Record<string, string>> = {};
+
+const pool = (grades: readonly CookGrade[]): Recipe[] => RECIPES.filter((r) => !r.secret && grades.includes(r.grade) && !ORDER_SKIP.has(r.id) && !ORDER_FROM[r.id]);
 const BASIC = pool(["basic"]);
 const ADV = pool(["adv"]);
 const RARE_ADV = pool(["rare", "adv"]);
+/** v2 후보 (그날 후보가 된 것만 — orderFrom) */
+const poolV2 = (grades: readonly CookGrade[]): Recipe[] => RECIPES.filter((r) => !r.secret && grades.includes(r.grade) && !ORDER_SKIP.has(r.id));
+const V2: readonly (readonly Recipe[])[] = [poolV2(["basic"]), poolV2(["adv"]), poolV2(["rare", "adv"])];
 
-/** 그날 주문 3개 (날짜로 정해진다 — 같은 날은 늘 같다) */
-export function todaysOrders(day: string): CookOrder[] {
+/** v1 (ORDER_V2_DAY 전): 풀 목록 차례로 고른다 — 예전 판 그대로 */
+function ordersV1(day: string): string[] {
   let i = 0;
   const r = () => hash01(`cook-order:${day}#${i++}`);
   const picked: string[] = [];
@@ -32,7 +51,31 @@ export function todaysOrders(day: string): CookOrder[] {
     picked.push(one.id);
     return one.id;
   };
-  return [pick(BASIC), pick(ADV), pick(RARE_ADV)].map((recipe, idx) => ({ idx, recipe, reward: orderReward(recipe) }));
+  return [pick(BASIC), pick(ADV), pick(RARE_ADV)];
+}
+
+/** v2: 칸마다 (날짜·칸·레시피 id) 해시가 가장 작은 후보 (그날 후보가 아닌 것·앞 칸에서 고른 것은 뺀다) */
+function ordersV2(day: string): string[] {
+  const picked: string[] = [];
+  V2.forEach((list, slot) => {
+    let best: string | null = null;
+    let bestH = Infinity;
+    for (const x of list) {
+      if (picked.includes(x.id) || (ORDER_FROM[x.id] && ORDER_FROM[x.id] > day)) continue;
+      const h = hash01(`cook-order2:${day}#${slot}|${x.id}`);
+      if (h < bestH) {
+        bestH = h;
+        best = x.id;
+      }
+    }
+    picked.push(best!);
+  });
+  return picked;
+}
+
+/** 그날 주문 3개 (날짜로 정해진다 — 같은 날은 늘 같다) */
+export function todaysOrders(day: string): CookOrder[] {
+  return (day < ORDER_V2_DAY ? ordersV1(day) : ordersV2(day)).map((recipe, idx) => ({ idx, recipe, reward: orderReward(recipe) }));
 }
 
 /** 다음 주문까지 (그날 다음 새벽 5시) */

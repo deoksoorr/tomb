@@ -4,7 +4,8 @@
   position: fixed;
   z-index: 5;
   /* 11/22 긴급 의뢰 막대·칩(--urgent-h, UrgentHud)이 떠 있으면 그 밑에서 시작 (낮은 화면에서 막대를 덮었다) */
-  top: max(var(--spot-top, 22vh / var(--uz)), calc(var(--safe-top) + var(--top-h) + var(--urgent-h, 0px) + 6px));
+  /* 12/11 위쪽 줄 맨 아래(--top-clear, components/overlay/screenLanes)보다 위로 올라가지 않는다 */
+  top: max(var(--spot-top, 22vh / var(--uz)), calc(var(--safe-top) + var(--top-h) + var(--urgent-h, 0px) + 6px), var(--top-clear, 0px));
   left: 0;
   right: 0;
   display: flex;
@@ -175,7 +176,7 @@
   /* 11/22 큰 화면에서 22vh면 긴급 막대 밑 200px쯤 떠 있었다 → 어느 크기든 긴급 의뢰 자리(없으면 위 줄) 바로 밑 10px.
      --urgent-h = 위 줄 밑 10px + 막대 높이 (UrgentHud). 폭(--spot-w)이 왼쪽 칸을 비워 왼쪽 소식·기록과도 겹치지 않는다 */
   .layer {
-    top: calc(var(--safe-top) + var(--top-h) + var(--urgent-h, 0px) + 10px);
+    top: max(calc(var(--safe-top) + var(--top-h) + var(--urgent-h, 0px) + 10px), var(--top-clear, 0px));
   }
 
   .spot {
@@ -192,7 +193,7 @@
    가로 폰은 칩 묶음이 두 줄 이하라 아래 조작 단추 위에 들어간다 */
 @media (pointer: coarse) {
   .layer {
-    top: max(var(--spot-top, 22vh / var(--uz)), calc(var(--safe-top) + var(--top-h) + var(--top-gap)), calc(var(--tl-bottom, 0px) + 10px));
+    top: max(var(--spot-top, 22vh / var(--uz)), calc(var(--safe-top) + var(--top-h) + var(--top-gap)), calc(var(--tl-bottom, 0px) + 10px), var(--top-clear, 0px));
   }
 }
 

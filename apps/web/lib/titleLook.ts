@@ -17,6 +17,10 @@ const NEW_IDS: ReadonlySet<string> = new Set([
   "t_gOre1", "t_gOre2", "t_gOre3", "t_gBug1", "t_gBug2", "t_gBug3", "t_gHerb1", "t_gHerb2", "t_gHerb3",
   "t_gDig1", "t_gDig2", "t_gDig3", "t_gShell1", "t_gShell2", "t_gShell3",
   "t_deepDepth", "t_deepBoss", "t_deepDuo", "t_dpM100", "t_dpM250", "t_dpM450", "t_dpM700", "t_dpBoss1", "t_dpBoss60", "t_dpBossKill",
+  // 12/10 먼바다 도감 전부 · 가장 큰 물고기 5m · 10m
+  "t_open100",
+  "t_big500",
+  "t_big1000",
 ]);
 export const isLegacyTitle = (id: string): boolean => !NEW_IDS.has(id);
 

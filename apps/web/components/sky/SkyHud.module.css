@@ -1,6 +1,7 @@
 .place {
   position: fixed;
-  top: calc(var(--safe-top, 0px) + 64px);
+  /* 12/11 위쪽 줄(채널·물때·포인트 띠·좁은 PC 알림, 폰 칩 묶음·[지도]) 맨 아래(--top-clear, components/overlay/screenLanes)보다 위로 올라가지 않는다 — 그 아래로 이어 쌓인다 */
+  top: max(calc(var(--safe-top, 0px) + 64px), var(--top-clear, 0px));
   left: 50%;
   transform: translateX(-50%);
   padding: 6px 16px;
@@ -34,7 +35,8 @@
 /* 아래 가운데: [시점 변경하기] 버튼 + 안내 줄 (가장자리 HUD와 겹치지 않게 가운데 세로로) */
 .dock {
   position: fixed;
-  bottom: calc(var(--safe-bottom, 0px) + 84px);
+  /* 12/11 좁은 PC 창에서 아래 가운데 칸이 채팅창 위로 올라가면(--lane-floor, ChatLog useLaneFloor) 같이 올라간다 — 옆으로 밀지 않고 늘 화면 가운데 */
+  bottom: max(calc(var(--safe-bottom, 0px) + 84px), calc(var(--lane-floor, 0px) + 20px));
   left: 50%;
   transform: translateX(-50%);
   display: flex;

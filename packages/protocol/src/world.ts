@@ -382,7 +382,8 @@ export const PIERS: readonly { x: number; y: number; w: number; h: number }[] = 
 /** 11/26 캠핑장 개편: "pool" = 달그늘 소(폭포 낚시 바위) · "reservoir" = 윤슬 낚시터(둑·좌대) · "rowboat" = 윤슬 낚시터 나룻배 위 (배 위 전용 물고기) */
 /** 11/26 "valley" = 캠핑장 옛길 계곡 물가 (계곡 물고기 + 강 물고기 — 마을 강과 갈라 계곡 전용 종이 캠핑장에서만 나와요. 캠핑장 계곡 낚시 자리 water) */
 export type FishWater = "lake" | "river" | "sea" | "valley" | "pool" | "reservoir" | "rowboat";
-export type FishingSpot = { id: string; water: FishWater; x: number; y: number; facing: DirId };
+/** cast = 12/9 찌가 떨어지는 거리 (없으면 화면 기본 24px — 요트 갑판 자리는 선체 밖 물까지) */
+export type FishingSpot = { id: string; water: FishWater; x: number; y: number; facing: DirId; cast?: number };
 const fishSpot = (water: FishingSpot["water"], x: number, y: number, facing: DirId): FishingSpot => ({ id: `f_${x}_${y}`, water, x, y, facing });
 /** 강 북쪽 둑(아래를 본다)·남쪽 둑(위를 본다) 낚시 자리 — 가운데 줄에서 27px */
 const riverSpot = (x: number, north: boolean) => fishSpot("river", x, Math.round(riverYAt(x) + (north ? -27 : 27)), north ? DIR.down : DIR.up);

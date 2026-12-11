@@ -47,9 +47,13 @@ export const MYSTERY_PRICE = 20;
 
 // ── 요리하는 곳 ──
 
-export type CookWhere = "bonfire" | "grill" | "kitchen";
-export const COOK_WHERES: readonly CookWhere[] = ["bonfire", "grill", "kitchen"];
-export const COOK_WHERE_LABEL: Record<CookWhere, string> = { bonfire: "모닥불", grill: "바베큐 그릴", kitchen: "집 부엌" };
+// 12/10 요트 2차 「선상 그릴」(deck): 요트 갑판 가구 선상 그릴(yf_grill) 앞 — 주인·손님 모두, 정박 중이거나 닻을 내렸을 때 (lib/cooking/spot).
+// 모든 레시피를 만들 수 있고, 「선상 요리」(Recipe.deck) 7개는 여기서만
+export type CookWhere = "bonfire" | "grill" | "kitchen" | "deck";
+export const COOK_WHERES: readonly CookWhere[] = ["bonfire", "grill", "kitchen", "deck"];
+export const COOK_WHERE_LABEL: Record<CookWhere, string> = { bonfire: "모닥불", grill: "바베큐 그릴", kitchen: "집 부엌", deck: "선상 그릴" };
+/** 선상 요리를 다른 곳에서 만들려 할 때 */
+export const DECK_ONLY_MSG = "선상 요리는 요트 갑판의 「선상 그릴」에서만 만들 수 있어요.";
 
 // ── 재료 묶음 (태그) ── 레시피가 「아무 버섯」처럼 묶음으로 받을 수 있다 (1차 55개는 모두 특정 재료라 아직 쓰지 않는다)
 
@@ -87,11 +91,16 @@ export const ING_TAG_LABEL: Record<IngTag, string> = {
   officeJunk: "회사 잡동사니",
 };
 
-const EEL_IDS = ["f_eel", "f_lamprey", "f_moonhair"] as const;
-// 12/9 전복(달물결 양식장)은 연체 묶음, 양식장 물고기는 바다고기 (where "farm")
-const MOLLUSK_IDS = ["f_cuttle", "f_octopus", "d_nakji", "d_mudcrab", "d_fiddler", "f_abalone"] as const;
-const isSea = (s: Species) => s.where.includes("sea") || s.where.includes("farm");
-const edibleFish = (s: Species) => s.cat === "fish" && !s.junk && !(EEL_IDS as readonly string[]).includes(s.id) && !(MOLLUSK_IDS as readonly string[]).includes(s.id);
+// 12/10 먼바다: 용궁 산갈치는 긴 물고기, 오징어·한치·대왕오징어·대게는 연체·갑각. 대표님 고래상어·개복치는 요리 재료가 아니다 (어느 묶음에도 넣지 않는다 — 운영자 확정)
+const EEL_IDS = ["f_eel", "f_lamprey", "f_moonhair", "os_oarfish"] as const;
+const MOLLUSK_IDS = ["f_cuttle", "f_octopus", "d_nakji", "d_mudcrab", "d_fiddler", "os_squid", "os_hanchi", "os_giantsquid", "os_snowcrab"] as const;
+/** 요리 재료로 쓰지 않는 물고기 (레시피·재료 묶음에 넣지 않는다) */
+export const NOT_FOOD_IDS: readonly string[] = ["os_whaleshark", "os_mola"];
+// 12/9 달물결 양식장: 전복은 소라·고둥처럼 조개 묶음 (물고기 칸에 있지만 바다고기 묶음에는 안 넣는다), 다금바리·황금 넙치는 바다고기 (where "farm")
+const CLAM_IDS = ["d_clam", "d_razor", "d_turban", "d_whelk", "d_penshell", "d_goldclam", "f_abalone"] as const;
+const NOT_FISH: readonly string[] = [...EEL_IDS, ...MOLLUSK_IDS, ...CLAM_IDS];
+const isSea = (s: Species) => s.where.includes("sea") || s.where.includes("farm") || s.where.includes("opensea");
+const edibleFish = (s: Species) => s.cat === "fish" && !s.junk && !NOT_FISH.includes(s.id) && !NOT_FOOD_IDS.includes(s.id);
 
 /**
  * 태그 → 종 id. 기획안 표의 예시 그대로 (민물고기·바다고기는 「…」라 물고기 표에서 규칙으로: 잡동사니·장어·연체 빼고 바다냐 아니냐).
@@ -102,7 +111,7 @@ export const ING_TAGS: Readonly<Record<IngTag, readonly string[]>> = {
   seaFish: SPECIES.filter((s) => edibleFish(s) && isSea(s)).map((s) => s.id),
   eel: EEL_IDS,
   mollusk: MOLLUSK_IDS,
-  clam: ["d_clam", "d_razor", "d_turban", "d_whelk", "d_penshell", "d_goldclam"],
+  clam: CLAM_IDS,
   greens: ["h_shepherd", "h_mugwort", "h_dropwort", "h_fern", "h_gomchwi", "h_wildgarlic", "h_plantain", "h_dandelion"],
   mushroom: ["h_shiitake", "h_oyster", "h_woodear", "h_enoki", "h_songi", "h_neungi", "h_lionmane", "h_reishi"],
   seaweed: ["h_tot", "h_parae", "h_miyeok", "h_laver", "h_agar", "h_hamcho"],
@@ -272,6 +281,8 @@ const COS_ROWS: readonly (readonly [CosSlot, string, string])[] = [
   ["aura", "paper", "서류 날림"],
   ["aura", "ring", "무지개 고리"],
   ["aura", "foam", "거품 방울"],
+  // 12/10 먼바다 레시피 (황금 청새치 선장 정식)
+  ["aura", "gull", "갈매기 맴돌기"],
   // 발자국 (12)
   ["foot", "ink", "먹물 발자국"],
   ["foot", "flower", "꽃 발자국"],
@@ -310,6 +321,8 @@ const COS_ROWS: readonly (readonly [CosSlot, string, string])[] = [
   ["walk", "waddle", "뒤뚱 걷기"],
   ["walk", "float", "둥실 떠서 걷기"],
   ["walk", "hop", "깡충 걷기"],
+  // 12/10 먼바다 레시피 (대게 찜)
+  ["walk", "crab", "게걸음"],
   // 재미 (8)
   ["fun", "jump", "점프 높이 1.5배"],
   ["fun", "noShadow", "그림자 사라짐"],
@@ -367,6 +380,8 @@ export type Recipe = {
   secret?: true;
   /** 12/3 「숯 장인 정식」: 먹은 탄 요리가 이만큼 있어야 맞는 레시피로 본다 (모자라면 정체불명 죽) */
   needBurnt?: number;
+  /** 12/10 「선상 요리」: 요트 갑판 「선상 그릴」(CookWhere deck)에서만 만든다 (다른 곳이면 재료를 쓰지 않고 거절 — service cook) */
+  deck?: true;
 };
 
 /** buff = 버프 하나 또는 여럿 (12/3 2차 — 같은 꾸미기 칸은 겹치지 않게, 기능은 2개까지) */
@@ -396,6 +411,17 @@ const REC_QTY: Readonly<Record<string, readonly number[]>> = {
   r_overtime: [1, 1, 1],
   r_whalegukbap: [1, 2, 2],
   r_foxtteok: [1, 3, 2],
+  // 12/9 양식장 요리: 전복(★3)·고추냉이·돌김(★3)이 ×2·×3 자리에 오는 것 · 전설은 모두 ×1
+  r_abaloneporridge: [1, 2, 1],
+  r_dageumbarisashimi: [1, 1, 2],
+  r_yellowtailssam: [1, 1, 2],
+  r_goldflounderset: [1, 1, 1],
+  // 12/10 먼바다: 한치(★3)·고추냉이(★3)가 ×2·×3 자리에 오는 것 · 전설은 모두 ×1
+  r_hanchimulhoe: [1, 2, 1],
+  r_bluefinsushi: [1, 3, 1],
+  r_goldmarlinset: [1, 1, 1],
+  r_giantsquidink: [1, 1, 1],
+  r_oarfishset: [1, 1, 1],
 };
 const rows = (grade: CookGrade, list: readonly Row[], openFirst = 0, extra: Partial<Recipe> = {}): Recipe[] =>
   list.map(([id, name, ing, buff], i) => ({
@@ -553,6 +579,88 @@ const SECRET_RARE: readonly Row[] = [
   ["r_whalegukbap", "고래 국밥", ["f_whalescale", "h_miyeok", "h_dropwort"], ["color.sea", "aura.fish", "walk.float"]],
   ["r_foxtteok", "여우 꼬리 떡", ["b_gumiho", "h_mugwort", "b_bee"], ["fun.noShadow", "aura.wisp", "walk.sneak"]],
 ];
+// ── 12/9 달물결 양식장 요리 8개 (운영자 「양식장 새 생선들도 요리랑 섞어야」) ── 양식장 표의 물고기(전복·다금바리·황금 넙치 + 바닷가 어종)로.
+// 규칙은 그대로 (등급별 재료 수·성공 확률·판매가 식·버프 사전). 기본은 처음부터 공개, 고급·희귀·전설은 레시피 북 힌트.
+const FARM_BASIC: readonly Row[] = [
+  // 졸복 = 작은 복어 → 「꼬마」 (사전에 있던 버프 — 처음 쓰임)
+  ["r_pufferbroth", "졸복 지리", ["f_puffer", "h_dropwort"], "size.tiny"],
+  // 노래미는 혼자 흥얼거린다 (도감 글) → 음표
+  ["r_greenlingbraise", "노래미 조림", ["f_greenling", "h_chopi"], "aura.note"],
+];
+const FARM_ADV: readonly Row[] = [
+  // 양식장 단골 둘 → 자동 낚시 확률 (양식장은 자동 낚시만)
+  ["r_farmsashimi", "광어 우럭 모둠회", ["f_flounder", "f_rockfish", "h_wasabi"], "fn.auto"],
+  ["r_abaloneporridge", "전복죽", ["f_abalone", "f_chambung", "h_pinecone"], "fn.potion"],
+];
+const FARM_RARE: readonly Row[] = [
+  ["r_abalonegrill", "전복 숯불구이", ["f_abalone", "o_coal", "h_wildgarlic"], ["fn.huntHp", "foot.shell"]],
+  // 법인카드 생선 → 금화 + 희귀 획득
+  ["r_dageumbarisashimi", "다금바리 회", ["f_dageumbari", "h_wasabi", "h_dropwort"], ["fn.rareSpawn", "aura.coin"]],
+  // 대방어는 크고 길다 → 대물 + 길쭉 (사전에 있던 버프 — 처음 쓰임)
+  ["r_yellowtailssam", "대방어 김쌈", ["f_yellowtail", "h_laver", "o_seasalt"], ["fn.bigFish", "size.tall"]],
+];
+const FARM_LEGEND: readonly Row[] = [
+  // 납작 엎드린 금빛 넙치 → 금빛 테두리 · 납작 · 금가루 발자국 + 상점 판매가 (전설 전용)
+  ["r_goldflounderset", "황금 넙치 금빛 정식", ["f_goldflounder", "f_dageumbari", "f_abalone"], ["color.goldEdge", "size.flat", "foot.gold", "fn.sellUp"]],
+];
+/** 12/9 양식장 요리 id (차례 = 카탈로그 차례) */
+export const FARM_RECIPE_IDS: readonly string[] = [...FARM_BASIC, ...FARM_ADV, ...FARM_RARE, ...FARM_LEGEND].map(([id]) => id);
+
+// ── 12/10 요트 2차 먼바다 레시피 20개 (기본 5 · 고급 7 · 희귀 5 · 전설 3) ── 시안 ~/Desktop/목요일작업/요트시안/먼바다물고기 레시피 카드.
+// 규칙은 그대로 (등급별 재료 수·성공 확률·판매가 식). 기본은 처음부터 공개, 나머지는 레시피 북 힌트(얻는 곳 「먼바다 낚시」).
+// 「선상 요리」 7개(OPEN_DECK)는 요트 갑판 「선상 그릴」에서만. 대표님 고래상어·개복치는 재료로 쓰지 않는다.
+// 버프는 사전에서 — 시안에서 이미 여러 번 쓰인 것 넷은 아직 안 쓰인 것으로 바꿨다 (쥐치포 → 고양이 발바닥 · 한치 물회 → 물음표 · 참다랑어 초밥 → 반짝 하트 눈 · 황새치 꼬치 → 노을빛).
+// 새 꾸미기 버프 둘: 「갈매기 맴돌기」(aura.gull) · 「게걸음」(walk.crab) — 그림 game/sprites/cookFx*
+const OPEN_BASIC: readonly Row[] = [
+  // 가을 생선 굽는 냄새
+  ["r_saurysalt", "꽁치 소금구이", ["os_saury", "o_seasalt"], "fn.biteWait"],
+  // 멸치 떼처럼 물고기가 맴돈다
+  ["r_anchovyball", "회식 멸치 주먹밥", ["os_anchovy", "f_chambung"], "aura.fish"],
+  // 날치처럼 높이 뛴다
+  ["r_flyingroe", "날치알 김밥", ["os_flyingfish", "h_laver"], "fun.jump"],
+  // 오징어 집어등 — 밤에 야광 (선상)
+  ["r_squidbutter", "밤샘 오징어 버터구이", ["os_squid", "o_coal"], "color.glow"],
+  // 쥐포는 고양이 간식 — 고양이 발바닥 (사전에 있던 버프 — 처음 쓰임)
+  ["r_filefishjerky", "쥐치포 구이", ["os_filefish", "o_flint"], "foot.cat"],
+];
+const OPEN_ADV: readonly Row[] = [
+  // 겉만 센 불에 그을린 붉은 살 (선상)
+  ["r_skipjacktataki", "가다랑어 짚불구이", ["os_skipjack", "o_coal", "h_wildgarlic"], "fn.huntAtk"],
+  ["r_spanishhoney", "삼치 꿀간장구이", ["os_spanishmack", "b_bee", "o_coal"], "head.yum"],
+  // 겨울 생선 — 추워서 새파래짐
+  ["r_pollockstew", "직급 동태찌개", ["os_pollock", "h_chopi", "h_dropwort"], "color.cold"],
+  // 해장 국물
+  ["r_codsoup", "대구 맑은탕", ["os_cod", "h_dropwort", "o_seasalt"], "fn.potion"],
+  // 물 밖에서 색이 바뀌는 생선 — 네온 (선상)
+  ["r_mahisteak", "만새기 스테이크", ["os_mahi", "o_coal", "h_pinecone"], "color.neon"],
+  // 임금님께 올리던 생선 — 작은 왕관
+  ["r_tilefishgrill", "옥돔 구이", ["os_tilefish", "o_seasalt", "o_coal"], "head.crown"],
+  // 한 치 앞도 모르는 — 물음표 (사전에 있던 버프 — 처음 쓰임)
+  ["r_hanchimulhoe", "한치 물회", ["os_hanchi", "h_parae", "h_chopi"], "head.question"],
+];
+const OPEN_RARE: readonly Row[] = [
+  // 대뱃살 한 점에 하트 눈 (사전에 있던 버프 — 처음 쓰임)
+  ["r_bluefinsushi", "연봉협상 참다랑어 뱃살 초밥", ["os_bluefin", "f_chambung", "h_wasabi"], ["fn.rareSpawn", "head.hearteye"]],
+  // 대물 + 길쭉 (선상)
+  ["r_marlinsteak", "청새치 스테이크", ["os_marlin", "o_coal", "h_wildgarlic"], ["fn.bigFish", "size.tall"]],
+  ["r_monkstew", "회식 아귀찜", ["os_monkfish", "h_chopi", "h_dropwort"], ["color.spicy", "head.sweat"]],
+  // 게걸음 (새 버프, 선상)
+  ["r_snowcrabsteam", "대게 찜", ["os_snowcrab", "o_seasalt", "h_dropwort"], ["fn.gatherExtra", "walk.crab"]],
+  // 칼퇴 — 퇴근길 노을빛 (사전에 있던 버프 — 처음 쓰임, 선상)
+  ["r_swordskewer", "칼퇴 황새치 꼬치", ["os_swordfish", "o_flint", "h_pinecone"], ["fn.crit", "color.sunset"]],
+];
+const OPEN_LEGEND: readonly Row[] = [
+  // 금빛 테두리 · 갈매기 맴돌기(새 버프) · 금가루 발자국 + 상점 구매가 (선상)
+  ["r_goldmarlinset", "황금 청새치 선장 정식", ["os_goldmarlin", "os_bluefin", "o_pearl"], ["color.goldEdge", "aura.gull", "foot.gold", "fn.buyDown"]],
+  ["r_giantsquidink", "대왕오징어 먹물 국수", ["os_giantsquid", "f_cuttle", "h_tot"], ["foot.ink", "size.big", "fn.huntExp2"]],
+  ["r_oarfishset", "용궁 산갈치 정식", ["os_oarfish", "o_moonstone", "h_dragonkelp"], ["color.sea", "walk.float", "name.wave", "fn.sellUp"]],
+];
+/** 12/10 선상 요리 (요트 「선상 그릴」에서만) */
+const OPEN_DECK: ReadonlySet<string> = new Set(["r_squidbutter", "r_skipjacktataki", "r_mahisteak", "r_marlinsteak", "r_snowcrabsteam", "r_swordskewer", "r_goldmarlinset"]);
+const deckMark = (r: Recipe): Recipe => (OPEN_DECK.has(r.id) ? { ...r, deck: true as const } : r);
+/** 12/10 먼바다 레시피 id (차례 = 카탈로그 차례) */
+export const OPEN_SEA_RECIPE_IDS: readonly string[] = [...OPEN_BASIC, ...OPEN_ADV, ...OPEN_RARE, ...OPEN_LEGEND].map(([id]) => id);
+
 /** 숯 장인 정식을 만들 수 있는 먹은 탄 요리 수 */
 export const CHARCOAL_NEED_BURNT = 3;
 
@@ -565,6 +673,13 @@ export const RECIPES: readonly Recipe[] = [
   ...rows("legend", LEGEND),
   ...rows("adv", SECRET_ADV, 0, { secret: true }).map((r) => (r.id === "r_charcoalset" ? { ...r, needBurnt: CHARCOAL_NEED_BURNT } : r)),
   ...rows("rare", SECRET_RARE, 0, { secret: true }),
+  // 12/9 양식장 요리 (뒤에 이어 붙인다 — 앞 100개 차례·id는 그대로)
+  ...rows("basic", FARM_BASIC, FARM_BASIC.length),
+  ...rows("adv", FARM_ADV),
+  ...rows("rare", FARM_RARE),
+  ...rows("legend", FARM_LEGEND),
+  // 12/10 먼바다 레시피 (뒤에 이어 붙인다 — 앞 108개 차례·id는 그대로. 오늘의 주문은 차례가 아니라 id로 뽑는다 — lib/cooking/orders)
+  ...[...rows("basic", OPEN_BASIC, OPEN_BASIC.length), ...rows("adv", OPEN_ADV), ...rows("rare", OPEN_RARE), ...rows("legend", OPEN_LEGEND)].map(deckMark),
 ];
 /** 1차(12/1) 레시피 수 — 그 뒤는 2차 */
 export const PHASE1_RECIPES = 55;

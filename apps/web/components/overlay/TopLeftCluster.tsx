@@ -15,7 +15,9 @@ import styles from "./TopLeftCluster.module.css";
  */
 
 /** 12/7 cook = 요리 재료 알림 (알림이 있는 5초 동안만 — components/cook/CookAlertChip) */
-export type TopLeftKind = "news" | "retain" | "stay" | "event" | "urgent" | "fish" | "food" | "tide" | "snack" | "arena" | "bless" | "cook";
+/** 12/9 yacht = 요트 갑판 위 칩 (components/yacht/YachtChip — 탄 동안만) */
+/** 12/11 cookgo = 요리 자리로 걷는 중 (components/cook/CookWalkHint — 걷는 동안만) */
+export type TopLeftKind = "news" | "retain" | "stay" | "event" | "urgent" | "fish" | "food" | "tide" | "snack" | "arena" | "bless" | "cook" | "cookgo" | "yacht";
 type Slots = { strip: HTMLElement | null; pop: HTMLElement | null };
 
 const SlotContext = createContext<Slots | null>(null);
@@ -214,7 +216,7 @@ export function TopLeftCluster({ setStrip, setPop, hide, dim }: { setStrip: (el:
         boxRef.current = el;
         setBox(el);
       }}
-      className={styles.cluster} data-hide={hide || undefined} data-dim={dim || undefined}>
+      className={styles.cluster} data-hide={hide || undefined} data-dim={dim || undefined} data-top-clear="">
       <div
         ref={(el) => {
           setStrip(el);

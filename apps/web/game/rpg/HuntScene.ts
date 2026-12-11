@@ -1,13 +1,13 @@
 import * as Phaser from "phaser";
 import { MONSTERS, potionById, POTION_COOLDOWN_MS, SKILL_FX, skillById, skillMods, zoneFor, type BranchId, type MonsterId, type SkillId, type SkillMods, type ZoneDef } from "@/lib/rpg/catalog";
 import { foodCdMul, foodPotionMul, withFood } from "@/lib/rpg/foodRun";
-import { attackArea, damage, defFactor, hitChance, huntSpRegen, inAttackArea, monsterStats, workPowerOf, type AttackArea, type Derived, type MonsterStats } from "@/lib/rpg/formulas";
+import { attackArea, damage, defFactor, hitChance, huntScale, huntSpRegen, inAttackArea, monsterStats, workPowerOf, type AttackArea, type Derived, type MonsterStats } from "@/lib/rpg/formulas";
 import { bossPhaseIndex, bossPhaseList, monsterPatterns, type PatternId } from "@/lib/rpg/patterns";
 import { attackCooldownMs, CHAIN_GRACE_MS, FINISHER_EVERY, WEAPON_STYLES, weaponStyleOf, type WeaponStyle, type WeaponStyleId } from "@/lib/rpg/weapons";
 import { gearById } from "@/lib/rpg/catalog";
 import { ELITE, huntPlan, STREAM_GAP_MS, WAVE_FORMATION_LABEL, WAVE_MAX_GAP_SEC, type HuntWave } from "@/lib/rpg/plan";
 import { POTION_CURES, rollStatus, STATUS_IDS, StatusBook, STATUSES, type StatusId } from "@/lib/rpg/status";
-import { floorSeed, isBossFloor, isChestFloor, NO_CURSE, splitChestPotions, TOWER_BOSS_HEAL, TOWER_POWER, towerChestDrops, towerCurseFx, towerFloorSec, towerPlan, towerGivesChest, towerScale, towerBlock, towerZone, type CurseFx } from "@/lib/rpg/tower";
+import { floorSeed, isBossFloor, isChestFloor, NO_CURSE, splitChestPotions, TOWER_BOSS_HEAL, TOWER_POWER, towerChestDrops, towerCurseFx, towerFloorSec, towerPlan, towerGivesChest, towerRunScale, towerBlock, towerZone, type CurseFx } from "@/lib/rpg/tower";
 import type { HuntResult, RpgAction, RpgHud } from "@/lib/rpg/types";
 import { potionSaleValue } from "@/lib/rpg/character";
 import { isMagicBranch, packCdCut, skillSpCost, SYNERGY, synergyGuard, synergyMul, wkCdFloor } from "@/lib/rpg/skillTree";
@@ -3219,7 +3219,11 @@ export class HuntScene extends RpgScene {
 
   private spawn(id: MonsterId, x: number, y: number, wave: number, elite = false): void {
     // 11/15 야근 빌딩: 기본 세기 하나(TOWER_POWER) × 층 배율 (11/19 100층까지 완만·그 위로 가파르게 — lib/rpg/tower towerScale)
-    const base = this.play.tower ? monsterStats(id, "hell", TOWER_POWER, towerScale(this.floor)) : monsterStats(id, this.play.difficulty, this.zone.power);
+    // 12/11 야근 빌딩·보통 사냥터 너프 배율 (towerRunScale·huntScale — 서버 피해 검사도 같은 배율). 심해·회장님 독대는 그대로
+    const boss = id === this.zone.boss;
+    const base = this.play.tower
+      ? monsterStats(id, "hell", TOWER_POWER, towerRunScale(this.floor, boss))
+      : monsterStats(id, this.play.difficulty, this.zone.power, this.play.deep || this.play.chairman ? undefined : huntScale(this.zone, id));
     // 11/12 정예: 더 크고 질기다. EXP는 서버가 그 웨이브를 깼을 때 보너스로 더한다 (plan.eliteBonusExp)
     const st0 = elite
       ? { ...base, maxHp: Math.round(base.maxHp * ELITE.hp), atk: Math.round(base.atk * ELITE.atk), def: Math.round(base.def * ELITE.def), exp: Math.round(base.exp * ELITE.exp) }

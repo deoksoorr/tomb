@@ -2,6 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { bridge } from "@/game/bridge";
+import { cookWalkHint } from "@/game/world/cookGo";
+import { itemTitle } from "@/lib/cooking/alert";
+import { useBridgeValue } from "@/lib/hooks/useBridge";
+import { openRecipe } from "../cook/CookAlertCard";
+import { cookAlertStore, useCookAlert } from "../cook/cookAlertStore";
 import { CAMP_HOME_KIND_NAME } from "@tomb/protocol";
 import { FIXTURE_LOCKED, type HouseEditState, type HouseTool } from "@/game/housing/events";
 import { errorMessage } from "@/lib/api";
@@ -67,6 +72,15 @@ export default function HouseHud({ house, mine, my, channel, onMy, onHouse, onLe
   const [leaveTo, setLeaveTo] = useState(false);
   const [buying, setBuying] = useState(false);
   const [here, setHere] = useState<{ count: number; online: boolean; ownerHere: boolean } | null>(null);
+  // 12/11 집 안은 월드 HUD(요리 재료 카드·칩)가 숨으니 위쪽 막대 안내 줄에: 걷는 중 「부엌으로 가는 중」, 아니면 「… 만들 수 있어요」(누르면 요리 창)
+  const walk = useBridgeValue("cook:walk");
+  const cookWalking = walk?.status === "started" ? cookWalkHint(walk.label) : null;
+  const cookAlert = useCookAlert();
+  const cookReady = cookAlert?.ready[0] ?? null;
+  const cookShownId = cookReady && !notice && !cookWalking ? cookAlert!.id : null;
+  useEffect(() => {
+    if (cookShownId !== null) cookAlertStore.seen(cookShownId);
+  }, [cookShownId]);
 
   useEffect(() => {
     const offs = [
@@ -211,7 +225,13 @@ export default function HouseHud({ house, mine, my, channel, onMy, onHouse, onLe
           </button>
         </div>
         <p className={styles.hudNotice} role="status">
-          {notice}
+          {cookWalking ??
+            notice ??
+            (cookReady && (
+              <button type="button" className={cx(ui.button, ui.quiet)} onClick={() => openRecipe(cookReady)}>
+                🍳 {itemTitle(cookReady)}
+              </button>
+            ))}
         </p>
       </div>
 

@@ -85,7 +85,7 @@ import { signalMaintenance } from "@/lib/maintClient";
 import { sessionSource } from "@/lib/signupSourceClient";
 import { CHANNEL_FULL_MSG, lobbyChannelFull } from "./switchPolicy";
 import { tabId } from "@/lib/tabId";
-import { COOK_FX_INTERVAL_MS, parseCookShareOffer, sanitizeCookFx, staffTpDenyText, type ArenaMode, type ArenaTeam, type CookFx, type StaffTpDenyWhy } from "@tomb/protocol";
+import { COOK_FX_INTERVAL_MS, decodeSchools, isYachtSailDeny, parseCookShareOffer, sanitizeCookFx, staffTpDenyText, type ArenaMode, type ArenaTeam, type CookFx, type StaffTpDenyWhy, type YachtSailMode } from "@tomb/protocol";
 import { arenaClient, isArenaMsg } from "../arena/ArenaClient";
 
 /** 12/1 요리 증서를 다시 붙을 때 한 번 더 보내는 시간 (증서는 60초짜리) */
@@ -607,6 +607,11 @@ export class RealtimeClient {
     this.pendingWarp = { x, y };
   }
 
+  /** 12/10 다음 tick에 보낼 순간이동이 남아 있다 (요트 yJoin은 그 뒤에 — 순간이동이 늦게 닿아 갑판에서 도로 내려지지 않게) */
+  get warpPending(): boolean {
+    return this.pendingWarp !== null;
+  }
+
   /** 11/20 운영자 순간이동 (같은 맵): 다음 tick에 tp로 보낸다 (그 사이 MOVE는 보내지 않는다) */
   staffTp(sid: number, x: number, y: number): void {
     this.pendingWarp = { x, y, tp: { sid, m: this.map } };
@@ -685,6 +690,65 @@ export class RealtimeClient {
   /** 12/9 양식장 입장권 증서 (웹이 사기·연장 때 서명) */
   farm(grant: string): void {
     this.send({ t: "farm", grant });
+  }
+
+  // ── 12/9 달물결 마리나 요트 1차 (답은 bridge yacht:* — game/sea/yacht/SeaYachtDeck·components/yacht/YachtChip) ──
+
+  /** 주인: 내 칸 앞에서 타기 증서 (웹 /api/yacht/board) */
+  yBoard(grant: string): void {
+    this.send({ t: "yBoard", grant });
+  }
+
+  /** 주인(배 위): 친구 키로 초대 */
+  yInv(key: string): void {
+    this.send({ t: "yInv", k: key });
+  }
+
+  /** 손님: 받은 초대로 탄다 (그 칸 앞 부잔교에서) */
+  yJoin(id: string): void {
+    this.send({ t: "yJoin", y: id });
+  }
+
+  /** 내리기 (sid 없음 = 나) · 주인이 손님을 [내려 주기] */
+  yOff(sid?: number): void {
+    this.send(sid === undefined ? { t: "yOff" } : { t: "yOff", sid });
+  }
+
+  // ── 12/10 요트 2차 운전 (답은 bridge yacht:roster·yacht:pos·yacht:fix — game/sea/yacht/SeaYachtSail) ──
+
+  /** 주인(정박 중): [출항] (short = 그날 두 번째부터 짧은 판) */
+  ySail(m: YachtSailMode, short: boolean): void {
+    this.send(short ? { t: "ySail", m, s: 1 } : { t: "ySail", m });
+  }
+
+  /** 주인(운전 중): 배 자리 */
+  yDrv(x: number, y: number, f: 1 | -1, o?: 1 | -1): void {
+    this.send({ t: "yDrv", x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, f, ...(o ? { o } : {}) });
+  }
+
+  /** 주인: 닻 내리기·올리기 */
+  yAnc(on: boolean): void {
+    this.send({ t: "yAnc", on });
+  }
+
+  /** 주인: [귀항]. 12/10 stop = [귀항 그만두기] (연안 귀항 자동 항해를 멈추고 그 자리에서 운전) */
+  yRet(short: boolean, stop = false): void {
+    this.send(stop ? { t: "yRet", c: 1 } : short ? { t: "yRet", s: 1 } : { t: "yRet" });
+  }
+
+  /** 12/10 주인: 연안 운전 중 내 칸 자리에 멈춤 → 그 자리에서 정박 */
+  yDock(): void {
+    this.send({ t: "yRet", k: 1 });
+  }
+
+  /** 손님(항해 중): [내려 달라고 하기] */
+  yAsk(): void {
+    this.send({ t: "yAsk" });
+  }
+
+  /** 12/10 주인(귀항 5분 전부터): [좀 더 머물기] — 자동 귀항을 4시간 뒤로 */
+  yStay(): void {
+    this.send({ t: "yStay" });
   }
 
   // ── 11/18 캠핑장 눈사람 만드는 과정 (접속 중이 아니면 false — 보내지 않는다) ──
@@ -1162,6 +1226,52 @@ export class RealtimeClient {
           break;
         case "farms":
           if (isRaftBoard(m.b)) this.h.onFarms?.(m.b);
+          break;
+        // 12/9 요트 (장면·화면이 bridge로 받는다 — 초대 알림은 어느 맵에서든)
+        case "yachts":
+          if (Array.isArray(m.b)) bridge.emit("yacht:roster", { b: m.b, ch: this.channel ?? 0 });
+          break;
+        case "yIn":
+          if (typeof m.id === "string" && typeof m.x === "number" && typeof m.y === "number") bridge.emit("yacht:in", { id: m.id, x: m.x, y: m.y, own: m.own === true, ...(Array.isArray(m.r) && m.r.length === 2 ? { r: [Number(m.r[0]), Number(m.r[1])] as [number, number] } : {}) });
+          break;
+        // 12/10 요트 2차 운전
+        case "yPos":
+          if (Array.isArray(m.p)) bridge.emit("yacht:pos", { p: m.p });
+          break;
+        case "yBump":
+          if (Array.isArray(m.p) && typeof m.ms === "number" && Number.isFinite(m.ms))
+            bridge.emit("yacht:bump", { p: m.p.filter((q) => Array.isArray(q) && typeof q[0] === "string" && Number.isFinite(q[1]) && Number.isFinite(q[2])), ms: Math.min(1_500, Math.max(0, m.ms)), k: typeof m.k === "number" ? Math.min(1, Math.max(0, m.k)) : 0.5, x: Number(m.x) || 0, y: Number(m.y) || 0 });
+          break;
+        case "yFix":
+          if (typeof m.x === "number" && typeof m.y === "number") bridge.emit("yacht:fix", { x: m.x, y: m.y, f: m.f === -1 ? -1 : 1, ...(m.o === 1 || m.o === -1 ? { o: m.o } : {}) });
+          break;
+        case "yAsk":
+          if (typeof m.sid === "number" && typeof m.name === "string") bridge.emit("yacht:ask", { sid: m.sid, name: m.name });
+          break;
+        case "yAskR":
+          bridge.emit("yacht:askR", { ok: m.ok === true });
+          break;
+        // 12/11 선장에게만: 출항을 못 받았다 (까닭)
+        case "ySailNo":
+          if (isYachtSailDeny(m.why)) bridge.emit("yacht:sailNo", { why: m.why });
+          break;
+        // 12/10 먼바다 어군 (내 배에 탄 사람에게만)
+        case "yGr": {
+          const g = typeof m.id === "string" ? decodeSchools(m.g) : null;
+          if (g) bridge.emit("yacht:schools", { id: m.id, g });
+          break;
+        }
+        case "yOut":
+          if (typeof m.id === "string" && typeof m.x === "number" && typeof m.y === "number") bridge.emit("yacht:out", { id: m.id, x: m.x, y: m.y, why: m.why });
+          break;
+        case "yDeny":
+          bridge.emit("yacht:deny", { why: m.why });
+          break;
+        case "yInvite":
+          if (typeof m.y === "string" && typeof m.ch === "number" && typeof m.b === "number" && typeof m.from === "string") bridge.emit("yacht:invite", { y: m.y, ch: m.ch, b: m.b, from: m.from, nm: typeof m.nm === "string" ? m.nm : "", exp: Number(m.exp) || Date.now() + 60_000 });
+          break;
+        case "yInvR":
+          bridge.emit("yacht:invR", { ok: m.ok === true, ...(m.why ? { why: m.why } : {}), ...(typeof m.name === "string" ? { name: m.name } : {}) });
           break;
         case "snowmen":
           if (Array.isArray(m.list))

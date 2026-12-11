@@ -81,6 +81,10 @@ export function specialDyeColor(kind: DyeSpecial, current: string | null | undef
 
 /** 염색 대상 이름: 캐릭터 부위(머리·몸·포인트) 또는 아이템 이름 */
 export function dyeTargetName(target: DyeTarget): string {
+  // 12/10 채널마다 한 척 — "yacht:hull:3"처럼 채널이 붙어 온다
+  if (target === "yacht:hull" || target.startsWith("yacht:hull:")) return "요트 선체";
+  if (target === "yacht:accent" || target.startsWith("yacht:accent:")) return "요트 포인트 띠";
+  if (target.startsWith("yachtf:")) return "요트 갑판 가구";
   return isCharDyePart(target) ? DYE_PART_NAMES[target] : (itemById(target)?.name ?? target);
 }
 

@@ -50,6 +50,7 @@ const COS_DESC: Readonly<Record<string, string>> = {
   "aura.paper": "주위에 서류가 흩날려요",
   "aura.ring": "몸 둘레에 무지개 고리가 돌아요",
   "aura.foam": "주위에 거품 방울이 올라와요",
+  "aura.gull": "머리 위를 갈매기가 맴돌아요",
   // 발자국
   "foot.ink": "걸을 때 먹물 발자국이 남아요",
   "foot.flower": "걸을 때 꽃 발자국이 남아요",
@@ -88,6 +89,7 @@ const COS_DESC: Readonly<Record<string, string>> = {
   "walk.waddle": "뒤뚱뒤뚱 걸어요",
   "walk.float": "둥실 떠서 걸어요",
   "walk.hop": "깡충깡충 뛰며 걸어요",
+  "walk.crab": "옆으로 종종 게걸음으로 걸어요",
   // 재미
   "fun.jump": "점프 높이가 1.5배가 돼요",
   "fun.noShadow": "그림자가 사라져요",

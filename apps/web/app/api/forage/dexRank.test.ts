@@ -134,12 +134,18 @@ describe("최대어 랭킹", () => {
   });
 
   it("낚시 결과 API가 기록하고, /api/rank?board=fish로 본다 (모르는 물고기는 400)", async () => {
-    const v = await newVisitor();
-    const c = await body<CastResponse>(await cast.POST(call("/x", v, { spot: "f_1172_932" })));
-    vi.spyOn(Date, "now").mockReturnValue(realNow() + c.biteInMs + reelMinMs(c.power) + 50);
-    const got = await body<ReelResponse>(await reel.POST(call("/x", v, { ticket: c.ticket, ok: true })));
-    vi.restoreAllMocks();
-    const caught = got.result!;
+    // 크기 없는 것(빈 깡통 같은 잡동사니, size 0)은 최대어 판에 안 남으니 크기 있는 물고기가 나올 때까지 새 계정으로 다시 낚는다
+    let v = await newVisitor();
+    let caught: NonNullable<ReelResponse["result"]> | null = null;
+    for (let i = 0; i < 30 && !(caught && caught.size > 0); i++) {
+      if (i > 0) v = await newVisitor();
+      const c = await body<CastResponse>(await cast.POST(call("/x", v, { spot: "f_1172_932" })));
+      vi.spyOn(Date, "now").mockReturnValue(realNow() + c.biteInMs + reelMinMs(c.power) + 50);
+      const got = await body<ReelResponse>(await reel.POST(call("/x", v, { ticket: c.ticket, ok: true })));
+      vi.restoreAllMocks();
+      caught = got.result!;
+    }
+    if (!caught) throw new Error("낚은 것이 없어요");
     const mine = (await getFishRank().board(caught.id, kstWeek(), 50, v.id)).mine;
     expect(mine?.size).toBe(caught.size);
     const res = await rank.GET(call(`/api/rank?board=fish&period=week&fish=all&me=1`, v));

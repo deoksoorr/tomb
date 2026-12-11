@@ -19,6 +19,9 @@ import { hash01 } from "../rules";
 //    「긴급 배달왕」 칭호도 100%부터 1등에게. 150%를 채운 판은 1등에게 무작위 꾸미기를 더 준다 (kingCos). 50%~99%는 순위 보상 없음.
 //    순위는 낸 수가 많은 순, 같은 수면 그 수에 먼저 닿은 사람이 위 (rankScore 소수부 — 저장소 순위 그대로). 같은 ms까지 같으면 계정 id가 사전 순으로 뒤인 사람이 위
 //    (Redis ZREVRANGE와 메모리 저장소가 같은 순서 — urgentStore top)
+//    12/9 운영자 「참여자가 적은데 너무 많은 걸 퍼받고 있었음, 비율대로」: 새로 여는 의뢰(URGENT_RULE 2)는 순위 도장 대신 전체 중 내 몫 10%마다 도장 1개(최대 5),
+//    배달왕(칭호·150% 꾸미기)은 가장 많이 낸 사람이 전체의 30% 이상일 때만, 행운의 배달부·아슬아슬 마감은 목표의 5%(올림) 이상 낸 사람만.
+//    그 전에 연 의뢰(저장 값 rv 없음)는 위 11/22 규칙 그대로
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -90,10 +93,10 @@ type KindDef = {
 
 // 11/16 목표를 접속자 수에 그대로 비례하게 (예전: 20명 기준 생선 100에 2배 상한 → 한 사람이 모아 둔 걸 한 번에 내서 2초 만에 끝났다)
 export const URGENT_DEF: Readonly<Record<UrgentKind, KindDef>> = {
-  fish: { cat: "fish", per: 8, min: 40, max: 800, unit: "마리", label: "회식용 생선", what: "사장님이 회식에 쓸 생선", noun: "생선", nobody: "사장님이 회식을 삼겹살집으로 바꿨대요." },
-  herb: { cat: "herb", per: 6, min: 30, max: 600, unit: "개", label: "난초 화분용 약초", what: "대표님 난초 화분에 쓸 약초", noun: "약초", nobody: "대표님 난초는 결국 조화로 바꿨대요." },
-  ore: { cat: "ore", per: 5, min: 25, max: 500, unit: "개", label: "감사 대비 광석", what: "감사에 대비할 광석", noun: "광석", nobody: "감사는 다음 달로 미뤄졌대요." },
-  dig: { cat: "dig", per: 2, min: 10, max: 200, unit: "개", label: "시상식 트로피용 발굴품", what: "연말 시상식 트로피로 쓸 발굴품", noun: "발굴품", nobody: "시상식 트로피는 문구점에서 샀대요." },
+  fish: { cat: "fish", per: 5.6, min: 30, max: 560, unit: "마리", label: "회식용 생선", what: "사장님이 회식에 쓸 생선", noun: "생선", nobody: "사장님이 회식을 삼겹살집으로 바꿨대요." },
+  herb: { cat: "herb", per: 4.2, min: 20, max: 420, unit: "개", label: "난초 화분용 약초", what: "대표님 난초 화분에 쓸 약초", noun: "약초", nobody: "대표님 난초는 결국 조화로 바꿨대요." },
+  ore: { cat: "ore", per: 3.5, min: 20, max: 350, unit: "개", label: "감사 대비 광석", what: "감사에 대비할 광석", noun: "광석", nobody: "감사는 다음 달로 미뤄졌대요." },
+  dig: { cat: "dig", per: 1.4, min: 7, max: 140, unit: "개", label: "시상식 트로피용 발굴품", what: "연말 시상식 트로피로 쓸 발굴품", noun: "발굴품", nobody: "시상식 트로피는 문구점에서 샀대요." },
 };
 
 /** 11/22 긴급 의뢰 동안 그 종류 채집 지점이 5분마다 모두 다시 핀다는 한 줄 (생선 의뢰는 없음 — lib/forage/rules nodeBloomRule) */
@@ -151,7 +154,8 @@ export const URGENT_REF_ONLINE = 20;
 
 /**
  * 목표 수: 시작할 때 접속자 수 × 한 사람당 목표 (11/16 2배 상한 없이 비례, 종류별 최소·최대 안에서).
- * 5 단위 (발굴품은 1 단위). 20명이면 생선 160 · 약초 120 · 광석 100 · 발굴품 40
+ * 5 단위 (발굴품은 1 단위). 20명이면 생선 110 · 약초 85 · 광석 70 · 발굴품 28 (최소는 5 단위로 30·20·20·7)
+ * 12/9 운영자 「긴급 의뢰 개수 3분의 1 줄여서 지금 요구량의 70%」: 한 사람당·최소·최대 모두 0.7배 (새로 여는 의뢰부터 — 열린 의뢰는 저장된 목표 그대로)
  */
 export function urgentGoal(kind: UrgentKind, online: number): number {
   const d = URGENT_DEF[kind];
@@ -180,13 +184,45 @@ export function urgentCapLine(kind: UrgentKind, cap: number, left: number): stri
   return `한 사람이 ${cap}${unit}까지 낼 수 있어요. 지금 ${left}${unit} 더 낼 수 있어요.`;
 }
 
-/** 11/22 100%를 넘긴 판의 많이 낸 순위 보너스 도장 [1등, 2등, 3등] (단계 도장에 더한다) */
+/** 11/22 100%를 넘긴 판의 많이 낸 순위 보너스 도장 [1등, 2등, 3등] (단계 도장에 더한다). 12/9부터 새 의뢰는 낸 비율 보너스 (URGENT_RULE) — 이 값은 그 전에 연 의뢰에만 */
 export const URGENT_RANK_STAMPS = [5, 3, 2] as const;
 /** 순위(1~3) 보너스 도장 (순위 밖이면 0) */
 export const urgentRankStamps = (rank: number) => (rank >= 1 && rank <= URGENT_RANK_STAMPS.length ? URGENT_RANK_STAMPS[rank - 1] : 0);
 
-/** 11/18 배달왕 안내 한 줄 (게시판 순위 위). 11/22 100%부터 1·2·3등 보너스 도장과 1등 칭호, 150%면 1등 꾸미기 */
-export const URGENT_KING_LINE = `100%를 넘기면 많이 낸 1·2·3등이 도장을 ${URGENT_RANK_STAMPS.join("·")}개 더 받고, 1등은 「긴급 배달왕」 칭호도 달아요. 150%를 채우면 1등에게 무작위 꾸미기를 더 드려요. 100%를 넘기면 낸 사람 중 한 명을 뽑아 무작위 꾸미기도 드려요.`;
+/**
+ * 12/9 운영자 「참여자가 적은데 너무 많은 걸 퍼받고 있었음, 비율대로 가게 해, 등수대로 잡지 말고」: 보상 규칙 버전.
+ *  1 = 11/22 순위 규칙 (1·2·3등 도장 5·3·2, 1등 배달왕, 낸 사람 모두 행운·마감 후보)
+ *  2 = 낸 비율 규칙: 100%를 넘긴 판에서 전체(막대) 중 내 몫 10%마다 도장 1개 (최대 URGENT_SHARE_MAX),
+ *      배달왕은 가장 많이 낸 한 사람이 전체의 30% 이상 냈을 때만, 행운의 배달부·아슬아슬 마감은 목표의 5%(올림) 이상 낸 사람만
+ * 의뢰를 열 때(목표를 처음 정할 때) 저장소에 함께 남긴다 (urgentStore setGoal rv). rv가 없는 저장 값은 그 전 코드가 연 의뢰 → 1 (끝날 때까지·받기 기한까지 예전 보상 그대로)
+ */
+export const URGENT_RULE = 2;
+/** 비율 보너스 도장 최대 (예전 1등 보너스와 같다 — 혼자·둘이 낸 판에서 예전보다 많이 나가지 않게) */
+export const URGENT_SHARE_MAX = 5;
+/** 배달왕이 되려면 전체의 이만큼(%) 이상 */
+export const URGENT_KING_SHARE = 30;
+/** 행운의 배달부·아슬아슬 마감 후보가 되려면 목표의 이만큼(%) 이상 (올림) */
+export const URGENT_MIN_SHARE = 5;
+/** 전체(막대) 중 내 몫 % (내림) */
+export const urgentSharePct = (mine: number, n: number) => (n > 0 && mine > 0 ? Math.floor((Math.min(mine, n) * 100) / n) : 0);
+/** 비율 보너스 도장: 내 몫 10%마다 1개 (내림, 최대 URGENT_SHARE_MAX). 정수로만 계산 (floor(pct / 10)과 같다) */
+export const urgentShareStamps = (mine: number, n: number) => (n > 0 && mine > 0 ? Math.min(URGENT_SHARE_MAX, Math.floor((Math.min(mine, n) * 10) / n)) : 0);
+/** 배달왕이 될 만큼 냈는지 (전체의 30% 이상) */
+export const urgentKingShare = (mine: number, n: number) => n > 0 && mine * 100 >= n * URGENT_KING_SHARE;
+/** 행운의 배달부·아슬아슬 마감 후보가 되는 최소 수 (목표의 5% 올림, 1개 이상) */
+export const urgentMinGive = (goal: number) => Math.max(1, Math.ceil((goal * URGENT_MIN_SHARE) / 100));
+
+/** 11/18 배달왕 안내 한 줄 (게시판 순위 위). 11/22 100%부터 1·2·3등 보너스 도장과 1등 칭호, 150%면 1등 꾸미기 (rv 1 — 그 전에 연 의뢰) */
+export const URGENT_KING_LINE_OLD = `100%를 넘기면 많이 낸 1·2·3등이 도장을 ${URGENT_RANK_STAMPS.join("·")}개 더 받고, 1등은 「긴급 배달왕」 칭호도 달아요. 150%를 채우면 1등에게 무작위 꾸미기를 더 드려요. 100%를 넘기면 낸 사람 중 한 명을 뽑아 무작위 꾸미기도 드려요.`;
+/** 12/9 낸 비율 규칙 안내 (rv 2) */
+export const URGENT_KING_LINE = `100%를 넘기면 전체의 10%를 낼 때마다 도장을 1개 더 받아요(최대 ${URGENT_SHARE_MAX}개). 가장 많이 낸 사람이 전체의 ${URGENT_KING_SHARE}% 이상을 냈으면 「긴급 배달왕」 칭호를 달고, 150%를 채우면 무작위 꾸미기도 받아요. 목표의 ${URGENT_MIN_SHARE}% 이상 낸 사람 중 한 명을 뽑아 무작위 꾸미기를 드려요.`;
+/** 규칙 버전에 맞는 안내 */
+export const urgentKingLine = (rv: number | undefined) => ((rv ?? 1) >= 2 ? URGENT_KING_LINE : URGENT_KING_LINE_OLD);
+/** 위쪽 막대(데스크톱 펼침)의 짧은 보너스 안내 */
+export const urgentBonusHint = (rv: number | undefined) =>
+  (rv ?? 1) >= 2
+    ? `100%를 넘기면 전체의 10%를 낼 때마다 도장을 1개 더 받고(최대 ${URGENT_SHARE_MAX}개), ${URGENT_KING_SHARE}% 이상 낸 1등은 「긴급 배달왕」 칭호도 달아요.`
+    : `100%를 넘기면 많이 낸 1·2·3등이 도장을 ${URGENT_RANK_STAMPS.join("·")}개 더 받고, 1등은 「긴급 배달왕」 칭호도 달아요.`;
 
 /** 11/16 상한에 걸린 납품 거절 문구 */
 export function urgentCapError(kind: UrgentKind, cap: number, left: number): string {
@@ -292,13 +328,24 @@ export function urgentRankLine(rank: number, claimed = false): string {
 }
 
 /**
+ * 12/9 낸 비율 보너스 한 줄 ("전체의 32%를 내서 도장 3개를 더 받아요."). 배달왕이면 칭호까지. 보너스도 칭호도 없으면 빈 문자열
+ */
+export function urgentShareLine(o: { pct: number; stamps: number; king: boolean }, claimed = false): string {
+  const end = claimed ? "받았어요." : "받아요.";
+  if (o.stamps > 0 && o.king) return `전체의 ${o.pct}%를 내서 도장 ${o.stamps}개를 더 받고 「긴급 배달왕」 칭호도 ${end}`;
+  if (o.stamps > 0) return `전체의 ${o.pct}%를 내서 도장 ${o.stamps}개를 더 ${end}`;
+  if (o.king) return `가장 많이 내서 「긴급 배달왕」 칭호도 ${end}`;
+  return "";
+}
+
+/**
  * 끝난 의뢰의 보상 한 줄 (n > 0).
  *  - 50%를 못 넘겼으면 모두에게 "50%를 못 넘겨 이번엔 보상이 없어요."
  *  - 낸 사람: "50%를 넘겨 도장 2개를 받아요." (받았으면 "…받았어요.")
  *  - 내지 않은 사람(mine=false): "낸 사람은 도장 2개를 받아요."
  *  - 아직 모르면(mine=null) 빈 문자열
  */
-export function urgentRewardLine(o: { n: number; goal: number; mine: boolean | null; claimed?: boolean; rank?: number }): string {
+export function urgentRewardLine(o: { n: number; goal: number; mine: boolean | null; claimed?: boolean; rank?: number; share?: { pct: number; stamps: number; king: boolean } }): string {
   const stage = urgentStage(o.n, o.goal);
   if (stage < 50) return "50%를 못 넘겨 이번엔 보상이 없어요.";
   if (o.mine === null) return "";
@@ -306,20 +353,21 @@ export function urgentRewardLine(o: { n: number; goal: number; mine: boolean | n
   if (!o.mine) return `낸 사람은 ${prize}를 받아요.`;
   const reach = `${stage}%를 ${urgentPct(o.n, o.goal) > stage ? "넘겨" : "채워"}`;
   const line = o.claimed ? `${reach} ${prize}를 받았어요.` : `${reach} ${prize}를 받아요.`;
-  // 11/22 100%를 넘긴 판의 1·2·3등은 순위 보너스 한 줄을 더 붙인다
-  const rank = stage >= 100 ? urgentRankLine(o.rank ?? 0, o.claimed) : "";
-  return rank ? `${line} ${rank}` : line;
+  // 11/22 100%를 넘긴 판의 1·2·3등은 순위 보너스 한 줄을 더 붙인다. 12/9 새 규칙(share)이면 낸 비율 보너스 한 줄
+  const extra = stage < 100 ? "" : o.share ? urgentShareLine(o.share, o.claimed) : urgentRankLine(o.rank ?? 0, o.claimed);
+  return extra ? `${line} ${extra}` : line;
 }
 
-/** 끝 확성기 한 줄 (150% 축제 공지는 따로). early = 150%를 채워 일찍 끝났다 */
-export function urgentEndNotice(kind: UrgentKind, goal: number, n: number, early = false): string {
+/** 끝 확성기 한 줄 (150% 축제 공지는 따로). early = 150%를 채워 일찍 끝났다. rv = 보상 규칙 버전 (12/9 2부터 낸 비율 보너스) */
+export function urgentEndNotice(kind: UrgentKind, goal: number, n: number, early = false, rv = 1): string {
   const name = `긴급 의뢰(${urgentWhat(kind, goal)})`;
   if (n <= 0) return `${name}는 아무도 오지 않은 채 끝났어요.`;
-  if (early) return `${name}가 ${urgentFilled(kind, n, goal, true)}! 낸 사람은 게시판에서 보상을 받고, 많이 낸 1·2·3등은 도장을 더 받아요.`;
+  const more = rv >= 2 ? "많이 낸 사람은 낸 비율만큼 도장을 더 받아요." : "많이 낸 1·2·3등은 도장을 더 받아요.";
+  if (early) return `${name}가 ${urgentFilled(kind, n, goal, true)}! 낸 사람은 게시판에서 보상을 받고, ${more}`;
   const filled = urgentFilled(kind, n, goal);
   const stage = urgentStage(n, goal);
   // 11/22 100%를 넘기면 순위 보너스도 같이 알린다
-  if (stage >= 100) return `${name}가 끝났어요. ${filled}! 낸 사람은 게시판에서 보상을 받고, 많이 낸 1·2·3등은 도장을 더 받아요.`;
+  if (stage >= 100) return `${name}가 끝났어요. ${filled}! 낸 사람은 게시판에서 보상을 받고, ${more}`;
   return stage >= 50 ? `${name}가 끝났어요. ${filled}! 낸 사람은 게시판에서 보상을 받아요.` : `${name}가 끝났어요. ${filled}.`;
 }
 
@@ -361,13 +409,19 @@ export function prizeText(p: BoxPrize): string {
 /** 한 사람의 보상 */
 export type UrgentReward = {
   stage: UrgentStage;
-  /** 단계 도장 (상자 도장은 box에, 순위 보너스는 rankStamps에) */
+  /** 12/9 보상 규칙 버전 (1 = 순위 · 2 = 낸 비율, URGENT_RULE) */
+  rv: number;
+  /** 단계 도장 (상자 도장은 box에, 순위 보너스는 rankStamps에, 비율 보너스는 shareStamps에) */
   stamps: number;
   box: BoxPrize | null;
   /** 11/22 많이 낸 순위 (1~3, 100%를 넘긴 판에서만 — 아니면 0) */
   rank: number;
-  /** 11/22 순위 보너스 도장 (URGENT_RANK_STAMPS, 아니면 0) */
+  /** 11/22 순위 보너스 도장 (URGENT_RANK_STAMPS, 아니면 0) — rv 1만 */
   rankStamps: number;
+  /** 12/9 전체(막대) 중 내 몫 % (내림, rv 2에서 100%를 넘긴 판만 — 아니면 0) */
+  share: number;
+  /** 12/9 낸 비율 보너스 도장 (urgentShareStamps, rv 2에서 100%를 넘긴 판만 — 아니면 0) */
+  shareStamps: number;
   /** 가장 많이 낸 한 사람 (공동 배달왕 없음) → 칭호 「긴급 배달왕」. 11/22 150%가 아니라 100%를 넘긴 판부터 */
   king: boolean;
   /** 11/22 배달왕이 무작위 꾸미기도 받는다 (150%를 채운 판에서만 — 11/19 그대로) */
@@ -384,20 +438,44 @@ export type UrgentReward = {
  * 11/22 ranks = 많이 낸 순 계정 (저장소 순위 그대로, 앞 3명만 본다 — 없으면 [top]). 100%를 넘긴 판에서 1·2·3등 보너스 도장,
  * 배달왕 칭호는 100%부터, 무작위 꾸미기(kingCos)는 150%일 때만.
  * cap은 예전 호출과 맞추려고 그대로 받는다 (배달왕 판정엔 쓰지 않는다)
+ * 12/9 rv = 보상 규칙 버전 (없으면 1 — 그 전 코드가 연 의뢰). rv 2: 순위 도장 대신 낸 비율 보너스, 배달왕은 30% 이상일 때만,
+ * 아슬아슬 마감은 목표의 5% 이상 낸 사람만 (행운의 배달부 후보도 같은 조건 — urgentService luckyFrom이 뽑는다)
  */
-export function urgentReward(o: { id: string; acct: string; n: number; goal: number; cap: number; mine: number; top: string | null; ranks?: readonly string[]; last: string | null; lucky?: string | null }): UrgentReward | null {
+export function urgentReward(o: { id: string; acct: string; n: number; goal: number; cap: number; mine: number; top: string | null; ranks?: readonly string[]; last: string | null; lucky?: string | null; rv?: number }): UrgentReward | null {
   if (o.mine <= 0) return null;
   const stage = urgentStage(o.n, o.goal);
   const stamps = (stage >= 50 ? URGENT_STAMPS[50] : 0) + (stage >= 100 ? URGENT_STAMPS[100] : 0);
+  if ((o.rv ?? 1) >= 2) {
+    const over = stage >= 100;
+    const king = over && o.top === o.acct && urgentKingShare(o.mine, o.n);
+    const enough = o.mine >= urgentMinGive(o.goal);
+    return {
+      rv: 2,
+      stage,
+      stamps,
+      box: over ? openBox(`${o.id}|${o.acct}`) : null,
+      rank: 0,
+      rankStamps: 0,
+      share: over ? urgentSharePct(o.mine, o.n) : 0,
+      shareStamps: over ? urgentShareStamps(o.mine, o.n) : 0,
+      king,
+      kingCos: king && stage >= 150,
+      lucky: over && enough && !!o.lucky && o.lucky === o.acct,
+      last: over && enough && o.last === o.acct,
+    };
+  }
   const ranks = (o.ranks ?? (o.top ? [o.top] : [])).slice(0, URGENT_RANK_STAMPS.length);
   const rank = stage >= 100 ? ranks.indexOf(o.acct) + 1 : 0;
   const king = stage >= 100 && o.top === o.acct;
   return {
+    rv: 1,
     stage,
     stamps,
     box: stage >= 100 ? openBox(`${o.id}|${o.acct}`) : null,
     rank,
     rankStamps: urgentRankStamps(rank),
+    share: 0,
+    shareStamps: 0,
     king,
     kingCos: king && stage >= 150,
     lucky: stage >= 100 && !!o.lucky && o.lucky === o.acct,
@@ -443,7 +521,8 @@ export function urgentCosRoll(seed: string, tiers: readonly (readonly string[])[
 }
 
 /** 행운의 배달부: 낸 사람(accts) 중 한 명 (결정적 — 의뢰 id 시드, 계정 이름 순으로 줄 세워 뽑는다). 배달왕(king)은 뺀다
- *  (11/22 배달왕이 칭호만 받는 100%~149% 판은 king = null로 부른다 — 꾸미기가 겹치는 150% 판만 뺀다. urgentService luckyFrom) */
+ *  (11/22 배달왕이 칭호만 받는 100%~149% 판은 king = null로 부른다 — 꾸미기가 겹치는 150% 판만 뺀다. urgentService luckyFrom)
+ *  12/9 새 규칙(rv 2)은 목표의 5% 이상 낸 사람만 accts로 넘긴다 (urgentMinGive) */
 export function urgentLucky(id: string, accts: readonly string[], king: string | null): string | null {
   const pool = [...new Set(accts)].filter((a) => a !== king).sort();
   if (!pool.length) return null;
@@ -451,7 +530,7 @@ export function urgentLucky(id: string, accts: readonly string[], king: string |
 }
 
 /** 받을 것이 있는지 */
-export const hasReward = (r: UrgentReward | null): r is UrgentReward => !!r && (r.stamps > 0 || r.rankStamps > 0 || !!r.box || r.king || r.lucky || r.last);
+export const hasReward = (r: UrgentReward | null): r is UrgentReward => !!r && (r.stamps > 0 || r.rankStamps > 0 || r.shareStamps > 0 || !!r.box || r.king || r.lucky || r.last);
 
 // ── 축제 ──
 

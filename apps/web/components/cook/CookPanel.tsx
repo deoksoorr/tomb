@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- 캔버스로 만든 dataURL 픽셀아트라 next/image 최적화가 필요 없다 */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { bridge } from "@/game/bridge";
+import { COOK_DECK_ONLY_MSG, COOK_PREVIEW_LEAD } from "@/game/world/cookGo";
 import { foodSilhouetteUrl, foodTint, POT_FRAMES, potUrl } from "@/game/sprites/foodArt";
 import { errorMessage } from "@/lib/api";
 import {
@@ -10,6 +11,7 @@ import {
   COOK_XP_DAILY_PER_RECIPE,
   COOK_GRADE_LABEL,
   cookPerkOf,
+  DECK_ONLY_MSG,
   FOOD_TOTAL_MAX,
   GREAT_CHANCE,
   GREAT_SERVINGS,
@@ -77,7 +79,25 @@ type Phase = { k: "pick" } | { k: "cooking"; at: number; name: string; chance: n
 /**
  * onCompact = 12/1 요리 중·결과 동안은 창을 냄비 그림에 맞춘 작은 카드로 (부르는 창이 Dialog kind를 바꾼다 — true면 작은 카드, false면 다시 표준 창)
  */
-export default function CookPanel({ where, onClose, onCompact }: { where: CookWhere; /** 아궁이 등 자리 이름 (12/3 안내글 줄임 뒤로 첫 줄엔 안 씀) */ place?: string; onClose: () => void; onCompact?: (on: boolean) => void }) {
+export default function CookPanel({
+  where,
+  initial,
+  onGo,
+  onClose,
+  onCompact,
+}: {
+  /** null = 12/11 「미리 고르기」 (요리하는 곳이 아님 — [만들기]를 누르면 onGo로 가까운 요리 자리까지 걷는다) */
+  where: CookWhere | null;
+  /** 아궁이 등 자리 이름 (12/3 안내글 줄임 뒤로 첫 줄엔 안 씀) */
+  place?: string;
+  /** 12/11 처음부터 고른 레시피 (『요리 가능!』 카드 · 걸어가서 도착) */
+  initial?: { recipe: string; times?: number };
+  /** 12/11 미리 고르기 [만들기] → 안내 글(못 감) 또는 null */
+  onGo?: (recipe: string, times: number) => string | null;
+  onClose: () => void;
+  onCompact?: (on: boolean) => void;
+}) {
+  const preview = where === null;
   const { state: cook, error: cookErr } = useCook();
   const { state: forage } = useForage();
   const { me } = useMe();
@@ -115,6 +135,19 @@ export default function CookPanel({ where, onClose, onCompact }: { where: CookWh
 
   const perk = useMemo(() => cookPerkOf(mePerkTitle(me)) ?? NO_COOK_PERK, [me]);
   const owned = useMemo(() => ownedOf(forage?.bag), [forage?.bag]);
+  // 12/11 처음 고른 레시피: 요리 상태·가방이 오면 한 번 담는다 (렌더 중 한 번 — 앞 렌더 값으로 상태를 맞추는 React 방식)
+  const [pendingInit, setPendingInit] = useState(initial ?? null);
+  if (pendingInit && cook && forage) {
+    setPendingInit(null);
+    const r = recipeById(pendingInit.recipe);
+    if (r) {
+      const f = fillRecipe(r, owned);
+      setSlots([...f.slots, ...Array(SLOTS - f.slots.length).fill(null)]);
+      setPicked(r.id);
+      setError(f.missing.length ? `재료가 모자라요. (${f.missing.join(", ")})` : null);
+      if (pendingInit.times && pendingInit.times > 1) setTimes(pendingInit.times);
+    }
+  }
   const entries = useMemo(() => (cook ? bookEntries(cook, perk) : []), [cook, perk]);
   const rows = useMemo(() => bookRows(entries, owned), [entries, owned]);
   const shown = useMemo(() => filterRows(rows, filter), [rows, filter]);
@@ -134,7 +167,14 @@ export default function CookPanel({ where, onClose, onCompact }: { where: CookWh
   const n = Math.max(1, Math.min(times === "max" ? maxTimes : times, maxTimes));
   // 보일 칸 수: 고른 레시피 재료 수, 아니면 셋 (셋째 칸은 비워 둬도 된다)
   const shownSlots = recipe ? recipe.ing.length : SLOTS;
+  // 12/10 선상 요리는 요트 「선상 그릴」에서만 (다른 곳이면 요리하기를 막는다 — 서버도 재료를 쓰지 않고 거절)
+  const deckBlock = !!recipe?.deck && where !== "deck";
 
+  /** 12/11 미리 고르기 [만들기]: 가까운 모닥불·바베큐 그릴로 걸어간다 (못 가면 그 까닭을 창에) */
+  function goCook() {
+    if (!recipe || !onGo) return;
+    setError(onGo(recipe.id, n));
+  }
   function take(r: Recipe) {
     const f = fillRecipe(r, owned);
     setSlots([...f.slots, ...Array(SLOTS - f.slots.length).fill(null)]);
@@ -160,7 +200,7 @@ export default function CookPanel({ where, onClose, onCompact }: { where: CookWh
 
   function doCook() {
     // 두 번 눌러도 한 번만
-    if (items.length < 2 || run.current || phase.k !== "pick") return;
+    if (!where || items.length < 2 || run.current || phase.k !== "pick") return;
     setError(null);
     const name = recipe ? `${recipe.name}${n > 1 ? ` ×${n}` : ""}` : "처음 보는 조합";
     const body = [items, where, picked && recipe?.id === picked ? picked : undefined, recipe ? n : 1] as const;
@@ -190,7 +230,7 @@ export default function CookPanel({ where, onClose, onCompact }: { where: CookWh
 
   /** 12/3 코스 만들기: 요리하기와 같은 냄비 연출·결과 카드 (요리 칸에서 요리가 빠진다) */
   function makeCourse(c: Course) {
-    if (run.current || phase.k !== "pick") return;
+    if (!where || run.current || phase.k !== "pick") return;
     setError(null);
     unlockCookAudio();
     stopLoop.current = startCookingLoop();
@@ -349,14 +389,14 @@ export default function CookPanel({ where, onClose, onCompact }: { where: CookWh
       ))}
     </div>
   );
-  if (mode === "course") return <CoursePanel cook={cook} perk={perk} picked={course} onPick={setCourse} onMake={makeCourse} head={modeToggle} error={error} />;
+  if (mode === "course" && !preview) return <CoursePanel cook={cook} perk={perk} picked={course} onPick={setCourse} onMake={makeCourse} head={modeToggle} error={error} />;
 
   const found = foundCount(cook.first);
   return (
     <div className={styles.panel}>
       <section className={cx(styles.bench, "more-fade")} aria-label="요리대" ref={watchMoreBelow}>
-        {modeToggle}
-        <p className={styles.lead}>{COOK_LEAD}</p>
+        {!preview && modeToggle}
+        <p className={styles.lead}>{preview ? COOK_PREVIEW_LEAD : COOK_LEAD}</p>
         <div className={styles.slots} data-n={shownSlots}>
           {slots.slice(0, shownSlots).map((id, i) => (
             <button
@@ -448,15 +488,23 @@ export default function CookPanel({ where, onClose, onCompact }: { where: CookWh
             </button>
           </div>
         )}
-        <button
-          type="button"
-          className={cx(ui.button, ui.primary, styles.cookBtn)}
-          disabled={items.length < 2 || !!room || (!!recipe && maxTimes < 1)}
-          onClick={doCook}
-        >
-          {recipe && n > 1 ? `요리하기 ×${n}` : "요리하기"}
-        </button>
-        {recipe && maxTimes < 1 && !room && <p className={ui.error}>재료가 모자라요.</p>}
+        {preview ? (
+          <button type="button" className={cx(ui.button, ui.primary, styles.cookBtn)} disabled={!recipe || !!room || maxTimes < 1 || deckBlock} onClick={goCook}>
+            {recipe && n > 1 ? `만들기 ×${n}` : "만들기"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={cx(ui.button, ui.primary, styles.cookBtn)}
+            disabled={items.length < 2 || !!room || (!!recipe && maxTimes < 1) || deckBlock}
+            onClick={doCook}
+          >
+            {recipe && n > 1 ? `요리하기 ×${n}` : "요리하기"}
+          </button>
+        )}
+        {deckBlock && <p className={ui.error}>{preview ? COOK_DECK_ONLY_MSG : DECK_ONLY_MSG}</p>}
+        {preview && !recipe && <p className={ui.hint}>레시피 북에서 만들 요리를 골라 주세요.</p>}
+        {recipe && maxTimes < 1 && !room && !deckBlock && <p className={ui.error}>재료가 모자라요.</p>}
         {room && <p className={ui.error}>{room}</p>}
         {error && (
           <p className={ui.error} role="alert">
@@ -501,7 +549,10 @@ export default function CookPanel({ where, onClose, onCompact }: { where: CookWh
                   <span className={fc.foot}>
                     <span className={fc.ing}>재료 {r.recipe.ing.length}개</span>
                   </span>
-                  <span className={fc.meta}>{COOK_GRADE_LABEL[r.recipe.grade]}</span>
+                  <span className={fc.meta}>
+                    {COOK_GRADE_LABEL[r.recipe.grade]}
+                    {r.recipe.deck ? " · 선상" : ""}
+                  </span>
                 </div>
               </li>
             ) : (
@@ -531,6 +582,7 @@ export default function CookPanel({ where, onClose, onCompact }: { where: CookWh
                   </span>
                   <span className={fc.meta}>
                     {COOK_GRADE_LABEL[r.recipe.grade]} {pct(r.chance)}
+                    {r.recipe.deck ? " · 선상" : ""}
                   </span>
                 </button>
               </li>

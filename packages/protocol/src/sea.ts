@@ -1,6 +1,8 @@
 import { DIR, STATE, type DirId, type StateId } from "./types";
 import type { Campfire, Furniture, FishingSpot, Seat } from "./world";
-import { SEA_FARM_SPOTS } from "./seaFarm";
+import { SEA_FARM_H, SEA_FARM_SPOTS, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0, seaFarmCanonSpot } from "./seaFarm";
+import { MARINA_BENCH_SEAT_DX, MARINA_DECKS, MARINA_POST_BOXES, MARINA_PROPS, MARINA_REST_STAND_DY, MARINA_SPINE, marinaColliders } from "./seaMarina";
+import { seaGrillCollider, SEA_GRILLS } from "./seaGrills";
 
 // 11/16 세 번째 맵 「달물결 포구」 (1차 바탕: 맵·버스·물때·갈매기). 캠핑장처럼 같은 채널(같은 Channel DO) 안의 따로 된 맵이에요.
 // 위쪽이 뭍, 아래쪽이 바다예요. 버스는 맨 위 길을 따라 오른쪽 끝에서 들어와 오른쪽 위 정류장에 서요.
@@ -24,9 +26,12 @@ export const SEA_TITLE_EN = "Moonwave Harbor";
 // 11/16 r12 사용자: 큰 모니터에서 가장 멀리 보면 양옆이 비어요 → 동쪽(오른쪽)으로 넓혀요 (기존 좌표는 그대로, 새 땅엔 갯바위·야자수 만)
 export const SEA_COLS = 110;
 // 11/16 r12 사용자: 큰 모니터(2560×1440)에서도 멀리 볼 수 있게 맨 아래에 먼바다 띠만 더해요 (뭍·갯벌·물때 선은 그대로)
-export const SEA_ROWS = 60; // 11/16 r11: 60 → 48 (덜 길게), r12: 아래 먼바다 192px 더해 다시 60
+// 12/9 달물결 마리나(요트 선착장)·양식장 이사: 아래로 먼바다 36줄(576px) 더 (뭍·갯벌·물때 선·위쪽 좌표는 그대로)
+export const SEA_ROWS = 96; // 11/16 r11: 60 → 48 (덜 길게), r12: 아래 먼바다 192px 더해 다시 60, 12/9 마리나 96
 export const SEA_WIDTH = SEA_COLS * 16; // 1760
-export const SEA_HEIGHT = SEA_ROWS * 16; // 960
+export const SEA_HEIGHT = SEA_ROWS * 16; // 1536
+/** 12/9 넓히기 전 맵 높이 (뭍·얕은 바다 그림 바닥은 여기까지 — 그 아래는 먼바다 물 타일만) */
+export const SEA_OLD_HEIGHT = 960;
 /**
  * 바닷가 배치 버전. 좌표가 바뀌는 개편마다 올려요 → 옛 바닷가 자리 기록(lib/resume.ts)은 위치를 버리고 정류장에서 시작해요.
  * 1 = 11/16 1차 바탕 (정류장·시장·부동산·오두막 터 6·산책로·백사장·갯벌·선착장·방파제·등대·갯바위)
@@ -288,11 +293,34 @@ export const SEA_BUOYS: readonly Pt[] = [
   { x: 530, y: 700 }, // r15 유령선 자리·낚시 가지를 비켜서, r19 카약 선착장 앞 물길도 비켜서
   { x: 1020, y: 724 },
   { x: 1326, y: 730 },
-  // 11/16 r12 아래로 넓힌 먼바다에 드문드문
-  { x: 476, y: 884 },
-  { x: 1140, y: 912 },
-  { x: 96, y: 880 }, // r14 서쪽 먼바다
+  // 11/16 r12 아래로 넓힌 먼바다에 드문드문 있던 것들((1200,1173)·(1140,912)·(1590,1104))은
+  // 12/10 운영자 「부표가 너무 많아, 없애 줘」로 뺐다 (요트가 달리는 앞바다 — 물길 표시는 SEA_CHANNEL_BUOYS 한 쌍만)
 ];
+/**
+ * 12/10 연안 물길 부표 (4~6번 칸이 동쪽으로 나가는 물길 입구 한 쌍 — 빨강 마리나 쪽 · 초록 바다 쪽). protocol yachtSail YACHT_CHANNEL_BUOYS가 같은 것.
+ * 12/10 운영자 「부표가 너무 많아, 없애 줘」: 칸 줄 사이 세 쌍·1·2번 물길 둘·닻 부표 다섯(닻은 어디서나 저절로 내려간다)을 빼고 이 한 쌍만
+ */
+export const SEA_CHANNEL_BUOYS: readonly { x: number; y: number; c: "red" | "green" }[] = [
+  { x: 952, y: 1173, c: "red" },
+  { x: 1046, y: 1173, c: "green" },
+];
+/**
+ * 12/11 운영자 「요트·수영·튜브·카약이 부표를 통과한다 — 다 튕겨 나가야 함」: 부표가 물에 뜬 몸 상자 (받침 x·y 기준 — 그림 web seaArt buoyArt·channelBuoyArt).
+ * 빨간 부표 10×14 그림의 뜬 몸(둘레 선 포함) ±5 · 받침 위 10~1 / 물길 부표 11×22 그림의 뜬 몸 ±6 · 받침 위 12~1 (기둥·꼭대기 표지는 위로 솟은 것이라 빼요)
+ */
+export const SEA_BUOY_BOXES: readonly Rect[] = [
+  ...SEA_BUOYS.map((b) => ({ x: b.x - 5, y: b.y - 10, w: 10, h: 9 })),
+  ...SEA_CHANNEL_BUOYS.map((b) => ({ x: b.x - 6, y: b.y - 12, w: 12, h: 11 })),
+];
+/** 12/11 헤엄치는 사람을 막는 부표 상자 (발 상자 8×5 ↔ 헤엄 그림 12×6 차이만큼 옆 2·아래 1 넓혀요) */
+export const seaBuoySwimBox = (b: Rect): Rect => ({ x: b.x - 2, y: b.y, w: b.w + 4, h: b.h + 1 });
+/** 상자 r이 부표 몸에 닿는지 (margin = 더 떼어 놓는 틈) — 닿은 부표 상자, 없으면 null */
+export function seaBuoyHit(r: Rect, margin = 0): Rect | null {
+  for (const b of SEA_BUOY_BOXES) if (r.x < b.x + b.w + margin && r.x + r.w > b.x - margin && r.y < b.y + b.h + margin && r.y + r.h > b.y - margin) return b;
+  return null;
+}
+/** 점 (x,y)에 몸 반 폭 pad를 둔 자리가 부표 몸에 닿는지 */
+export const seaBuoyNear = (x: number, y: number, pad = 0): boolean => seaBuoyHit({ x: x - pad, y: y - pad, w: pad * 2, h: pad * 2 }) !== null;
 
 /**
  * 11/16 유령선이 대는 자리 (토요일 밤 행사 — 다음 차수). 선착장 끝 서쪽 깊은 물 (묶인 낚싯배 반대편).
@@ -335,7 +363,8 @@ export const SEA_QUARRY_DECK = { x: 1608, y: 488, w: 152, h: 130 } as const;
  */
 export const SEA_DIVE_BRIDGE = { x: 904, y: 739, w: 20, h: 14 } as const;
 export const SEA_DIVE_STOP = { x: 920, y: 732, w: 80, h: 56 } as const;
-export const SEA_DECKS: readonly Rect[] = [SEA_PIER, SEA_PIER_END, SEA_PIER_ARM, SEA_PONTOON, SEA_PONTOON_RAMP, SEA_BREAKWATER, SEA_BREAKWATER_TIP, SEA_KAYAK_WALK, SEA_KAYAK_DOCK, SEA_KAYAK_WALK_HEAD, SEA_QUARRY_DECK, SEA_DIVE_BRIDGE, SEA_DIVE_STOP];
+/** 12/9 달물결 마리나 판(입구·다리·광장·몸통·손가락·쉼터)도 데크 (seaMarina MARINA_DECKS — 둘레 난간·물이 차도 마른 자리·탈것 막기가 같이) */
+export const SEA_DECKS: readonly Rect[] = [SEA_PIER, SEA_PIER_END, SEA_PIER_ARM, SEA_PONTOON, SEA_PONTOON_RAMP, SEA_BREAKWATER, SEA_BREAKWATER_TIP, SEA_KAYAK_WALK, SEA_KAYAK_DOCK, SEA_KAYAK_WALK_HEAD, SEA_QUARRY_DECK, SEA_DIVE_BRIDGE, SEA_DIVE_STOP, ...MARINA_DECKS];
 /** 등대 받침 가운데 (끝 데크 뒤쪽) */
 export const SEA_LIGHTHOUSE = { x: 1424, y: 664 } as const;
 export const SEA_LIGHTHOUSE_W = 36;
@@ -385,6 +414,10 @@ export const SEA_ROCKS: readonly SeaRock[] = [
   { x: 214, y: 572, rx: 12, ry: 6, small: true },
   { x: 60, y: 668, rx: 26, ry: 13 },
   { x: 190, y: 700, rx: 18, ry: 9 },
+  // 12/9 아래로 넓힌 먼바다 동쪽 바위섬 (양식장 남쪽 — 마리나 시안 자리)
+  { x: 1700, y: 1214, rx: 24, ry: 12 },
+  { x: 1668, y: 1228, rx: 34, ry: 17 },
+  { x: 1606, y: 1240, rx: 26, ry: 13 },
 ];
 export const SEA_FOOTBATH = { x: 436, y: 546 } as const;
 /** 간조에도 남는 물웅덩이 (갯벌 위, 장식 — 걸을 수 있어요) */
@@ -502,7 +535,9 @@ export const SEA_FISHING_SPOTS: readonly FishingSpot[] = [
 export const SEA_FISHING_LEDGES: readonly Rect[] = SEA_FISHING_SPOTS.filter((f) => !onSeaDeckBase(f.x, f.y)).map((f) => ({ x: f.x - 15, y: f.y - 6, w: 30, h: 14 }));
 /** 11/16 갯바위·선착장 낚시 자리 + 12/9 양식장 좌대 낚시 자리 (seaFarm SEA_FARM_SPOTS — 입장권 주인만, 자동 낚시만) */
 export function seaFishingSpotById(id: string): FishingSpot | undefined {
-  return SEA_FISHING_SPOTS.find((s) => s.id === id) ?? SEA_FARM_SPOTS.find((s) => s.id === id);
+  // 12/9 양식장 이사 전 자리 id(좌표)도 새 자리로 (seaFarmCanonSpot)
+  const farm = seaFarmCanonSpot(id);
+  return SEA_FISHING_SPOTS.find((s) => s.id === id) ?? SEA_FARM_SPOTS.find((s) => s.id === farm);
 }
 
 // ── 11/16 갯바위 낚시 물때 규칙 ── 찌가 떨어지는 곳(자리 앞 SEA_FISH_CAST px)이 물속이어야 낚을 수 있어요.
@@ -595,7 +630,11 @@ export const SEA_FURNITURE: readonly Furniture[] = [
   ...SEA_BONFIRE_LOGS.map((l, i): Furniture => ({ id: `pF${i + 1}`, kind: "chair", x: l.x, y: l.y, facing: l.facing, seatOffsets: [0], campfire: SEA_BONFIRE.id })),
   // 11/16 r12 별장 사이 정원 벤치 둘 (등불 옆)
   ...SEA_GARDEN_BENCHES.map((b, i): Furniture => ({ id: `pG${i + 1}`, kind: "bench", x: b.x, y: b.y, facing: DIR.down, seatOffsets: [-10, 10] })),
+  // 12/10 달물결 마리나 벤치 (광장 둘 · 손가락 끝 쉼터 둘 — 둘씩, 바다 쪽을 봐요). 그림·막는 상자는 마리나(SeaMarina·marinaColliders)가
+  ...MARINA_PROPS.filter((q) => q.kind === "bench").map((q, i): Furniture => ({ id: `pR${i + 1}`, kind: "bench", x: q.x, y: q.y, facing: DIR.down, seatOffsets: [-MARINA_BENCH_SEAT_DX, MARINA_BENCH_SEAT_DX] })),
 ];
+/** 12/10 마리나 벤치 좌석 묶음 (그림·막는 상자는 마리나 것 — 바닷가 벤치 그림·상자에서 뺀다) */
+export const isMarinaBench = (furnitureId: string): boolean => /^pR\d/.test(furnitureId);
 /** 11/16 r18 끝 걸터앉기: 일어서는 자리는 앉는 자리(데크 가장자리)보다 이만큼 위 — 데크 안 걸을 수 있는 곳 · 고르는 거리 (데크 어디서든 가까운 빈 방석) */
 export const SEA_EDGE_STAND_DY = -14;
 export const SEA_EDGE_PICK_RADIUS = 28;
@@ -610,6 +649,8 @@ export const SEA_SEATS: readonly Seat[] = SEA_FURNITURE.flatMap((f) =>
     ...(SEA_EDGE_SEATS.includes(f.id) ? { standDy: SEA_EDGE_STAND_DY } : {}),
     // 피크닉 탁자 북쪽 벤치·모닥불 북쪽 통나무는 앞(남쪽)이 탁자·불이라 뒤(북쪽)로 일어서요
     ...((f.id.startsWith("pT") && f.id.endsWith("n")) || (f.campfire && f.facing === DIR.down) ? { standDy: -12 } : {}),
+    // 12/10 마리나 손가락 끝 쉼터 벤치(몸통 아래)는 앞이 난간·바다라 뒤(손가락 쪽)로 일어서요 (광장 벤치는 앞 몸통으로)
+    ...(isMarinaBench(f.id) && f.y > MARINA_SPINE.y1 ? { standDy: MARINA_REST_STAND_DY } : {}),
   })),
 );
 
@@ -800,7 +841,13 @@ export function seaColliders(): Rect[] {
     { x: SEA_LIGHTHOUSE.x - SEA_LIGHTHOUSE_W / 2, y: SEA_LIGHTHOUSE.y - 20, w: SEA_LIGHTHOUSE_W, h: 20 },
     ...railColliders(),
     ...SEA_ROCKS.filter((r) => !r.small).map(seaRockCollider),
+    // 12/11 부표 (헤엄쳐 지나가지 못해요 — 막히면 옆으로 미끄러져 비껴가요). 발 상자(8×5)보다 넓은 헤엄 그림(12×6)이 부표에 안 겹치게 옆 2·아래 1 넓혀요
+    ...SEA_BUOY_BOXES.map(seaBuoySwimBox),
     ...deepSeaColliders(),
+    // 12/9 달물결 마리나: 사무소·선박용품점·소품·정박 칸 물
+    ...marinaColliders(),
+    // 12/10 바베큐 그릴 셋 (seaGrills)
+    ...SEA_GRILLS.map(seaGrillCollider),
   ];
 }
 
@@ -862,8 +909,8 @@ export const SEA_TUBES: readonly Pt[] = [
   { x: 380, y: 740 }, // r19 카약 선착장 앞 물길을 비켜서 서쪽으로 (유령선 빈 물 바깥)
   { x: 1080, y: 704 },
   { x: 1240, y: 764 },
-  { x: 120, y: 760 }, // r14 서쪽 작은 만
-  { x: 460, y: 804 },
+  { x: 1050, y: 850 }, // r14 서쪽 작은 만 → 12/9 마리나 광장 서쪽에 걸려 선착장 끝 남쪽 앞바다로
+  { x: 456, y: 736 }, // 12/9 마리나 광장에 걸려 북쪽 갯바위 남쪽 물로 (시안 520,745는 유령선 배 몸과 겹쳐 서쪽으로)
 ];
 /** 제트스키 둘 (r14 부잔교 동쪽 깊은 물에 위아래로 매어 둬요. 부잔교 동쪽 가장자리에서 타고 내려요) */
 export const SEA_JETSKIS: readonly Pt[] = [
@@ -895,16 +942,82 @@ export const SEA_JETSKI_RADIUS = 48;
 export const SEA_JET_MIN_Y = TIDE_LOW_Y + 24;
 export const SEA_JET_SHALLOW_MSG = "여기는 너무 얕아요";
 
-/** (x,y)가 선착장·방파제·낚싯배·갯바위에 닿는지 (pad = 놀거리 몸 반 폭) */
+/**
+ * 12/10 운영자 「보트 타고 양식장 뚫어 버리는데? 탈것으로 양식장 못 들어오게」 → 양식장 그림 사각형(seaFarm SEA_FARM_X0·Y0·W·H — 크기가 바뀌면 저절로 따라간다)에
+ * 놀거리 몸 반 폭(pad)과 이 여유를 더한 곳에는 튜브·제트스키·카약이 못 들어간다 (헤엄치는 사람은 그대로 — 부잔교 사다리로 오른다)
+ */
+export const SEA_FARM_RIDE_MARGIN = 10;
+/** (x,y) 놀거리 자리가 양식장 둘레(그림 사각형 + pad + SEA_FARM_RIDE_MARGIN) 안인지 */
+export function seaFarmRideBlocked(x: number, y: number, pad = 8): boolean {
+  const e = pad + SEA_FARM_RIDE_MARGIN;
+  return x >= SEA_FARM_X0 - e && x <= SEA_FARM_X0 + SEA_FARM_W + e && y >= SEA_FARM_Y0 - e && y <= SEA_FARM_Y0 + SEA_FARM_H + e;
+}
+/**
+ * 탈것을 탄 채 양식장 둘레 안에 있게 됐을 때(옛 화면·다시 접속) 내려서 헤엄칠 자리: 둘레 밖 가장 가까운 물 (서·북·남, 맵 안이면 동).
+ * 놀거리 가장 큰 pad(10)보다 바깥이라 내린 자리에서 바로 다시 막히지 않는다
+ */
+export function seaFarmRideExit(x: number, y: number): Pt {
+  const e = 10 + SEA_FARM_RIDE_MARGIN + 6;
+  const x0 = SEA_FARM_X0 - e;
+  const x1 = SEA_FARM_X0 + SEA_FARM_W + e;
+  const y0 = SEA_FARM_Y0 - e;
+  const y1 = SEA_FARM_Y0 + SEA_FARM_H + e;
+  const cx = Math.max(x0, Math.min(x1, SEA_WIDTH - 16, x));
+  const cy = Math.max(y0, Math.min(y1, y));
+  const c: (Pt & { d: number })[] = [
+    { x: x0, y: cy, d: Math.abs(x - x0) },
+    { x: cx, y: y0, d: Math.abs(y - y0) },
+    { x: cx, y: y1, d: Math.abs(y1 - y) },
+  ];
+  if (x1 <= SEA_WIDTH - 16) c.push({ x: x1, y: cy, d: Math.abs(x1 - x) });
+  // 간조에도 물인 자리만 (데크·물가 위로 내려놓지 않게 — 실서버 핫픽스 f8a32114와 같은 줄. 지금 자리(y874)에선 이미 다 물이라 안전망)
+  const ok = c.filter((q) => q.y >= 16 && q.y <= SEA_HEIGHT - 16 && q.x >= 16 && seaWet(q.x, q.y, 0));
+  const best = (ok.length ? ok : c).sort((a, b) => a.d - b.d)[0];
+  return { x: Math.round(best.x), y: Math.round(best.y) };
+}
+
+/** (x,y)가 선착장·방파제·마리나 부잔교·갯바위·부표·양식장 둘레에 닿는지 (pad = 놀거리 몸 반 폭) */
 export function seaRideBlocked(x: number, y: number, pad = 8): boolean {
   const inR = (r: Rect) => x >= r.x - pad && x <= r.x + r.w + pad && y >= r.y - pad && y <= r.y + r.h + pad;
   if (SEA_DECKS.some(inR)) return true;
+  // 12/10 양식장 (가두리·부잔교·관리 마루 그림 전체) — 튜브·제트스키·카약이 못 들어간다
+  if (seaFarmRideBlocked(x, y, pad)) return true;
+  // 12/11 운영자 「마리나 근처도 못 가네? 배랑 박으면 튕겨 나가야지」: 정박 칸 물(칸 전체 190×124)은 막지 않는다 —
+  // 막는 건 실제 물체만: 부잔교·손가락·쉼터 판(SEA_DECKS) · 칸 번호 말뚝 · 서 있거나 달리는 요트 선체(화면 yachtShove · 서버 channel seaWaterBlocked)
+  if (MARINA_POST_BOXES.some(inR)) return true;
+  // 12/11 부표 몸
+  if (seaBuoyNear(x, y, pad)) return true;
   for (const r of SEA_ROCKS) {
     const dx = (x - r.x) / (r.rx + pad);
     const dy = (y - r.y) / (r.ry + pad * 0.6);
     if (dx * dx + dy * dy < 1) return true;
   }
   return false;
+}
+/**
+ * 12/10 운영자 「튜브·제트스키·카약이 마리나 부잔교에 겹친다」: 위 판정은 놀거리 가운데 한 점 + 몸 반 폭(pad)이라
+ * 옆으로 긴 카약(34px)·제트스키(28px)는 뱃머리가 데크 위로 8px쯤 올라탔다 → 놀거리 몸 상자(그림 크기)가 데크·정박 칸 물·양식장 둘레에 닿는지도 본다
+ * (margin = 데크와 떼어 놓는 틈). 바위는 위 타원 판정 그대로
+ */
+export function seaRideBoxBlocked(b: Rect, margin = 2): boolean {
+  const hit = (r: Rect) => b.x < r.x + r.w + margin && b.x + b.w > r.x - margin && b.y < r.y + r.h + margin && b.y + b.h > r.y - margin;
+  if (SEA_DECKS.some(hit)) return true;
+  // 12/11 정박 칸 물(빈 칸)은 막지 않는다 — 칸 번호 말뚝·부표 몸만 (요트 선체는 화면 yachtShove가 따로)
+  if (MARINA_POST_BOXES.some(hit)) return true;
+  if (seaBuoyHit(b, margin)) return true;
+  const e = SEA_FARM_RIDE_MARGIN;
+  return hit({ x: SEA_FARM_X0 - e, y: SEA_FARM_Y0 - e, w: SEA_FARM_W + e * 2, h: SEA_FARM_H + e * 2 });
+}
+/**
+ * 12/10 실시간 서버용: (x,y) 놀거리 자리가 마리나 판(입구·다리·광장·몸통·손가락·쉼터) 위인지 (몸 반 폭 없이 — 화면은 더 바깥에서 막는다).
+ * 12/11 정박 칸 물은 빠졌다 (빈 칸 물은 들어가도 된다 — 서 있는 요트 선체는 channel seaWaterBlocked가 선체 상자로)
+ */
+export function seaMarinaRideBlocked(x: number, y: number): boolean {
+  return MARINA_DECKS.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+}
+/** 12/11 실시간 서버용: (x,y) 헤엄·놀거리 발 자리가 부표 몸 안인지 (가장자리 shrink만큼 안쪽 — 화면은 몸 반 폭 바깥에서 막는다) */
+export function seaBuoyInside(x: number, y: number, shrink = 0): boolean {
+  return SEA_BUOY_BOXES.some((b) => x > b.x + shrink && x < b.x + b.w - shrink && y > b.y + shrink && y < b.y + b.h - shrink);
 }
 /** 제트스키가 갈 수 있는 물인지: 깊은 물(SEA_JET_MIN_Y 바깥)·맵 안·부딪히는 것 없음 */
 export function seaJetWater(x: number, y: number): boolean {

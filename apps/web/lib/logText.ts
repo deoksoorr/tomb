@@ -45,6 +45,10 @@ export const MOVE_TAG: Record<MoveKind, { tag: string; tone: LogTone }> = {
   farmBuy: { tag: "양식장", tone: "ok" },
   farmRenew: { tag: "양식장", tone: "ok" },
   farmOut: { tag: "양식장", tone: "plain" },
+  yachtOn: { tag: "요트", tone: "info" },
+  yachtOff: { tag: "요트", tone: "plain" },
+  yachtInv: { tag: "요트", tone: "info" },
+  yachtAct: { tag: "요트", tone: "info" },
 };
 
 /** 11/28 탈것 이름 */
@@ -94,6 +98,35 @@ export const VIA_LABEL: Record<MoveVia, { label: string; map?: string; house?: s
   fishRaftEnd: { label: "좌대 입장권 끝", fish: "좌대 입장권 시간 끝남" },
   workFull: { label: "가방 가득", fish: "가방이 가득 차 끝남 · 일터 밖으로" },
   joinRoom: { label: "join/room" },
+  fishYacht: { label: "요트에서 내림", fish: "자리 떠남 · 요트에서 내림" },
+  yachtE: { label: "부잔교 E" },
+  yachtAccept: { label: "초대 알림 [타기]" },
+  yachtChip: { label: "요트 칩 [내리기]" },
+  yachtKick: { label: "선장이 [내려 주기]" },
+  yachtInvite: { label: "요트 칩 [초대]" },
+  yachtOwner: { label: "선장이 내리거나 나감" },
+  yachtRejoin: { label: "다시 접속 (부잔교에서 시작)" },
+  yachtGone: { label: "배가 칸을 떠남" },
+  yachtIdle: { label: "선장 5분 비움 — 선착장 귀환" },
+  yachtCaptain: { label: "선장 끊김 — 배 귀항" },
+  yachtHomeOff: { label: "[귀항] 정박 — 부잔교로 내림" },
+  yachtDockBerth: { label: "칸 자리에 멈춤 — 정박" },
+  yachtDepartCoast: { label: "요트 칩 [출항] → [연안 항해]" },
+  yachtDepartOpen: { label: "요트 칩 [출항] → [먼바다로]" },
+  yachtSailStop: { label: "요트 칩 [출항 그만두기]" },
+  yachtReturnBtn: { label: "요트 칩 [귀항]" },
+  yachtReturnStop: { label: "요트 [귀항 그만두기] (직접 운전)" },
+  yachtAnchorDown: { label: "요트 칩 [닻 내리기]" },
+  yachtAnchorUp: { label: "요트 칩 [닻 올리기]" },
+  yachtAnchorKey: { label: "키 잡고 Space (닻)" },
+  yachtKickBtn: { label: "요트 칩 [내려 주기]" },
+  yachtAskOff: { label: "요트 칩 [내려 달라고 하기]" },
+  yachtGuard: { label: "탄 배가 아닌 칸으로 들어가려 함" },
+  yachtOpenSea: { label: "요트 칩 [먼바다로]", map: "요트 출항 — {to}로 나감" },
+  yachtHome: { label: "요트 귀항", map: "요트 귀항 — {to}로 돌아옴" },
+  // 12/10 4시간 귀항 (실시간 서버 "r" 줄 — 서버가 적는다)
+  yachtStay: { label: "요트 칩 [좀 더 머물기] (+4시간)" },
+  yachtAutoBack: { label: "4시간이 지나 자동 귀항" },
 };
 export const UNKNOWN_VIA = "옛 화면이라 버튼 모름";
 
@@ -119,7 +152,7 @@ const paren = (parts: (string | false | null | undefined)[]) => {
   return p.length ? ` (${p.join(" · ")})` : "";
 };
 /** 맵 id·채널 번호 문자열 → 말 */
-const spotText = (s: string | undefined): string => (s === undefined ? "?" : isMapId(s) ? MAP_NAME[s] : /^\d+$/.test(s) ? `${s}채널` : s);
+const spotText = (s: string | undefined): string => (s === undefined ? "?" : s === "osea" ? "먼바다" : isMapId(s) ? MAP_NAME[s] : /^\d+$/.test(s) ? `${s}채널` : s);
 const viaOf = (v: MoveVia | undefined) => (v && Object.prototype.hasOwnProperty.call(VIA_LABEL, v) ? VIA_LABEL[v] : null);
 
 /** "phone·카카오톡" → "폰 · 카카오톡" */
@@ -312,6 +345,14 @@ export function moveLine(e: MoveLogEntry): LogLine {
     case "rideOn":
     case "rideOff":
       return { ...base, text: rideText(e) };
+    case "yachtOn":
+      return { ...base, text: `요트 탐${paren([e.tgt, viaLabel ?? UNKNOWN_VIA])}` };
+    case "yachtOff":
+      return { ...base, text: `요트에서 내림 → 부잔교${paren([e.tgt, viaLabel ?? UNKNOWN_VIA])}` };
+    case "yachtInv":
+      return { ...base, text: `요트로 친구 초대${paren([e.tgt, viaLabel ?? UNKNOWN_VIA])}` };
+    case "yachtAct":
+      return { ...base, text: `요트 조작${paren([e.tgt, viaLabel ?? UNKNOWN_VIA])}` };
     case "raftOut": {
       const r = e.out && Object.prototype.hasOwnProperty.call(RAFT_OUT_LABEL, e.out) ? RAFT_OUT_LABEL[e.out] : null;
       return { ...base, tone: r?.tone ?? base.tone, text: `${r?.head ?? "좌대에서 내려옴"}${paren([`${e.ch ?? "?"}채널 ${e.n ?? "?"}번 좌대`, r?.why ?? e.out])}` };

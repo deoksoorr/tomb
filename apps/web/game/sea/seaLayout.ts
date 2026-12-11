@@ -13,6 +13,7 @@ import {
   SEA_DEEP_Y,
   SEA_FLAT_Y0,
   SEA_FURNITURE,
+  isMarinaBench,
   SEA_GULL_PERCHES,
   SEA_HEIGHT,
   SEA_HILL_H,
@@ -47,6 +48,7 @@ import {
   seaColliders,
   type Furniture,
   COOK_SPOTS,
+  SEA_GRILLS,
 } from "@tomb/protocol";
 import { SEA_BUS_BAY } from "../bus/busBays";
 import type { SeaInteractable, SeaLight } from "./seaTypes";
@@ -317,6 +319,8 @@ function nearRest(x: number, y: number, pad: number): boolean {
   if (Math.abs(x - SEA_SPOTS.hammock.x) < 30 + pad && Math.abs(y - SEA_SPOTS.hammock.y) < 14 + pad) return true;
   if (Math.abs(x - SEA_VEND.x) < 16 + pad && Math.abs(y - SEA_VEND.y) < 14 + pad) return true;
   if (Math.abs(x - SEA_SNACK_VEND.x) < 16 + pad && Math.abs(y - SEA_SNACK_VEND.y) < 14 + pad) return true;
+  // 12/10 바베큐 그릴 (그림 폭 46 · 앞에 서서 굽는 자리까지)
+  for (const g of SEA_GRILLS) if (Math.abs(x - g.x) < 24 + pad && y > g.y - 20 - pad && y < g.y + 16 + pad) return true;
   return false;
 }
 
@@ -405,7 +409,8 @@ export function seaFurnitureCollider(f: Furniture): Rect {
 export function seaFurnitureColliders(): Rect[] {
   // 11/16 선베드도 막아요 (사용자: 선베드 위를 걸어 지나가요 — 눕기로만 올라가요)
   return [
-    ...SEA_FURNITURE.filter((f) => !SEA_EDGE_SEATS.includes(f.id)).map(seaFurnitureCollider),
+    // 12/10 마리나 벤치(pR)는 마리나 막는 상자(marinaColliders)가 막아요
+    ...SEA_FURNITURE.filter((f) => !SEA_EDGE_SEATS.includes(f.id) && !isMarinaBench(f.id)).map(seaFurnitureCollider),
     ...SEA_SPOTS.parasols.map((p) => ({ x: p.x - 2, y: p.y - 3, w: 4, h: 3 })),
     ...SEA_SPOTS.loungers.map(seaLoungerCollider),
     // 11/16 r12 피크닉 탁자 상판 · 모닥불 돌 · 해먹 기둥 · 자판기

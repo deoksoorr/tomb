@@ -55,7 +55,7 @@ import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
 import ui from "../ui/ui.module.css";
 import styles from "./housing.module.css";
-import { CottageStylePicker, fmt, TierCompare, TierPicker, TitleBadge, TitleProgress } from "./parts";
+import { BuySteps, CottageStylePicker, fmt, OfficeTabs, SaleForm, SaleWarn, TierCompare, TierPicker, TitleBadge, TitleProgress } from "./parts";
 import { CAMP_SHOP_HELLO, CAMP_SHOP_TAB, campOfficeTitle, HOST, kindIntro, openChannelsLine, openSaleChannels, soldOutLine, yardChangeLine, yardHint } from "./campOfficeText";
 import { CampLotPicker } from "./CampLotPicker";
 import { CaravanDesignPicker } from "./CaravanDesignPicker";
@@ -151,30 +151,17 @@ export default function OfficeDialog({
           )}
         </div>
         {!shopTab && tab !== "move" && (
-          <div className={styles.warn} role="note">
-            <strong>
-              <span className={styles.warnTag}>주의</span>
-              {RECLAIM_DAYS}일 동안 접속하지 않으면 {sea ? "오두막도" : camp ? `${CAMP_HOME_KIND_NAME[camp]}도` : "집이"} 철거돼요
-            </strong>
-            <p>집 가격은 100% 선물함으로 돌려드리고, 가구는 그대로 저장돼요. 철거된 자리는 다른 사람이 분양받을 수 있어요.</p>
-          </div>
+          <SaleWarn title={`${RECLAIM_DAYS}일 동안 접속하지 않으면 ${sea ? "오두막도" : camp ? `${CAMP_HOME_KIND_NAME[camp]}도` : "집이"} 철거돼요`}>
+            집 가격은 100% 선물함으로 돌려드리고, 가구는 그대로 저장돼요. 철거된 자리는 다른 사람이 분양받을 수 있어요.
+          </SaleWarn>
         )}
-        <div className={styles.tabs} role="tablist" aria-label="분양 사무소">
-          {tabs.map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="tab"
-              id={`${id}-${t}`}
-              aria-selected={tab === t}
-              aria-controls={`${id}-panel`}
-              className={styles.tab}
-              onClick={() => setTab(t)}
-            >
-              {t === "mine" ? (sea ? "내 오두막" : camp ? "내 캠핑장 집" : "내 집") : t === "shop" ? CAMP_SHOP_TAB : t === "move" ? "이사하기" : "둘러보기 · 랭킹"}
-            </button>
-          ))}
-        </div>
+        <OfficeTabs
+          id={id}
+          label="분양 사무소"
+          value={tab}
+          onChange={setTab}
+          tabs={tabs.map((t) => [t, t === "mine" ? (sea ? "내 오두막" : camp ? "내 캠핑장 집" : "내 집") : t === "shop" ? CAMP_SHOP_TAB : t === "move" ? "이사하기" : "둘러보기 · 랭킹"] as const)}
+        />
         <div
           id={`${id}-panel`}
           role="tabpanel"
@@ -367,12 +354,17 @@ function MyPlot({
   }
 
   const form = (submit: string, onSubmit: () => void, withLot = false) => (
-    <form
-      className={styles.stack}
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSubmit();
-      }}
+    <SaleForm
+      onSubmit={onSubmit}
+      submit={pending ? "처리 중…" : submit}
+      disabled={pending || busy || (camp && withLot ? campLot === null || my.points < cost : !name.trim())}
+      warn={
+        withLot ? (
+          <>
+            {RECLAIM_DAYS}일 동안 접속하지 않으면 {sea ? "오두막이" : camp ? josa(CAMP_HOME_KIND_NAME[camp], "이", "가") : "집이"} 철거돼요. 집 가격은 100% 돌려드리고 가구는 그대로 저장돼요.
+          </>
+        ) : undefined
+      }
     >
       <label className={ui.field} htmlFor={`${fid}-name`}>
         <span className={cx(ui.label, !(camp && withLot) && ui.required)}>
@@ -413,15 +405,7 @@ function MyPlot({
           </select>
         </label>
       )}
-      {withLot && (
-        <p className={styles.warnLine}>
-          {RECLAIM_DAYS}일 동안 접속하지 않으면 {sea ? "오두막이" : camp ? josa(CAMP_HOME_KIND_NAME[camp], "이", "가") : "집이"} 철거돼요. 집 가격은 100% 돌려드리고 가구는 그대로 저장돼요.
-        </p>
-      )}
-      <button type="submit" className={cx(ui.button, ui.primary)} disabled={pending || busy || (camp && withLot ? campLot === null || my.points < cost : !name.trim())}>
-        {pending ? "처리 중…" : submit}
-      </button>
-    </form>
+    </SaleForm>
   );
 
   const h = my.house;
@@ -459,7 +443,7 @@ function MyPlot({
           {/* 11/26 캠핑장은 터 크기 대신 터를 고른다 (같은 그림 카드 — 빈 터는 값, 분양된 터는 주인) */}
           {camp === "caravan" && free !== null && free.length > 0 && (
             <div ref={stepsRef}>
-              <CaravanSteps step={cvStep} />
+              <BuySteps steps={CARAVAN_STEPS} step={cvStep} />
             </div>
           )}
           {camp ? (
@@ -928,15 +912,4 @@ function seaHint(i: number, villa: boolean): string {
 }
 
 /** 11/27 카라반 분양 순서 표시 (1 자리 고르기 · 2 모델·색 고르기) */
-function CaravanSteps({ step }: { step: 1 | 2 }) {
-  return (
-    <ol className={styles.buySteps} aria-label="분양 순서">
-      {(["자리 고르기", "모델·색 고르기"] as const).map((t, i) => (
-        <li key={t} aria-current={step === i + 1 ? "step" : undefined}>
-          <span>{i + 1}</span>
-          {t}
-        </li>
-      ))}
-    </ol>
-  );
-}
+const CARAVAN_STEPS = ["자리 고르기", "모델·색 고르기"] as const;

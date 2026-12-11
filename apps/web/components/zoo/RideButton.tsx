@@ -26,7 +26,9 @@ export default function RideButton({ variant, className }: { variant: "desktop" 
       className={cx(variant === "desktop" ? s.rideDesk : s.rideTouch, className)}
       data-slot={variant === "touch" ? "ride" : undefined}
       aria-pressed={ride.riding}
-      disabled={!ride.riding && !ride.can}
+      // 12/10 요트 위처럼 까닭이 있으면 흐리게만 두고 누르면 안내 (게임이 토스트로 「요트 위에서는 탈 수 없어요.」)
+      disabled={!ride.riding && !ride.can && !ride.why}
+      data-blocked={!ride.riding && ride.why ? "" : undefined}
       // 터치: 조이스틱을 잡은 채로도 눌리게 누르는 순간 반응 (overlay/pressProps — 멀티터치)
       {...(variant === "touch"
         ? pressProps(() => bridge.emit("input:ride"))
@@ -37,7 +39,7 @@ export default function RideButton({ variant, className }: { variant: "desktop" 
             },
           })}
       aria-label={ride.riding ? `${name}에서 내리기` : `${name}에 올라타기`}
-      title={ride.riding ? "내리기 (R)" : ride.can ? "올라타기 (R)" : "지금은 탈 수 없어요. 물이나 자리, 놀이기구에서 먼저 나와 주세요"}
+      title={ride.riding ? "내리기 (R)" : ride.why ? ride.why : ride.can ? "올라타기 (R)" : "지금은 탈 수 없어요. 물이나 자리, 놀이기구에서 먼저 나와 주세요"}
     >
       {variant === "desktop" && <PixelIcon name="paw" />}
       {ride.riding ? "내리기" : "타기"}

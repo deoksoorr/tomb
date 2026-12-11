@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
 import { DIR, dyeOfTarget, isCharDyePart, itemById, type DirId, type DyePart, type DyeSpecial, type DyeTarget } from "@tomb/protocol";
 import { avatarColors, specDye, withDyePart } from "@/game/sprites/avatar";
 import { ApiRequestError, errorMessage } from "@/lib/api";
@@ -28,6 +28,14 @@ import { colorText, SlotPicker, TargetPicker } from "./DyeTargetPicker";
 import ZoomStage from "./ZoomStage";
 import styles from "./DyeDialog.module.css";
 import { OddsLink } from "../odds/OddsLayer";
+import { isYachtDyeTarget, yachtDyePartOf, yachtFurnDyeU } from "@/lib/yacht/catalog";
+
+/**
+ * 12/9 캐릭터가 아닌 대상(요트 선체·포인트 띠 — 염색권 같은 길)의 미리보기: 캐릭터 그림 대신 render(색)을 그린다.
+ * now = 지금 그 대상 색 (null = 기본색). 이 대상은 캐릭터 색 표기(spec)에 넣지 않는다
+ */
+export type DyeStage = { render: (color: string | null) => ReactNode; now: string | null };
+const DyeStageContext = createContext<DyeStage | null>(null);
 
 // 46번 염색 창 (11/22 염색권 네 가지가 한 창: 무작위 · 고정 색 · 색 확정 · 특수색 확정).
 // 새 고르기 화면 = ① 어디에 칠할까요(캐릭터 · 입은 꾸미기) ② 어느 칸에(아이템 색 보관함 칸) → [다음] (염색권 탭·상점에서 열 때).
@@ -68,6 +76,8 @@ type Props = {
   lockTarget?: boolean;
   /** 11/22 열자마자 시작 (아이템 페이지에서 무작위 염색권 [판 시작]) — 칠한 칸이면 먼저 묻는다 */
   autoStart?: boolean;
+  /** 12/9 요트처럼 캐릭터가 아닌 대상의 미리보기 (initialTarget·lockTarget과 같이) */
+  stage?: DyeStage;
 };
 
 type Phase = "part" | "play" | "choose" | "sending" | "done";
@@ -90,14 +100,16 @@ function partColor(spec: string, part: DyeTarget): string | null {
   return hexOf(part === "head" ? c.head : c.body);
 }
 
-export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onClose, onDone, itemDyes, initialTarget, initialSlot, lockTarget = false, autoStart = false }: Props) {
+export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onClose, onDone, itemDyes, initialTarget, initialSlot, lockTarget = false, autoStart = false, stage }: Props) {
   const { me } = useMe();
   const [phase, setPhase] = useState<Phase>(resume?.candidate ? "choose" : resume ? "play" : "part");
   const [part, setPart] = useState<DyeTarget>(resume?.part ?? initialTarget ?? (ticket?.mode === "fixed" && ticket.parts?.length ? ticket.parts[0] : "body"));
   /** 11/22 아이템의 칠할 색 칸 (대상이 바뀌면 그 아이템의 기본 칸) */
   const [slotPick, setSlotPick] = useState<{ t: DyeTarget; k: number } | null>(initialTarget && initialSlot !== undefined ? { t: initialTarget, k: initialSlot } : null);
   const slot = slotPick?.t === part ? slotPick.k : defaultDyeSlot(itemDyes, part);
-  const itemTarget = !isCharDyePart(part);
+  /** 12/9 요트 선체·띠 (색 칸 하나 — 아이템 색 보관함·덮어쓰기 확인이 없다) */
+  const yachtTarget = isYachtDyeTarget(part);
+  const itemTarget = !isCharDyePart(part) && !yachtTarget;
   const slotColors = itemTarget ? openColors(itemDyes, part) : [];
   /**
    * 11/22 시작 단계 화면: where = 새 고르기 화면(① 칠할 곳 ② 칸, 염색권 탭·상점에서 열 때),
@@ -111,7 +123,7 @@ export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onCl
   const [session, setSession] = useState<DyeSessionView | null>(resume ?? null);
   const [error, setError] = useState<string | null>(null);
   /** 끝난 결과 (before = 염색 전 내 색 표기 — 결과 창에서 전·후를 나란히 보여 준다) */
-  const [result, setResult] = useState<{ part: DyeTarget; late: boolean; kept: boolean; before: string } | null>(null);
+  const [result, setResult] = useState<{ part: DyeTarget; late: boolean; kept: boolean; before: string; after?: string | null } | null>(null);
   /** 시간이 끝나 고르는 중인 후보 색 (decideBy = 내 시계 기준 마감) */
   const [candidate, setCandidate] = useState<DyeCandidate | null>(() =>
     resume?.candidate ? { color: resume.candidate.color, decideBy: Date.now() + (resume.candidate.decideBy - resume.serverNow) } : null,
@@ -128,7 +140,7 @@ export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onCl
   const [confirmQuit, setConfirmQuit] = useState(false);
   // 색 확정: 처음 색은 칠할 칸·부위의 지금 색 (없으면 하늘색)
   const [hsv, setHsv] = useState<Hsv>(() => {
-    const now = itemTarget ? openColors(itemDyes, part)[slot] : partColor(avatar.color, part);
+    const now = stage && yachtTarget ? stage.now : itemTarget ? openColors(itemDyes, part)[slot] : partColor(avatar.color, part);
     return hexHsv(now ? now.slice(0, 7) : "#4aa8f0");
   });
   const [kind, setKind] = useState<DyeSpecial>("s");
@@ -144,7 +156,7 @@ export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onCl
   const mode = ticket?.mode ?? "random";
   const allowed = (p: DyeTarget) => ticket?.mode !== "fixed" || fixedAllows(ticket.parts, p);
   // 11/22 색을 바꿀 수 없는 꾸미기면 시작하지 않는다 (서버도 같은 규칙으로 거절 — 염색권은 그대로)
-  const blocked = phase === "part" || phase === "sending" ? dyeTargetBlock(part, () => true) : null;
+  const blocked = (phase === "part" || phase === "sending") && !yachtTarget ? dyeTargetBlock(part, () => true) : null;
   /** 칠할 색 (무작위는 판에서 고르니 아직 없다). 특수색 바탕은 서버와 같은 규칙: 아이템은 칠할 칸의 색, 캐릭터는 지금 색 */
   const newColor =
     ticket?.mode === "fixed"
@@ -152,7 +164,7 @@ export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onCl
       : ticket?.mode === "pick"
         ? hsvHex(hsv)
         : ticket?.mode === "special"
-          ? specialDyeColor(kind, itemTarget ? slotColors[slot] : dyeOfTarget(specDye(spec), part))
+          ? specialDyeColor(kind, yachtTarget ? (stage?.now ?? null) : itemTarget ? slotColors[slot] : dyeOfTarget(specDye(spec), part))
           : null;
   // 끄는 동안은 120ms마다 한 번만 미리보기에 입힌다
   const [preview, setPreview] = useState(newColor);
@@ -168,10 +180,11 @@ export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onCl
     const p = res.part ?? part;
     const kept = !!res.kept || !res.color;
     const color = kept ? "" : (res.color ?? "");
-    if (!kept) setSpec(withDyePart(spec, p, color));
+    // 12/9 요트 대상은 캐릭터 색 표기에 넣지 않는다 (결과 칸은 after 색으로)
+    if (!kept && !isYachtDyeTarget(p)) setSpec(withDyePart(spec, p, color));
     if (res.me.body) setBody(res.me.body);
     setCandidate(null);
-    setResult({ part: p, late: late || !!res.late, kept, before: spec });
+    setResult({ part: p, late: late || !!res.late, kept, before: spec, after: kept ? (stage?.now ?? null) : color });
     setPhase("done");
     onDone?.(kept ? `${dyeTargetName(p)} 색은 그대로 두었어요.` : `${dyeTargetName(p)}을(를) ${colorLabel(color)}(으)로 염색했어요.`);
   }
@@ -265,9 +278,10 @@ export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onCl
     if (overwriteDismissCloses({ autoStart, lockTarget, phase })) onClose();
   }
 
+  // 시작 화면·판은 표준 창, 시간 끝 고르기·결과는 내용 크기에 맞는 작은 창
+  // 판·고르기·결과 단계는 배경 클릭으로 닫히지 않는다. 판·고르기는 Esc가 그만두기 확인을 거친다 (× 만 바로 닫는다)
   return (
-    // 시작 화면·판은 표준 창, 시간 끝 고르기·결과는 내용 크기에 맞는 작은 창
-    // 판·고르기·결과 단계는 배경 클릭으로 닫히지 않는다. 판·고르기는 Esc가 그만두기 확인을 거친다 (× 만 바로 닫는다)
+    <DyeStageContext.Provider value={stage && yachtTarget ? stage : null}>
     <Dialog
       title={title}
       onClose={close}
@@ -318,12 +332,13 @@ export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onCl
               after={spec}
               body={body}
               look={look}
+              {...(isYachtDyeTarget(result.part) ? { colors: [stage?.now ?? null, result.after ?? null] as const } : {})}
               beforeTitle="이전"
               afterTitle={result.kept ? "그대로" : "바꾼 뒤"}
             />
             {!result.kept && (
               <p className={styles.note}>
-                {isCharDyePart(result.part) ? "원래 색으로 되돌리기는 상점의 염색·외형에서 할 수 있어요." : "가방 [꾸미기]의 색 보관함에서 언제든 다른 칸 색으로 바꿔 입어요."}
+                {yachtFurnDyeU(result.part) ? "갑판 꾸미기에서 가구를 고르면 기본색으로 되돌릴 수 있어요." : yachtDyePartOf(result.part) ? "마리나 사무소 [내 요트]에서 기본색으로 되돌릴 수 있어요." : isCharDyePart(result.part) ? "원래 색으로 되돌리기는 상점의 염색·외형에서 할 수 있어요." : "가방 [꾸미기]의 색 보관함에서 언제든 다른 칸 색으로 바꿔 입어요."}
               </p>
             )}
             <div className={styles.actions}>
@@ -392,6 +407,9 @@ export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onCl
             <div className={cx(styles.row, styles.start)}>
               {/* 11/22 미리보기는 낮게, 캐릭터는 크게 (빈 땅을 줄여 창이 화면 안에 들어오게) */}
               <div className={styles.colorFig}>
+{stage && yachtTarget ? (
+                  <div className={styles.colorStage}>{stage.render(preview ?? stage.now)}</div>
+                ) : (
                 <ZoomStage
                   className={styles.colorStage}
                   color={preview ? withDyePart(spec, part, preview) : spec}
@@ -400,6 +418,7 @@ export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onCl
                   label={preview ? "염색해 본 내 모습" : "지금 내 모습"}
                   dir={TURN[dirIdx]}
                 />
+                )}
                 <button type="button" className={cx(ui.button, styles.turn)} onClick={() => setDirIdx((i) => (i + 1) % TURN.length)}>
                   돌려 보기
                 </button>
@@ -506,6 +525,7 @@ export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onCl
         </Dialog>
       )}
     </Dialog>
+    </DyeStageContext.Provider>
   );
 }
 
@@ -883,7 +903,8 @@ function DyeBoard({
   }
 
   const preview = live ? withDyePart(spec, session.part, live.color) : spec;
-  const now = partColor(spec, session.part);
+  const stage = useContext(DyeStageContext);
+  const now = stage ? stage.now : partColor(spec, session.part);
 
   // 판은 남는 자리를 모두 쓰고(데스크톱은 왼쪽, 폰은 위), 옆(아래) 칸에 남은 시간 · 지금 색 vs 새 색 · 확정 버튼
   return (
@@ -997,11 +1018,10 @@ const LookCard = memo(function LookCard({
   hexTestId?: string;
 }) {
   const live = !!swatchRef;
+  const stage = useContext(DyeStageContext);
   return (
     <figure className={styles.look}>
-      <div className={styles.stageBox}>
-        <OutfitCanvas color={spec} body={body} look={look} label={label} dir={dir} walking={false} />
-      </div>
+      <div className={styles.stageBox}>{stage ? stage.render(color) : <OutfitCanvas color={spec} body={body} look={look} label={label} dir={dir} walking={false} />}</div>
       <figcaption className={styles.caption}>
         <span className={styles.capTitle}>{title}</span>
         <span
@@ -1027,7 +1047,10 @@ function DyeVersus({
   look,
   beforeTitle = "지금",
   afterTitle = "바꾼 뒤",
+  colors,
 }: {
+  /** 12/9 요트처럼 색 표기에 없는 대상: 전·후 색을 바로 */
+  colors?: readonly [string | null, string | null];
   part: DyeTarget;
   /** 바꾸기 전 / 바꾼 뒤 색 표기 (spec) */
   before: string;
@@ -1040,11 +1063,11 @@ function DyeVersus({
   const name = dyeTargetName(part);
   return (
     <div className={styles.versus}>
-      <LookCard spec={before} body={body} look={look} label={`${beforeTitle} 내 모습`} title={`${beforeTitle} · ${name}`} color={partColor(before, part)} dir={facingOf(part)} />
+      <LookCard spec={before} body={body} look={look} label={`${beforeTitle} 내 모습`} title={`${beforeTitle} · ${name}`} color={colors ? colors[0] : partColor(before, part)} dir={facingOf(part)} />
       <span className={styles.arrow} aria-hidden="true">
         →
       </span>
-      <LookCard spec={after} body={body} look={look} label={`${afterTitle} 내 모습`} title={`${afterTitle} · ${name}`} color={partColor(after, part)} dir={facingOf(part)} />
+      <LookCard spec={after} body={body} look={look} label={`${afterTitle} 내 모습`} title={`${afterTitle} · ${name}`} color={colors ? colors[1] : partColor(after, part)} dir={facingOf(part)} />
     </div>
   );
 }
@@ -1068,6 +1091,7 @@ function DyeChoice({
   onDone: (res: StyleChangeResponse) => void;
   onError: (m: string) => void;
 }) {
+  const stage = useContext(DyeStageContext);
   const [left, setLeft] = useState(() => Math.max(0, candidate.decideBy - Date.now()));
   const [sending, setSending] = useState(false);
   const sentRef = useRef(false);
@@ -1109,7 +1133,14 @@ function DyeChoice({
       <p className={styles.note} role="status">
         시간이 끝났어요. {name}을(를) 이 색으로 바꿀까요? {Math.ceil(left / 1000)}초 안에 고르지 않으면 지금 색 그대로예요.
       </p>
-      <DyeVersus part={session.part} before={spec} after={withDyePart(spec, session.part, candidate.color)} body={body} look={look} />
+      <DyeVersus
+        part={session.part}
+        before={spec}
+        after={stage ? spec : withDyePart(spec, session.part, candidate.color)}
+        body={body}
+        look={look}
+        {...(stage ? { colors: [stage.now, candidate.color] as const } : {})}
+      />
       <TimeLeft label="고르는 시간" left={left} total={DYE_DECIDE_MS} />
       <div className={styles.actions}>
         <button type="button" className={cx(ui.button, ui.primary)} disabled={sending} onClick={() => void choose(true)}>

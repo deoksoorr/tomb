@@ -2,6 +2,7 @@ import * as Phaser from "phaser";
 import { addCanvasTexture, fxTexLedger } from "../assets/manifest";
 import { DEPTH } from "../config";
 import { CosmeticFxSim, FX_ART, fxArtGrid, type FxArtId, type FxCmd, type FxInput } from "../sprites/cosmeticFx";
+import { PET_SOLID_KEY, type PetSolid } from "../sprites/petFollow";
 import { markCharTint } from "../world/charTint";
 
 // F8 꾸미기 연출(우산·풍선·날개·발자국·오라·펫)을 Phaser 이미지로 그린다. 움직임은 CosmeticFxSim(상점 미리보기와 같은 계산)이 정하고
@@ -73,6 +74,9 @@ export class CosmeticFxView {
       input.offscreen = input.x < view.x - m || input.x > view.right + m || by < view.y - m || by > view.bottom + m + 40;
     }
     if (this.depthCfg?.staffSoft !== undefined) input.staffSoft = this.depthCfg.staffSoft;
+    // 12/11 장면이 건넨 충돌 상자 (마을·바닷가·캠핑장·집 안 …): 펫도 벽·건물·가구를 못 지나간다 (내 펫·남의 펫 같은 규칙)
+    const solid = this.scene.data?.get(PET_SOLID_KEY) as PetSolid | undefined;
+    if (solid) input.solid = solid;
     this.sim.step(input, this.cmds);
     let i = 0;
     for (; i < this.cmds.length; i++) {

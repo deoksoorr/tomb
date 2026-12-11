@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { itemById, PERMANENT_UNTIL, STAFF_ITEM_IDS } from "@tomb/protocol";
+import { itemById, PERMANENT_UNTIL, STAFF_ITEM_IDS, ZOO_PETS } from "@tomb/protocol";
 import { WALLET_MAX } from "./economy";
 import { env } from "./env";
 import { clientIp, HttpError } from "./http";
@@ -76,12 +76,25 @@ export const STAFF_GRANTS: readonly StaffGrantItem[] = STAFF_ITEM_IDS.flatMap((i
   return slot ? [{ itemId: id, slot }] : [];
 });
 
+/** 12/10 운영자 「로컬 운영자 계정에는 탈것 무조건 하나」: 타는 펫 중 가장 싼 것 (지금은 듬직한 큰 개 pet_hound) */
+export const DEV_STAFF_RIDE_PET: string = [...ZOO_PETS].filter((p) => p.ride).sort((a, b) => a.price - b.price)[0].id;
+
+/**
+ * 운영자 계정에 채워 둘 것: 운영자 전용 꾸미기 + 12/10 로컬(개발)에서만 타는 펫 하나 (요트·탈것 시험용).
+ * 실서버(NODE_ENV=production)에서는 절대 넣지 않는다 — 운영자도 펫은 사서 쓴다
+ */
+export function staffGrants(prod = env.isProd()): readonly StaffGrantItem[] {
+  if (prod) return STAFF_GRANTS;
+  const slot = itemById(DEV_STAFF_RIDE_PET)?.slot;
+  return slot ? [...STAFF_GRANTS, { itemId: DEV_STAFF_RIDE_PET, slot }] : STAFF_GRANTS;
+}
+
 /**
  * 운영자 전용 꾸미기 중 빠진 것을 영구로 채운다 (서버에서 한 번에 — Redis는 Lua 한 번). 새로 채운 수, 없는 계정이면 -1.
  * 운영자인지는 부르는 쪽이 확인한다 (topUpIfStaff·관리자 지정)
  */
 export async function grantStaffItems(accounts: AccountStore, accountId: string): Promise<number> {
-  return getStaffStore().grant(accounts, accountId, STAFF_GRANTS, PERMANENT_UNTIL);
+  return getStaffStore().grant(accounts, accountId, staffGrants(), PERMANENT_UNTIL);
 }
 
 /**

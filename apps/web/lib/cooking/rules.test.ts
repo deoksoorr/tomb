@@ -47,18 +47,24 @@ const seq = (...xs: number[]) => {
 };
 
 const P1 = RECIPES.slice(0, PHASE1_RECIPES);
-const P2 = RECIPES.slice(PHASE1_RECIPES);
+const P2 = RECIPES.slice(PHASE1_RECIPES, 100);
+/** 12/9 달물결 양식장 요리 8개 (뒤에 이어 붙였다) */
+const FARM = RECIPES.slice(100, 108);
+/** 12/10 먼바다 요리 20개 (그 뒤에 이어 붙였다 — lib/cooking/openSeaCook.test) */
+const OPEN = RECIPES.slice(108);
 
-describe("요리 카탈로그 (1차 55개 + 12/3 2차 45개)", () => {
+describe("요리 카탈로그 (1차 55개 + 12/3 2차 45개 + 12/9 양식장 8개)", () => {
   it("1차: 기본 40 · 고급 10 · 희귀 5, 2차: 고급 20 · 희귀 15 · 전설 6 · 비밀 4 — id·이름이 겹치지 않고 처음 공개는 기본 40개 전부", () => {
-    expect(RECIPES).toHaveLength(100);
+    expect(RECIPES).toHaveLength(128);
     const by = (list: readonly (typeof RECIPES)[number][], g: string) => list.filter((r) => r.grade === g && !r.secret).length;
     expect([by(P1, "basic"), by(P1, "adv"), by(P1, "rare"), by(P1, "legend")]).toEqual([40, 10, 5, 0]);
     expect([by(P2, "basic"), by(P2, "adv"), by(P2, "rare"), by(P2, "legend"), P2.filter((r) => r.secret).length]).toEqual([0, 20, 15, 6, 4]);
-    expect(new Set(RECIPES.map((r) => r.id)).size).toBe(100);
-    expect(new Set(RECIPES.map((r) => r.name)).size).toBe(100);
+    expect([by(FARM, "basic"), by(FARM, "adv"), by(FARM, "rare"), by(FARM, "legend"), FARM.filter((r) => r.secret).length]).toEqual([2, 2, 3, 1, 0]);
+    expect([by(OPEN, "basic"), by(OPEN, "adv"), by(OPEN, "rare"), by(OPEN, "legend"), OPEN.filter((r) => r.secret).length]).toEqual([5, 7, 5, 3, 0]);
+    expect(new Set(RECIPES.map((r) => r.id)).size).toBe(128);
+    expect(new Set(RECIPES.map((r) => r.name)).size).toBe(128);
     expect(RECIPES.filter((r) => r.open).every((r) => r.grade === "basic")).toBe(true);
-    expect(RECIPES.filter((r) => r.open)).toHaveLength(40);
+    expect(RECIPES.filter((r) => r.open)).toHaveLength(47);
     expect(RECIPES.filter((r) => r.grade !== "basic").some((r) => r.open)).toBe(false);
   });
 
@@ -131,7 +137,7 @@ describe("요리 카탈로그 (1차 55개 + 12/3 2차 45개)", () => {
     expect(recipeOfFood("x_chubfry")?.id).toBe("r_chubfry");
     expect(foodName("x_chubfry")).toBe("탄 피라미 튀김");
     // 레시피마다 요리·탄 요리 + 정체불명 죽
-    expect(FOOD_IDS.filter((id) => !id.startsWith("c_") && id !== "x_course")).toHaveLength(201);
+    expect(FOOD_IDS.filter((id) => !id.startsWith("c_") && id !== "x_course")).toHaveLength(257);
     expect(foodName(MYSTERY_FOOD)).toBe("정체불명 죽");
     expect(foodBasePrice(MYSTERY_FOOD)).toBe(20);
     expect(buffsOfFood(MYSTERY_FOOD)).toEqual(["color.sick"]);

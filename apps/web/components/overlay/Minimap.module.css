@@ -135,6 +135,12 @@
   font-size: 11px;
   line-height: 15px;
   white-space: nowrap;
+  transition: opacity 0.2s;
+}
+
+/* 12/10 QA: 큰 지도·작은 지도에서 내 점을 덮은 이름표는 흐리게 (Minimap MapLabels) */
+.label[data-under-me] {
+  opacity: 0.25;
 }
 
 .label[data-group="shop"] {
@@ -513,4 +519,72 @@
   :root:has([data-slot="snow"] ~ [data-slot="ride"]) .mapBox {
     margin-right: 62px;
   }
+}
+
+/* ── 12/10 먼바다 큰 지도 (components/yacht/OpenSeaBig) ── 캔버스 + 이름표가 테두리 칸을 꽉 채운다 */
+.seaBig {
+  position: absolute;
+  inset: 0;
+}
+
+/* 큰 땅 이름 (북녘 갈매기 벼랑 등): 풀빛 바탕 */
+.label[data-group="land"] {
+  background: rgba(30, 44, 26, 0.82);
+  color: #e6f2cf;
+}
+
+/* 다른 배 이름: 배 점과 같은 산호색 글자 */
+.label[data-group="ship"] {
+  color: #ffb59c;
+}
+
+/* 먼바다 범례: 내 배 흰 화살 · 다른 배 산호색 · 어군 금빛 · 큰 어군 크게 + 밝은 테 */
+.legendBoat {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-left: 11px solid #ffffff;
+  filter: drop-shadow(0 0 1px #14223a) drop-shadow(0 0 1px #14223a);
+}
+
+.legendShip {
+  display: inline-block;
+  width: 12px;
+  height: 7px;
+  margin-left: 6px;
+  border: 2px solid #14223a;
+  background: #ff8a65;
+}
+
+.legendSchool,
+.legendBigSchool {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 6px;
+  border: 2px solid rgba(20, 30, 40, 0.6);
+  border-radius: 50%;
+  background: #ffd66e;
+}
+
+.legendBigSchool {
+  width: 12px;
+  height: 12px;
+  border-color: rgba(255, 236, 150, 0.9);
+  background: #ffc83a;
+}
+
+/* 12/10 폰 먼바다 큰 지도: 가운데 카드면 아래 가운데 요트 조작 줄([귀항]·[연안으로]·[키 놓기] + 안내 — SeaViewHud, 화면 아래에서 약 330px까지)과 겹친다
+   → 위쪽 두 줄(메뉴 줄 · 요트 칩 줄 — 칩이 판보다 위에 떠 있다) 아래에 붙이고, 지도 높이를 조작 줄 위까지로 (폭은 그 높이 × 지도 비율, 넓으면 97%) */
+.panel[data-coarse][data-sea] {
+  top: calc(var(--safe-top) + var(--top-h) + var(--top-gap) + 48px);
+  transform: translateX(-50%);
+  width: min(97%, max(220px, calc((100dvh / var(--uz) - var(--safe-top) - var(--top-h) - var(--top-gap) - 48px - 336px - 74px) * var(--map-aspect))));
+}
+
+/* 폰 먼바다 큰 지도는 펼친 작은 지도(이름 딱지·[크게]) 위에 놓여서, 머리줄 뒤로 비치지 않게 거의 불투명 */
+.panel[data-coarse][data-sea] {
+  background: rgba(24, 22, 19, 0.97);
 }

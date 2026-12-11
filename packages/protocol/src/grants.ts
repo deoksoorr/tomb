@@ -8,6 +8,8 @@ import { isRaftNum, RAFT_RENEW_WINDOW_MS, RAFT_TICKET_MS } from "./raft";
 import { COOK_FX_MAX_MS, sanitizeCookFx, type CookFx } from "./cookFx";
 import { COOK_FOOD_ID_RE, COOK_SHARE_ID_RE, COOK_SHARE_MS, cookSpotById } from "./cookShare";
 import { NAME_MAX } from "./names";
+import { MARINA_BERTH_COUNT } from "./seaMarina";
+import { isYachtDeckDesign, isYachtDeckTier, YACHT_ID_RE, YACHT_SHIP_NAME_MAX, type YachtDeckDesign, type YachtDeckTier } from "./yachtDeck";
 
 // Vercel(포인트·가방의 원천)이 서명하고 실시간 서버가 검증하는 짧은 증서. 비밀키는 JOIN_SECRET.
 //  - look: 지금 착용 중인 꾸미기. 실시간 서버는 검증 후 채널에 브로드캐스트한다.
@@ -44,7 +46,12 @@ export type Grant =
    * 12/4 모닥불 나눠먹기 (cookShare.ts): visitorId = 나눈 사람, id = 나눔 id, spot = 모닥불 요리 자리 id, food = 먹은 요리, name = 나눈 사람 이름,
    * ch = 나눈 채널, until = 나눔이 끝나는 시각 (epoch ms). 실시간 서버는 보낸 사람이 그 모닥불 옆인지 보고 둘레 사람에게만 알린다
    */
-  | { kind: "share"; visitorId: string; id: string; spot: string; food: string; name: string; ch: number; until: number; nonce: string; exp: number };
+  | { kind: "share"; visitorId: string; id: string; spot: string; food: string; name: string; ch: number; until: number; nonce: string; exp: number }
+  /**
+   * 12/9 요트 주인 타기 (yachtDeck.ts): visitorId = 주인, id = 요트 id, ch·b = 정박 채널·칸, tier·d = 단계·디자인 (갑판 자리표), nm = 배 이름 (이름표와 같은 말).
+   * 실시간 서버는 그 채널이고 주인이 칸 앞에 있을 때만 갑판에 올린다. 같은 증서를 다시 보내도 같은 배에 다시 오를 뿐이라 nonce는 없다
+   */
+  | { kind: "yacht"; visitorId: string; id: string; ch: number; b: number; tier: YachtDeckTier; d: YachtDeckDesign; nm: string; exp: number };
 
 export const GRANT_TTL_SEC = 60;
 /** 증서 최대 길이. 확성기 증서는 닉네임·문장(한글 60자)을 품어 다른 증서보다 길다 */
@@ -145,6 +152,25 @@ export async function verifyGrant(
     return { kind: "bbq", visitorId: g.visitorId, item: g.item, until: g.until, nonce: g.nonce, exp: g.exp };
   }
   if (g.kind === "raft") return raftGrantOf(g, nowSec);
+  if (
+    g.kind === "yacht" &&
+    typeof g.id === "string" &&
+    YACHT_ID_RE.test(g.id) &&
+    typeof g.ch === "number" &&
+    Number.isInteger(g.ch) &&
+    g.ch >= 1 &&
+    g.ch <= 100 &&
+    typeof g.b === "number" &&
+    Number.isInteger(g.b) &&
+    g.b >= 1 &&
+    g.b <= MARINA_BERTH_COUNT &&
+    isYachtDeckTier(g.tier) &&
+    isYachtDeckDesign(g.d) &&
+    typeof g.nm === "string" &&
+    [...g.nm].length >= 1 &&
+    [...g.nm].length <= YACHT_SHIP_NAME_MAX
+  )
+    return { kind: "yacht", visitorId: g.visitorId, id: g.id, ch: g.ch, b: g.b, tier: g.tier, d: g.d, nm: g.nm, exp: g.exp };
   if (g.kind === "farm") {
     const r = raftGrantOf(g, nowSec);
     return r && r.kind === "raft" && r.nonce ? { ...r, kind: "farm", nonce: r.nonce } : null;

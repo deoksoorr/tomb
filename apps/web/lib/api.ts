@@ -44,6 +44,7 @@ import type {
   UseItemResponse,
   VersionResponse,
 } from "./types";
+import type { BagShopBuyResponse, BagShopStatus } from "./forage/bagShop";
 import type { ReportReason } from "./reports";
 import type { PlayEndResponse, PlayKind, PlayStartResponse } from "./retainPlay";
 import { netQuiet, reportClientError } from "./hooks/errorReporting";
@@ -182,6 +183,9 @@ export const api = {
   /** 칭호 알림 기록 (알림 창을 띄운 것·가방에서 본 것) */
   titleMarks: (marks: { announced?: string[]; seen?: string[] }) => request<{ ok: true }>("/api/me/titles/marks", jsonInit("POST", marks)),
   buy: (itemId: string) => request<BuyResponse>("/api/shop/buy", jsonInit("POST", { itemId })),
+  /** 12/10 상점 가방 확장: 지금 단계 / 다음 단계 사기 (level = 지금 단계) */
+  bagShop: () => request<BagShopStatus>("/api/shop/bag", { cache: "no-store" }),
+  buyBag: (level: number) => request<BagShopBuyResponse>("/api/shop/bag", jsonInit("POST", { level })),
   /** 아이템 사용 (이름이 use로 시작하면 훅으로 오해받으므로 spend) */
   spendItem: (itemId: string, graveId?: string) =>
     request<UseItemResponse>("/api/shop/use", jsonInit("POST", graveId ? { itemId, graveId } : { itemId })),

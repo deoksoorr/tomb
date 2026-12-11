@@ -1,14 +1,16 @@
 import * as Phaser from "phaser";
-import { DIR, SEA_HEIGHT, SEA_KAYAK_DOCK, SEA_KAYAKS, SEA_WIDTH, seaKayakDismount, seaKayakSeatById, seaKayakWater, seaWet, tideLineY, type DirId, type Sid } from "@tomb/protocol";
+import { DIR, SEA_HEIGHT, SEA_KAYAK_DOCK, SEA_KAYAKS, SEA_WIDTH, onSeaFarmDeck, seaFarmRideBlocked, seaFarmRideExit, seaKayakDismount, seaKayakSeatById, seaKayakWater, seaWet, tideLineY, type DirId, type Sid } from "@tomb/protocol";
+import { FARM_NO_RIDE } from "@/lib/ridePolicy";
 import { BIG_RIDE_TOAST, myBig } from "../camp/foodState";
 import type { RemoteAvatar } from "../entities/RemoteAvatar";
 import { bridge } from "../bridge";
 import { hullBlocks, PASSENGER_GRACE_MS, passengerDrop, passengerMoves } from "../logic/boat";
-import { Bounce, knockMove, nudgeAmp, nudgeOffset, resolveHulls, SHIP_GAIN, strongerGain, touchContact } from "../logic/bounce";
+import { Bounce, knockMove, nudgeAmp, nudgeOffset, resolveHulls, shipBounceOpts, strongerGain, touchContact } from "../logic/bounce";
 import type { MoveInput } from "../logic/movement";
 import { RideSound } from "../world/RideSound";
 import * as Art from "./seaArt";
-import { kayakBox, kayakSeatOffset, stepKayak, type RideMotion } from "./seaRideLogic";
+import { kayakBox, kayakSeatOffset, kayakWaterAt, rideArtBox, stepKayak, type RideMotion } from "./seaRideLogic";
+import { yachtShoveHit } from "./yachtShove";
 import { kayakReturnWater, planRideReturn, returnPoseAt, type ReturnPlan } from "./seaRideReturn";
 import { remoteTouch, type SeaHull, type SeaRideHost } from "./SeaRides";
 
@@ -267,6 +269,13 @@ export class SeaKayaks {
     const now = h.scene.time.now;
     const v = m.v;
     const level = h.tide();
+    // 12/10 양식장 둘레 안에서 타고 있으면(옛 화면에서 들어갔거나 다시 접속) 내린다 — 판 위면 그 자리, 물이면 둘레 밖 가장 가까운 물
+    const kx = m.k === 0 ? this.motion.x : v.x;
+    const ky = m.k === 0 ? this.motion.y : v.y;
+    if (seaFarmRideBlocked(kx, ky, 0)) {
+      this.leave(v, onSeaFarmDeck(pl.x, pl.y) ? { x: pl.x, y: pl.y } : seaFarmRideExit(kx, ky), FARM_NO_RIDE);
+      return;
+    }
     if (m.k === 0) {
       // 11/16 r19 부딪혀 튕긴 직후엔 노가 잠깐 덜 먹어요
       const ctrl = this.bounce.control(now);
@@ -276,7 +285,12 @@ export class SeaKayaks {
         this.leave(v, r.land);
         return;
       }
-      if (r.bumped && now - this.bumpAt > 600) {
+      // 12/11 운영자 「부표·부잔교에 박으면 튕겨 나가야」: 고정물에 들이받으면 살짝 튕겨요
+      if (r.hit && this.bounce.hit(now, r.hit, "kayak", r.hit.vx, r.hit.vy) > 0) {
+        this.bumpAt = now;
+        this.sound.thump(0.45, 1.1);
+        if (!h.reduced) h.splash(this.motion.x - r.hit.nx * 14, this.motion.y - r.hit.ny * 4);
+      } else if (r.bumped && now - this.bumpAt > 600) {
         this.bumpAt = now;
         this.sound.thump(0.4, 1.1);
       }
@@ -318,9 +332,20 @@ export class SeaKayaks {
   private collide(v: View, now: number, dtMs: number, level: number): void {
     const h = this.host;
     const m = this.motion;
-    const ok = (x: number, y: number) => seaKayakWater(x, y, level);
+    // 12/10 밀려나는 자리도 카약 몸 상자가 데크·정박 칸에 닿지 않는 물만 (kayakWaterAt)
+    const ok = (x: number, y: number) => kayakWaterAt(x, y, level, m.dir);
     knockMove(m, this.bounce.take(dtMs), ok, this.bounce);
-    const others = h.hulls().filter((o) => o.id !== `pK${v.n + 1}`);
+    // 12/10 요트 선체는 튕기지 않고 선체 밖 가장 가까운 물로 밀려나요 (yachtShove — 순간이동처럼 튀지 않게)
+    const all = h.hulls().filter((o) => o.id !== `pK${v.n + 1}`);
+    const others = all.filter((o) => o.ship?.heavy !== "yacht");
+    const yachts = all.filter((o) => o.ship?.heavy === "yacht").map((o) => o.box);
+    // 12/11 운영자 「배랑 박으면 튕겨 나가야지」: 카약으로 요트 선체에 들이받으면 살짝 튕겨요 (배가 다가와 밀린 것은 밀어내기만)
+    const sh = yachts.length ? yachtShoveHit(m, (x, y) => rideArtBox("kayak", m.dir, x, y), yachts, ok, dtMs) : null;
+    if (sh && this.bounce.hit(now, sh, "kayak", sh.vx, sh.vy) > 0) this.sound.thump(0.45, 1.1);
+    if (sh && now - this.yachtFxAt >= 500 && !h.reduced) {
+      this.yachtFxAt = now;
+      h.splash(m.x, m.y + 2);
+    }
     const hit = resolveHulls(m, (x, y) => kayakBox(m.dir, x, y), others.map((o) => o.box), ok, {
       gentle: (i) => !others[i].ship,
       vel: (i) => ({ vx: others[i].vx ?? 0, vy: others[i].vy ?? 0 }),
@@ -339,7 +364,7 @@ export class SeaKayaks {
     const rvx = hit.vx - (o.vx ?? 0);
     const rvy = hit.vy - (o.vy ?? 0);
     const sp = o.ship
-      ? this.bounce.hit(now, hit.contact, "kayak", rvx, rvy, { gain: SHIP_GAIN[o.ship.heavy], minInto: 0 })
+      ? this.bounce.hit(now, hit.contact, "kayak", rvx, rvy, shipBounceOpts(o.ship.heavy))
       : this.bounce.hit(now, hit.contact, "kayak", rvx, rvy, { gain: strongerGain("kayak", o.kind) });
     if (sp <= 0) return;
     this.sound.thump(0.45, 1.1);
@@ -363,6 +388,14 @@ export class SeaKayaks {
     this.sound.thump(0.22, 1.3);
     if (!this.host.reduced) this.host.splash(pl.x - c.nx * 5, pl.y - c.ny * 3);
     if (v.seat[0] === null && v.seat[1] === null) this.nudge(`pK${v.n + 1}`, -c.nx, -c.ny, nudgeAmp(sp));
+  }
+
+  private yachtFxAt = 0;
+
+  /** 12/10 그 사람이 노 젓는 카약 (남의 화면 요트 밀어내기 — 카약 몸 상자). 같이 탄 사람(뒤 자리)은 노 젓는 사람 카약에 붙어 그려져 null */
+  driveOf(sid: Sid): { dir: DirId } | null {
+    const v = this.views.find((w) => w.seat[0] === sid);
+    return v ? { dir: v.dir } : null;
   }
 
   /** 11/16 r19 카약 몸 상자들 (부딪혀 튕기기) */

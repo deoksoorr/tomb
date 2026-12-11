@@ -318,7 +318,8 @@
 .catchCard {
   position: fixed;
   left: 50%;
-  top: calc(var(--safe-top) + 64px);
+  /* 12/11 위쪽 줄(채널·물때·포인트 띠·좁은 PC 알림, 폰 칩 묶음·[지도]) 맨 아래(--top-clear, components/overlay/screenLanes)보다 위로 올라가지 않는다 — 그 아래로 이어 쌓인다 */
+  top: max(calc(var(--safe-top) + 64px), var(--top-clear, 0px));
   transform: translateX(-50%);
   display: flex;
   align-items: center;
@@ -363,7 +364,8 @@
 .insectResult {
   position: fixed;
   left: 50%;
-  top: calc(var(--safe-top) + 56px);
+  /* 12/11 위쪽 줄(채널·물때·포인트 띠·좁은 PC 알림, 폰 칩 묶음·[지도]) 맨 아래(--top-clear, components/overlay/screenLanes)보다 위로 올라가지 않는다 — 그 아래로 이어 쌓인다 */
+  top: max(calc(var(--safe-top) + 56px), var(--top-clear, 0px));
   transform: translateX(-50%);
   z-index: 31;
   display: grid;
@@ -486,6 +488,22 @@
   gap: 4px 14px;
   font-size: 12px;
   color: var(--muted);
+}
+
+/* 12/10 판매 창 가방 칸 수 + [가방 넓히기] (상점 [생활·편의] 탭으로) */
+.bagWiden {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bagWidenBtn {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 12px;
 }
 
 .limits strong {
@@ -1083,4 +1101,41 @@
   color: var(--muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+/* ── 12/11 먼바다 낚시 자리 줄 (낚시 창 맨 위 — 어군 밖 · 어군 위 · 큰 어군) ── */
+.seaSpot {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.seaSpot[data-spot="school"] {
+  color: #8fd3f0;
+}
+
+.seaSpot[data-spot="big"] {
+  color: #ffc83a;
+}
+
+/* 12/11 낚음 카드 「먼바다」·「큰 어군」 작은 표시 (대물·월척 표시 옆) */
+.catchTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.catchSea {
+  justify-self: start;
+  padding: 0 4px;
+  border: 1px solid #5ab0d8;
+  color: #8fd3f0;
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.catchSea[data-big] {
+  border-color: #ffc83a;
+  color: #ffc83a;
 }

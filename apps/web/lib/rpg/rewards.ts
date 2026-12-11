@@ -1,5 +1,5 @@
 import { COSMETIC_DROPS, DIFFS, GEAR, HUNT_ZONES, MONSTER_IDS, MONSTERS, STARS_POINTS, timeLimitSec, ZONE_IDS, zoneFor, type Difficulty, type GameKind, type MonsterId, type ZoneDef } from "./catalog";
-import { clamp, expToNext, levelPenalty, MAX_LEVEL, monsterStats, seeded } from "./formulas";
+import { clamp, expToNext, huntScale, levelPenalty, MAX_LEVEL, monsterStats, seeded } from "./formulas";
 import {
   BUG_SCORE,
   bugsCount,
@@ -193,7 +193,8 @@ function evalHunt(t: TicketInfo, r: HuntResult, eff: number, serverElapsedMs: nu
   const drops = huntDrops(dropTicketOf(t), total, bossKilled, cleared && !r.died);
   // 11/18 최단 클리어 랭킹에서 빼는 판: 넣을 수 있는 최대 피해로도 그 시간에 다 못 쓰러뜨리는 판(dealCap), 멈춘 시간이 너무 긴 판
   // (서버가 잰 시간보다 PAUSE_ALLOW_MS 넘게 짧다 — 판 시간을 줄여 보낸 기록과 구별할 수 없다). 판 보상은 그대로
-  const dealHp = cleared && t.dm ? planHp(plan, (id) => monsterStats(id, t.difficulty, zone.power).maxHp) : 0;
+  // 12/11 사냥터 너프 배율(huntScale)도 게임 출현과 같게
+  const dealHp = cleared && t.dm ? planHp(plan, (id) => monsterStats(id, t.difficulty, zone.power, huntScale(zone, id)).maxHp) : 0;
   const tooQuick = !!t.dm && cleared && effSec + 1 < minDealSec(dealHp, t.dm);
   const paused = serverElapsedMs - r.durationMs > PAUSE_ALLOW_MS;
   const ranked = cleared && !r.died && !tooQuick && !paused;

@@ -11,33 +11,42 @@ import type { RaftOutWhy } from "./raft";
 // 남쪽은 배 길(y 844 아래)·동쪽은 맵 끝이라, 등대 끝 데크 밑(서쪽)으로 넓히고 관리 마루는 북동쪽 바위 아래까지 올린다.
 // 가두리 56×38 → 78×42, 부잔교 14 → 16, 세로 테 8 → 10, 관리 마루 54 → 76, 좌대 발판 24×14 → 28×16. 사다리 x(월드 1512·1640)는 그대로.
 
-export const SEA_FARM_X0 = 1392;
-export const SEA_FARM_Y0 = 690;
-export const SEA_FARM_W = 366;
-export const SEA_FARM_H = 156;
+// 12/9 마리나와 함께 맵을 아래로 넓히며 남쪽(먼바다)으로 184 이사 — 물가에서 헤엄 약 10초 (예전 약 5초). 옛 자리 id는 seaFarmCanonSpot이 새 id로
+// 12/10 운영자 「좌대 데크 간격도 좀 넓혀 줘, 너무 좁다」 → 1배 도트 그대로 칸을 넓혔다 (366×156 → 402×192). 동쪽 끝(맵 끝)·관리 마루·오두막 자리는 그대로,
+//  가두리 78×42 → 90×60 · 좌대 발판 28 → 36 폭. 낚시 자리 사이 가로 88 → 100 · 세로(위 줄 → 아래 줄) 54 → 72
+//  — 위 줄 찌(의자에서 아래로 24)와 아래 줄 사람 머리 위 말풍선·이름표가 안 겹친다. 서쪽으로 36 · 남쪽으로 36 넓어졌다
+export const SEA_FARM_X0 = 1356;
+export const SEA_FARM_Y0 = 874;
+/** 이사 전 양식장 위 끝 (옛 낚시 자리 id·옛 자리에 서 있던 사람 옮기기에만 쓴다) */
+export const SEA_FARM_OLD_Y0 = 690;
+export const SEA_FARM_W = 402;
+export const SEA_FARM_H = 192;
 
 type Box = { x0: number; x1: number; y0: number; y1: number };
 type Rect = { x: number; y: number; w: number; h: number };
 
-/** 판 칸 (그림 좌표, 끝 포함): 북쪽 부잔교 · 가운데 판 · 아래 판 · 세로 테 왼쪽 x · 관리 마루. 가두리 판 서쪽 12px은 물 (부표 자리) */
-export const SEA_FARM_WALK = { x0: 12, x1: 285, y0: 32, y1: 47 } as const;
-export const SEA_FARM_MID = { y0: 90, y1: 101 } as const;
-export const SEA_FARM_BOT = { y0: 144, y1: 151 } as const;
-export const SEA_FARM_FRAME_X = [12, 100, 188, 276] as const;
+/** 가두리 칸 안쪽 물 크기 (12/10 78×42 → 90×60) · 세로 테 폭 */
+const PEN_W = 90;
+const PEN_H = 60;
 /** 세로 테 폭 */
 export const SEA_FARM_FRAME_W = 10;
-export const SEA_FARM_PLAT = { x0: 286, x1: 361, y0: 6, y1: 101 } as const;
+/** 판 칸 (그림 좌표, 끝 포함): 북쪽 부잔교 · 가운데 판 · 아래 판 · 세로 테 왼쪽 x · 관리 마루. 가두리 판 서쪽 12px은 물 (부표 자리) */
+export const SEA_FARM_FRAME_X = [12, 12 + (PEN_W + 10), 12 + (PEN_W + 10) * 2, 12 + (PEN_W + 10) * 3] as const; // 12·112·212·312
+export const SEA_FARM_WALK = { x0: 12, x1: SEA_FARM_FRAME_X[3] + SEA_FARM_FRAME_W - 1, y0: 32, y1: 47 } as const; // x1 321
+export const SEA_FARM_MID = { y0: 48 + PEN_H, y1: 48 + PEN_H + 11 } as const; // 108~119
+export const SEA_FARM_BOT = { y0: SEA_FARM_MID.y1 + 1 + PEN_H, y1: SEA_FARM_MID.y1 + PEN_H + 8 } as const; // 180~187
+/** 관리 마루 (76×114 — 폭·오두막은 그대로, 남쪽 끝은 가운데 판 남쪽 끝에 맞춘다) */
+export const SEA_FARM_PLAT = { x0: SEA_FARM_WALK.x1 + 1, x1: SEA_FARM_WALK.x1 + 76, y0: 6, y1: SEA_FARM_MID.y1 } as const; // 322~397
 /** 가두리 칸 안쪽 물 (번호 1~6: 위 줄 1·2·3, 아래 줄 4·5·6) */
-export const SEA_FARM_PENS: readonly (Box & { n: number })[] = [
-  { n: 1, x0: 22, x1: 99, y0: 48, y1: 89 },
-  { n: 2, x0: 110, x1: 187, y0: 48, y1: 89 },
-  { n: 3, x0: 198, x1: 275, y0: 48, y1: 89 },
-  { n: 4, x0: 22, x1: 99, y0: 102, y1: 143 },
-  { n: 5, x0: 110, x1: 187, y0: 102, y1: 143 },
-  { n: 6, x0: 198, x1: 275, y0: 102, y1: 143 },
-];
-/** 좌대 발판 (칸 북쪽 가운데에서 그물 쪽으로 내민 판): 반폭 · 깊이 */
-export const SEA_FARM_DECK_HALF = 14;
+const penBox = (n: number): Box & { n: number } => {
+  const col = (n - 1) % 3;
+  const y0 = n <= 3 ? SEA_FARM_WALK.y1 + 1 : SEA_FARM_MID.y1 + 1;
+  const x0 = SEA_FARM_FRAME_X[col] + SEA_FARM_FRAME_W;
+  return { n, x0, x1: x0 + PEN_W - 1, y0, y1: y0 + PEN_H - 1 };
+};
+export const SEA_FARM_PENS: readonly (Box & { n: number })[] = [1, 2, 3, 4, 5, 6].map(penBox);
+/** 좌대 발판 (칸 북쪽 가운데에서 그물 쪽으로 내민 판): 반폭 · 깊이 (12/10 28 → 36 폭) */
+export const SEA_FARM_DECK_HALF = 18;
 export const SEA_FARM_DECK_D = 16;
 /** 좌대 발판 (그림 좌표, 끝 포함) */
 export const seaFarmPenDeck = (p: Box): Box => {
@@ -45,7 +54,9 @@ export const seaFarmPenDeck = (p: Box): Box => {
   return { x0: cx - SEA_FARM_DECK_HALF, x1: cx + SEA_FARM_DECK_HALF - 1, y0: p.y0, y1: p.y0 + SEA_FARM_DECK_D - 1 };
 };
 /** 사다리 (부잔교 북쪽 가장자리 — 헤엄쳐 와서 오른다) 가운데 x (그림 좌표) */
-export const SEA_FARM_LADDERS_X = [120, 248] as const;
+// 12/10 판을 넓히며 사다리를 칸 사이로 (1·2번 칸 사이 · 2·3번 칸 사이 — 세로 테 바로 동쪽). 사다리 기둥·깃발을 키워서
+//  의자 바로 위(예전 1512·1640 = 2·3번 의자 위)면 앉은 사람 이름표·말풍선과 겹친다 → 의자 이름표(8자 약 42px) 사이 빈 곳 (월드 1484·1584)
+export const SEA_FARM_LADDERS_X = [SEA_FARM_FRAME_X[1] + 16, SEA_FARM_FRAME_X[2] + 16] as const; // 128 · 228
 /** 관리 오두막 (그림 좌표 — 벽 x0~x1, 지붕 위 top · 받침 base). 그림 seaFarmArt hut과 같은 숫자 */
 export const SEA_FARM_HUT = { x0: SEA_FARM_PLAT.x0 + 8, x1: SEA_FARM_PLAT.x0 + 62, top: 13, base: 66 } as const;
 /** 관리선 (마루 남쪽에 매어 둔 작은 배 — 그림 좌표) */
@@ -103,14 +114,76 @@ export function seaFarmSeat(n: number): { x: number; y: number } | null {
   return { x: W((d.x0 + d.x1 + 1) / 2), y: H(d.y0 + 11) };
 }
 
-/** 양식장 좌대 낚시 자리 (자리마다 하나 — 바다 물, 아래를 본다). id = "f_x_y" (다른 낚시 자리와 겹치지 않는다 — sea.test) */
+/**
+ * 양식장 좌대 낚시 자리 (자리마다 하나 — 바다 물, 아래를 본다).
+ * 12/9 이사하며 id를 좌표("f_x_y")에서 칸 번호("f_farm1"~"f_farm6")로 — 다시 옮겨도 id가 그대로다 (다른 낚시 자리와 겹치지 않는다 — sea.test).
+ * 서버 좌석 id도 같은 값 ("f_" 접두어 — 화면 Foraging이 낚시 자리로 알아본다)
+ */
+export const seaFarmSpotId = (n: number): string => `f_farm${n}`;
 export const SEA_FARM_SPOTS: readonly FishingSpot[] = SEA_FARM_PENS.map((p) => {
   const s = seaFarmSeat(p.n)!;
-  return { id: `f_${s.x}_${s.y}`, water: "sea", x: s.x, y: s.y, facing: DIR.down };
+  return { id: seaFarmSpotId(p.n), water: "sea", x: s.x, y: s.y, facing: DIR.down };
 });
-const farmSpotN = new Map<string, number>(SEA_FARM_SPOTS.map((s, i) => [s.id, SEA_FARM_PENS[i].n]));
-/** 양식장 낚시 자리 id → 좌대 번호 (양식장 자리가 아니면 null) */
+// ── 12/9 이사 전 (위 끝 y 690) 옛 양식장 — 그때 판 그대로 (12/10 넓히기 전 366×156 · 가두리 78×42 · 발판 28). 옛 기록 이어 받기에만 쓴다 ──
+const OLD_X0 = 1392;
+const OLD_PEN_W = 78;
+const OLD_PEN_H = 42;
+/** 옛 판 칸 (그림 좌표): 북쪽 부잔교 · 가운데 판 · 아래 판 · 세로 테 넷 · 관리 마루 · 발판 여섯 */
+const OLD_FLOORS: readonly Box[] = [
+  { x0: 12, x1: 285, y0: 32, y1: 47 },
+  { x0: 12, x1: 285, y0: 90, y1: 101 },
+  { x0: 12, x1: 285, y0: 144, y1: 151 },
+  ...[12, 100, 188, 276].map((fx) => ({ x0: fx, x1: fx + 9, y0: 47, y1: 144 })),
+  { x0: 286, x1: 361, y0: 6, y1: 101 },
+  ...[61, 149, 237].flatMap((cx) => [48, 102].map((y0) => ({ x0: cx - 14, x1: cx + 13, y0, y1: y0 + 15 }))),
+];
+/**
+ * 12/9 이사 전 자리 id (좌표 "f_x_y" — 실서버에 남은 자동 낚시 세션·접속 기록·옛 화면이 보낸다) → 좌대 번호.
+ * 옛 의자 자리 = 옛 발판 가운데, 옛 위 끝(SEA_FARM_OLD_Y0)에서 발판 위 끝 + 11 (12/10 판을 넓혀도 옛 id는 그대로)
+ */
+export const SEA_FARM_LEGACY_SPOTS: ReadonlyMap<string, number> = new Map(
+  [1, 2, 3, 4, 5, 6].map((n): [string, number] => [`f_${OLD_X0 + [61, 149, 237][(n - 1) % 3]}_${SEA_FARM_OLD_Y0 + (n <= 3 ? 48 : 102) + 11}`, n]),
+);
+const farmSpotN = new Map<string, number>([...SEA_FARM_SPOTS.map((s, i): [string, number] => [s.id, SEA_FARM_PENS[i].n]), ...SEA_FARM_LEGACY_SPOTS]);
+/** 양식장 낚시 자리 id(옛 좌표 id 포함) → 좌대 번호 (양식장 자리가 아니면 null) */
 export const seaFarmOfSpot = (spotId: string): number | null => farmSpotN.get(spotId) ?? null;
+/** 옛 양식장 자리 id면 새 id로, 아니면 그대로 (자동 낚시 세션·API 입력을 새 id로 맞춘다) */
+export function seaFarmCanonSpot(spotId: string): string {
+  const n = SEA_FARM_LEGACY_SPOTS.get(spotId);
+  return n === undefined ? spotId : seaFarmSpotId(n);
+}
+/** 가두리 줄 안 세로 거리: 발판 깊이까지는 그대로 (의자 자리 = 발판 위 끝 + 11), 그 아래 물만 늘린 만큼 */
+const penOff = (d: number) => (d < SEA_FARM_DECK_D ? d : SEA_FARM_DECK_D + ((d - SEA_FARM_DECK_D) * (PEN_H - SEA_FARM_DECK_D)) / (OLD_PEN_H - SEA_FARM_DECK_D));
+/** 옛 판 그림 좌표 → 지금 판 그림 좌표 (세로 테·판은 그대로 두고 가두리 칸만 늘린 만큼 — 같은 칸·같은 판 위 같은 자리) */
+function oldToNow(lx: number, ly: number): { lx: number; ly: number } {
+  let nx = lx;
+  if (lx >= 286) nx = lx - 286 + SEA_FARM_PLAT.x0;
+  else if (lx >= 12) {
+    const k = Math.min(2, Math.floor((lx - 12) / 88));
+    const u = lx - 12 - 88 * k;
+    nx = SEA_FARM_FRAME_X[k] + (u < 10 ? u : u >= 88 ? u - 88 + 100 : 10 + ((u - 10) * PEN_W) / OLD_PEN_W);
+  }
+  let ny = ly;
+  if (lx >= 286) ny = ly <= 47 ? ly : 48 + ((ly - 48) * (SEA_FARM_PLAT.y1 - 47)) / (101 - 47);
+  else if (ly >= 144) ny = ly - 144 + SEA_FARM_BOT.y0;
+  else if (ly >= 102) ny = SEA_FARM_MID.y1 + 1 + penOff(ly - 102);
+  else if (ly >= 90) ny = ly - 90 + SEA_FARM_MID.y0;
+  else if (ly >= 48) ny = 48 + penOff(ly - 48);
+  return { lx: Math.round(nx), ly: Math.round(ny) };
+}
+/**
+ * 12/9 이사 전 양식장 판 위에 있던 자리 → 지금 양식장의 같은 자리 (실시간 서버가 되살린 사람·새로고침 기록). 옛 양식장 밖이면 null.
+ * 옛 자리는 이제 빈 물이라, 그대로 두면 판 위에 서 있던 사람이 물에 빠진다. 옮긴 자리가 판이 아니면(가장자리 반올림) 첫 사다리 위 부잔교로
+ */
+export function seaFarmMovedPos(x: number, y: number): { x: number; y: number } | null {
+  const lx = x - OLD_X0;
+  const ly = y - SEA_FARM_OLD_Y0;
+  if (lx < -1 || ly < -1 || lx > 367 || ly > 157) return null;
+  if (!OLD_FLOORS.some((b) => lx >= b.x0 - 1 && lx <= b.x1 + 1 && ly >= b.y0 - 1 && ly <= b.y1 + 1)) return null;
+  const n = oldToNow(Math.max(0, lx), Math.max(0, ly));
+  const to = { x: SEA_FARM_X0 + n.lx, y: SEA_FARM_Y0 + n.ly };
+  return onSeaFarmDeck(to.x, to.y) ? to : { ...SEA_FARM_LADDERS[0].top };
+}
 /** 그 좌대의 낚시 자리 id */
 export const seaFarmSpot = (n: number): string | null => SEA_FARM_SPOTS[SEA_FARM_PENS.findIndex((p) => p.n === n)]?.id ?? null;
 

@@ -16,6 +16,7 @@ import { countOf, URGENT_TTL_SEC, urgentClip, urgentRoom, type UrgentKind } from
 //                         festBy = 150%를 넘긴 계정 (11/15 150%에 닿으면 그 시각(fest)에 의뢰가 일찍 끝난다 — 그 뒤 납품은 Lua가 'done'으로 막는다)
 //                         cap = 11/16 한 사람이 낼 수 있는 수. 목표를 처음 쓸 때만 함께 쓴다 (URGENT_GOAL_LUA) — 목표만 있고 cap이 없으면
 //                               그 전 코드가 정한 의뢰라 예전 규칙 그대로 (상한 없음 · 1등 한 사람만 배달왕 · 목표 그대로)
+//                         rv = 12/9 보상 규칙 버전 (lib/forage/quests/urgent URGENT_RULE). 목표를 처음 쓸 때만 함께 쓴다 — 없으면 그 전 코드가 연 의뢰 → 1 (순위 규칙 그대로)
 //  - urg:{id}:by    ZSET  계정 → 낸 수 + 먼저 닿은 순서(소수부, lib/forage/quests/urgent rankScore)
 //  - urg:{id}:nm    HASH  계정 → 이름 (순위 3명 표시용)
 //  - urg:{id}:got   HASH  계정 → 받은 보상 JSON (한 번만 — HSETNX)
@@ -37,7 +38,7 @@ export const uk = {
   box: (a: string) => `urgbox:${a}`,
 };
 
-export type UrgentState = { goal: number; cap: number; n: number; fest: number; at100: number; last: string | null; festBy: string | null; a0: boolean; a1: boolean; a2: boolean; rs: boolean };
+export type UrgentState = { goal: number; cap: number; rv: number; n: number; fest: number; at100: number; last: string | null; festBy: string | null; a0: boolean; a1: boolean; a2: boolean; rs: boolean };
 
 /** 11/22 관리자 결과 기록을 남겨 두는 수 */
 export const URGENT_RESULTS_KEEP = 20;
@@ -95,10 +96,11 @@ export type OpenPlan = {
   stampCap: number;
   /** 염색권 아이템 id (없으면 "") */
   dye: string;
-  /** 물고기 id (없으면 "") — 가방 칸이 가득이면 대신 fishFallback 도장 */
+  /** 물고기 id (없으면 "") — 가방이 가득이면 대신 fishFallback 도장 */
   fish: string;
   fishFallback: number;
-  stackMax: number;
+  /** 12/10 이 계정의 가방 한도 (가방 합이 이만큼이면 가득 — 예전엔 그 종 한 칸 99개만 봤다) */
+  bagMax: number;
 };
 export type OpenResult = { status: "ok"; stamps: number; fish: boolean } | { status: "none" };
 
@@ -107,9 +109,10 @@ export interface UrgentStore {
   state(id: string): Promise<UrgentState>;
   /**
    * 목표·한 사람 상한을 처음 한 번 정한다 (원자적). 목표가 이미 있으면 아무것도 쓰지 않고 저장된 값을 돌려준다 —
-   * 11/16 그 전 코드가 정한 의뢰(목표만 있다)는 cap 0 (상한 없음)으로 남는다
+   * 11/16 그 전 코드가 정한 의뢰(목표만 있다)는 cap 0 (상한 없음)으로 남는다.
+   * 12/9 rv = 보상 규칙 버전 (목표와 같이 처음 한 번만 쓴다. 안 넘기면 쓰지 않는다 → 1). 돌려주는 rv도 저장된 값 (없으면 1)
    */
-  setGoal(id: string, goal: number, cap: number): Promise<{ goal: number; cap: number }>;
+  setGoal(id: string, goal: number, cap: number, rv?: number): Promise<{ goal: number; cap: number; rv: number }>;
   /** 확성기 남김 표시 (처음이면 true) */
   mark(id: string, field: NoticeField): Promise<boolean>;
   /**
@@ -151,8 +154,10 @@ export interface UrgentStore {
 }
 
 const num = (v: unknown) => Number(v) || 0;
+/** 12/9 저장된 보상 규칙 버전 (없으면 1 — 그 전 코드가 연 의뢰) */
+const ruleOf = (v: unknown) => Math.max(1, Math.floor(num(v)));
 export function stateOf(h: Record<string, string>): UrgentState {
-  return { goal: num(h.goal), cap: num(h.cap), n: num(h.n), fest: num(h.fest), at100: num(h.at100), last: h.last || null, festBy: h.festBy || null, a0: h.a0 === "1", a1: h.a1 === "1", a2: h.a2 === "1", rs: h.rs === "1" };
+  return { goal: num(h.goal), cap: num(h.cap), rv: ruleOf(h.rv), n: num(h.n), fest: num(h.fest), at100: num(h.at100), last: h.last || null, festBy: h.festBy || null, a0: h.a0 === "1", a1: h.a1 === "1", a2: h.a2 === "1", rs: h.rs === "1" };
 }
 
 // ── 메모리 (로컬·시험) ──
@@ -161,6 +166,8 @@ export function stateOf(h: Record<string, string>): UrgentState {
 export type UrgentMemDeps = {
   takeBag(acct: string, items: Record<string, number>): boolean;
   bagHas(acct: string, id: string): number;
+  /** 12/10 가방 전체 수 (주머니 물고기가 가방 한도를 넘지 않게) */
+  bagTotal?(acct: string): number;
   giveBag(acct: string, id: string, n: number): void;
   hasAccount(acct: string): boolean;
   giveInv(acct: string, itemId: string): void;
@@ -199,13 +206,14 @@ export class MemoryUrgentStore implements UrgentStore {
   async state(id: string) {
     return stateOf({ ...(this.evs.get(id) ?? {}) });
   }
-  async setGoal(id: string, goal: number, cap: number) {
+  async setGoal(id: string, goal: number, cap: number, rv?: number) {
     const e = this.ev(id);
     if (e.goal === undefined) {
       e.goal = String(goal);
       e.cap = String(cap);
+      if (rv) e.rv = String(rv);
     }
-    return { goal: Number(e.goal), cap: num(e.cap) };
+    return { goal: Number(e.goal), cap: num(e.cap), rv: ruleOf(e.rv) };
   }
   async mark(id: string, field: NoticeField) {
     const e = this.ev(id);
@@ -280,7 +288,7 @@ export class MemoryUrgentStore implements UrgentStore {
     if (p.dye) d.giveInv(acct, p.dye);
     let fish = false;
     if (p.fish) {
-      if (d.bagHas(acct, p.fish) < p.stackMax) {
+      if ((d.bagTotal?.(acct) ?? 0) < p.bagMax) {
         d.giveBag(acct, p.fish, 1);
         fish = true;
       } else st += p.fishFallback;
@@ -314,12 +322,15 @@ export class MemoryUrgentStore implements UrgentStore {
 
 // ── Redis (운영) ──
 
-// 11/16 목표·한 사람 상한. KEYS: ev  ARGV: 목표, 상한, ttl → {목표, 상한} (저장된 값. 상한이 없으면 false → 0 = 상한 없음)
-// 목표를 처음 쓸 때만 상한도 쓴다 — 그 전 코드가 목표만 정해 둔 진행 중 의뢰에 상한을 끼워 넣지 않게
+// 11/16 목표·한 사람 상한. KEYS: ev  ARGV: 목표, 상한, ttl, 규칙 버전(12/9, '' = 쓰지 않음) → {목표, 상한, 규칙 버전} (저장된 값. 없으면 false → 0 = 상한 없음 · 규칙 1)
+// 목표를 처음 쓸 때만 상한·규칙 버전도 쓴다 — 그 전 코드가 목표만 정해 둔 진행 중 의뢰에 상한·새 규칙을 끼워 넣지 않게
 export const URGENT_GOAL_LUA = `
-if redis.call('HSETNX', KEYS[1], 'goal', ARGV[1]) == 1 then redis.call('HSET', KEYS[1], 'cap', ARGV[2]) end
+if redis.call('HSETNX', KEYS[1], 'goal', ARGV[1]) == 1 then
+  redis.call('HSET', KEYS[1], 'cap', ARGV[2])
+  if ARGV[4] ~= '' then redis.call('HSET', KEYS[1], 'rv', ARGV[4]) end
+end
 redis.call('EXPIRE', KEYS[1], ARGV[3])
-return redis.call('HMGET', KEYS[1], 'goal', 'cap')
+return redis.call('HMGET', KEYS[1], 'goal', 'cap', 'rv')
 `;
 
 // KEYS: ev, by, nm, bag  ARGV: 계정, 이름, 목표, 지금, 순위 소수부, 마지막 1분 시작, ttl, 'bag'|'free'(시험: 가방·상한 안 봄), 한 사람 상한(0 = 없음), (id, 개수)...
@@ -414,7 +425,7 @@ if tonumber(ARGV[12]) > 0 then redis.call('HSET', KEYS[6], 'urgLast', ARGV[12]) 
 return {'ok', total}
 `;
 
-// 상자 열기. KEYS: urgbox, inv, quest, bag  ARGV: 의뢰 id, 상자 아이템 id, 도장, 도장 상한, 염색권 id, 물고기 id, 가득일 때 도장, 칸 상한
+// 상자 열기. KEYS: urgbox, inv, quest, bag  ARGV: 의뢰 id, 상자 아이템 id, 도장, 도장 상한, 염색권 id, 물고기 id, 가득일 때 도장, 가방 한도(12/10 — 가방 합으로 본다)
 // 표시 HDEL이 먼저라 같은 상자를 두 번 열 수 없다 → {'ok', 도장, 물고기 넣음(1/0)} | {'none'}
 export const URGENT_OPEN_LUA = `
 if redis.call('HDEL', KEYS[1], ARGV[1]) == 0 then return {'none'} end
@@ -423,7 +434,9 @@ local st = tonumber(ARGV[3])
 if ARGV[5] ~= '' then redis.call('HINCRBY', KEYS[2], ARGV[5], 1) end
 local fish = 0
 if ARGV[6] ~= '' then
-  if tonumber(redis.call('HGET', KEYS[4], ARGV[6]) or '0') < tonumber(ARGV[8]) then
+  local total = 0
+  for _, v in ipairs(redis.call('HVALS', KEYS[4])) do total = total + tonumber(v) end
+  if total < tonumber(ARGV[8]) then
     redis.call('HINCRBY', KEYS[4], ARGV[6], 1)
     fish = 1
   else
@@ -477,9 +490,9 @@ export class RedisUrgentStore implements UrgentStore {
   async state(id: string) {
     return stateOf(hashOf(await this.redis.hgetall(uk.ev(id))));
   }
-  async setGoal(id: string, goal: number, cap: number) {
-    const r = (await this.redis.eval<string[], unknown[]>(URGENT_GOAL_LUA, [uk.ev(id)], [String(goal), String(cap), String(URGENT_TTL_SEC)])) as unknown[];
-    return { goal: num(r?.[0]) || goal, cap: num(r?.[1]) };
+  async setGoal(id: string, goal: number, cap: number, rv?: number) {
+    const r = (await this.redis.eval<string[], unknown[]>(URGENT_GOAL_LUA, [uk.ev(id)], [String(goal), String(cap), String(URGENT_TTL_SEC), rv ? String(rv) : ""])) as unknown[];
+    return { goal: num(r?.[0]) || goal, cap: num(r?.[1]), rv: ruleOf(r?.[2]) };
   }
   async mark(id: string, field: NoticeField) {
     return Number(await this.redis.hsetnx(uk.ev(id), field, "1")) === 1;
@@ -551,7 +564,7 @@ export class RedisUrgentStore implements UrgentStore {
     const r = (await this.redis.eval<string[], unknown[]>(
       URGENT_OPEN_LUA,
       [uk.box(acct), K.inv(acct), questKey(acct), lk.bag(acct)],
-      [p.id, p.pocket, String(p.stamps), String(p.stampCap), p.dye, p.fish, String(p.fishFallback), String(p.stackMax)],
+      [p.id, p.pocket, String(p.stamps), String(p.stampCap), p.dye, p.fish, String(p.fishFallback), String(p.bagMax)],
     )) as unknown[];
     if (String(r?.[0]) !== "ok") return { status: "none" };
     return { status: "ok", stamps: num(r[1]), fish: num(r[2]) === 1 };

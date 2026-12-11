@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { bridge } from "@/game/bridge";
 import { api, errorMessage } from "@/lib/api";
+import { useBridgeValue } from "@/lib/hooks/useBridge";
 import { meStore, useMe } from "@/lib/hooks/useMe";
 import { titleNews } from "@/lib/hooks/useTitleNews";
 import { onVisibleAgain, tabHidden } from "@/lib/hooks/visibleAgain";
@@ -46,6 +47,9 @@ export default function TitleNotice() {
   const [notice, setNotice] = useState<{ titles: TitleDef[]; first: boolean } | null>(null);
   const [pending, setPending] = useState(false);
   const shown = useRef(new Set<string>());
+  // 12/10 QA: 프롤로그·첫 방문 안내·이야기 대화·장면이 떠 있는 동안은 창을 미뤘다가 끝난 뒤 띄운다
+  //  (장면 중엔 화면 위 UI가 숨겨지는데 모달 창은 남아 장면의 [닫기]·[건너뛰기]가 눌리지 않았다 — 바닷가 2장 첫 도착)
+  const intro = useBridgeValue("intro:on")?.on === true;
 
   useEffect(() => {
     if (!ready) return;
@@ -113,7 +117,7 @@ export default function TitleNotice() {
     };
   }, [ready]);
 
-  if (!notice) return null;
+  if (!notice || intro) return null;
   // 12/7 평생 소각 칭호는 불타는 알림 창으로 먼저 (한 번에 여러 단계를 넘었으면 가장 높은 것 하나 — 나머지 소각 칭호는 같이 닫는다)
   const top = notice.titles.reduce<ReturnType<typeof burnOf>>((a, t) => {
     const b = burnOf(t.id);

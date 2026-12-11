@@ -5,6 +5,8 @@ import { handler, json } from "@/lib/http";
 import { requireVisitor } from "@/lib/session";
 import { getGifts } from "@/lib/store";
 import type { GiftListResponse } from "@/lib/types";
+import { deliverYachtReclaim } from "@/lib/yacht/reclaim";
+import { getYachtStore } from "@/lib/yacht/service";
 
 /**
  * 11번 내 선물함 (최신 먼저, 지운 것·보관 기간이 지난 것 제외). unclaimed = 아직 안 받은 수 (빨간 점).
@@ -17,6 +19,11 @@ export const GET = handler(async (req) => {
     console.error("[gifts] 집 정리 환불 보내기 실패", e);
     return null;
   });
+  // 12/9 7일 비워 칸에서 뺀 요트 값도 같은 길로 (선물 + 한 번 알림)
+  const yachtNotice = await deliverYachtReclaim(getYachtStore(), visitorId, now).catch((e: unknown) => {
+    console.error("[gifts] 요트 정리 환불 보내기 실패", e);
+    return null;
+  });
   const gifts = await getGifts().inbox(visitorId, await giftAccountCreatedAt(visitorId, now), now);
-  return json<GiftListResponse>({ gifts, unclaimed: gifts.filter((g) => g.claimedAt === null).length, ...(notice ? { notice } : {}) });
+  return json<GiftListResponse>({ gifts, unclaimed: gifts.filter((g) => g.claimedAt === null).length, ...(notice || yachtNotice ? { notice: [notice, yachtNotice].filter(Boolean).join(" ") } : {}) });
 });

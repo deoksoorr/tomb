@@ -582,6 +582,8 @@ export function spendCategory(reason: string): string {
   if (reason.startsWith("raft")) return "raft";
   // 12/9 바닷가 양식장 입장권·연장 (lib/raft kind farm — Redis는 Lua가 spend:farm으로 바로 센다)
   if (reason.startsWith("farm")) return "farm";
+  // 12/10 상점 가방 확장 (lib/forage/bagShop — Redis는 Lua가 spend:bag으로 바로 센다)
+  if (reason.startsWith("bag")) return "bag";
   // 12/7 기부 동상 (lib/statue — 돌려받을 수 없는 포인트 소각)
   if (reason.startsWith("statue")) return "statue";
   return "other";

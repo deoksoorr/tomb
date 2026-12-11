@@ -63,6 +63,40 @@ export default function MobileControls({
   const snowCan = useBridgeValue("snow:can")?.on === true && map !== "sea" && (scene === undefined || scene === "world");
   // 12/3 눈싸움 배틀존 선수 (마을 장면이 arena:hud로 알린다)
   const arena = useBridgeValue("arena:hud")?.fighter === true && (map === undefined || map === "village") && (scene === undefined || scene === "world");
+  // 12/10 요트 키: 키 앞이면 [상호작용]이 금색 [키 잡기], 키를 잡았으면 [상호작용] 하나만 남기고(낚시하기) 점프·앉기·달리기·펫은 숨긴다 (조이스틱은 배를 몬다)
+  const helmSt = useBridgeValue("yacht:helm");
+  const helm = map === "sea" && (scene === undefined || scene === "world") && helmSt ? helmSt : null;
+  // 12/10 요트 상황 버튼의 E 동작 (키 앞 연안 출항 · 키 잡기/놓기 · 낚시하기 · 트랩 내리기) — [상호작용]이 그 이름으로 (나머지는 아래 가운데 버튼 줄)
+  const yachtActs = useBridgeValue("yacht:acts");
+  const onSea = map === "sea" && (scene === undefined || scene === "world");
+  const yAct = onSea ? (yachtActs?.acts.find((a) => a.key === "E") ?? null) : null;
+  // 12/11 운영자 「상호작용은 연안이고 가운데 먼바다는 뭔데」: 폰은 맵 위에 요트 버튼을 띄우지 않는다 (components/sea/SeaViewHud는 PC만).
+  //  키 앞 정박이면 [상호작용] = 「출항」 — 누르면 바로 위에 작은 [연안]·[먼바다]가 펼쳐진다. 키를 잡고 있으면 [달리기] 자리에 [키 놓기].
+  //  [귀항]·[먼바다로/연안으로]·[귀항 그만두기]는 왼쪽 위 요트 칩 메뉴에서
+  const sailPick = onSea && !!yachtActs?.acts.some((a) => a.id === "sailCoast") && !!yachtActs?.acts.some((a) => a.id === "sailOpen");
+  const releaseAct = onSea && helm?.on ? (yachtActs?.acts.find((a) => a.id === "release") ?? null) : null;
+  const [sailOpen, setSailOpen] = useState(false);
+  // 키 앞을 떠나면 접는다
+  const [sailFor, setSailFor] = useState(sailPick);
+  if (sailFor !== sailPick) {
+    setSailFor(sailPick);
+    if (!sailPick) setSailOpen(false);
+  }
+  const sailMenu = sailPick && sailOpen;
+  // 펼친 [연안]·[먼바다] 말고 다른 곳을 누르면 접는다
+  useEffect(() => {
+    if (!sailMenu) return;
+    const off = (e: globalThis.PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest("[data-yacht-sail]")) return;
+      setSailOpen(false);
+    };
+    document.addEventListener("pointerdown", off, true);
+    return () => document.removeEventListener("pointerdown", off, true);
+  }, [sailMenu]);
+  const pickSail = (id: "sailCoast" | "sailOpen") => {
+    setSailOpen(false);
+    bridge.emit("yacht:act", { id });
+  };
   useTouchGuards();
 
   function toggleRun() {
@@ -80,7 +114,19 @@ export default function MobileControls({
     <>
       <FloatingStick className={styles.stickZone} hidden={chatOpen} onStick={(x, y) => bridge.emit("input:joystick", { x, y })} onTap={tapCanvasAt} />
       <div className={styles.actions} data-hidden={chatOpen || undefined} data-viewing={viewing || undefined}>
-        {arena ? (
+        {helm?.on ? (
+          // 12/10 키 자리 E 규칙 하나: 키를 잡고 있으면 [상호작용] = 「낚시하기」(12/11 키 놓기는 [달리기] 자리 [키 놓기]). 키 자리 낚시 중엔 낚시 창과 같은 「일어나기」
+          <>
+            <button type="button" className={styles.action} data-slot="interact" data-near data-gold={yAct ? true : undefined} {...pressProps(() => bridge.emit("input:interact"))}>
+              {yAct?.label ?? helm.busy ?? "일어나기"}
+            </button>
+            {releaseAct && (
+              <button type="button" className={styles.action} data-slot="run" data-near {...pressProps(() => bridge.emit("yacht:act", { id: "release" }))}>
+                {releaseAct.label}
+              </button>
+            )}
+          </>
+        ) : arena ? (
           <>
             {/* 12/4 운영자 「기존 던지는 거 똑같이」: 경기 중에도 마을과 같은 [눈 던지기] (엄지 큰 자리 — 게임이 F와 같은 배틀존 던지기로 받는다) */}
             <SnowButton slot="interact" />
@@ -92,11 +138,24 @@ export default function MobileControls({
               type="button"
               className={styles.action}
               data-slot="interact"
-              data-near={nearGrave || door !== null}
-              {...pressProps(() => bridge.emit("input:interact"))}
+              data-near={nearGrave || door !== null || helm?.near === true || !!yAct}
+              data-gold={helm?.near || !!yAct || undefined}
+              data-yacht-sail={sailPick || undefined}
+              aria-expanded={sailPick ? sailMenu : undefined}
+              {...pressProps(() => (sailPick ? setSailOpen(!sailOpen) : bridge.emit("input:interact")))}
             >
-              {door ?? (inShop ? "말 걸기" : nearGrave ? "살펴보기" : "상호작용")}
+              {sailPick ? "출항" : yAct ? yAct.label : helm?.near ? "키 잡기" : (door ?? (inShop ? "말 걸기" : nearGrave ? "살펴보기" : "상호작용"))}
             </button>
+            {sailMenu && (
+              <>
+                <button type="button" className={styles.action} data-slot="sailA" data-near data-yacht-sail {...pressProps(() => pickSail("sailCoast"))}>
+                  연안
+                </button>
+                <button type="button" className={styles.action} data-slot="sailB" data-near data-yacht-sail {...pressProps(() => pickSail("sailOpen"))}>
+                  먼바다
+                </button>
+              </>
+            )}
             {snowball ? (
               <RollButton off={chatOpen || viewing} />
             ) : (
@@ -124,7 +183,7 @@ export default function MobileControls({
                 {passenger ? "내리기" : snowBreak ? "허물기" : nearSeat ? (nearSeat.kind === "bench" ? "벤치에 앉기" : "의자에 앉기") : "앉기"}
               </button>
             )}
-            {runButton}
+            {!sailMenu && runButton}
           </>
         )}
         <ExprButton className={cx(styles.action, styles.expr)} onOpen={onSay} onRadial={onRadial}>
@@ -146,7 +205,7 @@ export default function MobileControls({
         )}
         {!arena && snowCan && <SnowButton />}
         {/* 탈 수 있는 펫을 데리고 있을 때만 (달리기 위) — 12/3 배틀존 경기 중엔 없다 */}
-        {!arena && <RideButton variant="touch" className={styles.action} />}
+        {!arena && !helm?.on && !sailMenu && <RideButton variant="touch" className={styles.action} />}
       </div>
     </>
   );

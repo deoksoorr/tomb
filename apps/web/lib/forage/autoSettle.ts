@@ -1,5 +1,9 @@
 import { recordKingCatch } from "./kingFish";
-import { kstDay } from "../store/accounts";
+import { forgetTitlesOnBigFish } from "../titlesServer";
+import { kstDay, kstWeek } from "../store/accounts";
+import { isStaff } from "../staff";
+import { getFishRank } from "./fishRank";
+import { fishRankOpen } from "./fishRankRule";
 import {
   autoCatchTimes,
   autoChanceAt,
@@ -27,6 +31,8 @@ import { everyOf } from "./auto";
 import { grantRaftRange } from "../raft/gear";
 import { gearForced } from "./gearDev";
 import { rollFarmCatch } from "./farmFish";
+import { openSeaBigAt, rollOpenSeaCatch } from "./openSea";
+import { captainBonus } from "../yacht/captain";
 
 // 자동 낚시 정산 (서버). 세션은 저장소의 문자열 하나이고 "이전 값과 같을 때만 바꾸기"(autoSwap)로만 바꾼다
 // → 동시에 정산을 여러 번 눌러도 같은 번호의 물고기는 한 번만 지급된다 (바꾸기에 성공한 쪽만 지급).
@@ -91,7 +97,7 @@ export async function settleAuto(store: ForageStore, acct: string, now: number, 
   throw new Error("[forage] 자동 낚시 정산이 계속 겹쳤어요");
 }
 
-type Rolled = { day: string; id: string; size: number; gear?: { pick: number; alt: string; gd: number } };
+type Rolled = { day: string; at: number; id: string; size: number; gear?: { pick: number; alt: string; gd: number } };
 
 /**
  * 11/30 자동 채집: from..to번 시도를 굴려(그 시각 조건, 시드 + 번호) 캔 것만 그날(게임 날짜)마다 넣는다 (그날 autoG만 센다 — 채집 수·미션 아님).
@@ -128,7 +134,7 @@ async function gatherRange(store: ForageStore, acct: string, s: AutoSession, fro
         continue;
       }
       items.push(g);
-      // 11/30 그 종이 한 칸 한도(STACK_MAX)라 못 넣었으면 그것도 가득 (가방 합이 BAG_MAX에 못 미쳐도 — 그 자리 종이 몇 안 되면 영영 300에 안 닿는다)
+      // 못 넣었으면 가득 (12/10 한 종 한도는 없앴다 — STACK_MAX = 가장 큰 가방이라 가방 한도가 먼저 막는다. 남겨 두는 안전 줄)
       if (!g.kept) full = true;
     }
   }
@@ -147,6 +153,7 @@ async function grantRange(store: ForageStore, acct: string, s: AutoSession, from
   // 11/28 개발 전용 확인 (lib/forage/gearDev — 운영은 늘 false): 걸린 한 마리마다 꾸미기로
   const force = gearForced(acct, "sunken");
   const farm = seaFarmOfSpot(s.spot) !== null;
+  const capRare = captainBonus(!!s.cap, !!s.os).rare;
   autoCatchTimes(s, from, to).forEach((t, i) => {
     const k = from + i;
     if (!autoHit(s.seed, k, autoChanceAt(s, t))) {
@@ -155,24 +162,31 @@ async function grantRange(store: ForageStore, acct: string, s: AutoSession, from
     }
     const cond = conditionsAt(t);
     // 12/9 양식장 좌대 자리는 양식장 물고기 표 (시간·날씨 조건 없음 — lib/forage/farmFish)
-    const c = farm ? rollFarmCatch(s.seed, k, t) : rollAutoCatch(s.seed, k, s.water, t, cond);
+    // 12/10 먼바다 자동 낚시(세션 os)는 먼바다 표 (그 시각 큰 어군 위였으면 큰 어군 표 — lib/forage/openSea)
+    // 12/10 운영자 「A+B로 가자」: 12/14 주부터 걸린 것은 크기가 대물 선 아래에서만, 먼바다 전설 4종·만타가오리는 조건과 상관없이 아주 드물게 (양식장 표는 그대로 — fishRankRule autoFishCapOn)
+    // 12/10 요트 선장 세션(cap)은 희귀 + (정박·연안 5% · 먼바다 10% — lib/yacht/captain)
+    const c = farm
+      ? rollFarmCatch(s.seed, k, t)
+      : s.os
+        ? rollOpenSeaCatch(s.seed, k, t, cond, openSeaBigAt(s.os, t), capRare)
+        : rollAutoCatch(s.seed, k, s.water, t, cond, capRare);
     if (!c) return;
     const pick = force ? hash01(`auto|${s.seed}|${k}|gp`) : rollAutoSunken(s.seed, k);
     const alt = pick !== null ? sunkenFallbackFish(s.water, cond, hash01(`auto|${s.seed}|${k}|alt`), speciesById(c.id)!, true) : null;
-    rolled.push({ day: kstDay(t), id: c.id, size: c.size, ...(pick !== null && alt ? { gear: { pick, alt: alt.id, gd: rollAutoSunkenDays(s.seed, k) } } : {}) });
+    rolled.push({ day: kstDay(t), at: t, id: c.id, size: c.size, ...(pick !== null && alt ? { gear: { pick, alt: alt.id, gd: rollAutoSunkenDays(s.seed, k) } } : {}) });
   });
   const mine = rolled.some((r) => r.gear) ? await ownedCosmetics(acct, now) : { perm: new Set<string>(), timed: new Set<string>() };
   const owned = mine.perm;
-  type Entry = { item: GrantItem; gear?: { id: string; name: string; alt: string; days: number } };
+  type Entry = { item: GrantItem; at: number; gear?: { id: string; name: string; alt: string; days: number } };
   const byDay = new Map<string, Entry[]>();
   for (const r of rolled) {
-    let e: Entry = { item: { id: r.id, size: r.size } };
+    let e: Entry = { item: { id: r.id, size: r.size }, at: r.at };
     if (r.gear) {
       const c = pickSunkenCosmetic(r.gear.pick, owned);
       if (c) {
         owned.add(c.id);
-        e = { item: { id: `@${c.id}`, size: 0 }, gear: { id: c.id, name: sunkenName(c), alt: r.gear.alt, days: sunkenDays(r.gear.gd, c) } };
-      } else e = { item: { id: r.gear.alt, size: 0 }, gear: { id: "", name: "", alt: r.gear.alt, days: 0 } };
+        e = { item: { id: `@${c.id}`, size: 0 }, at: r.at, gear: { id: c.id, name: sunkenName(c), alt: r.gear.alt, days: sunkenDays(r.gear.gd, c) } };
+      } else e = { item: { id: r.gear.alt, size: 0 }, at: r.at, gear: { id: "", name: "", alt: r.gear.alt, days: 0 } };
     }
     const list = byDay.get(r.day) ?? [];
     list.push(e);
@@ -181,9 +195,13 @@ async function grantRange(store: ForageStore, acct: string, s: AutoSession, from
   const items: CatchResult[] = [];
   const gear: SunkenCatch[] = [];
   let full = false;
+  /** 12/10 최대어 랭킹에 올릴 것 (종 → 이번 정산의 가장 큰 크기). 12/14 주부터 걸린 것만 — lib/forage/fishRankRule */
+  const ranked = new Map<string, number>();
   for (const [day, list] of byDay) {
     // 넣은 순서 그대로 (got[i] ↔ list[i])
     const got = await store.grantAuto(acct, day, list.map((e) => e.item), STACK_MAX);
+    // 12/10 QA: 자동 낚시로 최대 크기가 새로 커졌으면 「가장 큰 물고기」 칭호가 칭호 탭에 바로 보이게
+    forgetTitlesOnBigFish(acct, got);
     // 11/23 낚시왕이면 자동 낚시로 잡은 물고기도 이번 주 판매 보너스 표에 (lib/forage/kingFish — 꾸미기 자리 「@」는 빼고)
     await recordKingCatch(acct, got.filter((g) => !g.rest && !g.id.startsWith("@")).map((g) => g.id), now);
     for (let i = 0; i < got.length; i++) {
@@ -192,6 +210,9 @@ async function grantRange(store: ForageStore, acct: string, s: AutoSession, from
         full = true;
         continue;
       }
+      // 꾸미기 자리(「@」)와 꾸미기 대신 받은 물고기는 크기가 0이라 빠진다
+      const it = list[i].item;
+      if (it.size > 0 && fishRankOpen(list[i].at)) ranked.set(it.id, Math.max(ranked.get(it.id) ?? 0, it.size));
       const g = list[i].gear;
       if (!g || !got[i].id.startsWith("@")) {
         items.push(got[i]);
@@ -207,7 +228,20 @@ async function grantRange(store: ForageStore, acct: string, s: AutoSession, from
       }
     }
   }
+  await recordAutoRank(acct, ranked, now);
   return { items, missed, gear, full };
+}
+
+/**
+ * 12/10 운영자 「낚시왕은 자동 낚시도 들어가게」: 자동으로 낚은 것도 직접 낚시와 같은 판(물고기별·모든 물고기 × 주간·전체)에.
+ * 주간 판은 정산한 주(now) — 직접 낚시가 감은 때의 주에 넣는 것과 같다 (끝난 주 판을 나중에 바꾸지 않는다). 운영자 제외, 랭킹 저장 실패가 정산을 막지 않는다.
+ * 먼바다 물고기도 모든 물고기 판에 (fishRankOpen 뒤에 걸린 것만 여기 오므로 늘 all)
+ */
+async function recordAutoRank(acct: string, best: ReadonlyMap<string, number>, now: number): Promise<void> {
+  if (!best.size || (await isStaff(acct))) return;
+  const week = kstWeek(now);
+  const rank = getFishRank();
+  await Promise.all([...best].map(([sp, size]) => rank.record(acct, sp, size, week).catch((e) => console.error("[forage] 자동 낚시 최대어 기록 실패", e))));
 }
 
 /** 신호만 (머무르기 기록 등): 세션이 있으면 접속 구간을 늘린다. 지급은 하지 않는다. 겹치면 그냥 넘어간다 (다음 신호·정산이 이어 준다) */
@@ -242,5 +276,7 @@ export function autoStatus(s: AutoSession, day: LifeDay, now: number): AutoFishS
     hitInMs: hitIn(s, now),
     today: work ? day.autoG : day.auto,
     ...(work ? { work } : {}),
+    // 12/11 먼바다 어군 세션 (낚시 창 「어군 위」·「큰 어군」 줄)
+    ...(s.os ? { os: openSeaBigAt(s.os, now) ? (2 as const) : (1 as const) } : {}),
   };
 }

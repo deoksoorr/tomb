@@ -279,6 +279,17 @@ export class AvatarView {
     alt?: StateName | null;
   } | null = null;
   private altFrame = -1;
+  /** 12/10 요트 2층 조타석처럼 발밑 자리는 그대로 두고 그림만 들어 올리는 높이 (서기·걷기 자세 — 장면이 넣는다) */
+  standLift = 0;
+  /** 12/10 요트 갑판 위: 따라다니는 펫을 숨긴다 (갑판이 좁아 펫이 부잔교·물 위에 그려졌다 — 장면이 매 프레임 넣는다) */
+  petHidden = false;
+  /** 12/10 요트 갑판 위: 배 출렁임만큼 그림만 들어 올리는 px (모든 자세 — 발 자리·충돌은 그대로, 장면이 매 프레임 넣는다) */
+  deckLift = 0;
+  /**
+   * 12/10 움직이는 요트 갑판 위: 그릴 깊이를 배 한 덩어리 깊이 안으로 눌러 담는다 (game/sea/yacht/yachtDepth — 없으면 null).
+   * 몸·그림자·얼굴 덧그림 등 이 그림이 매기는 깊이(dz)에 같이 쓴다
+   */
+  depthLens: ((d: number) => number) | null = null;
   /** 동물원 타는 펫: 착용한 펫이 타는 펫이면 그 id, 올라타 있는지 (실시간 서버 ride 또는 내 캐릭터) */
   private mountPet: string | null = null;
   private riding = false;
@@ -814,7 +825,7 @@ export class AvatarView {
           Math.round(bx + (ox * cos - oy * sin) * this.big),
           Math.round(by + (ox * sin + oy * cos) * this.big) + slide,
         );
-      const depth = (this.depthOverride ?? s.y) + 0.3;
+      const depth = this.dz(0.3);
       const alpha = this.fade * (1 - tail);
       // 몸에 맞았으면 그 높이 몸 가운데에 (머리 위 눈은 없다)
       const low = this.snowLow;
@@ -1656,7 +1667,15 @@ export class AvatarView {
     return this.poseDy;
   }
 
-  private setPose(dx: number, dy: number): void {
+  /** 그릴 깊이: 앉기·놀이기구 덮어쓰기(없으면 발 y) + off, 요트 갑판이면 배 덩어리 깊이로 (12/10) */
+  private dz(off = 0): number {
+    const d = (this.depthOverride ?? this.sprite.y) + off;
+    return this.depthLens ? this.depthLens(d) : d;
+  }
+
+  private setPose(dx: number, dyIn: number): void {
+    // 12/10 요트 갑판 출렁임 (모든 자세에 같이)
+    const dy = dyIn + this.deckLift;
     if (dx === this.poseDx && dy === this.poseDy) return;
     this.pendDx += dx - this.poseDx;
     this.pendDy += dy - this.poseDy;
@@ -1836,7 +1855,7 @@ export class AvatarView {
           ? Math.floor(now / (st === "run" ? 90 : 140)) % 2
           : 0;
       this.setPose(0, riderLift(this.mountPet) + bob);
-    } else this.setPose(wp.dx, wp.dy);
+    } else this.setPose(wp.dx, wp.dy + this.standLift);
     if (
       this.altFrame >= 0 &&
       st !== "boat" &&
@@ -1884,7 +1903,7 @@ export class AvatarView {
     /** 세로 배율 (이름표·몸 꼭대기 높이) */
     const ky = this.big * ckSize.sy;
 
-    s.setDepth(this.depthOverride ?? s.y);
+    s.setDepth(this.dz());
     const sitLift = st === "sitGround" ? 3 : st === "sitChair" ? 1 : 0;
     // 물에 잠긴 만큼 이름표도 내린다
     const waterDrop =
@@ -1960,7 +1979,7 @@ export class AvatarView {
     if (this.shadow)
       this.shadow
         .setPosition(s.x, s.y - 1)
-        .setDepth((this.depthOverride ?? s.y) - 0.5);
+        .setDepth(this.dz(-0.5));
     if (this.label.scaleX !== labelScale) this.label.setScale(labelScale);
     const vis = s.visible;
     if (this.bigGlow) {
@@ -2003,7 +2022,7 @@ export class AvatarView {
           .setScale(this.big)
           .setAngle(s.angle)
           .setCrop(side < 0 ? 0 : side > 0 ? 8 : 0, 0, side === 0 ? 11 : 3, 3)
-          .setDepth((this.depthOverride ?? s.y) + 0.2)
+          .setDepth(this.dz(0.2))
           .setAlpha(Math.min(1, 0.45 + 0.15 * this.drunk) * this.fade);
       }
       if (this.blush.visible !== on) this.blush.setVisible(on);
@@ -2087,7 +2106,7 @@ export class AvatarView {
       const a = now / 900 + (i * Math.PI * 2) / this.aura.length;
       const z = Math.sin(a);
       const blink = 0.45 + 0.55 * Math.max(0, Math.sin(now / 350 + i * 2.1));
-      const d = this.depthOverride ?? s.y;
+      const d = this.dz(-0.2);
       // 앞쪽은 예전처럼 밤 어둠 위(반딧불 층), 뒤쪽은 몸 뒤
       // 모든 자세에서: 보이는 몸 가운데 높이 (물에 잠기거나 누우면 그 높이로, 잠수 중엔 은은하게)
       this.aura[i]
@@ -2100,7 +2119,7 @@ export class AvatarView {
         )
         .setAlpha(blink * af.dim * (z < 0 ? 0.55 + 0.45 * (1 + z) : 1))
         .setScale(z < 0 ? 1 + 0.22 * z : 1)
-        .setDepth(z < 0 ? d - 0.2 : DEPTH.fireflies + 1);
+        .setDepth(z < 0 ? d : DEPTH.fireflies + 1);
     }
 
     this.syncWater(now, bx, s.y, vis);
@@ -2124,7 +2143,7 @@ export class AvatarView {
                   ? "up"
                   : "down",
           ),
-          depth: this.depthOverride ?? s.y,
+          depth: this.dz(),
           moving: st === "walk" || st === "run",
           hidden:
             st === "dive" ||
@@ -2192,12 +2211,12 @@ export class AvatarView {
           reduced: this.reduced,
           riding: this.mountedIn(st),
           // 11/17 탈것(강 조각배·오리배, 바다 카약·제트스키, 놀이기구)에 타 있으면 펫은 숨긴다
-          petOff: this.ride !== null || st === "boat",
+          petOff: this.ride !== null || st === "boat" || this.petHidden,
           hop: this.hop,
           seated: st === "sitChair",
           water: st === "swim" || st === "dive" ? st : null,
           // 앉기(피아노·책상·벤치)·집 안 자세는 그림 depth를 덮어쓴다: 날개 앞뒤도 그 값 기준이어야 몸에 안 가린다
-          depth: this.depthOverride ?? s.y,
+          depth: this.dz(),
           // 오라(착용·전용)는 모든 자세에서 보이게: 보이는 몸 자리 (물 = 수면, 누운 자세 = 누운 몸, 그 밖 = 그림 발밑)
           aura: af,
         },
@@ -2213,7 +2232,7 @@ export class AvatarView {
       labelY,
       this.dir,
       this.body,
-      this.depthOverride ?? s.y,
+      this.dz(),
       st,
       vis,
       this.big,
@@ -2241,7 +2260,7 @@ export class AvatarView {
           feet: headY,
           ground: s.y,
           top: headY - Math.round(this.artTop * ky) + sitLiftB,
-          depth: this.depthOverride ?? s.y,
+          depth: this.dz(),
           dir: this.dir,
           moving: (st === "walk" || st === "run") && !this.mountedIn(st),
           hidden,
@@ -2261,7 +2280,7 @@ export class AvatarView {
         now,
         bx,
         headY - Math.round(this.artTop * ky) + sitLiftB,
-        this.depthOverride ?? s.y,
+        this.dz(),
         ky,
         this.dir === DIR.right ? 1 : this.dir === DIR.left ? -1 : 0,
         steamOn,
@@ -2603,7 +2622,7 @@ export class AvatarView {
     const s = this.sprite;
     const st = this.state;
     const wet = st === "swim" || st === "dive";
-    const depth = this.depthOverride ?? s.y;
+    const depth = this.dz();
     if (this.haloGlow) {
       const pulse = this.reduced ? 0.45 : 0.38 + 0.14 * Math.sin(now / 500);
       // 후광 고리는 그림 맨 위 (물에 들어가면 가라앉은 만큼 내려간다)
@@ -2631,7 +2650,8 @@ export class AvatarView {
             : this.dir === DIR.up
               ? [7, 5]
               : [-9, -5];
-      const k = 1 - Math.exp(-dt / 240);
+      const k = this.petHidden ? 1 : 1 - Math.exp(-dt / 240);
+      // 12/10 QA: 숨긴 동안(요트 위)엔 주인 발치에 붙여 둔다 — 다시 보일 때 옛 자리(물 위)에서 날아오거나 한 프레임 물 위에 보이지 않게
       this.petX += (s.x + back[0] - this.petX) * k;
       this.petY += (s.y + back[1] - this.petY) * k;
       const bob = this.reduced ? 0 : Math.sin(now / 420) * 1.5;
@@ -2640,7 +2660,7 @@ export class AvatarView {
         .setFlipX(this.petX > s.x)
         .setDepth(this.petY)
         .setAlpha(0.72 * this.fade)
-        .setVisible(vis);
+        .setVisible(vis && !this.petHidden);
     }
     if (this.sparkle) {
       // 머리 꾸미기 언저리에서 작게 반짝 (반짝일 때만 보인다)

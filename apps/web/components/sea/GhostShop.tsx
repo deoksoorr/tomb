@@ -1,6 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- 캔버스로 만든 dataURL 픽셀아트 */
+import { josa } from "@/lib/josa";
 import { resellBuyNote } from "@/lib/resell";
 import { useEffect, useState } from "react";
 import { DIR, isNameSlot, itemById } from "@tomb/protocol";
@@ -94,13 +95,13 @@ function GhostPreview({ row, avatar, wearing, name }: { row: GhostRow; avatar: {
   }
   const item = itemById(row.id);
   const fit = fittingLook(wearing, row.id);
-  const note = fit.wearing ? "지금 착용 중이에요." : fit.replaced ? `입으면 지금 입은 ${fit.replaced.name}은(는) 벗어 둬요.` : null;
+  const note = fit.wearing ? "지금 착용 중이에요." : fit.replaced ? `입으면 지금 입은 ${josa(fit.replaced.name, "은", "는")} 벗어 둬요.` : null;
   return (
     <section ref={watchMoreBelow} className={cx(s.preview, "more-fade")} aria-label="미리 보기" aria-live="polite">
       {isNameSlot(item?.slot) ? (
-        <NameStylePreview className={s.namePreview} color={avatar.color} body={avatar.body} look={fit.look} name={name} label={`내 이름표에 ${row.name}을(를) 달아 본 모습 (낮·밤)`} />
+        <NameStylePreview className={s.namePreview} color={avatar.color} body={avatar.body} look={fit.look} name={name} label={`내 이름표에 ${josa(row.name, "을", "를")} 달아 본 모습 (낮·밤)`} />
       ) : (
-        <OutfitPreview className={s.fit} color={avatar.color} body={avatar.body} look={fit.look} label={`내 아바타가 ${row.name}을(를) 입어 본 모습`} facing={item?.slot === "pack" ? DIR.up : DIR.down} />
+        <OutfitPreview className={s.fit} color={avatar.color} body={avatar.body} look={fit.look} label={`내 아바타가 ${josa(row.name, "을", "를")} 입어 본 모습`} facing={item?.slot === "pack" ? DIR.up : DIR.down} />
       )}
       <div className={s.previewInfo}>
         <p className={s.previewName}>{row.name}</p>

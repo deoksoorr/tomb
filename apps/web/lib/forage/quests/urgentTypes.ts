@@ -20,6 +20,8 @@ export type UrgentLive = {
   top: { name: string; n: number }[];
   /** 마지막 1분에 100%를 채운 사람 이름 (일찍 끝났으면 150%를 채워 끝낸 사람) */
   lastName: string | null;
+  /** 12/9 보상 규칙 버전 (2 = 낸 비율 보너스 — 없으면 1, 그 전에 연 의뢰의 순위 규칙. lib/forage/quests/urgent URGENT_RULE) */
+  rv?: number;
   /** 11/15 150%를 채워 일찍 끝났다 (end가 그 시각) */
   early?: boolean;
   /** 11/15 lastName이 마지막 1분 100%가 아니라 150%를 채워 끝낸 사람이다 */
@@ -49,6 +51,10 @@ export type UrgentClaimed = {
   kingCos?: boolean;
   rank?: number;
   rankStamps?: number;
+  /** 12/9 새 규칙(rv 2)으로 받은 기록: 전체 중 내 몫 %와 비율 보너스 도장 (rank·rankStamps는 없다) */
+  rv?: number;
+  share?: number;
+  shareStamps?: number;
   lucky?: boolean;
   cos?: UrgentCos | null;
   last: boolean;
@@ -104,8 +110,8 @@ export type UrgentOpenResponse = { prize: BoxPrize; fishKept?: boolean; stamps: 
 
 // ── 11/22 관리자 「긴급 의뢰 결과」 (끝난 의뢰마다 한 번 남기는 기록 — urgentStore saveResult, 최근 URGENT_RESULTS_KEEP개) ──
 
-/** 낸 사람 한 줄 (많이 낸 순). stamps = 단계 + 순위 보너스 도장 (상자 도장은 열 때라 뺀다) */
-export type UrgentResultRow = { acct: string; name: string; n: number; rank: number; stamps: number; box: boolean; king: boolean; kingCos: boolean; lucky: boolean; last: boolean };
+/** 낸 사람 한 줄 (많이 낸 순). stamps = 단계 + 순위(12/9 새 규칙은 비율) 보너스 도장 (상자 도장은 열 때라 뺀다). share = 12/9 새 규칙의 전체 중 내 몫 % */
+export type UrgentResultRow = { acct: string; name: string; n: number; rank: number; share?: number; stamps: number; box: boolean; king: boolean; kingCos: boolean; lucky: boolean; last: boolean };
 export type UrgentResult = {
   id: string;
   kind: UrgentKind;
@@ -125,6 +131,8 @@ export type UrgentResult = {
   /** 행운의 배달부·아슬아슬 마감 (rows 밖일 수 있어 따로) */
   lucky: { acct: string; name: string } | null;
   last: { acct: string; name: string } | null;
+  /** 12/9 보상 규칙 버전 (2 = 낸 비율 — 없으면 1, 순위 규칙) */
+  rv?: number;
 };
 /** 관리자 화면: 기록 + 받기 상태 (받은 기록이 남아 있는 동안 — 끝나고 약 4일) */
 export type AdminUrgentResult = UrgentResult & { claimed: Record<string, { at: number; cos: UrgentCos | null }> };

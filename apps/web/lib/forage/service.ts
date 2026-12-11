@@ -18,7 +18,7 @@ import { recordKingCatch, takeKingCatch } from "./kingFish";
 import { isDeepMobId } from "./mobDex";
 import { getRpgStore } from "../rpg/store";
 import { CHAMP_FISH_SELL } from "../champPerks";
-import { BAG_MAX, bagCount, bagIdOf, bagSpecies, dexBadgeBits, dexIdsOf, dexMapClaimKey, gatherNodeById, gradedPrice, gradeOf, NODE_CAT, nodeWheres, npcBuys, npcById, speciesById, STACK_MAX, WATER_WHERES, type DexCat, type NpcId, type Species } from "./catalog";
+import { bagCount, bagMaxOf, bagIdOf, bagSpecies, dexBadgeBits, dexIdsOf, dexMapClaimKey, gatherNodeById, gradedPrice, gradeOf, NODE_CAT, nodeWheres, npcBuys, npcById, speciesById, STACK_MAX, WATER_WHERES, type DexCat, type NpcId, type Species } from "./catalog";
 import { claimPendingDex, ensureDexSettled, payMapBadges, payNewDex, reachedTitleKeys, rewardState, titlesOf } from "./dexReward";
 import {
   activeNodes,
@@ -41,6 +41,7 @@ import {
   nodeWindow,
   pickGather,
   pickWeighted,
+  rareBoostMul,
   rareSpawnMul,
   REEL_MAX_MS,
   REEL_SLACK_MS,
@@ -52,23 +53,29 @@ import {
   insectPoints,
   takenNow,
   tookMember,
+  weightOf,
   withHighTide,
   type NodeUrgent,
 } from "./rules";
 import { beatAuto, isRaftAutoOnly, newAutoSession, parseAutoSession, RAFT_AUTO_ONLY_MSG } from "./auto";
 import { autoLeftSpot, autoSpotMap } from "./autoSpot";
+import { yachtFishCut, yachtFishGate } from "./yachtFish";
+import { captainBonus } from "../yacht/captain";
+import { openSeaAutoSession, openSeaDirect } from "./openSea";
 import { logMoves } from "../opsLog";
 import type { MoveVia } from "../moveLog";
 import { farmAutoGate, raftAutoGate } from "../raft/service";
 import { gearForced } from "./gearDev";
 import { autoStatus, settleAuto, type AutoSettled } from "./autoSettle";
 import { getFishRank } from "./fishRank";
+import { fishRankAll } from "./fishRankRule";
 import { festWeight } from "./quests/urgent";
 import { festivalOn, urgentNodeEvent } from "./quests/urgentService";
 import { pickSunkenCosmetic, SUNKEN_CHANCE, sunkenFallbackFish, sunkenName } from "./sunken";
 import { grantSunkenTerm, ownedCosmetics, sunkenDays } from "./sunkenGrant";
 import { getForageStore, type GrantItem, type Granted, type ForageStore, type Snapshot } from "./store";
-import { wornPerk } from "../titlesServer";
+import { runAfter } from "../analyticsService";
+import { forgetTitlesOnBigFish, wornPerk } from "../titlesServer";
 import { activeFoodBuffs } from "../cooking/service";
 import { storyTick } from "../storyServer";
 import { autoFoodWindowAt } from "./autoFood";
@@ -121,6 +128,7 @@ export const sellSourceOf = (npcId: NpcId, s: Species): SellSource => SOURCE_OF_
 function toState(acct: string, snap: Snapshot, now: number, ev: NodeUrgent | null): ForageState {
   return {
     bag: snap.bag,
+    bagMax: bagMaxOf(snap.bagLv),
     dex: snap.dex,
     claims: snap.claims,
     titles: titlesOf(snap.dex, snap.claims, snap.pay.marks),
@@ -264,6 +272,11 @@ export async function castLine(acct: string, spotId: string, now = Date.now(), i
   if (isRaftAutoOnly(spotId)) throw new HttpError(409, "RAFT_AUTO_ONLY", RAFT_AUTO_ONLY_MSG);
   tideGate(spotId, now);
   await assertInMap(acct, autoSpotMap(spotId), now);
+  // 12/9 요트 갑판 낚시 자리: 그 배에 타 있을 때만 · 2명 이상이면 「함께 낚시」 입질 기다림 −(1 − 1/1.1)
+  // 12/10 먼바다 어장 위에 닻을 내렸으면 먼바다 표 (ground — 큰 어군이면 희귀 쪽이 두껍다, lib/forage/openSea openSeaDirect)
+  // 12/10 선장(자기 배 갑판·키 자리)이면 입질 속도 +·희귀 + (lib/yacht/captain — cut에 함께 낚시와 곱해 들어 있다)
+  const { cut: together, ground, captain } = await yachtFishGate(acct, spotId);
+  const capRare = captainBonus(captain, ground !== null).rare;
   // 직접 던지면 자동 낚시는 끝난다 (둘을 한꺼번에 할 수 없다). 그때까지 낚은 것은 정산해 넣는다 (처음 등록 보상도 조용히 지급)
   if (await store.autoGet(acct)) {
     const r = await settleAuto(store, acct, now, true);
@@ -282,14 +295,19 @@ export async function castLine(acct: string, spotId: string, now = Date.now(), i
   // 11/26 물 → 뽑는 곳 (캠핑장 물은 전용 종 + 이어진 물 — catalog WATER_WHERES)
   // 12/3 요리 버프 「희귀 획득 확률 +10%」: 희귀 이상 무게 ×1.1
   const rareUp = food.fn.rareSpawn ?? 0;
-  const s = pickWeighted(candidates("fish", WATER_WHERES[water], cond), rand(), (x) => festWeight(x.rarity, fest) * rareSpawnMul(x, rareUp));
+  const os = ground ? openSeaDirect({ bigSchool: ground === "big", time: cond.phase, season: cond.season, weather: cond.weather, rng: rand, rareUp, bigUp, at: now, capRare }) : null;
+  const list = os ? [] : candidates("fish", WATER_WHERES[water], cond);
+  const mult = (x: Species) => festWeight(x.rarity, fest) * rareSpawnMul(x, rareUp);
+  // 12/10 선장 희귀 +: ★3 이상 ×(1+값), 늘어난 몫은 ★1~2에서 (rules rareBoostMul — 선장이 아니면 늘 1)
+  const cap = rareBoostMul(list, (x) => weightOf(x) * mult(x), capRare);
+  const s = os ? speciesById(os.id) : pickWeighted(list, rand(), (x) => mult(x) * cap(x));
   if (!s) throw new HttpError(409, "NO_FISH", "지금은 아무것도 물지 않아요.");
-  // 11/16 바다 낚시: 만조 앞뒤엔 큰 놈 확률을 더 얹는다 (rules withHighTide — 시각만으로 계산, 저장소 명령 없음)
-  const size = rollFishSize10(s, rand, water === "sea" ? withHighTide(bigUp, tideLevel(now)) : bigUp);
+  // 11/16 바다 낚시: 만조 앞뒤엔 큰 놈 확률을 더 얹는다 (rules withHighTide — 시각만으로 계산, 저장소 명령 없음). 12/10 먼바다는 그 크기 그대로 (물때 없음)
+  const size = os ? os.size : rollFishSize10(s, rand, water === "sea" ? withHighTide(bigUp, tideLevel(now)) : bigUp);
   const power = fishPower(s, size);
   // 12/7 소각 칭호 「입질 대기 −%」도 같은 자리에 더한다 (단 칭호 — wornPerk)
   //  모두 더해도 원래 대기의 30% 밑으로는 줄이지 않는다
-  const bite = now + Math.round(biteDelayMs(rand(), cond) * Math.max(0.3, 1 - (food.fn.biteWait ?? 0) - eg.bite - blessBite - perk.biteWait));
+  const bite = now + Math.round(biteDelayMs(rand(), cond) * Math.max(0.3, 1 - (food.fn.biteWait ?? 0) - eg.bite - blessBite - perk.biteWait - together));
   const nonce = nanoid(16);
   const payload: FishPayload = { k: "fish", sp: s.id, sz: size };
   // 아주 드물게 물고기 대신 꾸미기 (손맛·입질은 물고기 그대로 → 미리 알 수 없다). 무엇인지는 감을 때 가진 것을 보고 고른다
@@ -327,6 +345,8 @@ export async function reelIn(acct: string, token: string, ok: boolean, now = Dat
   const sp = speciesById(payload.sp);
   const grade = sp ? sizeGrade(sp, payload.sz) : 0;
   const got = await store.grant(acct, day, "fish", [{ id: payload.sp, size: payload.sz, ...(grade ? { grade } : {}) }], STACK_MAX, undefined, quest);
+  // 12/10 QA: 최대 크기가 새로 커졌으면 「가장 큰 물고기」 칭호가 칭호 탭에 바로 보이게 (칭호 기억 지우기)
+  forgetTitlesOnBigFish(acct, got);
   // 11/23 낚시왕이면 이번 주 판매 보너스 표에 (lib/forage/kingFish)
   if (got?.[0]) await recordKingCatch(acct, [bagIdOf(payload.sp, grade)], now);
   // 12/3 이야기 2장: 바닷가(선착장·방파제·배)에서 직접 낚은 한 마리 (2장 중일 때만 — lib/story)
@@ -335,7 +355,8 @@ export async function reelIn(acct: string, token: string, ok: boolean, now = Dat
   // 운영자 계정은 순위에 남기지 않는다
   if (got?.[0] && payload.sz > 0 && !(await isStaff(acct)))
     await getFishRank()
-      .record(acct, payload.sp, payload.sz, kstWeek(now))
+      // 12/10 먼바다 물고기는 12/14 주 전까지 물고기별 판에만, 그 주부터 모든 물고기 판(주간 낚시왕)에도 (lib/forage/fishRankRule)
+      .record(acct, payload.sp, payload.sz, kstWeek(now), fishRankAll(sp, now))
       .catch((e) => console.error("[forage] 최대어 기록 실패", e));
   const dex = await dexGainOf(store, acct, got ?? [], ip, now);
   return { result: got?.[0] ?? null, ...withDex(dex), state: await forageState(acct, now, store), ...todoTickOf(quest, day) };
@@ -346,8 +367,11 @@ export async function reelIn(acct: string, token: string, ok: boolean, now = Dat
 /** 11/28 관리자 접속 기록 「자동 낚시 해제 (까닭 · 자리 · N마리 정산)」 — 실제로 켜져 있던 세션을 끝냈을 때만 (명령을 더 쓰지 않는다) */
 function logAutoStop(acct: string, now: number, via: MoveVia, r: AutoSettled): void {
   if (!r.ended || !r.was) return;
-  // 11/30 자동 채집이 가방이 가득 차 끝났다 (일터 밖으로)
-  if (r.ended === "full") via = "workFull";
+  // 11/30 자동 채집이 가방이 가득 차 끝났다 (일터 밖으로). 12/10 관리자 경제 화면 「자동 채집 해제」 수 (실패해도 넘어간다)
+  if (r.ended === "full") {
+    via = "workFull";
+    runAfter(() => getForageStore().bumpBagStat(acct, "gatherEnd", 1, now));
+  }
   const w = r.was;
   logMoves([{ a: acct, k: "mv", at: now, m: "fishStop", via, spot: w.spot, ...(w.ch ? { ch: w.ch } : {}), ...(w.n ? { n: w.n } : {}), fish: r.items.length, src: "s" }]);
 }
@@ -356,7 +380,7 @@ async function autoResponse(store: ForageStore, acct: string, r: AutoSettled, no
   const dex = await dexGainOf(store, acct, r.items, ip, now);
   const [snap, ev] = await Promise.all([readSnap(store, acct, now), urgentNodeEvent(now)]);
   // 11/30 자동 채집은 가방이 가득 차면 쉬지 않고 끝낸다 (이번에 꼭 맞게 가득 찼어도 — 다음 시도를 기다리지 않는다). 화면이 일터 밖으로 내보낸다
-  if (r.session?.g && bagCount(snap.bag) >= BAG_MAX) {
+  if (r.session?.g && bagCount(snap.bag) >= bagMaxOf(snap.bagLv)) {
     const end = await settleAuto(store, acct, now, true);
     if (end.items.length) await dexGainOf(store, acct, end.items, ip, now);
     r = { ...r, items: [...r.items, ...end.items], missed: r.missed + end.missed, session: null, full: true, ended: "full", was: end.was ?? { spot: r.session.spot, ch: r.session.ch } };
@@ -384,12 +408,18 @@ export async function startAutoFish(acct: string, spotId: string, ch: number | n
   const water = anyFishingWaterOf(spotId);
   if (!water) throw new HttpError(400, "INVALID_INPUT", "여기서는 낚시를 할 수 없어요.");
   tideGate(spotId, now);
+  // 12/9 요트 갑판 낚시 자리: 그 배에 타 있을 때만 (속도는 바닷가 일반 — 「함께 낚시」만 정산 때마다 다시 본다)
+  // 12/10 먼바다 어장 위에 닻을 내렸으면 좌대급 속도 · 먼바다 표 (시간 제한 없음 — 닻을 올리면 자리 떠남으로 끝난다)
+  const { cut: together, ground, captain } = await yachtFishGate(acct, spotId);
   // 11/27 좌대 낚시 자리는 그 채널 그 좌대 입장권이 있어야 (있으면 15초마다, 입장권이 끝나면 같이 끝난다)
   // 12/9 바닷가 양식장 좌대 자리도 같은 규칙 (그 채널 그 칸 양식장 입장권 — 하루 한도는 좌대와 따로)
   const [raft, farm] = await Promise.all([raftAutoGate(acct, spotId, ch, now), farmAutoGate(acct, spotId, ch, now)]);
   // 11/19 하루 자동 낚시·낚시 수 한도가 없어져 오늘 기록을 읽지 않는다 (명령 2개 줄임)
-  const [prev, food, fx] = await Promise.all([settleAuto(store, acct, now, true), autoFoodWindowAt(acct, now), autoFxNow(acct, now)]);
-  const session = newAutoSession(newSeed(), spotId, water, ch, now);
+  const [prev, food, fx] = await Promise.all([settleAuto(store, acct, now, true), autoFoodWindowAt(acct, now), autoFxNow(acct, now, together)]);
+  let session = newAutoSession(newSeed(), spotId, water, ch, now);
+  if (ground) session = openSeaAutoSession(session, ground === "big" ? now : undefined);
+  // 12/10 선장 (lib/yacht/captain): 희귀 +는 세션 표시로 굴릴 때, 입질 속도 +는 효과 일정(together에 곱해 있음)으로
+  if (captain) session.cap = true;
   // 12/1 요리 버프 「자동 확률 +10%p」가 걸려 있으면 그 시간을 세션에 (켜 둔 동안 먹은 것은 lib/cooking eat이 더한다)
   if (food) session.fa = [food];
   // 12/8 입질 시간 −% (칭호·각인·요리·축복)는 자동 낚시 간격도 줄인다 (좌대 포함 — 정산 때마다 다시 적는다, lib/forage/autoFx)
@@ -447,8 +477,8 @@ async function startAutoGather(acct: string, w: WorkSpot, ch: number | null, now
   const store = getForageStore();
   await assertInMap(acct, zone.map, now);
   await assertAtWorkSpot(acct, w, now);
-  const bag = (await store.snapshot(acct, kstDay(now), nodeWindow(now))).bag;
-  if (bagCount(bag) >= BAG_MAX) throw new HttpError(409, "BAG_FULL", WORK_BAG_FULL_MSG);
+  const snap = await store.snapshot(acct, kstDay(now), nodeWindow(now));
+  if (bagCount(snap.bag) >= bagMaxOf(snap.bagLv)) throw new HttpError(409, "BAG_FULL", WORK_BAG_FULL_MSG);
   const [prev, food, fx] = await Promise.all([settleAuto(store, acct, now, true), autoFoodWindowAt(acct, now), autoFxNow(acct, now)]);
   const session = newAutoSession(newSeed(), w.id, zone.map === "sea" ? "sea" : "valley", ch, now);
   session.g = zone.kind;
@@ -467,13 +497,19 @@ async function startAutoGather(acct: string, w: WorkSpot, ch: number | null, now
   return autoResponse(store, acct, { ...prev, session, ended: undefined }, now, ip);
 }
 
+/** 12/9 자리 떠남 검사에서 본 세션 자리·실시간 서버 위치 (정산이 같은 값으로 「함께 낚시」를 본다 — 위치를 두 번 묻지 않게) */
+type LeaveSeen = { spot?: string; w?: PeerWhere; /** 12/10 그 세션이 선장 세션인지 (AutoSession.cap) */ cap?: boolean };
+
 /** 정산 (보이는 동안 주기적으로, 숨었다가 돌아오면). 세션이 없으면 auto: null. 11/27 자리를 떠났으면 마지막 신호까지만 치고 끈다 */
 export async function syncAutoFish(acct: string, now = Date.now(), ip?: string): Promise<AutoFishResponse> {
   const store = getForageStore();
-  const left = await endAutoFishOnLeave(acct, now, null, store);
+  const seen: LeaveSeen = {};
+  const left = await endAutoFishOnLeave(acct, now, null, store, undefined, seen);
   if (left) return autoResponse(store, acct, left, now, ip);
   // 12/8 지금 걸린 입질·채집 효과를 읽어 세션 일정을 다시 적는다 (칭호를 바꾸거나 요리·축복이 새로 걸린 것은 여기서부터)
-  const r = await settleAuto(store, acct, now, false, await autoFxNow(acct, now));
+  // 12/9 요트 갑판 자리면 「함께 낚시」(지금 타 있는 사람 수 — 위에서 이미 물은 실시간 서버 위치)
+  // 12/10 선장 세션이면 선장 속도도 곱해서 (lib/yacht/captain — yachtFishCut)
+  const r = await settleAuto(store, acct, now, false, await autoFxNow(acct, now, seen.spot ? yachtFishCut(seen.spot, seen.w, !!seen.cap) : 0));
   // 11/28 정산하다 끝났으면 (갯바위 물때·좌대 입장권 끝) 기록
   logAutoStop(acct, now, r.ended === "tide" ? "fishTide" : r.ended === "raft" ? "fishRaftEnd" : r.ended === "full" ? "workFull" : "fishSelf", r);
   return autoResponse(store, acct, r, now, ip);
@@ -495,12 +531,18 @@ export async function endAutoFishOnLeave(
   cause: MoveVia | null,
   store: ForageStore = getForageStore(),
   join?: { channel: number | "auto" },
+  seen?: LeaveSeen,
 ): Promise<AutoSettled | null> {
   const raw = await store.autoGet(acct);
   const cur = parseAutoSession(raw);
   if (!raw || !cur) return null;
   const where = await whereOf([acct], !!join).catch(() => null);
   const w = where?.[acct];
+  if (seen) {
+    seen.spot = cur.spot;
+    seen.w = w;
+    seen.cap = !!cur.cap;
+  }
   const left = autoLeftSpot(cur, where !== null, w);
   const quit = !!join && where !== null && !w;
   const otherCh = join && typeof join.channel === "number" && cur.ch !== null && join.channel !== cur.ch ? ("fishChannel" as const) : null;

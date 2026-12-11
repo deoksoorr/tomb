@@ -45,13 +45,14 @@ export const SG_PIECE_WEIGHTS: Record<SgPiece, number> = {
  */
 export type SgGradeWeights = readonly [number, number, number, number];
 export const SG_GRADE_ODDS: readonly { from: number; w: SgGradeWeights }[] = [
+  // 12/11 야근 빌딩 완화 곡선(lib/rpg/tower towerDiffFloor)에 맞춰 같은 세기 층으로 옮겼다: 105 → 130 · 130 → 260 · 155 → 310 · 160 → 320 · 180 → 360 · 205 → 410
   { from: 0, w: [100, 0, 0, 0] },
-  { from: 105, w: [0, 100, 0, 0] },
-  { from: 130, w: [0, 70, 30, 0] },
-  { from: 155, w: [0, 0, 100, 0] },
-  { from: 160, w: [0, 0, 80, 20] },
-  { from: 180, w: [0, 0, 50, 50] },
-  { from: 205, w: [0, 0, 0, 100] },
+  { from: 130, w: [0, 100, 0, 0] },
+  { from: 260, w: [0, 70, 30, 0] },
+  { from: 310, w: [0, 0, 100, 0] },
+  { from: 320, w: [0, 0, 80, 20] },
+  { from: 360, w: [0, 0, 50, 50] },
+  { from: 410, w: [0, 0, 0, 100] },
 ];
 /** f층 상자의 직급 확률 [사원, 대리, 과장, 임원] (합 100) */
 export function sgGradeOdds(f: number): SgGradeWeights {
@@ -82,7 +83,8 @@ export function sgGradeBands(floors: readonly number[]): { from: number; to: num
 }
 
 /** 인감 도장·꾸미기 등급이 바뀌는 층 [대리급 자리, 과장급 자리] (11/19 개편 경계 그대로 — 11/27 직급 섞기와 따로 둔다) */
-export const CHEST_TIER_FLOORS = [101, 151] as const;
+// 12/11 완화 곡선: 151 → 301층 (같은 세기 층 — lib/rpg/tower towerDiffFloor)
+export const CHEST_TIER_FLOORS = [101, 301] as const;
 const [T_MID, T_HIGH] = CHEST_TIER_FLOORS;
 
 const pickWeighted = <T>(r: () => number, items: readonly T[], w: (t: T) => number): T => {
@@ -156,7 +158,8 @@ export function chestMats(f: number): Drop[] {
 
 /** 보호 문서: 이번 주 최고 층이 10층 단위를 새로 넘으면 1장, 한 주 2장까지. 11/19 개편: 150층부터 센다 (갓 Lv50이 막히는 층 바로 위) */
 export const PROT_PER_WEEK = 2;
-export const PROT_FROM_FLOOR = 150;
+// 12/11 완화 곡선: 150 → 290층 (옛 145층 세기 — 엘리베이터 281층에서 한 판 10층으로 닿게)
+export const PROT_FROM_FLOOR = 290;
 export const crossesTen = (prevWeekBest: number, newWeekBest: number) =>
   newWeekBest >= PROT_FROM_FLOOR && Math.floor(newWeekBest / 10) > Math.floor(Math.max(prevWeekBest, PROT_FROM_FLOOR - 1) / 10);
 

@@ -41,7 +41,12 @@ import {
   seaRideById,
   seaTubeDriftAt,
   seaTubeWater,
+  seaWet,
+  SEA_FARM_RIDE_MARGIN,
+  seaFarmRideBlocked,
+  seaFarmRideExit,
 } from "./sea";
+import { SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0 } from "./seaFarm";
 import { STATE } from "./types";
 
 // 11/16 r13 바다 놀거리 (튜브·제트스키)
@@ -81,7 +86,7 @@ describe("sea rides", () => {
       expect(onSeaDeck(SEA_PONTOON_RAMP.x + 18, SEA_PONTOON_RAMP.y + 6)).toBe(true);
     }
     expect(seaJetWater(400, SEA_JET_MIN_Y - 1)).toBe(false);
-    expect(seaJetWater(400, 820)).toBe(true);
+    expect(seaJetWater(480, 820)).toBe(true); // 12/9 (400,820)은 마리나 광장이 돼 동쪽 물로
     // 선착장 끝·방파제·바위에는 못 들어가요
     expect(seaJetWater(SEA_PIER_END.x + 20, SEA_PIER_END.y + 20)).toBe(false);
     expect(seaRideBlocked(SEA_LIGHTHOUSE.x, 690)).toBe(true);
@@ -156,5 +161,37 @@ describe("sea rides", () => {
     // 마른 갯벌(간조)은 못 다녀요, 얕은 물은 다녀요
     expect(seaKayakWater(1300, 560, 0)).toBe(false);
     expect(seaKayakWater(1300, 640, 0)).toBe(true);
+  });
+});
+
+// 12/10 운영자 「보트 타고 양식장 뚫어 버리는데?」 → 양식장 그림 사각형(+ 여유)에는 튜브·제트스키·카약이 못 들어간다 (양식장 크기는 seaFarm 상수를 따라간다)
+describe("12/10 양식장은 놀거리가 못 들어간다", () => {
+  const F = { x0: SEA_FARM_X0, y0: SEA_FARM_Y0, x1: SEA_FARM_X0 + SEA_FARM_W, y1: SEA_FARM_Y0 + SEA_FARM_H };
+  it("양식장 그림 사각형 안 어디든 튜브·제트스키·카약이 뜰 수 없는 물 (물때 상관없이)", () => {
+    for (let x = F.x0 - 8; x <= F.x1 + 8; x += 4)
+      for (let y = F.y0 - 8; y <= F.y1 + 8; y += 4)
+        for (const level of [0, 0.5, 1]) {
+          expect(seaRideBlocked(x, y, 7), `${x},${y}`).toBe(true);
+          expect(seaTubeWater(x, y, level)).toBe(false);
+          expect(seaKayakWater(x, y, level)).toBe(false);
+          expect(seaJetWater(x, y)).toBe(false);
+        }
+  });
+  it("여유는 작다: 둘레에서 조금만 떨어지면 다시 다닌다", () => {
+    const y = Math.round((F.y0 + F.y1) / 2);
+    const out = F.x0 - 10 - SEA_FARM_RIDE_MARGIN - 4;
+    expect(seaJetWater(out, y)).toBe(true);
+    expect(seaTubeWater(out, y, 1)).toBe(true);
+    expect(seaKayakWater(out, y, 1)).toBe(true);
+    expect(seaFarmRideBlocked(out, y, 10)).toBe(false);
+  });
+  it("양식장 안에서 내릴 자리(seaFarmRideExit)는 둘레 밖 물 — 어느 놀거리로도 다시 막히지 않는다", () => {
+    for (let x = F.x0; x <= F.x1; x += 12)
+      for (let y = F.y0; y <= F.y1; y += 12) {
+        const e = seaFarmRideExit(x, y);
+        expect(seaFarmRideBlocked(e.x, e.y, 10), `${x},${y} → ${e.x},${e.y}`).toBe(false);
+        expect(seaWet(e.x, e.y, 0), `간조 ${x},${y} → ${e.x},${e.y}`).toBe(true);
+        expect(e.x).toBeLessThanOrEqual(SEA_WIDTH - 16);
+      }
   });
 });

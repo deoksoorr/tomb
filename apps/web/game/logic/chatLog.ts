@@ -153,6 +153,8 @@ export type ChatHere = MapId | "hunt";
  */
 export function chatPlaceTag(line: Pick<ChatLine, "m" | "npc">, here: ChatHere | null): string | null {
   if (!here || line.npc) return null;
+  // 12/10 먼바다에서 쓴 줄은 [먼바다] (먼바다에 같이 나가 있어도 — 바닷가 채널 줄과 구분)
+  if (line.m === "osea") return CHAT_PLACE_TAG.osea;
   const from: ChatHere = line.m === "hunt" ? "hunt" : mapOf(line.m);
   return from === here ? null : CHAT_PLACE_TAG[from];
 }

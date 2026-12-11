@@ -1,0 +1,184 @@
+/* 12/9 요트 칩 펼친 칸 (HudChips .pop 위에 덧붙임) */
+.anchor {
+  position: relative;
+  /* 데스크톱: 펼친 칸이 아래 흐름의 새 개발자 노트 카드(z 29)보다 위 */
+  z-index: 31;
+  display: inline-flex;
+}
+
+.pcPop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 5;
+}
+
+.pop {
+  gap: 6px;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 12/11 폰 머리줄: 한 줄 (배 이름이 길면 말줄임) */
+.headOne {
+  justify-content: flex-start;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.headOne b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.headOne span {
+  flex: none;
+}
+
+.btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  background: #2a2a3a;
+  box-shadow: inset 0 0 0 1px #5ab0d8;
+  color: var(--bone);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.btn:hover:not(:disabled),
+.btn:focus-visible {
+  background: #33354a;
+}
+
+.btn:disabled,
+.btn[data-dim] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.leave {
+  box-shadow: inset 0 0 0 1px #c9962e;
+}
+
+.list {
+  display: grid;
+  gap: 2px;
+  max-height: 168px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.act {
+  flex: none;
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 0;
+  background: #1d2a3a;
+  box-shadow: inset 0 0 0 1px #5a8ab8;
+  color: #bfe2ff;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.act:hover,
+.act:focus-visible {
+  background: #25374c;
+}
+
+/* 12/10 항해 단추 (출항·닻 — 금색 테) · 두 칸 나란히 · 한 번 더 묻기 */
+.sail {
+  box-shadow: inset 0 0 0 1px #e8c25a;
+}
+
+.row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.confirm {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+/* 12/10 먼바다 어장 위: 금색 칩 「어장이에요 · 닻 내리기」 + 메뉴 ▾ */
+.goldRow {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.gold {
+  background: linear-gradient(#ffe08a, #f0b83a);
+  box-shadow: inset 0 0 0 1px #fff3c4, 0 0 0 1px #8a5a10, 0 0 10px rgba(255, 200, 58, 0.55);
+  color: #3a2a08;
+  font-weight: 700;
+  animation: goldPulse 1.6s ease-in-out infinite;
+}
+
+.goldMore {
+  min-width: 28px;
+  justify-content: center;
+}
+
+@keyframes goldPulse {
+  50% {
+    box-shadow: inset 0 0 0 1px #fff3c4, 0 0 0 1px #8a5a10, 0 0 16px rgba(255, 210, 90, 0.85);
+  }
+}
+
+/* 12/10 4시간 귀항 5분 전: 칩이 금색으로 깜빡인다 · 펼친 칸 맨 위 안내 */
+.anchor .soonChip {
+  background: linear-gradient(#ffe08a, #f0b83a);
+  color: #3a2a08;
+  font-weight: 700;
+  animation: soonBlink 1.1s steps(2, jump-none) infinite;
+}
+
+.soonNote {
+  color: #ffd76a;
+  font-weight: 700;
+}
+
+@keyframes soonBlink {
+  50% {
+    background: #2a2a3a;
+    color: var(--bone);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gold,
+  .anchor .soonChip {
+    animation: none;
+  }
+}

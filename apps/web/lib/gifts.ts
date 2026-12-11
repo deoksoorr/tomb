@@ -2,7 +2,6 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { BALANCE_CAP } from "./economy";
 import { FOOD_STACK_MAX } from "./cooking/catalog";
-import { STACK_MAX } from "./forage/catalog";
 import { GIFT_FOOD_TOTAL_MAX, GIFT_MAT_TOTAL_MAX, giftBagNeeds, giftCountMax, isAdminGiftItem } from "./giftKinds";
 import { getAccounts, getGifts } from "./store";
 import { kstDay } from "./store/accounts";
@@ -35,7 +34,7 @@ const giftItem = z
   })
   .refine((v) => !v.term || giftHasTerm(v.itemId), "기간은 캐릭터 꾸미기에만 고를 수 있어요.")
   // 재료는 가방 한 칸(99), 요리는 한 종류(20)까지 — 그보다 많으면 받을 수가 없다
-  .refine((v) => v.count <= giftCountMax(v.itemId, GIFT_MAX_COUNT), `재료는 ${STACK_MAX}개, 요리는 ${FOOD_STACK_MAX}개까지 한 줄에 넣을 수 있어요.`)
+  .refine((v) => v.count <= giftCountMax(v.itemId, GIFT_MAX_COUNT), `재료는 ${GIFT_MAT_TOTAL_MAX}개, 요리는 ${FOOD_STACK_MAX}개까지 한 줄에 넣을 수 있어요.`)
   // 기간 선물은 개수 대신 기간이다 (1개로 맞춘다)
   .transform((v): GiftItem => (v.term ? { itemId: v.itemId, count: 1, term: v.term } : { itemId: v.itemId, count: v.count }));
 

@@ -12,6 +12,7 @@ import type { LobbyInfo } from "@tomb/protocol";
 import { tabHidden } from "@/lib/hooks/visibleAgain";
 import { friendJoinToastOn, friendsApi, friendsStore, isOnline, lastSeenText, setFriendJoinToast } from "@/lib/hooks/useFriends";
 import { friendRoute } from "@/lib/friendRoute";
+import { yachtTravelBlock } from "@/lib/ridePolicy";
 import { myBig } from "@/game/camp/foodState";
 import { showFriendNotice } from "../overlay/FriendNotice";
 import AvatarThumb from "./AvatarThumb";
@@ -35,8 +36,10 @@ export function whereText(w: FriendWhere, myCh: number | null, myMap: MapId = "v
       return "접속 안 함";
     case "unknown":
       return "위치를 알 수 없어요";
-    case "world":
-    {
+    case "world": {
+      // 12/9 마리나 요트 갑판 위: 「3채널 마리나 · 달물결호」 (2차 먼바다면 「먼바다 · 달물결호」)
+      // 12/10 먼바다면 「1채널 먼바다 · 달물결호」, 연안 항해 중이면 「1채널 앞바다 · 달물결호」
+      if (w.yacht) return `${w.ch}채널 ${w.yacht.os ? "먼바다" : w.yacht.sea ? "앞바다" : "마리나"} · ${w.yacht.nm}`;
       const place = MAP_NAME[mapOf(w.map)];
       return w.ch === myCh && mapOf(w.map) === myMap ? `${w.ch}채널 ${place} (여기)` : `${w.ch}채널 ${place}`;
     }
@@ -51,6 +54,9 @@ function cannotGo(name: string, w: FriendWhere): string | null {
   if (w.at === "unknown") return "지금은 위치를 알 수 없어요. 잠시 뒤 다시 해 주세요.";
   if (w.at === "away" && w.place === "house") return `${name}님이 어느 집에 있는지 몰라서 따라갈 수 없어요.`;
   if (w.at === "away") return `${name}님은 지금 ${w.place ? AWAY_PLACE_LABEL[w.place] : "실내"}에 있어 따라갈 수 없어요.`;
+  // 12/9 요트 2차: 먼바다에 나가 있으면 못 간다 (정박 중이면 그 칸 앞 부잔교까지만 — 배에 타는 길은 주인의 초대뿐)
+  if (w.at === "world" && w.yacht?.os) return `${name}님은 먼바다에 나가 있어요.`;
+  if (w.at === "world" && w.yacht?.sea) return `${name}님은 요트를 타고 앞바다에 나가 있어요.`;
   return null;
 }
 
@@ -126,6 +132,8 @@ export default function FriendsDialog({ onClose }: { onClose: () => void }) {
   const myCh = status?.mode === "online" ? status.channel : null;
   const myMap = mapOf(status?.map);
   const lobby = useLobby().lobby;
+  // 12/10 운영자: 요트에 타 있으면(정박 중이어도) 친구한테 가기·집 놀러 가기를 흐리게 — 누르면 안내만
+  const yachtNo = yachtTravelBlock(useBridgeValue("yacht:state"));
 
   const load = useCallback(
     () =>
@@ -169,6 +177,12 @@ export default function FriendsDialog({ onClose }: { onClose: () => void }) {
 
   /** 친구한테 가기: 지금 위치를 다시 물어 같은 채널이면 옆으로 순간이동, 다른 채널이면 그 채널로 옮긴 뒤 */
   async function go(f: FriendEntry) {
+    const aboard = yachtTravelBlock(bridge.last("yacht:state"));
+    if (aboard) {
+      setNotice(aboard);
+      showFriendNotice(aboard);
+      return;
+    }
     setPending(`go:${f.key}`);
     setNotice(null);
     try {
@@ -203,7 +217,8 @@ export default function FriendsDialog({ onClose }: { onClose: () => void }) {
         return;
       }
       // 11/15 맵(마을·캠핑장·바닷가)이 다르면 게임이 버스를 거쳐 간다
-      const goto = (x: { sid: number; x: number; y: number; map?: AwayMapId }) => bridge.emit("friend:goto", { sid: x.sid, name: now.name, x: x.x, y: x.y, ...(isAwayMap(x.map) ? { map: x.map } : {}) });
+      // 12/9 요트 갑판 위 친구: 실시간 서버가 알려 준 그 칸 앞 부잔교로만 (친구 아바타 옆 = 배 위로 가지 않게 sid를 넘기지 않는다)
+      const goto = (x: { sid: number; x: number; y: number; map?: AwayMapId; yacht?: unknown }) => bridge.emit("friend:goto", { sid: x.yacht ? -1 : x.sid, name: now.name, x: x.x, y: x.y, ...(isAwayMap(x.map) ? { map: x.map } : {}) });
       // 가는 중… 안내 없이 옮기고, 도착하면 게임이 "도착했어요!"를 한 번만 띄운다
       if (w.ch === myCh) {
         onClose();
@@ -220,7 +235,7 @@ export default function FriendsDialog({ onClose }: { onClose: () => void }) {
             .where(f.key)
             .then((again) => {
               const a = again.where;
-              if (a.at === "world" && a.ch === w.ch) bridge.emit("friend:goto", { sid: a.sid, name: again.name, x: a.x, y: a.y, ...(isAwayMap(a.map) ? { map: a.map } : {}) });
+              if (a.at === "world" && a.ch === w.ch) bridge.emit("friend:goto", { sid: a.yacht ? -1 : a.sid, name: again.name, x: a.x, y: a.y, ...(isAwayMap(a.map) ? { map: a.map } : {}) });
               else showFriendNotice(cannotGo(again.name, a) ?? `${again.name}님이 다른 곳으로 옮겼어요.`);
             })
             .catch((e) => showFriendNotice(errorMessage(e))),
@@ -237,6 +252,12 @@ export default function FriendsDialog({ onClose }: { onClose: () => void }) {
 
   /** 친구 집 놀러 가기 (분양 사무소의 집 방문 흐름을 그대로 쓴다) */
   function visit(houseId: string) {
+    const aboard = yachtTravelBlock(bridge.last("yacht:state"));
+    if (aboard) {
+      setNotice(aboard);
+      showFriendNotice(aboard);
+      return;
+    }
     onClose();
     markVisitVia(houseId, "friendWin");
     bridge.emit("portal:open", { kind: "housing", houseId });
@@ -279,7 +300,6 @@ export default function FriendsDialog({ onClose }: { onClose: () => void }) {
           </p>
         )}
         {!data && !error && <p className={ui.hint}>불러오는 중…</p>}
-
 
         {data && data.incoming.length > 0 && (
           <section className={styles.section} aria-labelledby="friend-in">
@@ -374,8 +394,9 @@ export default function FriendsDialog({ onClose }: { onClose: () => void }) {
                               <button
                                 key={zone}
                                 type="button"
-                                className={cx(ui.button, styles.houseBtn)}
+                                className={cx(ui.button, styles.houseBtn, yachtNo && styles.dimmed)}
                                 disabled={busy}
+                                aria-disabled={yachtNo ? true : undefined}
                                 title={`${h?.label ?? HOUSE_FALLBACK[zone]} 놀러 가기`}
                                 aria-label={`${h?.label ?? HOUSE_FALLBACK[zone]} 놀러 가기`}
                                 onClick={() => visit(id)}
@@ -392,7 +413,14 @@ export default function FriendsDialog({ onClose }: { onClose: () => void }) {
                       )}
                       <div className={styles.actions}>
                         {/* 늘 보인다: 갈 수 없는 곳(사냥터·잡화점·접속 안 함 …)이면 누를 때 이유를 알려 준다 */}
-                        <button type="button" className={cx(ui.button, online && !full && ui.primary)} disabled={busy || !!full} title={full ?? undefined} onClick={() => void go(f)}>
+                        <button
+                          type="button"
+                          className={cx(ui.button, online && !full && !yachtNo && ui.primary, yachtNo && styles.dimmed)}
+                          disabled={busy || !!full}
+                          aria-disabled={yachtNo ? true : undefined}
+                          title={full ?? yachtNo ?? undefined}
+                          onClick={() => void go(f)}
+                        >
                           {f.where.at === "world" && !here ? `친구한테 가기 (${f.where.ch}채널 ${MAP_NAME[mapOf(f.where.map)]})` : "친구한테 가기"}
                         </button>
                         <button
@@ -466,7 +494,6 @@ export default function FriendsDialog({ onClose }: { onClose: () => void }) {
           />
           친구가 마을에 오면 알려 주기
         </label>
-
       </div>
     </Dialog>
   );

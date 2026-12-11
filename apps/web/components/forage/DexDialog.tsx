@@ -29,7 +29,7 @@ import {
   PHASE_LABEL,
   RARITY_LABEL,
   SEASON_LABEL,
-  speciesOf,
+  dexSpeciesOf,
   WATER_LABEL,
   watersOf,
   WEATHER_LABEL,
@@ -65,6 +65,9 @@ import { OddsLink } from "../odds/OddsLayer";
 import { forageStore, useForage } from "./forageStore";
 import s from "./forage.module.css";
 import DexGrid from "./DexGrid";
+import { OPEN_SEA_GROUP_LABEL, openSeaGroupOf, type OpenSeaGroup } from "@/lib/forage/openSeaData";
+import { OPEN_SEA_AUTO_P } from "@/lib/yacht/openSeaFish";
+import { autoFishCapOn } from "@/lib/forage/fishRankRule";
 
 // 도감 (51번): 물고기·곤충·약초/버섯·광석·발굴품 + 별자리(망원경 별자리 잇기, ConstellationDex) + 11/16 몬스터(사냥터·야근 빌딩, MonsterDex). 처음 잡으면 등록 (실루엣 → 그림, 가장 큰 크기·처음 잡은 날).
 // 모르는 칸도 희귀도·잡히는 곳·시간대·날씨·계절 힌트는 보인다. 보상은 종(칸) 하나를 처음 등록할 때마다 희귀도별 포인트 (등록하는 순간 서버가 지급,
@@ -105,6 +108,10 @@ function hints(sp: Species): string[] {
   out.push(sp.time ? sp.time.map((t) => PHASE_LABEL[t]).join("·") : "아무 때나");
   if (sp.weather) out.push(`${sp.weather.map((w) => WEATHER_LABEL[w]).join("·")}인 날`);
   if (sp.season) out.push(`${sp.season.map((x) => SEASON_LABEL[x]).join("·")}에만`);
+  // 12/10 먼바다 큰 어군(금빛 물결) 전용
+  if (sp.bigOnly) out.push("큰 어군(금빛 물결)에서만");
+  // 12/10 운영자 확정: 먼바다 전설 4종·만타가오리는 12/14 주부터 조건 밖에서도 아주 드물게 (lib/yacht/openSeaFish OPEN_SEA_AUTO_P)
+  if (sp.id in OPEN_SEA_AUTO_P && autoFishCapOn(Date.now())) out.push("조건일 때 더 잘 나와요 (그 밖에도 아주 드물게)");
   return out;
 }
 
@@ -170,7 +177,9 @@ export default function DexDialog({ accountId, peer, name, cook, onClose }: { ac
   const full = mine || staffOn;
   // 별자리·몬스터 칸은 종 목록이 없다 (ConstellationDex·MonsterDex가 따로 그린다)
   // 11/26 도감 번호는 보이는 차례대로 (마을 → 바닷가 → 캠핑장 — 카탈로그 차례는 늘린 순서라 섞여 있어요)
-  const list = cat === "star" || cat === "mob" ? [] : groupsOf(speciesOf(cat)).flatMap((g) => g.list);
+  // 12/10 먼바다 칸은 묶음(일반 · 큰 어군 전용 · 시간·계절·날씨 · 전설)마다
+  const groups = cat === "open" ? openGroupsOf(dexSpeciesOf(cat)) : groupsOf(dexSpeciesOf(cat));
+  const list = groups.flatMap((g) => g.list);
   const ids = dexIdsOf(cat);
   const got = ids.filter((id) => (dex[id]?.n ?? 0) > 0).length;
   const pct = Math.floor((got * 100) / ids.length);
@@ -424,11 +433,11 @@ export default function DexDialog({ accountId, peer, name, cook, onClose }: { ac
               {cat === "mob" && <MonsterDex key={peerKey || accountId || "me"} dex={dex} />}
               {/* 별자리·몬스터 칸이면 list가 비어 있어 아무것도 그리지 않는다 */}
               {/* 11/26 맵마다 묶어서 (마을 → 바닷가 → 캠핑장, 번호는 이어서). 한 맵 것만 있는 칸은 제목 없이 */}
-              {groupsOf(list).map((grp, _gi, all) => (
-                <div key={grp.map}>
+              {groups.map((grp, _gi, all) => (
+                <div key={grp.key}>
                   {all.length > 1 && (
                     <p className={s.dexGroup}>
-                      {DEX_MAP_LABEL[grp.map]}
+                      {grp.label}
                       <span>
                         {grp.list.filter((sp) => (dex[sp.id]?.n ?? 0) > 0).length}/{grp.list.length}
                       </span>
@@ -468,12 +477,19 @@ export default function DexDialog({ accountId, peer, name, cook, onClose }: { ac
   );
 }
 
+type DexGroup = { key: string; label: string; list: Species[] };
 /** 11/26 칸 안의 종을 맵마다 (마을 → 바닷가 → 캠핑장 — 빈 맵은 뺀다) */
-function groupsOf(list: readonly Species[]): { map: DexMap; list: Species[] }[] {
-  return DEX_MAPS.map((map) => ({
-    map,
+function groupsOf(list: readonly Species[]): DexGroup[] {
+  return DEX_MAPS.map((map: DexMap) => ({
+    key: map,
+    label: DEX_MAP_LABEL[map],
     list: list.filter((sp) => dexMapOf(sp) === map),
   })).filter((g) => g.list.length > 0);
+}
+/** 12/10 먼바다 칸: 묶음마다 (일반 → 큰 어군 전용 → 시간·계절·날씨 → 전설) */
+const OPEN_GROUPS: readonly OpenSeaGroup[] = ["common", "big", "cond", "legend"];
+function openGroupsOf(list: readonly Species[]): DexGroup[] {
+  return OPEN_GROUPS.map((g) => ({ key: g, label: OPEN_SEA_GROUP_LABEL[g], list: list.filter((sp) => openSeaGroupOf(sp.id) === g) })).filter((g) => g.list.length > 0);
 }
 
 /**

@@ -12,7 +12,8 @@ export type FriendWhere =
   | { at: "offline" }
   | { at: "unknown" }
   /** map = 11/15 캠핑장에 있으면 "camp", 11/16 바닷가면 "sea" (없으면 마을) */
-  | { at: "world"; ch: number; sid: number; x: number; y: number; map?: "camp" | "sea" }
+  /** yacht = 12/9 마리나 요트 갑판 위 (b = 칸, nm = 배 이름, sea = 2차 먼바다). 이때 x·y는 그 칸 앞 부잔교 */
+  | { at: "world"; ch: number; sid: number; x: number; y: number; map?: "camp" | "sea"; yacht?: { b: number; nm: string; sea?: true; /** 12/10 먼바다에 나가 있음 (없으면 정박·연안 항해) */ os?: true } }
   | {
       at: "away";
       ch: number;

@@ -12,7 +12,7 @@ import { Grid } from "./pixel";
 export const CK_COLOR_KEYS = ["rainbow", "silver", "spicy", "mono", "neon", "sepia", "sick", "cherry", "sea", "soot", "cold", "ghost", "sunset", "goldEdge", "glow"] as const;
 export type CkColorKey = (typeof CK_COLOR_KEYS)[number];
 /** 천을 다시 칠하는 것 (12/3 2차: 추위·야광 더함. 노을은 아직 — 원래 시트 그대로) */
-const PAINTED = new Set<string>(["rainbow", "silver", "spicy", "mono", "neon", "sepia", "sick", "cherry", "sea", "soot", "cold", "glow"]);
+const PAINTED = new Set<string>(["rainbow", "silver", "spicy", "mono", "neon", "sepia", "sick", "cherry", "sea", "soot", "cold", "glow", "sunset"]);
 export const ckColorPainted = (key: string): boolean => PAINTED.has(key);
 /** 12/3 다시 칠하지 않고 그림으로 하는 몸 색: 금빛 테두리 = 시트 바깥 테(넓힌 칸), 유령 = 몸 그림 투명도 (AvatarView) */
 export const ckColorDrawn = (key: string): boolean => key === "goldEdge" || key === "ghost";
@@ -380,6 +380,12 @@ function paintFrame(px: Uint32Array, w: number, mask: Uint8Array, f: Frame, key:
         case "cherry":
           c = hsl(0.94, 0.72, 0.6 + k * 0.3);
           break;
+        case "sunset": {
+          // 12/10 노을빛: 위는 분홍 보라 → 아래는 주황 (퇴근길 하늘처럼 세로로 번진다)
+          const v2 = Math.max(0, Math.min(1, (Y - 14) / 32));
+          c = hsl(0.84 + v2 * 0.3, 0.75, 0.5 + k * 0.32);
+          break;
+        }
         case "cold":
           // 추워서 새파래짐: 얼굴 쪽이 더 질린 파랑, 몸은 서늘한 하늘빛
           c = y < f.neck ? hsl(0.6, 0.62, 0.36 + k * 0.38) : hsl(0.56, 0.5, 0.42 + k * 0.36);
@@ -480,6 +486,15 @@ export function walkPose(key: string | null | undefined, t: number, moving: bool
     case "float":
       // 둥실: 늘 떠 있고 천천히 오르내린다
       out.dy = Math.round((3 + Math.sin(t / 420) * 1.5) * (reduced ? 0.7 : 1));
+      break;
+    case "crab":
+      // 12/10 게걸음: 몸을 낮고 넓게 하고 종종걸음으로 좌우로 빠르게 흔든다 (먼바다 요리 「대게 찜」)
+      if (moving) {
+        out.dx = Math.round(Math.sin(t / 45) * 2 * r);
+        out.angle = (Math.floor(t / (step / 2)) % 2 ? 3 : -3) * r;
+        out.sx = 1 + 0.08 * r;
+        out.sy = 1 - 0.07 * r;
+      }
       break;
     case "hop":
       if (moving) out.dy = Math.round(Math.max(0, Math.sin(((t / (step * 3)) % 1) * Math.PI)) * 5 * r);

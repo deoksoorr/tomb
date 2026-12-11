@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bridge } from "@/game/bridge";
-import { NOT_RIDING, rideBlockReason, rideStatusOf, rideStopNotice, sameRide } from "./ridePolicy";
+import { YACHT_ABOARD_BLOCKED, YACHT_AT_SEA_BLOCKED } from "@tomb/protocol";
+import { FARM_NO_RIDE, NOT_RIDING, YACHT_NO_RIDE, rideBlockReason, rideStatusOf, rideStopNotice, sameRide, seaNoRideReason, yachtTravelBlock } from "./ridePolicy";
 import { dismountPetThen, publishRide, rideBlocked, rideGate, rideKindNow, standForGate, type RideBody } from "./rideGate";
 
 const free = { state: "idle", inBoat: false, inCar: false, pet: false };
@@ -207,5 +208,27 @@ describe("11/22 rideGate quiet · rideKindNow · dismountPetThen", () => {
     vi.advanceTimersByTime(1);
     expect(got).toBe(false);
     vi.useRealTimers();
+  });
+});
+
+describe("12/10 바닷가 못 타는 자리 (seaNoRideReason)", () => {
+  it("요트 위 · 양식장 판 위면 그 까닭, 아니면 null", () => {
+    expect(seaNoRideReason({ onYacht: true, onFarm: false })).toBe(YACHT_NO_RIDE);
+    expect(seaNoRideReason({ onYacht: false, onFarm: true })).toBe(FARM_NO_RIDE);
+    expect(FARM_NO_RIDE).toBe("양식장에서는 탈 수 없어요.");
+    expect(seaNoRideReason({ onYacht: false, onFarm: false })).toBeNull();
+  });
+});
+
+// 12/10 운영자: 요트에 타 있으면(정박 중이어도) 친구한테 가기·초대 수락 이동을 막는다
+describe("요트 탑승 중 이동 막기", () => {
+  it("안 탔으면 막지 않는다", () => {
+    expect(yachtTravelBlock(null)).toBeNull();
+    expect(yachtTravelBlock(undefined)).toBeNull();
+  });
+  it("정박 중이면 내린 뒤에, 항해 중이면 선장님이 내려 주거나 돌아와야", () => {
+    expect(yachtTravelBlock({ atSea: false })).toBe(YACHT_ABOARD_BLOCKED);
+    expect(yachtTravelBlock({})).toBe(YACHT_ABOARD_BLOCKED);
+    expect(yachtTravelBlock({ atSea: true })).toBe(YACHT_AT_SEA_BLOCKED);
   });
 });

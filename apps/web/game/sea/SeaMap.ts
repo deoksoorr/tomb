@@ -4,6 +4,7 @@ import {
   SEA_BREAKWATER,
   SEA_BREAKWATER_TIP,
   SEA_BUOYS,
+  YACHT_CHANNEL_BUOYS,
   SEA_BUS_SIGN,
   SEA_BUS_STOP,
   SEA_BUS_TIMETABLE,
@@ -24,6 +25,7 @@ import {
   SEA_GHOST_BERTH,
   SEA_GULL_PERCHES,
   SEA_HEIGHT,
+  SEA_OLD_HEIGHT,
   SEA_KIOSK,
   SEA_LIGHTHOUSE,
   SEA_LOTS,
@@ -59,6 +61,8 @@ import { worldTintOf } from "../world/worldTint";
 import { forEachGhostTexture } from "./ghostShipArt";
 import { GHOST_HULL } from "./ghostShipLayout";
 import { forEachGullTexture, GULL_TEX, GULL_VEND_H } from "./gullArt";
+import { forEachSeaGrillTexture } from "./seaGrillArt";
+import { SeaGrills } from "./SeaGrills";
 import { eatSpicy, gullHotLevel, gullHotOver, heldHot, holdHot, type GullHot } from "@/lib/sea/gull";
 import * as Art from "./seaArt";
 import { noise1, shoreDelay, shoreReach, WaveTrain } from "./seaWaves";
@@ -83,14 +87,15 @@ const CELL_COLS = Math.ceil(SEA_WIDTH / CELL);
 const CULL_PAD = 160;
 const CHUNK = Art.SEA_CHUNK;
 const CHUNK_COLS = Math.ceil(SEA_WIDTH / CHUNK);
-const CHUNK_ROWS = Math.ceil(SEA_HEIGHT / CHUNK);
+// 12/9 바닥 덩어리는 넓히기 전 높이까지만 (그 아래는 먼바다 그림이 다 덮어요 — 굽지 않아요)
+const CHUNK_ROWS = Math.ceil(SEA_OLD_HEIGHT / CHUNK);
 /** 바닥에 붙은 그림 (아바타가 늘 위로) */
 const FLAT = DEPTH.decal;
 /** 머리 위 (나는 갈매기) — 어둠 막(DEPTH.dark)보다는 아래 */
 const OVERHEAD = 90_000;
 
 /**
- * 물 층 depth. 바닥 장식(FLAT + y, 최대 FLAT + 960)보다 위, 모든 y 정렬 그림(0..960 — 사람·바위·배·말뚝)보다 아래.
+ * 물 층 depth. 바닥 장식(FLAT + y, 최대 FLAT + 1536)보다 위, 모든 y 정렬 그림(0..1536 — 사람·바위·배·말뚝)보다 아래.
  * 선착장·방파제 판(deck)은 물 위에 깔려요
  */
 export const SEA_DEPTH = {
@@ -218,7 +223,9 @@ export class SeaMap implements SeaMapApi {
     return this.allItems;
   }
   set interactables(v: readonly SeaInteractable[]) {
-    this.baseItems = v.filter((o) => o.kind !== "bungeo" && o.kind !== "selectshop");
+    // 12/9 수레·양식장·마리나 창구(setCartItems로 끼운 것)는 고정 목록에 섞이지 않게 (하우징이 목록을 바꿔 끼울 때 두 번 들어가던 것)
+    const cart = new Set(this.cartItems);
+    this.baseItems = v.filter((o) => !cart.has(o) && o.kind !== "bungeo" && o.kind !== "selectshop");
     this.allItems = this.cartItems.length ? [...this.baseItems, ...this.cartItems] : this.baseItems;
   }
   /** 11/29 수레마다 따로 (key — 붕어빵 수레 · 셀렉트숍) */
@@ -245,6 +252,9 @@ export class SeaMap implements SeaMapApi {
   private waterR: Phaser.GameObjects.Rope | null = null;
   private foamR: Phaser.GameObjects.Rope | null = null;
   private duskWaterR: Phaser.GameObjects.Rope | null = null;
+  /** 12/9 아래로 넓힌 먼바다 (물 몸통 타일이 끝나는 깊이 아래 — 낮·저녁) */
+  private ocean: Phaser.GameObjects.TileSprite | null = null;
+  private duskOcean: Phaser.GameObjects.TileSprite | null = null;
   private duskFoamR: Phaser.GameObjects.Rope | null = null;
   private laceR: Phaser.GameObjects.Rope | null = null;
   private sheenR: Phaser.GameObjects.Rope | null = null;
@@ -423,6 +433,9 @@ export class SeaMap implements SeaMapApi {
     };
     this.sheenR = strip(T.sheenWet, SEA_DEPTH.wet + 10, false);
     this.laceR = strip(T.lace, SEA_DEPTH.lace, false);
+    // 12/9 물 몸통 아래 먼바다 (맵을 아래로 넓힌 곳 — 물 몸통이 그 위를 덮어요)
+    this.ocean = this.keep(s.add.tileSprite(0, Art.OCEAN_TOP, SEA_WIDTH, Art.OCEAN_H, T.ocean).setOrigin(0, 0).setDepth(SEA_DEPTH.water - 2));
+    this.duskOcean = this.keep(s.add.tileSprite(0, Art.OCEAN_TOP, SEA_WIDTH, Art.OCEAN_H, T.duskOcean).setOrigin(0, 0).setDepth(SEA_DEPTH.water - 1).setVisible(false));
     this.waterR = strip(T.water, SEA_DEPTH.water);
     this.duskWaterR = strip(T.duskWater, SEA_DEPTH.water + 1, false);
     this.foamR = strip(T.foam, SEA_DEPTH.foam);
@@ -486,7 +499,8 @@ export class SeaMap implements SeaMapApi {
     this.prop(T.busSign, SEA_BUS_SIGN.x, SEA_BUS_SIGN.y);
     this.prop(T.timetable, SEA_BUS_TIMETABLE.x, SEA_BUS_TIMETABLE.y);
     // r12 피크닉 탁자 의자·모닥불 통나무는 따로 그려요 (addRestSpots)
-    for (const f of SEA_FURNITURE) if (!SEA_EDGE_SEATS.includes(f.id) && !/^p[TF]/.test(f.id)) this.prop(T.bench, f.x, f.y, f.y);
+    // 12/10 마리나 벤치(pR)는 마리나가 그려요 (SeaMarina — 바다 보는 마리나 벤치 그림)
+    for (const f of SEA_FURNITURE) if (!SEA_EDGE_SEATS.includes(f.id) && !/^p[TFR]/.test(f.id)) this.prop(T.bench, f.x, f.y, f.y);
     // 11/16 쉴거리: 선베드(누운 사람이 위에 그려지게 받침보다 조금 뒤 depth) · 파라솔 돗자리(돗자리는 바닥, 갓은 앉은 사람 위) · 돗자리
     // 11/16 선베드 depth는 받침 − 4 (옆에 선 사람과 바르게 겹치게 — 누운 사람은 그보다 앞, SeaScene LOUNGER_LIE_FRONT)
     for (const l of SEA_SPOTS.loungers) this.prop(T.lounger, l.x, l.y, l.y - 4);
@@ -563,6 +577,8 @@ export class SeaMap implements SeaMapApi {
     this.prop(GULL_TEX.vend, V.x, V.y, V.y, 2);
     this.snackLit = this.cull(V.x, V.y, s.add.image(V.x, V.y + 2, GULL_TEX.vendLit).setOrigin(0.5, 1).setBlendMode(Phaser.BlendModes.ADD).setDepth(V.y + 0.5).setAlpha(0));
     this.plate(V.x, V.y - GULL_VEND_H - 6, "과자");
+    // 12/10 바베큐 그릴 셋 (protocol SEA_GRILLS — 숯불 빛·김은 SeaGrills가)
+    this.grills = new SeaGrills(s, this.reduced, (x, y, o) => this.cull(x, y, o), (o) => this.keep(o));
     // 해변 모닥불: 돌 고리 + 낮엔 꺼진 장작, 밤엔 마을 모닥불과 같은 불꽃·불티
     const F = SEA_BONFIRE;
     this.keep(s.add.image(F.x, F.y + 1, WP.fireRing).setOrigin(0.5, 0.5).setDepth(DEPTH.decal + 2).setScale(1.2));
@@ -613,6 +629,7 @@ export class SeaMap implements SeaMapApi {
   }
 
   private bonfire: Phaser.GameObjects.Sprite | null = null;
+  private grills: SeaGrills | null = null;
   private bonfireAsh: Phaser.GameObjects.Image | null = null;
   private bonfireGlow: Phaser.GameObjects.Image | null = null;
   private embers: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
@@ -626,6 +643,11 @@ export class SeaMap implements SeaMapApi {
   private festival = false;
   setFestival(on: boolean): void {
     this.festival = on;
+  }
+
+  /** 12/10 바베큐 그릴 숯불 둘레 밤 빛 (SeaScene updateLighting) */
+  addGrillLights(lit: { add(x: number, y: number, r: number, a: number): void }): void {
+    this.grills?.addLights(lit);
   }
 
   /** 불멍 중 (CampfireView가 불러요 — 마을 WorldMap.boostCampfire와 같은 뜻) */
@@ -674,6 +696,8 @@ export class SeaMap implements SeaMapApi {
     this.prop(T.footbath, SEA_FOOTBATH.x, SEA_FOOTBATH.y + 8, SEA_FOOTBATH.y - 6, 0);
     // 부표는 매 프레임 흔들려서 컬링하지 않아요 (몇 개뿐). 11/16 r13 낚싯배는 뺐어요 (그 자리에 제트스키 — SeaRides)
     SEA_BUOYS.forEach((b, i) => this.buoys.push({ img: this.keep(s.add.image(b.x, b.y, T.buoy).setOrigin(0.5, 1).setDepth(b.y)), x: b.x, y: b.y, phase: i * 1.9 }));
+    // 12/10 요트 연안 물길 부표 한 쌍 (protocol yachtSail — 12/10 운영자 「부표가 너무 많아」로 닻 부표는 뺐다)
+    YACHT_CHANNEL_BUOYS.forEach((b, i) => this.buoys.push({ img: this.keep(s.add.image(b.x, b.y, b.c === "red" ? T.chanRed : T.chanGreen).setOrigin(0.5, 1).setDepth(b.y)), x: b.x, y: b.y, phase: 0.7 + i * 1.3 }));
   }
 
   /** 11/16 간판 이름표 (판 아랫변 = y). 화면에서 늘 같은 크기라 멀리서도 읽혀요 */
@@ -1103,6 +1127,7 @@ export class SeaMap implements SeaMapApi {
     this.updateGlints(time, view, t);
     this.updateLights(time, t);
     this.updateBonfire(time, t);
+    this.grills?.update(time, view, Math.max(0, this.lit));
     if (this.gulls.length) this.updateGulls(time, Math.min(delta, 100), t);
   }
 
@@ -1218,7 +1243,8 @@ export class SeaMap implements SeaMapApi {
     const SV = sheen.vertices;
     const SU = sheen.uv;
     const SA = sheen.alphas;
-    const bodyBot = SEA_HEIGHT + 8;
+    // 12/9 물 몸통 타일은 깊이 448(타일 아래 끝)까지만 — 그 아래는 먼바다 그림(this.ocean)이 이어요 (타일이 되풀이돼 얕은 물빛이 다시 나오지 않게)
+    const bodyBot = Math.min(SEA_HEIGHT + 8, lineY + Art.WATER_TILE_H - Art.WATER_ROW0);
     const TW = Art.WATER_TILE_W;
     const TH = Art.WATER_TILE_H;
     const laceA = 1 - night * 0.4;
@@ -1281,6 +1307,12 @@ export class SeaMap implements SeaMapApi {
     this.updateIce(time, lineY, foamTint);
     for (const r of this.strips) r.dirty = false;
     water.colors.fill(waterTint);
+    const oc = this.ocean!;
+    oc.setTint(waterTint);
+    oc.tilePositionX = scrollX;
+    const doc = this.duskOcean!;
+    doc.setVisible(duskOn > 0);
+    if (duskOn > 0) doc.setAlpha(duskOn).tilePositionX = scrollX; // 저녁 물 몸통처럼 색조를 곱하지 않아요 (노을이 비친 그림 그대로)
     foam.colors.fill(foamTint);
     lace.colors.fill(duskOn > 0 ? mix(0xffffff, 0xffe1dc, duskOn) : 0xffffff);
     sheen.setVisible(anyGap);
@@ -1527,8 +1559,8 @@ export class SeaMap implements SeaMapApi {
   }
 
   /**
-   * 11/16 저녁 금빛 물결 길 (시안): 화면 가운데 조금 왼쪽(선착장 판에 덜 가리게), 물가에서 아래로 갈수록 넓게 흔들리는 짧은 금빛 가로 줄 (세기 0.75).
-   * 줄마다 길이·흔들림이 달라 반짝여요. 저녁에만, 물 위에만
+   * 11/16 저녁 금빛 물결 (시안) — 12/10 운영자 「햇빛 비추는 게 인위적, 배를 계속 따라와」: 화면에 붙은 금빛 길 대신
+   * 물 위 월드 자리에 고정된 짧은 금빛 가로 줄을 넓게 흩어 저마다 천천히 켜졌다 꺼지게 (카메라가 움직이면 제자리에 남아 지나가요). 저녁에만, 물 위에만
    */
   private updateGold(time: number, view: Phaser.Geom.Rectangle, t: SeaTime): void {
     const on = t.dusk * (1 - t.rain * 0.7) * (1 - t.fog * 0.6);
@@ -1537,18 +1569,32 @@ export class SeaMap implements SeaMapApi {
       return;
     }
     const top = Math.max(this.waterState.edgeY + 16, view.y);
-    const cx = view.x + view.width * 0.42;
+    const bottom = Math.min(SEA_HEIGHT, view.bottom);
     const ts = this.reduced ? 0 : time / 1000;
+    const CX = 34;
+    const CY = 10;
+    const h = (a: number, b: number, s2: number) => {
+      let v = Math.imul(a ^ 0x27d4eb2d, 0x165667b1) ^ Math.imul(b + s2 * 7919, 0x9e3779b1);
+      v = Math.imul(v ^ (v >>> 15), 0x85ebca6b);
+      v ^= v >>> 13;
+      return ((v >>> 0) % 100_000) / 100_000;
+    };
     let k = 0;
-    for (let y = Math.ceil(top / 6) * 6; y < Math.min(SEA_HEIGHT, view.bottom) && k < this.golds.length; y += 6) {
-      const spread = 16 + (y - top) * 0.35;
-      for (let j = 0; j < 3 && k < this.golds.length; j++, k++) {
-        const x = cx + Math.sin(y * 0.175 + ts * 2 + j * 2.1) * spread;
-        const len = 10 + ((y / 6 + j) % 4) * 4;
-        const shimmer = this.reduced ? 1 : 0.65 + 0.35 * Math.sin(ts * 5 + y * 0.31 + j);
-        this.golds[k].setVisible(true).setPosition(Math.round(x), y).setDisplaySize(len, 2).setAlpha(Math.min(1, 0.95 * on * shimmer));
+    for (let cy = Math.floor(top / CY); cy * CY < bottom && k < this.golds.length; cy++)
+      for (let cx = Math.floor(view.x / CX); cx * CX < view.right && k < this.golds.length; cx++) {
+        if (h(cx, cy, 1) > 0.22) continue;
+        const y = cy * CY + Math.floor(h(cx, cy, 3) * CY);
+        if (y < top || y >= bottom) continue;
+        const s2 = this.reduced ? 0.8 : Math.sin(ts * (0.9 + h(cx, cy, 4) * 1.4) + h(cx, cy, 5) * 6.28);
+        if (s2 < 0.2) continue;
+        const x = cx * CX + Math.floor(h(cx, cy, 2) * CX);
+        const len = 4 + Math.floor(h(cx, cy, 6) * 4) * 2;
+        this.golds[k++]
+          .setVisible(true)
+          .setPosition(x, y)
+          .setDisplaySize(len, h(cx, cy, 7) < 0.3 ? 2 : 1)
+          .setAlpha(Math.min(1, 0.9 * on * ((s2 - 0.2) / 0.8)));
       }
-    }
     for (; k < this.golds.length; k++) if (this.golds[k].visible) this.golds[k].setVisible(false);
   }
 
@@ -1636,11 +1682,13 @@ export class SeaMap implements SeaMapApi {
     this.lotPlates.clear();
     this.strips.length = 0;
     this.waterR = this.foamR = this.duskWaterR = this.duskFoamR = this.laceR = this.sheenR = this.iceR = null;
+    this.ocean = this.duskOcean = null;
     this.reachTop.fill(Number.NaN);
     this.buoys.length = 0;
     this.lampGlows.length = 0;
     this.bonfire = this.bonfireAsh = this.bonfireGlow = this.hammock = this.vendLit = this.snackLit = null;
     this.embers = null;
+    this.grills = null;
     this.bonfireLit = false;
     this.rockFoams.length = 0;
     this.crabs.length = 0;
@@ -1689,6 +1737,8 @@ export function forEachSeaTexture(tex: (key: string, build: SeaTexBuild, linear?
   tex(T.depthShade, Art.depthShadeArt, true);
   tex(T.sheenWet, Art.sheenWetArt);
   tex(T.duskWater, Art.duskWaterArt);
+  tex(T.ocean, Art.oceanArt);
+  tex(T.duskOcean, Art.duskOceanArt);
   tex(T.duskFoam, Art.duskFoamArt);
   tex(T.goldStreak, Art.goldStreakArt);
   tex(SEA_ICE_TEX, iceBandArt);
@@ -1757,6 +1807,8 @@ export function forEachSeaTexture(tex: (key: string, build: SeaTexBuild, linear?
   for (const c of ["winter", "christmas"] as const) tex(seasonKey(T.keeper, c), () => Art.keeperArt(c));
   tex(T.boat, () => Art.withDetail(Art.boatArt(), {}));
   tex(T.buoy, () => Art.withDetail(Art.buoyArt(), {}));
+  tex(T.chanRed, () => Art.withDetail(Art.channelBuoyArt("red"), {}));
+  tex(T.chanGreen, () => Art.withDetail(Art.channelBuoyArt("green"), {}));
   SEA_ROCKS.forEach((_r, i) => {
     tex(T.rock(i), () => Art.rockArt(i));
     tex(T.rockFoam(i), () => Art.rockFoamArt(i));
@@ -1774,6 +1826,8 @@ export function forEachSeaTexture(tex: (key: string, build: SeaTexBuild, linear?
   forEachGhostTexture(tex);
   // 11/17 갈매기 과자 (던지는 조각 · 빨개진 갈매기 김·불꽃)
   forEachGullTexture(tex);
+  // 12/10 바베큐 그릴 (그릴 · 밤 숯불 빛 · 김)
+  forEachSeaGrillTexture(tex);
 }
 
 /** 두 색 섞기 (0xRRGGBB, t 0..1) */

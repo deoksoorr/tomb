@@ -204,6 +204,7 @@ function parseExtra(raw: unknown): ConnLogExtra | null {
 //  - 탈것 (RIDE_GEARS): x.m = 맵, x.on = 1이면 탐(없으면 내림), x.n = 몇 번(1부터), x.k = 2인승 자리(0 앞·1 뒤 — 1인승은 없음),
 //    x.d = 내림: 탄 시간(초, 모르면 없음), x.w = 내림 까닭(RIDE_OFF_WHYS, 직접 내리면 없음), x.b = 1이면 「탔다가 바로 내림」 한 줄로 접음 (시각 = 탄 때)
 //  - 좌대 ("raft"): x.n = 좌대 번호, x.w = 내려보낸 까닭 (raft.ts RaftOutWhy)
+//  - 12/10 요트 ("yacht"): x.n = 마리나 칸, x.w = stay(선장 [좀 더 머물기]) · auto(4시간이 지나 자동 귀항)
 //  - x.s = 그 사이 너무 잦아 실시간 서버가 건너뛴 줄 수
 // 옛 웹은 이 줄을 모른다 → 실시간 서버는 "r" 줄을 다른 줄과 한 묶음에 섞지 않는다 (connLog.ts take — 옛 웹이 묶음째 404로 버려도 들어옴·나감은 남게)
 /** 탈것: tube 튜브 · jetski 제트스키 · kayak 카약 (바닷가), rowboat 나룻배 (캠핑장), boat 조각배 · duck 오리배 (마을) */
@@ -217,7 +218,10 @@ export const RAFT_OUT_WHYS = ["ticket", "end", "sold"] as const;
 export const RIDE_TOGGLE_MS = 3_000;
 export type ConnRideExtra = { g: RideGear; m: MapId; on?: 1; n?: number; k?: 0 | 1; d?: number; w?: RideOffWhy; b?: 1; s?: number };
 export type ConnRaftExtra = { g: "raft"; n: number; w: (typeof RAFT_OUT_WHYS)[number]; s?: number };
-export type ConnActExtra = ConnRideExtra | ConnRaftExtra;
+/** 12/10 요트 4시간 귀항: stay = 선장 [좀 더 머물기] · auto = 시간이 다 돼 자동 귀항 (탄 사람 모두 한 줄씩). n = 마리나 칸 */
+export const YACHT_ACT_WHYS = ["stay", "auto"] as const;
+export type ConnYachtExtra = { g: "yacht"; n: number; w: (typeof YACHT_ACT_WHYS)[number]; s?: number };
+export type ConnActExtra = ConnRideExtra | ConnRaftExtra | ConnYachtExtra;
 /** 탄 시간 상한 (초) — 하루 */
 const RIDE_SEC_MAX = 86_400;
 const isInt = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
@@ -229,6 +233,10 @@ function parseAct(raw: unknown): ConnActExtra | null {
   if (o.g === "raft") {
     if (!isInt(o.n, 1, 6) || !(RAFT_OUT_WHYS as readonly unknown[]).includes(o.w)) return null;
     return { g: "raft", n: o.n, w: o.w as ConnRaftExtra["w"], ...s };
+  }
+  if (o.g === "yacht") {
+    if (!isInt(o.n, 1, 99) || !(YACHT_ACT_WHYS as readonly unknown[]).includes(o.w)) return null;
+    return { g: "yacht", n: o.n, w: o.w as ConnYachtExtra["w"], ...s };
   }
   if (!(RIDE_GEARS as readonly unknown[]).includes(o.g) || !isMap(o.m)) return null;
   const out: ConnRideExtra = { g: o.g as RideGear, m: o.m, ...s };

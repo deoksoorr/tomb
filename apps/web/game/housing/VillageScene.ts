@@ -24,6 +24,7 @@ import { Lighting, playerLightRadius } from "../world/Lighting";
 import type { LightSpot } from "../world/WorldMap";
 import { FACADE_H, FACADE_W, yardGrid } from "./art";
 import { drawEmptyLot, drawHouseLot, scaleLotLabel } from "./worldLots";
+import { installPetSolid } from "../world/petSolid";
 
 // 분양 마을 씬. 분양 사무소에서 들어오는 밤 골목 마을이다.
 //  - 번지(필지)마다 그 집의 외관이 서 있고, 지붕 위에 문패(집 이름 · 주인 · 호칭 · 꾸밈 점수)가 뜬다.
@@ -157,6 +158,7 @@ export class VillageScene extends Phaser.Scene {
     });
     this.player.dir = spawnSpot ? DIR.down : DIR.up;
     this.physics.add.collider(this.player.sprite, this.bodies);
+    installPetSolid(this, () => ({ solid: [this.bodies], low: [] })); // 12/11 펫도 같은 충돌
     this.physics.world.setBounds(8, 8, this.W - 16, this.H - 8);
 
     this.atmos = new Atmosphere(this, this.d.reduced, window.location.search);

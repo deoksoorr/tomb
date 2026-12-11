@@ -82,6 +82,8 @@ export function createGame(parent: HTMLElement, opts: GameStartOptions): GameHan
   ctx.disposers.push(installPhoto(game));
   // ?debug=1: 콘솔에서 상태를 들여다볼 수 있게 (게임 화면에는 아무것도 그리지 않는다. 수치는 UI의 NetHud가 net:stats로 표시)
   if (opts.debug) (window as unknown as { __tombGame?: Phaser.Game }).__tombGame = game;
+  // 12/11 화면 메시지 자리 점검: 콘솔·자동 시험에서 알림·카드 이벤트를 직접 띄운다 (QA 주소에서만)
+  if (opts.debug && qaUrlAllowed()) (window as unknown as { __tombBridge?: typeof bridge }).__tombBridge = bridge;
   // 11/22 아바타 시트 원장도 (콘솔에서 __tombTexLedger.stats() — 쓰는 시트·남겨 둔 시트·지운 수)
   if (opts.debug) (window as unknown as { __tombTexLedger?: unknown }).__tombTexLedger = avatarTexLedger(game);
   // 11/16 바닷가 물때 시험: 주소 ?tide=분 (한 바퀴 안의 분, 0 = 만조 · 90 = 간조), ?debug=1이면 콘솔에서 __tombTide.set(분)·__tombTide.set(null)

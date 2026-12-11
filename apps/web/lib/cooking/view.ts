@@ -1,5 +1,5 @@
 import type { FishWater } from "@tomb/protocol";
-import { DEX_MAP_LABEL, DEX_MAPS, dexMapOf, GATHER_NODES, NODE_CAT, nodeWheres, SPECIES, speciesById, watersOf, type DexMap, type LifeCat, type NodeKind, type Rarity, type Species, type Where } from "../forage/catalog";
+import { DEX_MAP_LABEL, DEX_MAPS, dexMapOf, GATHER_NODES, isOpenSeaSpecies, NODE_CAT, nodeWheres, SPECIES, speciesById, watersOf, type DexMap, type LifeCat, type NodeKind, type Rarity, type Species, type Where } from "../forage/catalog";
 import {
   buffById,
   COOK_GRADE_LABEL,
@@ -198,6 +198,7 @@ const PLACE_LABEL: Record<Where, string> = {
   beach: "백사장",
   campbank: "계곡 물가",
   farm: "양식장",
+  opensea: "먼바다",
 };
 /** 얻는 곳 하나 (어떻게 + 어디서). weight = 그 곳 채집 지점 수 (낚시는 1), maps = 그 곳이 있는 맵 */
 type Src = { verb: Verb; place: Where; weight: number; maps: Set<DexMap> };
@@ -224,6 +225,8 @@ function speciesSources(sp: Species): readonly Src[] {
     for (const w of ws) if (!(w === "rowboat" && ws.includes("reservoir"))) add("fish", w, WATER_MAP[w]);
     // 12/9 달물결 양식장 물고기 (낚시 물이 아니라 양식장 자동 낚시로만)
     if (sp.where.includes("farm")) add("fish", "farm", "sea");
+    // 12/10 먼바다 물고기 (요트로 나가 닻 내린 어장에서 — 마리나가 바닷가에 있다)
+    if (sp.where.includes("opensea")) add("fish", "opensea", "sea");
   } else {
     for (const n of GATHER_NODES) {
       if (NODE_CAT[n.kind] !== sp.cat) continue;
@@ -272,7 +275,7 @@ export function sourceText(srcs: readonly Src[]): string {
     const maps = new Set<DexMap>();
     for (const x of srcs) if (x.verb === v) for (const m of x.maps) maps.add(m);
     const only = maps.size === 1 ? DEX_MAP_LABEL[[...maps][0]] : null;
-    const suffix = only && !names.some((n) => n.includes(only)) && !xs.some((x) => x.place === "sea") ? `(${only})` : "";
+    const suffix = only && !names.some((n) => n.includes(only)) && !xs.some((x) => x.place === "sea" || x.place === "opensea") ? `(${only})` : "";
     return `${v === "clam" ? "" : `${names.join("·")} `}${VERB_LABEL[v]}${suffix}`;
   });
   return parts.join(", ") + (srcs.length > SRC_MAX ? " 등" : "");
@@ -301,7 +304,7 @@ export function ingredientWhereShort(ing: Ingredient): string {
       const name = PLACE_LABEL[x.place];
       const only = x.maps.size === 1 ? [...x.maps][0] : null;
       const map = only && only !== "village" ? DEX_MAP_LABEL[only] : null;
-      return map && x.place !== "sea" && !name.includes(map) ? `${map} ${name}` : name;
+      return map && x.place !== "sea" && x.place !== "opensea" && !name.includes(map) ? `${map} ${name}` : name;
     });
   return `${places.join("·")}에서 ${VERB_SAY[verb]}`;
 }
@@ -338,12 +341,15 @@ const CAT_HINT: Record<LifeCat, string> = {
 /** 재료 한 칸의 묶음 (이름 · 그 묶음 종들) — 묶음 재료는 그 묶음, 종은 양념이 아닌 첫 묶음 → 양념 → 채집물 갈래 */
 function groupOf(ing: Ingredient): { label: string; ids: readonly string[] } {
   if (typeof ing !== "string") return { label: HINT_TAG_LABEL[ing.tag], ids: ING_TAGS[ing.tag] };
+  const sp = speciesById(ing);
+  // 12/10 먼바다 물고기와 그 밖의 종은 힌트 묶음을 섞지 않는다 (예전 레시피 힌트에 「먼바다」가 끼지 않게 · 먼바다 레시피 힌트는 「먼바다 낚시」만)
+  const open = !!sp && isOpenSeaSpecies(sp);
+  const same = (ids: readonly string[]) => ids.filter((id) => isOpenSeaSpecies(speciesById(id) ?? { where: [] }) === open);
   const tags = tagsOf(ing);
   const tag = tags.find((t) => t !== "seasoning") ?? tags[0];
-  if (tag) return { label: HINT_TAG_LABEL[tag], ids: ING_TAGS[tag] };
-  const sp = speciesById(ing);
+  if (tag) return { label: HINT_TAG_LABEL[tag], ids: same(ING_TAGS[tag]) };
   if (!sp) return { label: ingredientName(ing), ids: [ing] };
-  return { label: CAT_HINT[sp.cat], ids: SPECIES.filter((x) => x.cat === sp.cat && !x.junk).map((x) => x.id) };
+  return { label: CAT_HINT[sp.cat], ids: same(SPECIES.filter((x) => x.cat === sp.cat && !x.junk).map((x) => x.id)) };
 }
 
 /** 12/4 v2 전설 힌트: 묶음 안에서 그 재료와 희귀도가 같은 종만 (「어떤 전설 약초·버섯」 · 그 종들을 얻는 곳) */

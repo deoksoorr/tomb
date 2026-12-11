@@ -25,8 +25,8 @@ const box = (g: ReturnType<typeof foodIconGrid>) => {
 };
 
 describe("요리 아이콘 (12/1)", () => {
-  it("레시피마다(1차 55 + 2차 45) 제 그림이 있다", () => {
-    expect(RECIPES.length).toBe(100);
+  it("레시피마다(1차 55 + 2차 45 + 12/9 양식장 8 + 12/10 먼바다 20) 제 그림이 있다", () => {
+    expect(RECIPES.length).toBe(128);
     for (const r of RECIPES) expect(FOOD_ART_IDS, r.id).toContain(r.id);
   });
   it("코스 10개도 제 그림이 있다", () => {

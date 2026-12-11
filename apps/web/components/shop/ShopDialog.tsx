@@ -26,6 +26,7 @@ import ui from "../ui/ui.module.css";
 import { fittingLook } from "./fitting";
 import FireworkPreview from "./FireworkPreview";
 import SellConfirm from "./SellConfirm";
+import BagExpandPanel from "./BagExpandPanel";
 import NameStylePreview from "./NameStylePreview";
 import OutfitPreview from "./OutfitPreview";
 import { takeShopTab } from "./shopTab";
@@ -36,6 +37,9 @@ import styles from "./ShopDialog.module.css";
 //      썸네일에 마우스를 올리거나 초점을 주면 자세히 보기에 설명이 뜨고, 폰에서는 눌러서 고른다.
 
 const TABS: readonly ItemKind[] = SHOP_KINDS;
+/** 12/10 물건 종류 탭 뒤에 붙는 [생활·편의] 탭 (가방 확장 — components/shop/BagExpandPanel) */
+type Tab = ItemKind | "life";
+const LIFE_LABEL = "생활·편의";
 const COSMETICS = SHOP_COSMETICS;
 const SLOT_COUNTS = slotCounts(COSMETICS);
 /** 착용 부위 필터 (물건이 없는 부위는 숨긴다) */
@@ -58,7 +62,7 @@ export default function ShopDialog({ onClose, avatar }: Props) {
   const { me, error } = useMe();
   // 다른 창에서 고른 탭·물건으로 연다 (가방 염색권 → 염색 탭, 11/19 외치기 창 → 확성기 탭의 그 확성기)
   const [start] = useState(takeShopTab);
-  const [tab, setTab] = useState<ItemKind>(start?.kind && TABS.includes(start.kind) ? start.kind : "cosmetic");
+  const [tab, setTab] = useState<Tab>(start?.kind && TABS.includes(start.kind) ? start.kind : "cosmetic");
   const [slotFilter, setSlotFilter] = useState<SlotFilter>("all");
   const [pending, setPending] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -91,9 +95,9 @@ export default function ShopDialog({ onClose, avatar }: Props) {
   const foodOff = useFoodBuyDown();
   const discountOf = (item: Pick<ItemDef, "kind">) => pickDiscount(titleOff, perkShopDiscount(champ, chair, "shop", item.kind), foodOff);
   const perkNote = chairShopDiscount(chair, "shop") > 0 && chairShopDiscount(chair, "shop") >= champShopDiscount(champ, "shop") ? `${chairShopNote(chair)} ` : champShopDiscount(champ, "shop") > 0 ? `${CHAMP_SHOP_NOTE} ` : "";
-  const all = listed(tab, staffView);
+  const all = tab === "life" ? [] : listed(tab, staffView);
   const items = all.filter((item) => tab !== "cosmetic" || matchesSlot(item.slot, slotFilter));
-  const shown = all.find((i) => i.id === (hoverId ?? picked[tab])) ?? all[0];
+  const shown = all.find((i) => i.id === (hoverId ?? (tab === "life" ? undefined : picked[tab]))) ?? all[0];
   const fitting = fittingLook(me ? currentLook(me.equipped, openedAt) : [], shown?.kind === "cosmetic" ? shown.id : null);
   const fitNote = fitting.wearing ? "지금 착용 중이에요." : fitting.replaced ? `입으면 지금 입은 ${fitting.replaced.name}은(는) 벗어 둬요.` : null;
 
@@ -112,11 +116,12 @@ export default function ShopDialog({ onClose, avatar }: Props) {
   }
 
   function pick(id: string) {
+    if (tab === "life") return;
     setPicked((p) => ({ ...p, [tab]: id }));
     setHoverId(null);
   }
 
-  function switchTab(k: ItemKind) {
+  function switchTab(k: Tab) {
     setTab(k);
     setHoverId(null);
     listRef.current?.scrollTo({ top: 0 });
@@ -254,12 +259,26 @@ export default function ShopDialog({ onClose, avatar }: Props) {
               <span className={styles.tabCount}>{listed(k, staffView).length}</span>
             </button>
           ))}
+          <button
+            type="button"
+            role="tab"
+            id={`${baseId}-life`}
+            aria-selected={tab === "life"}
+            aria-controls={`${baseId}-panel`}
+            className={styles.tab}
+            onClick={() => switchTab("life")}
+          >
+            {LIFE_LABEL}
+            <span className={styles.tabCount}>1</span>
+          </button>
         </div>
 
         <div id={`${baseId}-panel`} role="tabpanel" aria-labelledby={`${baseId}-${tab}`} className={styles.panel} data-kind={tab}>
           {tab === "dye" ? (
             // 46·25번 염색·외형 (자세히 보기 + 목록을 따로 그린다)
             <StylePanel me={me} avatar={{ color, body }} look={me ? currentLook(me.equipped, openedAt) : []} onNotice={setNotice} />
+          ) : tab === "life" ? (
+            <BagExpandPanel me={me} onNotice={setNotice} />
           ) : (
           <>
           {shown && (

@@ -141,6 +141,11 @@ div.rowBody {
   max-width: 250px;
 }
 
+/* 12/11 요리 자리로 걷는 중 (components/cook/CookWalkHint) — 문구가 길어 말줄임 폭을 넓게 */
+.chipCookGo .clip {
+  max-width: 300px;
+}
+
 /* 12/7 요리 재료 알림 줄 */
 .tagCook {
   background: #33261a;

@@ -222,6 +222,9 @@ export const CodeLoginSchema = z.object({
 
 const shopItem = z.string().refine((id) => !!itemById(id), "없는 아이템이에요.");
 /** 상점에서 사기: 펫은 팔지 않는다 (동물원 사육사에게서 영구로만 — /api/zoo/buy). 이미 가진 펫 이용권은 그대로 쓸 수 있다 (ShopUseSchema) */
+/** 12/10 상점 가방 확장 사기 (화면이 본 지금 단계 — lib/forage/bagShop) */
+export const BagExpandSchema = z.object({ level: z.number().int().min(0).max(9) });
+
 export const ShopBuySchema = z.object({
   itemId: shopItem
     .refine((id) => itemById(id)?.slot !== "pet", "펫은 동물원 사육사에게서만 데려올 수 있어요.")

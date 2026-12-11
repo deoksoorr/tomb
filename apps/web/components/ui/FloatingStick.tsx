@@ -46,7 +46,8 @@ export default function FloatingStick({
     onStick(x, y);
   };
 
-  const reset = useEffectEvent(() => {
+  // 손 뗌·숨김 처리 (이벤트 핸들러에서 바로 부르고, effect에서는 아래 useEffectEvent로 부른다)
+  const clear = () => {
     const id = pid.current;
     pid.current = null;
     if (id !== null && zoneRef.current?.hasPointerCapture(id)) zoneRef.current.releasePointerCapture(id);
@@ -54,7 +55,8 @@ export default function FloatingStick({
     setAt(null);
     last.current = { x: 0, y: 0 };
     onStick(0, 0);
-  });
+  };
+  const reset = useEffectEvent(clear);
 
   // 앱 전환·탭 숨김·화면을 떠날 때 계속 걸어가지 않게
   useEffect(() => {
@@ -71,8 +73,10 @@ export default function FloatingStick({
     };
   }, []);
 
+  // 숨겨지면 잡고 있던 스틱을 놓는다 (포인터 캡처 해제·onStick(0,0)은 바깥 동기화라 effect에서, 렌더가 끝난 뒤 한 번)
   useEffect(() => {
-    if (hidden) reset();
+    if (!hidden) return;
+    queueMicrotask(() => reset());
   }, [hidden]);
 
   function move(e: PointerEvent<HTMLDivElement>) {
@@ -97,7 +101,7 @@ export default function FloatingStick({
     const st = start.current;
     const tap = !cancelled && !st.moved && performance.now() - st.t < TAP_MS;
     if (at) setIdle(at);
-    reset();
+    clear();
     if (tap) onTap?.(e.clientX, e.clientY);
   }
 

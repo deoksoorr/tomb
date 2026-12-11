@@ -8,7 +8,9 @@
   border: 0;
   overflow: visible;
   left: 50%;
-  bottom: calc(var(--safe-bottom) + 8px);
+  /* 12/11 PC: 맨 아래(+8px)는 왼쪽 아래 바로 가기 줄에 겹쳤다 → 아래 가운데 안내 칸(알림과 같은 높이, GameShell .bottomCenter).
+     좁은 창에서 그 칸이 채팅창 위로 올라가면(--lane-floor) 같이 — 옆으로 밀지 않고 늘 화면 가운데 */
+  bottom: max(calc(var(--safe-bottom) + 64px), var(--lane-floor, 0px));
   z-index: 30;
   display: flex;
   align-items: center;

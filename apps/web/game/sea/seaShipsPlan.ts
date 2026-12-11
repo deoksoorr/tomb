@@ -1,4 +1,4 @@
-import { SEA_FARM_X0, SEA_HEIGHT, SEA_WIDTH } from "@tomb/protocol";
+import { MARINA_AREA, SEA_FARM_X0, SEA_HEIGHT, SEA_WIDTH } from "@tomb/protocol";
 import type { Box } from "../logic/bounce";
 
 // 11/16 r15 사용자: 먼바다 풍경 (그림·소리만 — 서버·저장 없음). 순수 계산이라 시험(seaShipsPlan.test)으로 봐요.
@@ -26,8 +26,9 @@ export type ShipPass = {
 /** 시각 칸 (4분). 칸마다 배가 한 척 지나가거나 (70%) 없어요 */
 export const SHIP_SLOT_MS = 240_000;
 /** 먼바다 띠 (지도 맨 아래 — 놀거리·헤엄 자리보다 바깥) */
-export const SHIP_LANE_Y0 = SEA_HEIGHT - 96;
-export const SHIP_LANE_Y1 = SEA_HEIGHT - 28;
+// 12/9 맵을 아래로 넓히며(1536) 배 길을 맵 아래 끝 띠(y 1472~1514)로 좁혀 마리나·양식장과 떨어지게
+export const SHIP_LANE_Y0 = SEA_HEIGHT - 64;
+export const SHIP_LANE_Y1 = SEA_HEIGHT - 22;
 /** 배 길이 반 (화면 밖에서 들어와 화면 밖으로 나가요) */
 export const SHIP_HALF = 80;
 
@@ -79,6 +80,8 @@ export function shipsAt(now: number): { pass: ShipPass; x: number }[] {
 export const SQUID_SEG_MS = 600_000;
 /** 12/9 오징어잡이배 가운데가 갈 수 있는 가장 동쪽 (양식장 서쪽 끝 − 배 반폭 − 여유) */
 export const SQUID_X_MAX = SEA_FARM_X0 - 32;
+/** 12/9 오징어잡이배는 달물결 마리나(서쪽 x 24~922) 동쪽에서만 */
+export const SQUID_X_MIN = Math.ceil((MARINA_AREA.x1 + 38) / 10) * 10; // 960
 const SQUID_MOVE_MS = 90_000;
 /** 한국 날짜 (밤마다 다른 배 수·자리 — 자정을 넘겨도 같은 밤이게 정오 기준) */
 function nightOf(now: number): number {
@@ -91,9 +94,9 @@ function squidAnchor(night: number, i: number, seg: number): { x: number; y: num
   // 배마다 맡은 폭 안에서 (서로 겹치지 않게)
   // 12/9 양식장(등대 동쪽 앞바다 x SEA_FARM_X0~)을 비켜 그 서쪽에서만 (배 그림 반폭 25 + 여유)
   const n = 4;
-  const band = SQUID_X_MAX / n;
+  const band = (SQUID_X_MAX - SQUID_X_MIN) / n;
   return {
-    x: Math.round(band * i + band * 0.2 + hash(night * 31 + i, seg) * band * 0.6),
+    x: Math.round(SQUID_X_MIN + band * i + band * 0.2 + hash(night * 31 + i, seg) * band * 0.6),
     y: Math.round(SHIP_LANE_Y0 - 20 + hash(night * 17 + i, seg + 7) * (SHIP_LANE_Y1 - SHIP_LANE_Y0 + 10)),
   };
 }

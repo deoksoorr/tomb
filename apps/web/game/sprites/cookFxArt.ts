@@ -162,6 +162,18 @@ export const CK_ART = {
       else art([".tlll.", "ttooe.", ".tooo.", "...w.."], p, g, 1, 1);
     }, 0x5a2a14, 200),
   },
+  /** 12/10 갈매기 (오른쪽을 본다 — 날개 위 · 펴기 · 아래 3장, 먼바다 요리 「갈매기 맴돌기」) */
+  ckGull: {
+    w: 11,
+    h: 7,
+    frames: 3,
+    draw: outlined(11, 7, (g, f) => {
+      const p = { w: 0xffffff, l: 0xd8dce6, g: 0xa0aabb, k: 0x3e4250, y: 0xf0b030, e: 0x101010 };
+      if (f === 0) art(["kg.....gk", ".gg...gg.", "..gwwwwey", "...lll..."], p, g, 1, 1);
+      else if (f === 1) art(["kgggwgggk", "..wwwwwey", "...lll..."], p, g, 1, 2);
+      else art(["..wwwwwey", ".gglllgg.", "kg.....gk"], p, g, 1, 2);
+    }, 0x2a2e3a, 200),
+  },
   /** 하트 (큰·작은) */
   ckHeart: {
     w: 9,
@@ -517,6 +529,46 @@ export const CK_ART = {
       else art(["..b..", ".bbb.", ".bwb.", "bwlbb", "blbbd", "bbbdd", ".ddd."], p, g, 1, 2);
     }, 0x1a3a6a, 215),
   },
+  /** 12/10 고양이 발바닥 발자국 (분홍 젤리 · 크림 — 두 장 번갈아, 먼바다 「쥐치포 구이」) */
+  ckPawStep: {
+    w: 7,
+    h: 7,
+    frames: 2,
+    draw: outlined(7, 7, (g, f) => {
+      const p = f === 0 ? { b: 0xff9ab8, l: 0xffd0de } : { b: 0xe8c8a0, l: 0xfff0d8 };
+      art(["b.b.b", ".....", ".bbb.", "blllb", ".bbb."], p, g, 1, 1);
+    }, 0x5a3040, 180),
+  },
+  /** 12/10 물음표 (갸웃 두 장, 먼바다 「한치 물회」 — 한 치 앞도 모른다) */
+  ckQuestion: {
+    w: 8,
+    h: 11,
+    frames: 2,
+    draw: outlined(8, 11, (g, f) => {
+      const p = { q: 0x6ab0ff, l: 0xd8ecff, d: 0x3a78d8 };
+      const ox = f === 0 ? 1 : 2;
+      art([".qqq.", "ql.qd", "...qd", "..qd.", "..q..", ".....", "..q..", "..d.."], p, g, ox, 1);
+    }, 0x1a2a5a, 220),
+  },
+  /** 12/10 반짝 하트 눈 (하트 둘 + 반짝 — 깜빡 두 장, 먼바다 「참다랑어 뱃살 초밥」) */
+  ckHeartEye: {
+    w: 15,
+    h: 8,
+    frames: 2,
+    draw: outlined(15, 8, (g, f) => {
+      const p = { r: 0xff4a7a, l: 0xffb8cc, d: 0xd02a5a, w: 0xffffff };
+      const heart = [".r.r.", "rlrrr", "rrrrd", ".rrd.", "..d.."];
+      art(heart, p, g, 1, 2);
+      art(heart, p, g, 8, 2);
+      if (f === 0) {
+        g.set(6, 1, 0xffffff);
+        g.set(13, 1, 0xfff0a0);
+      } else {
+        g.set(7, 2, 0xfff0a0);
+        g.set(1, 1, 0xffffff);
+      }
+    }, 0x5a1a2a, 215),
+  },
   /** 빛나는 작은 왕관 (반짝이는 자리 두 장) */
   ckCrown: {
     w: 13,
@@ -599,6 +651,9 @@ export const CK_HEAD_ART: Readonly<Record<string, CkArtId>> = {
   "head.sweat": "ckSweatBig",
   "head.crown": "ckCrown",
   "head.chef": "ckChefSteam",
+  // 12/10 먼바다 요리 (사전에 있던 버프 — 처음 쓰임)
+  "head.question": "ckQuestion",
+  "head.hearteye": "ckHeartEye",
 };
 export const headIconOf = (id: string | null | undefined): CkArtId | null => (id && CK_HEAD_ART[id]) || null;
 /** 머리 위 아이콘 높이 (이름표를 올리는 양 = 높이 + 1px 틈) */

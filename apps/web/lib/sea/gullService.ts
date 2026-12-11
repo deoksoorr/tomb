@@ -58,7 +58,7 @@ export async function throwSnack(acct: string, kind: SnackKind, now = Date.now()
       console.error("[sea/gull] 깃털 넣기 실패", e);
       return null;
     });
-    // 가방이 가득 찼으면(같은 것 99개) 떨어뜨리기만 했어요 (도감엔 남아요)
+    // 가방이 가득 찼으면 떨어뜨리기만 했어요 (도감엔 남아요)
     feather = g?.item ? id : null;
     dex = g?.dex;
   }

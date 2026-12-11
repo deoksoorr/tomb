@@ -1,0 +1,76 @@
+/* 12/9 요트 초대 알림 카드 (위 가운데 — 게임을 가리지 않게 작게) */
+.wrap {
+  position: fixed;
+  /* 12/11 위쪽 줄(채널·물때·포인트 띠·좁은 PC 알림, 폰 칩 묶음·[지도]) 맨 아래(--top-clear, components/overlay/screenLanes)보다 위로 올라가지 않는다 — 그 아래로 이어 쌓인다 */
+  top: max(calc(var(--tl-bottom, 56px) + 10px), var(--top-clear, 0px));
+  left: 50%;
+  z-index: 61;
+  width: min(340px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.card {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  background: rgba(14, 12, 18, 0.94);
+  box-shadow:
+    0 0 0 2px #5ab0d8,
+    0 0 0 4px rgba(14, 12, 18, 0.9),
+    0 0 18px rgba(90, 176, 216, 0.35);
+  color: #fff4d6;
+  pointer-events: auto;
+  animation: pop 0.25s ease-out both;
+}
+
+.text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.dlgText {
+  margin: 0 0 8px;
+  line-height: 1.5;
+}
+
+.notice {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  background: #1d2a3a;
+  box-shadow: inset 0 0 0 1px #5a8ab8;
+  color: #bfe2ff;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}

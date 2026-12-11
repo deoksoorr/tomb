@@ -4,6 +4,7 @@ import { campRaftSpots, RAFT_AUTO_EVERY_MS } from "@tomb/protocol";
 import { env } from "../env";
 import { buyRaft } from "../raft/service";
 import { getAccounts } from "../store";
+import { FISH_RANK_OPEN_AT } from "./fishRankRule";
 import { autoCatchLine, autoChipText, autoTip, fishPanelOf, gotCosmetic, isRaftAutoOnly, RAFT_AUTO_ONLY_LINE, RAFT_AUTO_ONLY_MSG, raftGearText } from "./auto";
 import { castLine, reelIn, startAutoFish, syncAutoFish } from "./service";
 import { getForageStore } from "./store";
@@ -83,11 +84,25 @@ describe("낚시 창·알림 글귀", () => {
     for (const spot of [PIER, "f_998_252", "boat:reservoir", "f_484_238"]) expect(fishPanelOf(spot)).toEqual({ cast: true, note: null });
   });
 
-  it("[자동 낚시 켜기] 도움말: 초 숫자 없이 짧게, 최대어 안내는 여기 한 곳", () => {
-    expect(autoTip("river", false)).toBe("자리를 비워도 접속해 있는 동안 자동으로 낚아요. 자동으로 낚은 물고기는 최대어 순위에 안 올라가요.");
-    expect(autoTip("reservoir", true)).toBe("자리를 비워도 접속해 있는 동안 자동으로 낚아요. 좌대에서는 속도 2배예요. 최대어 순위와 캠핑장 희귀 물고기는 좌대 밖에서 직접 낚아야 해요.");
-    expect(autoTip("reservoir", false)).toBe("자리를 비워도 접속해 있는 동안 자동으로 낚아요. 최대어 순위와 캠핑장 희귀 물고기는 직접 낚아야 해요.");
-    for (const w of ["river", "sea", "valley", "reservoir"] as const) for (const raft of [false, true]) expect(autoTip(w, raft)).not.toMatch(/초마다|\d+초/);
+  it("[자동 낚시 켜기] 도움말: 초 숫자 없이 짧게, 최대어 안내는 여기 한 곳 (12/14 주 전·뒤)", () => {
+    const before = FISH_RANK_OPEN_AT - 1;
+    const after = FISH_RANK_OPEN_AT;
+    expect(autoTip("river", false, before)).toBe("자리를 비워도 접속해 있는 동안 자동으로 낚아요. 자동으로 낚은 물고기는 12월 14일(월)부터 최대어 순위에 올라가요. 그날부터 자동 낚시는 대물 크기가 나오지 않아요.");
+    expect(autoTip("reservoir", true, before)).toBe("자리를 비워도 접속해 있는 동안 자동으로 낚아요. 좌대에서는 속도 2배예요. 최대어 순위와 캠핑장 희귀 물고기는 좌대 밖에서 직접 낚아야 해요. 12월 14일(월)부터 자동 낚시는 대물 크기가 나오지 않아요.");
+    expect(autoTip("reservoir", false, before)).toBe("자리를 비워도 접속해 있는 동안 자동으로 낚아요. 최대어 순위와 캠핑장 희귀 물고기는 직접 낚아야 해요. 12월 14일(월)부터 자동 낚시는 대물 크기가 나오지 않아요.");
+    expect(autoTip("river", false, after)).toBe("자리를 비워도 접속해 있는 동안 자동으로 낚아요. 자동으로 낚은 물고기도 최대어 순위에 올라가요. 자동 낚시는 대물 크기가 나오지 않아요.");
+    expect(autoTip("reservoir", true, after)).toBe("자리를 비워도 접속해 있는 동안 자동으로 낚아요. 좌대에서는 속도 2배예요. 캠핑장 희귀 물고기는 좌대 밖에서 직접 낚아야 해요. 자동 낚시는 대물 크기가 나오지 않아요.");
+    expect(autoTip("reservoir", false, after)).toBe("자리를 비워도 접속해 있는 동안 자동으로 낚아요. 캠핑장 희귀 물고기는 직접 낚아야 해요. 자동 낚시는 대물 크기가 나오지 않아요.");
+    // 12/10 바다 자리(바닷가·요트 갑판)는 먼바다 전설·만타가오리도, 양식장(바다 물 좌대)은 크기 상한이 없어 안내를 빼요
+    expect(autoTip("sea", false, before)).toBe(
+      "자리를 비워도 접속해 있는 동안 자동으로 낚아요. 자동으로 낚은 물고기는 12월 14일(월)부터 최대어 순위에 올라가요. 그날부터 자동 낚시는 대물 크기가 나오지 않고, 먼바다 전설과 만타가오리는 아주 드물게 잡혀요.",
+    );
+    expect(autoTip("sea", false, after)).toBe(
+      "자리를 비워도 접속해 있는 동안 자동으로 낚아요. 자동으로 낚은 물고기도 최대어 순위에 올라가요. 자동 낚시는 대물 크기가 나오지 않고, 먼바다 전설과 만타가오리는 아주 드물게 잡혀요.",
+    );
+    expect(autoTip("sea", true, after)).toBe("자리를 비워도 접속해 있는 동안 자동으로 낚아요. 좌대에서는 속도 2배예요. 자동으로 낚은 물고기도 최대어 순위에 올라가요.");
+    for (const now of [before, after])
+      for (const w of ["river", "sea", "valley", "reservoir"] as const) for (const raft of [false, true]) expect(autoTip(w, raft, now)).not.toMatch(/초마다|\d+초/);
   });
 
   it("좌대 칩: 속도 2배", () => {

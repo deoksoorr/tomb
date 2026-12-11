@@ -1,0 +1,34 @@
+import { fitFirst } from "../../text/fitLabel";
+
+// 12/10 마리나 칸 이름표 글씨 (순수 계산 — SeaMarina가 그린다, marinaTag.test).
+// 운영자 「부둣가 빈 자리가 몇 번 자리인지, 있는 배도 몇 번 칸 ○○의 ○○○ 이런 식으로 부동산처럼」 — 집 문패 「9번지 · 달빛 서재 (내 집)」와 같은 말투.
+
+/** 칸 하나 (배가 없으면 owner·ship 없이) */
+export type MarinaTagInfo = {
+  n: number;
+  /** 주인 닉네임 · 배 이름 (이름을 안 지었으면 디자인·단계 기본 이름) */
+  owner?: string;
+  ship?: string;
+  /** 내 요트 · 나가 있음 (출항 ~ 귀항) */
+  mine?: boolean;
+  away?: boolean;
+};
+
+/**
+ * 「N번 칸 분양 중」 · 「N번 칸 · 주인의 배 이름 (내 요트) (항해 중)」.
+ * 한 줄이 max(화면 px)를 넘으면 배 이름부터, 그래도 넘으면 주인 이름까지 「…」로 줄인다 (칸 번호·(내 요트)·(항해 중)은 그대로 — 집 문패 fitFirst와 같은 규칙)
+ */
+export function marinaTagText(t: MarinaTagInfo, max: number, measure: (s: string) => number): string {
+  const head = `${t.n}번 칸`;
+  if (t.owner === undefined) return `${head} 분양 중`;
+  const ship = t.ship || "요트";
+  const tail = `${t.mine ? " (내 요트)" : ""}${t.away ? " (항해 중)" : ""}`;
+  return fitFirst(
+    [
+      { head: `${head} · ${t.owner}의 `, body: ship, tail, minBody: 2 },
+      { head: `${head} · `, body: `${t.owner}의 ${ship}`, tail },
+    ],
+    max,
+    measure,
+  );
+}

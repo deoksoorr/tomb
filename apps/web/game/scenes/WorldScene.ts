@@ -38,7 +38,7 @@ import { inReach } from "../logic/reach";
 import { anchorAt, nudgeSpot, restoreAfterDenied, resumeSpot, spotVerdict, standBesideSpot } from "../logic/restore";
 import { besideFriend, FRIEND_ARRIVED } from "../logic/friendSpot";
 import { playTeleportFx } from "../fx/teleportFx";
-import { STAFF_TP_ARRIVED, STAFF_TP_INSIDE_MSG, WELCOME_POS_SNAP_PX } from "@tomb/protocol";
+import { STAFF_TP_ARRIVED, STAFF_TP_INSIDE_MSG, WELCOME_POS_SNAP_PX, YACHT_AT_SEA_BLOCKED } from "@tomb/protocol";
 import { doorFront } from "../logic/doorSpot";
 import { SPOT_TAKEN_HINT, SPOT_TAKEN_TOAST, spotOf, spotTaken } from "../logic/spots";
 import { neighborSeat, pickSeat, sideIntent, standPoint } from "../logic/sit";
@@ -52,6 +52,8 @@ import { Effects } from "../world/Effects";
 import { Fireworks } from "../world/Fireworks";
 import { FestivalShow } from "../world/urgentFestival";
 import { GraveWalker } from "../world/GraveWalker";
+import { CookWalker } from "../world/CookWalker";
+import { cookSpotsOf } from "../world/cookGo";
 import { GraveField } from "../world/GraveField";
 import { graveChannelFor } from "../world/graveChannel";
 import { LabelLayout } from "../world/LabelLayout";
@@ -109,6 +111,8 @@ import { friendRoute } from "@/lib/friendRoute";
 import type { CampFriend } from "../camp/campHost";
 import { publishRide, rideBlocked, standForGate } from "@/lib/rideGate";
 import { noteHomes } from "../housing/homesRefresh";
+import { showMapArrivalCard } from "../fx/MapCard";
+import { installPetSolid } from "../world/petSolid";
 
 // 월드 씬: 맵·묘비·내 캐릭터·원격 아바타·분위기·조명·카메라·네트워크를 묶고 bridge 이벤트를 처리한다.
 // 유령 잡화점에 들어가면 이 씬은 숨기만 하고(업데이트·연결은 유지) 상점 씬이 그 위에 그려진다.
@@ -237,6 +241,8 @@ export class WorldScene extends Phaser.Scene {
   private seatHint!: SeatHint;
   /** 41번: 내 묘비까지 걸어가기 */
   private walker!: GraveWalker;
+  /** 12/11 요리 바로 가기: 미리 고르기 창 [만들기] → 가까운 모닥불까지 걷기 (game/world/CookWalker) */
+  private cookWalk: CookWalker | null = null;
   /** 주거 구역의 집 (분양 마을 정보) */
   private houses: WorldHouses | null = null;
   /** world:lot 안내 화살표 (문 앞에 닿으면 지운다) */
@@ -336,6 +342,20 @@ export class WorldScene extends Phaser.Scene {
       },
     });
 
+    this.cookWalk = new CookWalker({
+      scene: this,
+      spots: () => cookSpotsOf("village"),
+      player: () => this.player,
+      groups: () => [this.map.colliders, this.map.gridColliders, this.map.furnitureColliders, this.field.colliders],
+      active: () => !this.cleaned && !this.awayScene && !this.trip.away && !this.tripLock && !this.prologue,
+      block: () => (this.player.inBoat || this.player.inCar ? "탈것에서 내린 다음에 요리하러 갈 수 있어요." : null),
+      beforeWalk: () => {
+        this.walker.cancel();
+        if (this.inShop) this.exitShop();
+        this.beforeAutoWalk();
+      },
+    });
+
     // 묘비 목록이 이미 와 있으면(이 채널 것만) 먼저 깔고, 공유 링크 묘비가 있으면 그 앞에서 시작한다
     this.graveChannel = graveChannelFor(bridge.last("net:status"), opts.channel);
     const last = bridge.last("graves:set");
@@ -386,6 +406,8 @@ export class WorldScene extends Phaser.Scene {
     // 묘비·의자·벤치 충돌은 점프 중에 끈다 (벽·나무·오두막은 그대로)
     this.graveCollider = this.physics.add.collider(this.player.sprite, this.field.colliders);
     this.furnitureCollider = this.physics.add.collider(this.player.sprite, this.map.furnitureColliders);
+    // 12/11 펫도 같은 충돌 (벽·건물·집·울타리는 나는 펫도 막힘 — 담은 넘어 남, 묘비·가구·의자는 나는 펫만 넘어 남)
+    installPetSolid(this, () => ({ solid: [this.map.colliders, this.map.gridColliders], low: [this.field.colliders, this.map.furnitureColliders] }));
     this.player.onLand = () => this.onPlayerLand();
     this.initRides();
     if (this.resume) this.applyResumePose(this.resume);
@@ -579,6 +601,8 @@ export class WorldScene extends Phaser.Scene {
     bridge.emit("scene:changed", { scene: "world" });
     bridge.emit("ready");
     if (campResume) this.trip.resumeInCamp(campResume);
+    // 12/10 첫 접속: 입장 화면이 내려간 뒤 마을 이름 카드 (캠핑장·바닷가 기록이면 그 장면이 띄워요)
+    else showMapArrivalCard(this, "village", { reduced: this.reduced, first: true });
     if (openOnStart) {
       const id = openOnStart;
       this.time.delayedCall(250, () => bridge.emit("grave:open", { graveId: id }));
@@ -1045,6 +1069,7 @@ export class WorldScene extends Phaser.Scene {
     on.push(
       bridge.on("scene:changed", ({ scene, place, houseId, stay }) => {
         this.awayScene = scene !== "world" && scene !== "shop";
+        if (this.awayScene) this.cookWalk?.cancel();
         this.huntScene = scene === "hunt";
         // 친구 위치용 장소 (친구 창에 "집 안"·"사냥터"처럼 보인다)
         const where = scene === "shop" ? "shop" : scene === "hunt" ? "hunt" : scene === "minigame" ? "game" : (place ?? "house");
@@ -1292,6 +1317,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.trip.away || this.awayScene || this.tripLock) return;
     if (kind === "shop" && this.inShop) return void bridge.emit("shop:open");
     if (this.inShop) this.exitShop();
+    this.cookWalk?.cancel();
     this.walker.goPortal(kind, this.time.now);
   }
 
@@ -1300,6 +1326,7 @@ export class WorldScene extends Phaser.Scene {
     const p = this.field.placement(id);
     if (!p) return;
     if (this.inShop) this.exitShop();
+    this.cookWalk?.cancel();
     if (walk) this.walker.go(id, this.time.now);
     else this.rig.focus(p.x, p.y - 10);
     this.fx.highlight(p.x, p.y);
@@ -1714,6 +1741,8 @@ export class WorldScene extends Phaser.Scene {
     if (this.net.online && this.net.channel === channel) return;
     // 12/4 눈싸움 경기 중(준비 확인 「준비」부터 끝 화면까지)엔 채널을 옮기지 않는다
     if (arenaTravelBlocked()) return;
+    // 12/10 항해 중인 요트에 타 있으면 채널도 못 옮긴다 (바닷가 장면이 player:ride 「yacht」로 알린다)
+    if (bridge.last("player:ride")?.ride === "yacht") return void bridge.emit("toast", { message: YACHT_AT_SEA_BLOCKED });
     // 11/27 운영 기록 (채널 창·집 채널로 옮기기 모두 여기로 온다. 꽉 차 되돌아와도 시도는 남는다)
     reportMove({ m: "channel", ...(this.net.channel ? { from: String(this.net.channel) } : {}), to: String(channel) });
     void this.net.switchChannel(channel, fullMsg);
@@ -2239,7 +2268,9 @@ export class WorldScene extends Phaser.Scene {
     if (this.hub.isBlocked || this.tripLock) this.move.ax = this.move.ay = 0;
     // 12/3 배틀존 선수: 마을 기본 걸음·달리기(배율 없음)·3·2·1 동안 멈춤 (arena/ArenaMatch)
     this.arena?.preMove(this.move);
-    this.walker.steer(this.move, Math.hypot(this.move.ax, this.move.ay) >= DEADZONE_ENTER, now);
+    const userMoving = Math.hypot(this.move.ax, this.move.ay) >= DEADZONE_ENTER;
+    this.walker.steer(this.move, userMoving, now);
+    this.cookWalk?.steer(this.move, userMoving, now);
     // 11/18 눈을 뭉치는 잠깐은 그 자리에 선다
     if (this.fight?.gathering || this.arena?.gathering) this.move.ax = this.move.ay = 0;
     const started = pl.update(this.benchInput(now), now, this.seatReq);
@@ -2785,6 +2816,8 @@ export class WorldScene extends Phaser.Scene {
     this.prologue = null;
     this.cleaned = true;
     this.walker?.cancel();
+    this.cookWalk?.destroy();
+    this.cookWalk = null;
     this.ctx.disposed = true;
     window.removeEventListener("pagehide", this.onPageHide);
     this.houses?.destroy();

@@ -1,5 +1,5 @@
 import type * as Phaser from "phaser";
-import { SEA_ARRIVE, SEA_HEIGHT, SEA_WIDTH } from "@tomb/protocol";
+import { SEA_ARRIVE, SEA_OLD_HEIGHT, SEA_WIDTH } from "@tomb/protocol";
 import { addCanvasTexture } from "../assets/manifest";
 import { makeCanvas } from "../sprites/pixel";
 import * as Art from "./seaArt";
@@ -75,7 +75,7 @@ export class SeaPrebake {
     // 바닥 덩어리: 도착하는 곳에 가까운 것부터, 줄 묶음마다 끊어서. 11/17 겨울·크리스마스판이면 눈 덮인 바닥으로 (SeaMap과 같은 키)
     const winter = isSnowy(seaConceptNow());
     const chunks: { cx: number; cy: number; d: number }[] = [];
-    for (let cy = 0; cy < Math.ceil(SEA_HEIGHT / CHUNK); cy++)
+    for (let cy = 0; cy < Math.ceil(SEA_OLD_HEIGHT / CHUNK); cy++)
       for (let cx = 0; cx < Math.ceil(SEA_WIDTH / CHUNK); cx++) chunks.push({ cx, cy, d: Math.hypot(cx * CHUNK + CHUNK / 2 - this.near.x, cy * CHUNK + CHUNK / 2 - this.near.y) });
     chunks.sort((a, b) => a.d - b.d);
     for (const { cx, cy } of chunks) {

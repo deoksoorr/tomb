@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BOAT_FISHING_SPOTS, CAMP_FISHING_SPOTS, FISHING_SPOTS, SEA_FARM_SPOTS, SEA_FISHING_SPOTS, WORK_SPOTS } from "@tomb/protocol";
+import { BOAT_FISHING_SPOTS, CAMP_FISHING_SPOTS, FISHING_SPOTS, SEA_FARM_LEGACY_SPOTS, SEA_FARM_SPOTS, SEA_FISHING_SPOTS, seaFarmCanonSpot, WORK_SPOTS, YACHT_SEAT_IDS } from "@tomb/protocol";
 import { BAG_IDS, DEX_CATS, GATHER_NODES, NPCS, type DexCat, type NpcId } from "./catalog";
 
 // 낚시·채집·판매·도감 API 입력 검증 (zod)
@@ -7,12 +7,16 @@ import { BAG_IDS, DEX_CATS, GATHER_NODES, NPCS, type DexCat, type NpcId } from "
 const ticket = z.string().min(10).max(1000);
 // 정해진 낚시 자리 + 배 위 가상 자리 (boat:river·boat:lake)
 // 11/15 캠핑장 계곡 낚시 자리도 (CAMP_FISHING_SPOTS) · 11/16 바닷가 갯바위 낚시 자리도 (SEA_FISHING_SPOTS) · 12/9 양식장 좌대 자리도 (SEA_FARM_SPOTS — 자동 낚시만)
-const spotId = z.enum([...FISHING_SPOTS.map((s) => s.id), ...Object.keys(BOAT_FISHING_SPOTS), ...CAMP_FISHING_SPOTS.map((s) => s.id), ...SEA_FISHING_SPOTS.map((s) => s.id), ...SEA_FARM_SPOTS.map((s) => s.id)] as [string, ...string[]], "여기서는 낚시를 할 수 없어요.");
+// 12/9 양식장 이사 전 자리 id(좌표)도 받아 새 id로 (배포 직후 옛 화면이 보낸 요청 — SEA_FARM_LEGACY_SPOTS)
+const farmIds = [...SEA_FARM_SPOTS.map((s) => s.id), ...SEA_FARM_LEGACY_SPOTS.keys()];
+const spotId = z
+  .enum([...FISHING_SPOTS.map((s) => s.id), ...Object.keys(BOAT_FISHING_SPOTS), ...CAMP_FISHING_SPOTS.map((s) => s.id), ...SEA_FISHING_SPOTS.map((s) => s.id), ...farmIds, ...YACHT_SEAT_IDS] as [string, ...string[]], "여기서는 낚시를 할 수 없어요.")
+  .transform(seaFarmCanonSpot);
 // 11/30 자동 켜기는 낚시 자리 + 자동 채집 일터 자리 (손 낚시·던지기는 낚시 자리만 — CastSchema)
 const autoSpotId = z.enum(
-  [...FISHING_SPOTS.map((s) => s.id), ...Object.keys(BOAT_FISHING_SPOTS), ...CAMP_FISHING_SPOTS.map((s) => s.id), ...SEA_FISHING_SPOTS.map((s) => s.id), ...SEA_FARM_SPOTS.map((s) => s.id), ...WORK_SPOTS.map((s) => s.id)] as [string, ...string[]],
+  [...FISHING_SPOTS.map((s) => s.id), ...Object.keys(BOAT_FISHING_SPOTS), ...CAMP_FISHING_SPOTS.map((s) => s.id), ...SEA_FISHING_SPOTS.map((s) => s.id), ...farmIds, ...WORK_SPOTS.map((s) => s.id), ...YACHT_SEAT_IDS] as [string, ...string[]],
   "여기서는 자동으로 할 수 없어요.",
-);
+).transform(seaFarmCanonSpot);
 const nodeId = z.enum(GATHER_NODES.map((n) => n.id) as [string, ...string[]], "여기서는 캘 게 없어요.");
 // 11/22 팔 때는 가방 칸 id (대물·월척 `${종}~1`·`~2` 포함 — catalog BAG_IDS)
 const bagId = z.enum(BAG_IDS as [string, ...string[]], "모르는 물건이에요.");

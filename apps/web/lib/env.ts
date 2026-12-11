@@ -30,6 +30,16 @@ export const env = {
     const token = read("KV_REST_API_TOKEN") ?? read("UPSTASH_REDIS_REST_TOKEN");
     return url && token ? { url, token } : null;
   },
+  /** 12/11 로컬 개발: 이 컴퓨터의 도커 Redis(scripts/dev-redis.sh)를 쓰는 중인지. 운영·외부 Redis면 false → 로컬 운영자 심기 같은 개발 편의만 켠다 */
+  localRedis(): boolean {
+    const conn = env.redis();
+    if (!conn || isProd()) return false;
+    try {
+      return ["localhost", "127.0.0.1", "[::1]", "::1"].includes(new URL(conn.url).hostname);
+    } catch {
+      return false;
+    }
+  },
 
   // ── Vercel Blob: 두 연결 방식을 모두 받는다 ──
   // 1) 읽기쓰기 토큰 BLOB_READ_WRITE_TOKEN (`vercel_blob_rw_<storeId>_<secret>`)

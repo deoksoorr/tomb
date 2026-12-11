@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { bridge } from "@/game/bridge";
 import { BALLOON_ICON, BUMPER_ICON, FERRIS_ICON, FISH_ICON, LANDMARK_COLOR, LANDMARKS, MINIMAP_H, MINIMAP_W, minimapPixels, NODE_DOT_COLOR, PAW_ICON, toMinimap } from "@/game/world/minimapArt";
 import { CAMP_NPCS, SEA_SCOPES, type AwayMapId, type MapId } from "@tomb/protocol";
@@ -10,11 +10,14 @@ import { CAMP_LANDMARK_COLOR, CAMP_LANDMARKS, CAMP_MINIMAP_H, CAMP_MINIMAP_W, CA
 import { SEA_LANDMARK_COLOR, SEA_LANDMARKS, SEA_MINIMAP_H, SEA_MINIMAP_W, seaMinimapPixels, toSeaMinimap } from "@/game/sea/seaMinimap";
 import { gatherNodeById } from "@/lib/forage/catalog";
 import { MAP_ICONS } from "@/game/world/minimapIcons";
-import { estimateTextWidth, labelText, MAP_LABELS, placeLabels, type LabelGroup, type LabelItem, type Rect } from "@/game/world/minimapLabels";
+import { CORNER_NARROW_PX, estimateTextWidth, labelText, MAP_LABELS, onCorner, placeLabels, type LabelGroup, type LabelItem, type Rect } from "@/game/world/minimapLabels";
 import { SEA_WINTER_PALETTE, winterizeMinimap } from "@/game/world/minimapWinter";
 import { isSnowy } from "@/lib/mapConcept";
 import { toUi } from "@/lib/uiScale";
-import { useBridgeEvent } from "@/lib/hooks/useBridge";
+import { useBridgeEvent, useBridgeValue } from "@/lib/hooks/useBridge";
+import OpenSeaBig, { OPEN_SEA_BIG_H, OPEN_SEA_BIG_W } from "../yacht/OpenSeaBig";
+import OpenSeaMini from "../yacht/OpenSeaMini";
+import type { GameEvents } from "@/game/bridge";
 import { cx } from "../ui/cx";
 import PixelIcon from "../ui/PixelIcon";
 import ui from "../ui/ui.module.css";
@@ -467,13 +470,15 @@ export default function Minimap() {
     };
   }, [wrapEl]);
 
+  // 12/10 먼바다에 있는 동안은 배 둘레 먼바다 지도 (어군 금빛 점 — game/sea/yacht/OpenSeaView)
+  const openSea = useBridgeValue("openSea:mini") ?? null;
   const size = mapSize(map);
   const crop = edgeCrop(map);
   const vw = size.w - crop.l - crop.r;
   const vh = size.h - crop.t - crop.b;
   return (
     <>
-      <div ref={setWrapEl} className={styles.wrap}>
+      <div ref={setWrapEl} className={styles.wrap} data-top-clear="">
         {/* 11/19 화살표 대신 핀 그림, 누르면 켜고 끄기 (켜져 있으면 밝게) — 단축키 M은 그대로.
             11/25 폰도 데스크톱과 같다: [지도]는 작은 지도 켜고 끄기, 큰 지도는 작은 지도·[크게]를 누를 때만 */}
         <button
@@ -492,9 +497,23 @@ export default function Minimap() {
             M
           </span>
         </button>
-        {open && (
+        {open && openSea && (
+          // 12/10 먼바다도 [크게]·작은 지도 누르기로 큰 지도 (먼바다 전체 — OpenSeaBig)
+          <div className={styles.mapBox} data-minimap-box="">
+            <div className={styles.mapFrame}>
+              <OpenSeaMini data={openSea} onOpen={() => setBig(true)} />
+            </div>
+            <div className={styles.mapChips}>
+              <span className={styles.mapName}>먼바다</span>
+              <button type="button" className={styles.bigBtn} onClick={() => setBig(true)} aria-label="지도 크게 보기" title="지도 크게 보기">
+                크게
+              </button>
+            </div>
+          </div>
+        )}
+        {open && !openSea && (
           // 11/25 운영자: 펼친 지도에 지금 맵 이름 딱지 하나 (왼쪽 위) · [크게] (오른쪽 위) · 다른 맵 가는 정류장 이름표
-          <div className={styles.mapBox}>
+          <div className={styles.mapBox} data-minimap-box="">
             {/* 11/25 큰 지도처럼 가장자리 검은 담장 줄은 잘라 낸다 (테두리 칸 = 보이는 지도, 캔버스는 잘린 만큼 밖으로) */}
             <div className={styles.mapFrame} style={{ aspectRatio: `${vw} / ${vh}` }}>
               <canvas
@@ -522,7 +541,8 @@ export default function Minimap() {
           </div>
         )}
       </div>
-      {big && <MapPanel map={map} canvasRef={bigCanvas} onClose={() => setBig(false)} coarse={coarse} mark={staffMark} />}
+      {big && openSea && <SeaPanel data={openSea} onClose={() => setBig(false)} coarse={coarse} />}
+      {big && !openSea && <MapPanel map={map} canvasRef={bigCanvas} onClose={() => setBig(false)} coarse={coarse} mark={staffMark} />}
     </>
   );
 }
@@ -601,11 +621,13 @@ function useBoxSize(ref: RefObject<HTMLElement | null>): { w: number; h: number 
 }
 
 /**
- * 11/25 지도 이름표 (캔버스 위에 글자로): corner = 작은 지도 (다른 맵 가는 정류장만), 아니면 크게 보기 (MAP_LABELS 전부, 겹치면 앞 순위만).
+ * 11/25 지도 이름표 (캔버스 위에 글자로): corner = 작은 지도 (다른 맵 가는 정류장 + 마리나처럼 corner 글자가 있는 곳만), 아니면 크게 보기 (MAP_LABELS 전부, 겹치면 앞 순위만).
  * focus = 목록에서 고른 장소 (맨 먼저 자리를 잡고 깜빡이는 고리)
  */
 /** 11/29 운영자 전용 셀렉트숍 이름표 id (MAP_LABELS에는 없다) */
 const STAFF_MARK_ID = "__staffSelect";
+/** 12/10 QA: 내 점이 이름표 가장자리에서 이만큼(px) 안이면 덮은 것으로 (점 반지름쯤) */
+const ME_DOT_PAD = 4;
 const STAFF_MARK_TEXT = "셀렉트숍";
 
 function MapLabels({
@@ -638,7 +660,7 @@ function MapLabels({
   const [snowy, setSnowy] = useState(() => isSnowy(bridge.last("map:concept")?.concept ?? "default"));
   useBridgeEvent("map:concept", ({ concept }) => setSnowy(isSnowy(concept)));
   const layout = useMemo(() => {
-    if (!box.w || !box.h) return { placed: [], anchors: new Map<string, { x: number; y: number }>(), pin: null };
+    if (!box.w || !box.h) return { placed: [], anchors: new Map<string, { x: number; y: number }>(), pin: null, sizes: new Map<string, { w: number; h: number }>(), toPx: null };
     const size = mapSize(map);
     // 이름표 칸 = 보이는 지도 (큰 지도는 가장자리 담장 줄을 잘라 낸 만큼 당겨 놓는다)
     const unit = box.w / (size.w - crop.l - crop.r);
@@ -653,7 +675,7 @@ function MapLabels({
       const p = to(l.x, l.y);
       const x = (p.x - crop.l) * unit;
       const y = (p.y - crop.t) * unit;
-      if (!lab || (corner && lab.group !== "bus")) {
+      if (!lab || (corner && !onCorner(lab))) {
         if (l.kind === "area" || (corner && BIG_ONLY_KINDS.has(l.kind))) continue;
         const g = Math.max(2, Math.round(3 * unit));
         soft.push({ x: x - g, y: y - g, w: g * 2, h: g * 2 });
@@ -662,7 +684,7 @@ function MapLabels({
       anchors.set(l.id, { x, y });
       const on = l.kind === "area";
       const g = on ? 0 : Math.max(3, Math.round((l.kind in BUS_TINT ? busMark(unit).r : 3) * unit));
-      items.push({ id: l.id, x, y, w: textWidth(labelText(lab, snowy)) + LABEL_PAD_X * 2, h: LABEL_H, g, pri: l.id === focus ? -1 : lab.pri, hard: lab.group === "bus", on, group: lab.group });
+      items.push({ id: l.id, x, y, w: textWidth(labelText(lab, snowy, corner, box.w < CORNER_NARROW_PX)) + LABEL_PAD_X * 2, h: LABEL_H, g, pri: l.id === focus ? -1 : lab.pri, hard: lab.group === "bus", on, group: lab.group });
     }
     // 11/29 운영자 전용 셀렉트숍 핀 + 이름표 (가장 앞 순위 — 운영자 화면만 mark가 있다)
     let pin: { x: number; y: number } | null = null;
@@ -673,10 +695,37 @@ function MapLabels({
     }
     // 작은 지도: 왼쪽 위 맵 이름 딱지·[크게] 단추 자리는 비운다 (딱지 둘 = 글자 + 좌우 여백 12px씩, 사이 4px, 바깥 4px — 폰 [크게]는 손가락 크기라 더 크게)
     const obstacles: Rect[] = corner && !coarse ? [{ x: 0, y: 0, w: textWidth(PLACE_TITLE[map]) + textWidth("크게") + (coarse ? 44 : 36), h: coarse ? 30 : 24 }] : [];
-    return { placed: placeLabels(items, box.w, box.h, obstacles, 2, soft), anchors, pin };
+    const sizes = new Map(items.map((it) => [it.id, { w: it.w, h: it.h }]));
+    const toPx = (wx: number, wy: number) => {
+      const p = to(wx, wy);
+      return { x: (p.x - crop.l) * unit, y: (p.y - crop.t) * unit };
+    };
+    return { placed: placeLabels(items, box.w, box.h, obstacles, 2, soft), anchors, pin, sizes, toPx };
     // fontsTick: 글꼴이 들어오면 다시 잰다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [box.w, box.h, map, corner, focus, fontsTick, coarse, crop, snowy, mark]);
+  // 12/10 QA: 큰 지도에서 내 점(0.25초마다 움직인다)을 덮은 이름표는 흐리게 — 자리를 다시 잡으면 이름표가 따라 춤춰서 흐리게만 (폰 「선박용품점」이 내 점을 가렸다).
+  // 12/10 작은 지도도 같게 (「마리나」·「잠수 정류장」 글씨가 그 자리 부잔교·정류장 위에 붙어서 그 위에 선 내 점을 가릴 수 있다)
+  const [under, setUnder] = useState("");
+  const layoutRef = useRef(layout);
+  useLayoutEffect(() => {
+    layoutRef.current = layout;
+  }, [layout]);
+  useBridgeEvent("minimap:dots", (d) => {
+    const L = layoutRef.current;
+    const m = (d.map ?? "village") === map && L.toPx ? L.toPx(d.me.x, d.me.y) : null;
+    const hit = m
+      ? L.placed
+          .filter((p) => {
+            const sz = L.sizes.get(p.id);
+            return !!sz && m.x > p.left - ME_DOT_PAD && m.x < p.left + sz.w + ME_DOT_PAD && m.y > p.top - ME_DOT_PAD && m.y < p.top + sz.h + ME_DOT_PAD;
+          })
+          .map((p) => p.id)
+          .join(",")
+      : "";
+    setUnder((u) => (u === hit ? u : hit));
+  });
+  const underIds = new Set(under ? under.split(",") : []);
   const labels = MAP_LABELS[map];
   const f = focus ? layout.anchors.get(focus) : undefined;
   return (
@@ -689,8 +738,8 @@ function MapLabels({
             {STAFF_MARK_TEXT}
           </span>
         ) : (
-          <span key={p.id} className={styles.label} data-group={labels[p.id].group} data-dest={labels[p.id].group === "bus" ? p.id : undefined} data-focus={p.id === focus || undefined} style={{ left: p.left, top: p.top }}>
-            {labelText(labels[p.id], snowy)}
+          <span key={p.id} className={styles.label} data-group={labels[p.id].group} data-dest={labels[p.id].group === "bus" ? p.id : undefined} data-focus={p.id === focus || undefined} data-under-me={underIds.has(p.id) || undefined} style={{ left: p.left, top: p.top }}>
+            {labelText(labels[p.id], snowy, corner, box.w < CORNER_NARROW_PX)}
           </span>
         ),
       )}
@@ -737,6 +786,36 @@ function MapPanel({ map, canvasRef, onClose, coarse, mark }: { map: MapId; canva
           </p>
         </div>
         {/* 11/25 운영자: 큰 지도 아래 장소 목록은 뺐다 (지도 이름표로 충분) */}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 12/10 먼바다 큰 지도: 마을·바닷가 큰 지도(MapPanel)와 같은 판·머리줄·닫기(Esc·M·×, PC는 지도 누르면 작은 지도로)·폰 화면 맞춤 카드.
+ * 안에는 먼바다 전체 (components/yacht/OpenSeaBig) + 먼바다 범례
+ */
+function SeaPanel({ data, onClose, coarse }: { data: NonNullable<GameEvents["openSea:mini"]>; onClose: () => void; coarse: boolean }) {
+  return (
+    <section className={styles.panel} style={{ "--map-aspect": OPEN_SEA_BIG_W / OPEN_SEA_BIG_H } as CSSProperties} data-coarse={coarse || undefined} data-bigmap="" data-sea="" aria-label="먼바다 큰 지도" onPointerDown={(e) => e.stopPropagation()}>
+      <header className={styles.panelHead}>
+        <h2 className={styles.panelTitle}>먼바다</h2>
+        <button type="button" className={cx(ui.button, ui.quiet, ui.icon)} onClick={onClose} aria-label="큰 지도 닫기" title={coarse ? "닫기" : "닫기 (Esc·M)"}>
+          <PixelIcon name="close" />
+        </button>
+      </header>
+      <div className={styles.big}>
+        <div className={styles.bigFrame} data-zoomout={coarse ? undefined : ""} onClick={coarse ? undefined : onClose} title={coarse ? undefined : "누르면 작은 지도로"} style={{ aspectRatio: `${OPEN_SEA_BIG_W} / ${OPEN_SEA_BIG_H}` }}>
+          <OpenSeaBig data={data} />
+        </div>
+        <div className={styles.legendRow}>
+          <p className={styles.legend}>
+            <span className={styles.legendBoat} aria-hidden="true" />내 배
+            <span className={styles.legendShip} aria-hidden="true" />다른 배
+            <span className={styles.legendSchool} aria-hidden="true" />어군
+            <span className={styles.legendBigSchool} aria-hidden="true" />큰 어군
+          </p>
+        </div>
       </div>
     </section>
   );

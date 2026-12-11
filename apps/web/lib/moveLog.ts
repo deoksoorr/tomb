@@ -11,9 +11,11 @@ import type { MapId, RaftOutWhy, RideGear, RideOffWhy } from "@tomb/protocol";
  * 11/28 fishStart = 자동 낚시 시작, raftBuy·raftRenew = 좌대 입장권 구매·연장 (서버만 적는다)
  * 11/28 rideOn·rideOff = 탈것 탐·내림, raftOut = 좌대에서 내려보내짐 (실시간 서버 "r" 줄 — lib/opsLog recordConnRows)
  * 12/9 farmBuy·farmRenew·farmOut = 바닷가 양식장 입장권 구매·연장·좌대 발판에서 내려보내짐
+ * 12/10 yachtAct = 요트 조작 (출항·귀항·닻·내려 주기·내려 달라고 하기 — 화면이 알린다, 버튼은 via. [좀 더 머물기]·4시간 자동 귀항은 실시간 서버가 적는다 — src "s")
+ * 12/9 yachtOn·yachtOff·yachtInv = 요트 탐·내림·친구 초대 (화면이 알린다 — tgt = 「3채널 마리나 4번 칸 · 달물결호」, 초대는 「… → 받은 친구」)
  * 관리자 화면 문구는 전부 lib/logText 한 곳 (여기는 코드 목록만 — 화면 묶음이 문구·카탈로그를 끌어오지 않게)
  */
-export const MOVE_KINDS = ["map", "houseIn", "houseNo", "houseOut", "channel", "fishStop", "tab", "fishStart", "raftBuy", "raftRenew", "rideOn", "rideOff", "raftOut", "farmBuy", "farmRenew", "farmOut"] as const;
+export const MOVE_KINDS = ["map", "houseIn", "houseNo", "houseOut", "channel", "fishStop", "tab", "fishStart", "raftBuy", "raftRenew", "rideOn", "rideOff", "raftOut", "farmBuy", "farmRenew", "farmOut", "yachtOn", "yachtOff", "yachtInv", "yachtAct"] as const;
 export type MoveKind = (typeof MOVE_KINDS)[number];
 /** 서버만 적는 종류 (화면 묶음에 섞여 오면 버린다) */
 export const SERVER_ONLY_KINDS: readonly MoveKind[] = ["houseIn", "fishStop", "tab", "fishStart", "raftBuy", "raftRenew", "rideOn", "rideOff", "raftOut", "farmBuy", "farmRenew", "farmOut"];
@@ -55,6 +57,43 @@ export const MOVE_VIAS = [
   "workFull",
   // 11/29 방 입장(POST /api/join/room)에서 서버가 막음 (houseNo — 서버만 적는다)
   "joinRoom",
+  // 12/9 요트: 자동 낚시를 서버가 끈 까닭 (배에서 내림) · 화면이 알린 버튼 (부잔교 E · 초대 알림 [타기] · 칩 [내리기]·[내려 주기]·[초대])
+  "fishYacht",
+  "yachtE",
+  "yachtAccept",
+  "yachtChip",
+  "yachtKick",
+  "yachtInvite",
+  // 12/9 요트: 화면이 서버 알림을 받아 옮겨짐 (주인이 내림·나감 · 다시 접속 · 배가 칸을 떠남 · 칸 안으로 들어가려 함)
+  "yachtOwner",
+  "yachtRejoin",
+  "yachtGone",
+  // 12/10 요트 2차: 선장 5분 무조작 → 손님 [내려 달라고 하기]로 귀환 · 항해 중 선장 끊김 귀항
+  "yachtIdle",
+  "yachtCaptain",
+  // 12/10 선장 [귀항]으로 정박 → 모두 부잔교로
+  "yachtHomeOff",
+  // 12/10 연안 운전 중 내 칸 자리에 멈춤 → 그 자리에서 정박
+  "yachtDockBerth",
+  // 12/10 요트 2차 조작 버튼 (yachtAct)
+  "yachtDepartCoast",
+  "yachtDepartOpen",
+  "yachtSailStop",
+  "yachtReturnBtn",
+  // 12/10 연안 귀항 자동 항해를 그만두고 직접 운전 ([귀항 그만두기] · 방향키)
+  "yachtReturnStop",
+  "yachtAnchorDown",
+  "yachtAnchorUp",
+  "yachtAnchorKey",
+  "yachtKickBtn",
+  "yachtAskOff",
+  "yachtGuard",
+  // 12/10 요트 2차 먼바다: 출항 물보라가 걷혀 먼바다로 · 귀항해 바닷가로 (맵 이동 줄 — to/from "osea")
+  "yachtOpenSea",
+  "yachtHome",
+  // 12/10 4시간 귀항: 선장 [좀 더 머물기] · 시간이 다 돼 자동 귀항 (실시간 서버 "r" 줄 g "yacht" — lib/opsLog serverActOf)
+  "yachtStay",
+  "yachtAutoBack",
 ] as const;
 export type MoveVia = (typeof MOVE_VIAS)[number];
 export const isMoveVia = (v: unknown): v is MoveVia => typeof v === "string" && (MOVE_VIAS as readonly string[]).includes(v);
@@ -116,7 +155,7 @@ export const MOVE_BATCH_MAX = 10;
 /** 화면이 알려 준 시각은 이 안쪽만 (늦게 보낸 묶음) */
 const MOVE_AT_SKEW_MS = 10 * 60_000;
 
-const SPOT_RE = /^(village|camp|sea|mine|other|\d{1,3})$/;
+const SPOT_RE = /^(village|camp|sea|osea|mine|other|\d{1,3})$/;
 const clean = (s: unknown, max: number): string | undefined => {
   if (typeof s !== "string") return undefined;
   const t = s.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max);

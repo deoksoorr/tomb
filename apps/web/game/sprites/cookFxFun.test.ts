@@ -45,7 +45,8 @@ describe("레시피가 쓰는 이름 글자·걸음걸이·재미 버프는 모�
   it("2차 20종이 레시피에 다 있고, 모양 검사(실시간 서버)를 통과하고, 한 줄 설명이 있다", () => {
     const all = [...ids("name"), ...ids("walk"), ...ids("fun")];
     expect(ids("name").sort()).toEqual(["name.fire", "name.gold", "name.ice", "name.rainbow", "name.stardust", "name.wave"]);
-    expect(ids("walk").sort()).toEqual(["walk.bouncy", "walk.float", "walk.hop", "walk.skate", "walk.sneak", "walk.waddle"]);
+    // 12/10 먼바다 「게걸음」(walk.crab)이 더해질 수 있다 — 2차 6종은 그대로 있어야 한다
+    expect(ids("walk").sort()).toEqual(expect.arrayContaining(["walk.bouncy", "walk.float", "walk.hop", "walk.skate", "walk.sneak", "walk.waddle"]));
     expect(ids("fun").sort()).toEqual(["fun.bigSnowball", "fun.bubbleFire", "fun.bubbleHeart", "fun.bubbleIce", "fun.jump", "fun.noShadow", "fun.ppyong", "fun.sitSteam"]);
     for (const id of all) {
       expect(isCookFxId(id), id).toBe(true);
@@ -88,6 +89,12 @@ describe("레시피가 쓰는 이름 글자·걸음걸이·재미 버프는 모�
       const still = walkPose(k, 500, false, false, 0, false);
       if (k !== "float") expect(still, id).toEqual({ dx: 0, dy: 0, angle: 0, sx: 1, sy: 1 });
     }
+    // 12/10 게걸음: 걸을 때 낮고 넓게 + 좌우로 종종 (서 있으면 그대로)
+    const crab = [0, 20, 40, 60, 80, 100].map((t) => walkPose("crab", t, true, false, 1, false));
+    expect(new Set(crab.map((p) => p.dx)).size).toBeGreaterThan(1);
+    for (const p of crab) expect(p.sx > 1 && p.sy < 1).toBe(true);
+    expect(walkPose("crab", 500, false, false, 0, false)).toEqual({ dx: 0, dy: 0, angle: 0, sx: 1, sy: 1 });
+    expect(Math.abs(walkPose("crab", 20, true, false, 0, true).dx)).toBeLessThanOrEqual(1);
     // 깡충: 걸음마다 땅에서 뛰어오른다 (최고 5px)
     let top = 0;
     for (let t = 0; t < 1000; t += 5) top = Math.max(top, walkPose("hop", t, true, false, 0, false).dy);

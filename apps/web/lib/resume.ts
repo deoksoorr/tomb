@@ -5,7 +5,7 @@
 //  - 좌석은 서버가 최종 판정한다: 그 사이 다른 사람이 앉았으면 가까운 빈자리, 없으면 그 옆에 선다 (WorldScene)
 //  - 맵 배치 버전(MAP_VERSION)이 다른 기록(맵 개편 전 화면이 남긴 것)은 채널·입장 정보만 쓰고 자리는 입구(SPAWN)에서 시작한다
 
-import { CAMP_ARRIVE, CAMP_MAP_VERSION, campRowboatSeatById, MAP_VERSION, SEA_ARRIVE, SEA_MAP_VERSION, SPAWN } from "@tomb/protocol";
+import { CAMP_ARRIVE, CAMP_MAP_VERSION, campRowboatSeatById, MAP_VERSION, SEA_ARRIVE, SEA_MAP_VERSION, seaFarmMovedPos, SPAWN } from "@tomb/protocol";
 
 export const RESUME_KEY = "tomb.resume";
 /** 이보다 오래된 기록은 쓰지 않는다 */
@@ -89,10 +89,12 @@ function parseAway(where: "camp" | "sea", r: Record<string, unknown>, channel: n
   const rowboat = !sea && same && r.pose === "boat" && typeof r.seatId === "string" && !!campRowboatSeatById(r.seatId);
   const pose = rowboat ? "boat" : same && CAMP_POSES.includes(r.pose as ResumePose) ? (r.pose as ResumePose) : "idle";
   const seatId = (pose === "sitChair" || rowboat) && typeof r.seatId === "string" && r.seatId ? r.seatId : null;
+  // 12/9 양식장 이사: 옛 양식장 판 위 자리면 새 양식장의 같은 자리로 (옛 자리는 이제 빈 물)
+  const moved = sea && same ? seaFarmMovedPos(x, y) : null;
   return {
     channel,
-    x: same ? x : arrive.x,
-    y: same ? y : arrive.y,
+    x: same ? (moved?.x ?? x) : arrive.x,
+    y: same ? (moved?.y ?? y) : arrive.y,
     seatId,
     pose: pose === "sitChair" && !seatId ? "sitGround" : pose,
     dir: isNum(r.dir) && Number.isInteger(r.dir) && r.dir >= 0 && r.dir <= 3 ? r.dir : 0,

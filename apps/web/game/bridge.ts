@@ -18,8 +18,9 @@ import type { IncomingChatLine } from "@/game/logic/chatLog";
 import type { RideStatus } from "@/lib/ridePolicy";
 import type { Ambience, Weather } from "@/lib/ambience";
 import type { MapConcept } from "@/lib/mapConcept";
+import type { MarinaBoat } from "@/game/sea/marina/SeaMarina";
 import type { FirstGuideTarget } from "@/lib/retain";
-import type { ArenaCancelWhy, ArenaDenyWhy, ArenaEndWhy, ArenaMode, ArenaQEntry, ArenaRoundWhy, ArenaStateView, ArenaTeam, Sid } from "@tomb/protocol";
+import type { ArenaCancelWhy, ArenaDenyWhy, ArenaEndWhy, ArenaMode, ArenaQEntry, ArenaRoundWhy, ArenaStateView, ArenaTeam, Sid, YachtInvDeny, YachtJoinDeny, YachtOutWhy, YachtRosterEntry, YachtSailDeny, YachtSailMode, YachtSailPhase, OpenSeaSchool } from "@tomb/protocol";
 import type { ArenaCheckView, ArenaResultView } from "@/game/arena/ArenaClientModel";
 import type { DeepHud, DeepResultEv, DeepUi } from "@/game/deep/types";
 import type { DeepZoneId } from "@/lib/deep/rules";
@@ -79,6 +80,46 @@ export type GameStartOptions = {
 };
 
 /** Game → UI */
+/** 12/9 요트 칩 (game/sea/yacht/SeaYachtDeck → components/yacht/YachtChip) */
+/**
+ * 12/10 요트 상황 버튼 (game/sea/yacht/SeaYachtSail → components/sea/SeaViewHud — 바다 벤치 [바다 보기]와 같은 자리·모양).
+ * key = 데스크톱 단축키 (E는 게임 상호작용, Q는 버튼 창, Space는 게임 점프 자리), warn = 한 번 더 누르는 확인
+ */
+export type YachtAct = {
+  id: "sailCoast" | "sailOpen" | "toOpen" | "toCoast" | "home" | "cancel" | "helm" | "release" | "fish" | "off" | "stopHome";
+  label: string;
+  key?: "E" | "Q" | "Space";
+  warn?: boolean;
+  /** 지금은 안 되는 동작 (흐리게 — 누르면 까닭 안내) */
+  dim?: boolean;
+};
+export type YachtActs = { acts: YachtAct[]; note?: string };
+
+export type YachtChipState = {
+  id: string;
+  own: boolean;
+  b: number;
+  nm: string;
+  owner: string;
+  n: number;
+  max: number;
+  guests: { sid: Sid; name: string }[];
+  atSea: boolean;
+  /** 12/10 항해 단계 (없으면 정박) · 연안/먼바다 · 닻 · 내가 키를 잡았는지 · 키 앞인지 · 낚시 중인 사람 수 (닻 올리기 확인) · 먼바다 어장 위 (1 평범 · 2 큰 어군 — 칩이 금색 「어장이에요 · 닻 내리기」) */
+  ph?: YachtSailPhase;
+  mode?: YachtSailMode;
+  anc?: boolean;
+  helm?: boolean;
+  nearHelm?: boolean;
+  fishing?: number;
+  ground?: 1 | 2;
+  /** 12/10 4시간 귀항 5분 전 (선장 칩 「5분 뒤 마리나로 돌아가요 · [좀 더 머물기]」, 손님 칩 「5분 뒤 귀항해요」 — 칩이 금색으로 깜빡인다) */
+  soon?: boolean;
+  /** 12/10 연안 귀항 자동 항해 중 (칩 「귀항 중 · 마리나로 가는 중」 · 선장 [귀항 그만두기]) · 선장이 나가 서버가 모는 배 */
+  nav?: boolean;
+  cg?: boolean;
+};
+
 export type GameEvents = {
   /** 12/2 프롤로그 준비 결과 (ok=false면 마을 밖·상점 안이라 못 튼다). face = 관리인 얼굴 data URL */
   "prologue:ready": { ok: boolean; face: string | null };
@@ -297,7 +338,13 @@ export type GameEvents = {
   /** 12/1 cook = 캠핑장 바베큐 그릴 (간식 수레가 아님) → [사 먹기 | 요리하기] 칸 */
   "camp:bbq:open": { stand: BbqStand; shop?: boolean; cook?: boolean };
   /** 12/1 요리하는 곳에서 E → 요리 창 (모닥불·집 부엌 — 바베큐 그릴은 camp:bbq:open의 [요리하기] 칸). 집 부엌은 그 가구 이름 */
-  "cook:open": { where: "bonfire" | "grill" | "kitchen"; name?: string };
+  /** 12/11 where 없음 = 「미리 고르기」 (요리하는 곳이 아닌 데서 『요리 가능!』 카드로 연 창 — [만들기]를 누르면 가까운 요리 자리로 걷는다, game/world/cookGo).
+   *  recipe = 그 레시피를 고른 채로 (times = 같은 요리 몇 번) */
+  "cook:open": { where?: "bonfire" | "grill" | "kitchen" | "deck"; name?: string; recipe?: string; times?: number };
+  /** 12/11 요리 자리까지 자동 걷기 상태 (game/world/CookWalker — label 「모닥불」·「바베큐 그릴」) */
+  "cook:walk": { status: "started" | "arrived" | "cancelled" | "unreachable"; label: string };
+  /** 12/11 요리 자리 걷기 그만 (걷는 중 안내 칩을 누름) */
+  "cook:walkStop": undefined;
   /** 12/1 가방을 그 칸으로 연다 (요리 결과 [요리 칸 보기]). 12/5 wear + slot = [꾸미기]의 그 부위 칩 (1위 알림 [레이스 오라 보기] → raceAura) */
   "bag:open": { tab?: "cook" | "wear"; slot?: CosmeticSlot };
   // ── 11/27 좌대 입장권 (game/camp/CampRafts ↔ components/camp/RaftBooth·RaftRenew) ──
@@ -319,6 +366,54 @@ export type GameEvents = {
   "sea:farm:prompt": RaftPrompt | null;
   /** 바닷가에 있는 동안 이 채널 내 양식장 입장권 (null = 없음·바닷가 밖) */
   "sea:farm:ticket": RaftTicket | null;
+  // ── 12/9 달물결 마리나 (game/sea/marina/SeaMarina ↔ components/yacht) ──
+  /** 마리나 사무소 창구에서 E → 요트 분양 창 */
+  "marina:office": undefined;
+  /** 선박용품점 창구에서 E → 선박용품점 창 */
+  "marina:shop": undefined;
+  /** 12/9 갑판 꾸미기 창 열기 (배 위 [꾸미기] · 선박용품점 — components/yacht/DeckEditor) */
+  "yacht:deck:open": undefined;
+  /** 이 채널 선착장에 정박한 요트 목록 (요트 분양 데이터 → 장면이 칸에 그린다. 빈 배열 = 빈 선착장) */
+  "marina:boats": { boats: MarinaBoat[] };
+  // ── 12/9 요트 1차 타기·초대·내리기 (실시간 서버 yachts·yIn·yOut·yInvite → game/net/RealtimeClient · game/sea/yacht/SeaYachtDeck ↔ components/yacht/YachtChip·YachtInvite) ──
+  /** 그 채널 마리나 갑판 위 배들 (주인이 올라 있는 배 — 탄 사람 sid) */
+  "yacht:roster": { b: YachtRosterEntry[]; ch: number };
+  /** 서버: 갑판에 올랐다 (내 화면만) */
+  "yacht:in": { id: string; x: number; y: number; own: boolean; /** 12/10 항해 중이면 배 기준 좌표 */ r?: [number, number] };
+  /** 서버: 배에서 내렸다 → 부잔교 (내 화면만) */
+  "yacht:out": { id: string; x: number; y: number; why: YachtOutWhy };
+  /** 서버: 못 탔다 */
+  "yacht:deny": { why: YachtJoinDeny };
+  /** 서버: 친구가 요트에 초대했다 (어느 맵·채널이든 — components/yacht/YachtInvite가 알림) */
+  "yacht:invite": { y: string; ch: number; b: number; from: string; nm: string; exp: number };
+  /** 서버: 내가 보낸 초대 결과 */
+  "yacht:invR": { ok: boolean; why?: YachtInvDeny; name?: string };
+  /** 장면 → 칩: 지금 타 있는 배 (null = 안 탐). guests = 주인 말고 탄 사람 (내려 주기 목록) */
+  "yacht:state": YachtChipState | null;
+  // ── 12/10 요트 2차 운전 (실시간 서버 yPos·yFix·yAsk·yAskR → game/sea/yacht/SeaYachtSail) ──
+  /** 운전 중인 배 자리 (바닷가 사람 모두) */
+  "yacht:pos": { p: ([string, number, number, 1 | -1] | [string, number, number, 1 | -1, 1 | -1])[] };
+  /** 주인에게만: 보낸 배 자리를 못 받았다 → 이 자리로 */
+  "yacht:fix": { x: number; y: number; f: 1 | -1; o?: 1 | -1 };
+  /** 12/10 같은 바다: 배끼리 부딪혀 튕김 (실시간 서버 yBump) */
+  "yacht:bump": { p: ([string, number, number, 1 | -1] | [string, number, number, 1 | -1, 1 | -1])[]; ms: number; k: number; x: number; y: number };
+  /** 선장에게만: 손님이 내려 달라고 한다 */
+  "yacht:ask": { sid: Sid; name: string };
+  /** [내려 달라고 하기] 결과 (선장에게 알림) */
+  "yacht:askR": { ok: boolean };
+  /** 12/11 선장에게만: 출항(ySail)을 서버가 못 받았다 (까닭 — 먼저 시작한 연출을 바로 거둔다) */
+  "yacht:sailNo": { why: YachtSailDeny };
+  /** 12/10 폰 행동 단추: 키 앞이면 [키 잡기](금색), 키를 잡았으면 [키 놓기]만 (sticky) */
+  "yacht:helm": { near: boolean; on: boolean; /** 3차 QA: 출항·귀항 중이면 그 이름 (폰 [상호작용] 글씨) */ busy?: string };
+  /** 12/10 요트 상황 버튼 (sticky — 없으면 null): 키 앞 출항·키 잡기/놓기·키 자리 낚시·귀항·바다 바꾸기·트랩 내리기 */
+  "yacht:acts": YachtActs | null;
+  /**
+   * 12/10 먼바다 (game/sea/yacht/OpenSeaView — sticky, null = 바닷가): 내가 먼바다에 나가 있는 동안 작은 지도(배 둘레)·HUD 「1채널 먼바다」.
+   * boat = 내 배 자리·뱃머리, g = 어군 (big = 큰 어군), isl = 섬, ships = 같은 채널 다른 먼바다 요트 (멀리 흐리게), win = 지도 칸 (월드)
+   */
+  /** 12/10 먼바다: 서버가 알린 내 배 어군 (yGr — protocol openSea, sticky) */
+  "yacht:schools": { id: string; g: OpenSeaSchool[] };
+  "openSea:mini": { boat: { x: number; y: number; f: 1 | -1 }; g: { x: number; y: number; big: boolean }[]; isl: { x: number; y: number; v?: number }[]; ships: { x: number; y: number; f?: 1 | -1; out?: true; nm?: string }[]; win: { x: number; y: number; w: number; h: number } } | null;
   /** 채널 이동 창: 지금 같은 채널에 보이는 사람들 닉네임 (peers:ask에 답한다, 나는 빼고). map = 지금 맵 (11/17 그 맵에 보이는 사람만이라서) */
   /** 11/20 staff = names 중 운영자 수 (로비 채널 인원엔 운영자가 없다) */
   "peers:list": { names: string[]; map: MapId; staff?: number };
@@ -334,8 +429,9 @@ export type GameEvents = {
   // ── 동물원 (game/world/zoo, components/zoo) ──
   /** 사육사 앞에서 E → UI가 펫 분양 창을 연다 */
   "zoo:open": undefined;
-  /** 타는 펫 (sticky): pet = 데리고 다니는 타는 펫 id(없으면 null), riding = 올라타 있음, can = 지금 올라탈 수 있음 (UI 타기 버튼) */
-  "ride:state": { pet: string | null; riding: boolean; can: boolean };
+  /** 타는 펫 (sticky): pet = 데리고 다니는 타는 펫 id(없으면 null), riding = 올라타 있음, can = 지금 올라탈 수 있음 (UI 타기 버튼).
+   *  12/10 why = 이 자리에선 못 타는 까닭 (요트 위 — 버튼은 흐리게 두고 누르면 이 안내) */
+  "ride:state": { pet: string | null; riding: boolean; can: boolean; why?: string | null };
   /** 11/15 오리배에 타 있음 (sticky) → 터치 [점프] 버튼이 [꽥!]이 된다 (오리배 위 Space = 꽥) */
   "boat:duck": { riding: boolean };
   /** 11/26 2인승 배에 같이 탄 사람 (sticky) → 터치 [앉기] 버튼이 [내리기]가 된다 (E는 낚시 — 방향키·조이스틱·X로도 내린다) */
@@ -382,6 +478,34 @@ export type GameEvents = {
 
 /** UI → Game */
 export type UiEvents = {
+  // ── 12/9 요트 칩 → 장면 ──
+  /** [내리기] (손님은 정박 중에만 — 주인이 내리면 손님 모두 부잔교로) */
+  "yacht:leave": undefined;
+  /** 주인: 손님 [내려 주기] */
+  "yacht:kick": { sid: Sid; name: string };
+  /** 주인: 친구 초대 (친구 목록의 key) */
+  "yacht:inviteKey": { key: string; name: string };
+  // ── 12/10 요트 2차 운전 (칩 → game/sea/yacht/SeaYachtSail) ──
+  /** 주인: [출항] → [연안 항해]·[먼바다로] */
+  "yacht:sail": { m: YachtSailMode };
+  /** 주인: 닻 내리기·올리기 (올리기는 칩이 낚시 중인 사람을 먼저 묻는다) */
+  "yacht:anchor": { on: boolean; /** 키를 잡고 Space로 (기록 버튼 구분) */ key?: boolean };
+  /** 주인: [귀항] (칩이 한 번 더 묻는다) */
+  "yacht:return": undefined;
+  /** 12/10 선장 [귀항 그만두기] (연안 귀항 자동 항해를 멈추고 그 자리에서 직접 운전) */
+  "yacht:returnStop": undefined;
+  /** 주인: 키 잡기·놓기 (폰 행동 단추 — PC는 E) */
+  "yacht:helmToggle": undefined;
+  /** 손님: [내려 달라고 하기] */
+  "yacht:askOff": undefined;
+  /** 12/10 주인: 귀항 5분 전 [좀 더 머물기] (+4시간) */
+  "yacht:stay": undefined;
+  /** 12/10 상황 버튼 누름 (components/sea/SeaViewHud → game/sea/yacht/SeaYachtSail act) */
+  "yacht:act": { id: YachtAct["id"] };
+  /** 12/10 키 자리에서 낚시하기 (SeaYachtSail → 장면이 키 자리 낚시를 연다) */
+  "yacht:helmFish": undefined;
+  /** 12/10 낚시 창: 이 자리에서 자동 낚시를 다시 켠다 (요트 닻을 다시 내림 — 앉아 있던 사람). at = 보낸 때(performance.now — 창이 막 열리는 중이면 열리자마자 받는다) */
+  "forage:autoOn": { spot: string; at?: number };
   /** 12/2 프롤로그 다시 보기 (도감 [이야기] → GameShell) */
   "prologue:play": { replay: boolean };
   /** 12/2 이야기 1장 다시 읽기 (도감 [이야기] → components/overlay/StoryTalk) */
@@ -392,6 +516,8 @@ export type UiEvents = {
   "story:manager": undefined;
   /** 12/4 이야기 장면(영상)이 떠 있는지 (components/overlay/StoryCine → GameShell이 화면 위 UI를 숨긴다) */
   "story:cine": { on: boolean };
+  /** 12/10 QA: 처음 화면 안내(프롤로그·첫 방문 안내·이야기 대화·장면 — 곧 뜰 대화 포함)가 떠 있는지 (GameShell, sticky). 맵 이름 카드(첫 접속)가 끝날 때까지 기다린다 */
+  "intro:on": { on: boolean };
   /** 12/2 프롤로그 시작 (화면 components/overlay/Prologue → 월드 game/world/PrologueWorld). phone = 폰 구도·입자 줄이기 */
   "prologue:start": { replay: boolean; phone: boolean };
   /** 12/2 프롤로그 시각(초) — 화면이 시계를 갖고 매 프레임 보낸다 */
@@ -612,6 +738,8 @@ export type UiEvents = {
   "forage:pop": { itemId: string; sparkle?: boolean };
   /** 낚시 그만하기 (일어난다) */
   "forage:leave": undefined;
+  /** 12/10 지금 자동 낚시를 켜 둔 자리 (없으면 null — 낚시 창이 알린다, sticky). 요트 4시간 자동 귀항 뒤 정박한 갑판에서 이어 켤지 (game/sea/yacht/SeaYachtSail) */
+  "forage:auto": { spot: string | null };
   /** 11/30 자동 채집 일터: UI → 게임 「자리에서 물러나기」(끄기·움직임) · 「가방 가득 → 일터 밖으로」 */
   "work:leave": undefined;
   "work:eject": undefined;
@@ -762,6 +890,17 @@ type AllEvents = GameEvents & UiEvents;
 type Handler<K extends keyof AllEvents> = (payload: AllEvents[K]) => void;
 
 const STICKY = new Set<keyof AllEvents>([
+  // 12/9 마리나 정박 목록 · 요트 갑판 위 배들 · 내가 탄 배 (장면이 늦게 깨어나도 마지막 값으로)
+  "marina:boats",
+  "yacht:roster",
+  "yacht:state",
+  "yacht:helm",
+  "yacht:acts",
+  "forage:auto",
+  // 12/10 요트 닻이 내려가면 바로 자동 낚시 다시 켜기 (낚시 창이 막 열리는 중이면 열리자마자 마지막 값으로 — FishingPanel)
+  "forage:autoOn",
+  "openSea:mini",
+  "yacht:schools",
   "story:face",
   "story:cine",
   "firework:show",
@@ -819,6 +958,7 @@ const STICKY = new Set<keyof AllEvents>([
   "bus:state",
   "camp:talk",
   "tutorial:on",
+  "intro:on",
   "camp:snowball",
   "camp:raft:ticket",
   "sea:farm:ticket",
@@ -826,6 +966,7 @@ const STICKY = new Set<keyof AllEvents>([
   "snow:can",
   "snow:cool",
   "portal:walk",
+  "cook:walk",
   "route:guide",
   "lighthouse:board",
   "arena:board",

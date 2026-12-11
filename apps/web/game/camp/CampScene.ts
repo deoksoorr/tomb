@@ -54,6 +54,7 @@ import { isTouchUi, keyJosa } from "../input/keyHint";
 import { addCampForestStrip, CAMP_PHONE_BOTTOM_PAD } from "./campForestStrip";
 import { besideFriend, FRIEND_ARRIVED } from "../logic/friendSpot";
 import { playTeleportFx } from "../fx/teleportFx";
+import { showMapArrivalCard } from "../fx/MapCard";
 import { STAFF_TP_ARRIVED, STAFF_TP_INSIDE_MSG, WELCOME_POS_SNAP_PX } from "@tomb/protocol";
 import { DEADZONE_ENTER, type MoveInput } from "../logic/movement";
 import { sideIntent, standPoint } from "../logic/sit";
@@ -63,6 +64,8 @@ import type { NetPose } from "../net/sendThrottle";
 import { avatarColorSpec } from "../sprites/avatar";
 import { Atmosphere } from "../world/Atmosphere";
 import { CameraRig } from "../world/CameraRig";
+import { CookWalker } from "../world/CookWalker";
+import { cookSpotsOf } from "../world/cookGo";
 import { Expressions } from "../world/Expressions";
 import { Fireworks } from "../world/Fireworks";
 import { FestivalShow, insetLetterbox } from "../world/urgentFestival";
@@ -114,6 +117,7 @@ import { qaUrlAllowed } from "@/lib/qaUrl";
 import { isSnowy, parseConceptOverride, type MapConcept } from "@/lib/mapConcept";
 import { startMapConceptSync } from "@/lib/mapConceptClient";
 import { campConceptNow, type CampActor } from "./CampConceptDecor";
+import { installPetSolid } from "../world/petSolid";
 
 // 11/15 언젠가 캠핑장 장면. 월드(마을)와 같은 채널 연결을 빌려 쓴다 (CampTrip이 net.divert로 소식을 넘겨준다).
 // 그리는 것: 캠핑장 맵(CampMap) · 내 캐릭터 · 같은 캠핑장에 있는 사람 · 분위기(한국 시간 색조·날씨) · 어둠과 빛.
@@ -317,8 +321,25 @@ export class CampScene extends Phaser.Scene {
     this.player.view.setLook([...h.look]);
     this.physics.add.collider(this.player.sprite, this.map.colliders);
     const furniture = this.physics.add.collider(this.player.sprite, this.map.furnitureColliders);
+    // 12/11 펫도 같은 충돌
+    installPetSolid(this, () => ({ solid: [this.map.colliders], low: [this.map.furnitureColliders] }));
     this.player.onLand = () => undefined;
     this.furnitureCollider = furniture;
+    this.cookWalk?.destroy();
+    this.cookWalk = new CookWalker({
+      scene: this,
+      spots: () => cookSpotsOf("camp"),
+      player: () => this.player,
+      groups: () => [this.map.colliders, this.map.furnitureColliders],
+      active: () => !this.cleaned && this.begun && !this.covered && !this.parked && !this.locked,
+      block: () => (this.player.inBoat ? "탈것에서 내린 다음에 요리하러 갈 수 있어요." : null),
+      beforeWalk: () => {
+        const now = this.time.now;
+        this.closeTalk();
+        if (this.player.sitting) this.player.stand(now, this.seatReq);
+        else if (this.player.anchored) this.player.leaveAnchor(now);
+      },
+    });
     this.playerGlow = this.add.image(spawn.x, spawn.y, TEX.glow).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffe2a8).setDepth(DEPTH.lights);
     this.seatReq = { sit: (id) => h.net.sit(id), stand: () => h.net.stand() };
     yield;
@@ -536,6 +557,8 @@ export class CampScene extends Phaser.Scene {
   }
 
   private furnitureCollider: Phaser.Physics.Arcade.Collider | null = null;
+  /** 12/11 요리 바로 가기: 미리 고르기 창 [만들기] → 가까운 모닥불·바베큐 그릴까지 걷기 (game/world/CookWalker) */
+  private cookWalk: CookWalker | null = null;
 
   /** 버스 창밖 연출이 끝났다 → 보이고, 입력·실시간 소식을 받는다 */
   unpark(): void {
@@ -554,6 +577,8 @@ export class CampScene extends Phaser.Scene {
     h.hub.setHandler((a) => this.onAction(a));
     this.bindBridge();
     bridge.emit("map:changed", { map: "camp" });
+    // 12/10 맵 이름 카드 (버스면 내린 순간 — arriveByBus, 첫 접속이면 입장 화면이 내려간 뒤)
+    if (this.data0.arrive !== "bus") showMapArrivalCard(this, "camp", { reduced: this.host.reduced, first: this.data0.arrive === "resume" });
     if (this.data0.arrive === "bus") this.arriveByBus();
     // 11/26 집 문 앞으로 왔으면(door) 친구 도착 안내 없이 (문 앞 맞추기는 CampTrip이 맵을 옮긴 뒤에)
     else if (this.data0.arrive === "friend" && this.data0.friend?.door === undefined) {
@@ -623,6 +648,7 @@ export class CampScene extends Phaser.Scene {
       const pl = this.player;
       pl.warp(CAMP_ARRIVE.x, CAMP_ARRIVE.y, this.time.now, null);
       this.host.net.warp(CAMP_ARRIVE.x, CAMP_ARRIVE.y);
+      showMapArrivalCard(this, "camp", { reduced: this.host.reduced });
       pl.dir = DIR.up;
       pl.view.apply(pl.state, DIR.up, this.time.now);
       const done = () => {
@@ -1051,6 +1077,7 @@ export class CampScene extends Phaser.Scene {
         this.covered = scene !== "world";
         // 11/26 집·사냥터로 들어가면 NPC 대화 창을 닫는다 (집 안까지 말풍선이 따라오지 않게)
         if (this.covered) this.closeTalk();
+        if (this.covered) this.cookWalk?.cancel();
         this.scene.setVisible(!this.covered && !this.parked);
         this.rig.enabled = !this.covered;
         if (!this.covered) this.host.hub.setHandler((a) => this.onAction(a));
@@ -1463,6 +1490,7 @@ export class CampScene extends Phaser.Scene {
     }
     this.host.hub.read(this.move);
     if (this.host.hub.isBlocked || this.locked) this.move.ax = this.move.ay = 0;
+    this.cookWalk?.steer(this.move, Math.hypot(this.move.ax, this.move.ay) >= DEADZONE_ENTER, now);
     // 11/17 눈덩이를 굴리는 동안은 걷기만 (달리면 덩이가 앞질러 가 버린다). 11/18 품에 안고는 달려도 된다
     const rollHeld = this.host.hub.rollHeld && !this.locked;
     if (this.snow?.holding && rollHeld) this.move.run = false;
@@ -1867,6 +1895,8 @@ export class CampScene extends Phaser.Scene {
   private cleanup(): void {
     if (this.cleaned) return;
     this.cleaned = true;
+    this.cookWalk?.destroy();
+    this.cookWalk = null;
     // 다 만들기 전에 닫혀도 남은 만들기는 버려요
     this.building = null;
     for (const off of this.unsubs.splice(0)) off();

@@ -8,6 +8,7 @@ import { busyNow } from "@/lib/busy";
 import { countdownLeft, decideUpdate } from "@/lib/update";
 import { keepOnTop, supportsPopover } from "@/lib/topLayer";
 import { cx } from "../ui/cx";
+import { useLaneItem } from "./screenLanes";
 import ui from "../ui/ui.module.css";
 import styles from "./UpdateNotice.module.css";
 
@@ -154,13 +155,15 @@ export default function UpdateNotice() {
 function Banner({ testId, top = false, children }: { testId: string; top?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [popover] = useState(supportsPopover);
+  // 12/11 아래 배너는 아래 가운데 안내 (좁은 PC에서 펼친 이야기·첫 걸음 목록과 겹치면 목록을 접는다 — RetainHud)
+  useLaneItem(!top);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !popover) return;
     return keepOnTop(el, "popover");
   }, [popover]);
   return (
-    <div ref={ref} popover={popover ? "manual" : undefined} className={cx(styles.banner, top && styles.top)} role="status" data-testid={testId}>
+    <div ref={ref} popover={popover ? "manual" : undefined} className={cx(styles.banner, top && styles.top)} role="status" data-testid={testId} data-lane-item={top ? undefined : ""}>
       {children}
     </div>
   );

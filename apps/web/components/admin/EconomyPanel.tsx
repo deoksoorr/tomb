@@ -33,8 +33,16 @@ const SPEND_LABELS: Record<string, string> = {
   raft: "좌대 입장권",
   farm: "양식장 입장권",
   statue: "포인트 소각",
+  bag: "가방 확장",
   arenaStake: "눈싸움 포인트 걸기 (맡김)",
   other: "기타",
+};
+/** 12/10 가방이 가득 차서 못 넣은 수 (lib/forage/store BagStatField) */
+const BAG_LABELS: Record<string, string> = {
+  autoFish: "자동 낚시 쉼 (못 넣은 마리)",
+  autoGather: "자동 채집 못 넣음",
+  hand: "직접 낚시·채집 놓아줌",
+  gatherEnd: "자동 채집 해제 (횟수)",
 };
 /** 관리자 지급과 회수 카드 (out = 관리자 회수, 합계에서는 뺀다) */
 const ADMIN_LABELS: Record<string, string> = {
@@ -89,12 +97,15 @@ export default function EconomyPanel({ toast, onAuthLost }: Props) {
   const data = load.data;
   const earnedTotal: Record<string, number> = {};
   const spentTotal: Record<string, number> = {};
+  const bagTotal: Record<string, number> = {};
   const rows = (data?.days ?? []).map((d) => {
     const [earned, adminIn] = splitAdmin(d.earned, ADMIN_EARN);
     const [spent, adminOut] = splitAdmin(d.spent, ADMIN_SPEND);
     for (const [k, v] of Object.entries(d.earned)) earnedTotal[k] = (earnedTotal[k] ?? 0) + v;
     for (const [k, v] of Object.entries(d.spent)) spentTotal[k] = (spentTotal[k] ?? 0) + v;
-    return { date: d.date, earned: sum(earned), spent: sum(spent), admin: sum(adminIn) - sum(adminOut) };
+    for (const [k, v] of Object.entries(d.bag ?? {})) bagTotal[k] = (bagTotal[k] ?? 0) + v;
+    const bag = d.bag ?? {};
+    return { date: d.date, earned: sum(earned), spent: sum(spent), admin: sum(adminIn) - sum(adminOut), bagFull: (bag.autoFish ?? 0) + (bag.autoGather ?? 0) + (bag.hand ?? 0), bagEnd: bag.gatherEnd ?? 0 };
   });
   const [userEarned, adminEarned] = splitAdmin(earnedTotal, ADMIN_EARN);
   const [userSpent, adminSpent] = splitAdmin(spentTotal, ADMIN_SPEND);
@@ -146,6 +157,8 @@ export default function EconomyPanel({ toast, onAuthLost }: Props) {
             <Bars title="유저 사용 (분류별)" totals={userSpent} labels={SPEND_LABELS} />
           </div>
           <Bars title="관리자 지급과 회수" totals={adminBars} labels={ADMIN_LABELS} total={adminNet} />
+          {/* 12/10 가방 확장 판단용: 가방이 가득 차서 못 넣은 수 (합계는 못 넣은 개수만 — 해제 횟수는 빼고) */}
+          <Bars title="가방이 가득 차서 못 넣은 수" totals={bagTotal} labels={BAG_LABELS} total={(bagTotal.autoFish ?? 0) + (bagTotal.autoGather ?? 0) + (bagTotal.hand ?? 0)} />
           <h2 className={styles.subTitle}>날짜별</h2>
           <div className={styles.tableWrap}>
             <table className={styles.table} aria-label="날짜별 적립과 사용">
@@ -164,6 +177,9 @@ export default function EconomyPanel({ toast, onAuthLost }: Props) {
                   <th scope="col" className={styles.num}>
                     관리자 지급
                   </th>
+                  <th scope="col" className={styles.num}>
+                    가방 가득 (못 넣음 · 채집 해제)
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -174,6 +190,7 @@ export default function EconomyPanel({ toast, onAuthLost }: Props) {
                     <td className={styles.num}>{fmt(d.spent)}</td>
                     <td className={styles.num}>{fmt(d.earned - d.spent)}</td>
                     <td className={styles.num}>{d.admin ? fmt(d.admin) : "—"}</td>
+                    <td className={styles.num}>{d.bagFull || d.bagEnd ? `${fmt(d.bagFull)} · ${fmt(d.bagEnd)}` : "—"}</td>
                   </tr>
                 ))}
               </tbody>

@@ -3,7 +3,8 @@
 import { useEffect, useId, useState } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { lookPartName } from "@/lib/lookScore";
-import { speciesOf } from "@/lib/forage/catalog";
+import { isOpenSeaSpecies, speciesOf } from "@/lib/forage/catalog";
+import { FISH_RANK_OPEN_TEXT, fishRankOpen } from "@/lib/forage/fishRankRule";
 import { gearById, ZONE_IDS, type ZoneId } from "@/lib/rpg/catalog";
 import { stayText } from "@/lib/stayTime";
 import type { RankBoard, RankPeriod, RankResponse } from "@/lib/types";
@@ -44,8 +45,16 @@ const EMPTY: Record<RankBoard, string> = {
   tower: "아직 야근 빌딩을 오른 사람이 없어요. 사냥 레벨 50부터 들어갈 수 있어요.",
   stay: "아직 마을에 머문 기록이 없어요.",
 };
-/** 최대어 랭킹 물고기 고르기 (크기가 있는 물고기만 — 12/9 달물결 양식장 물고기는 자동 낚시로만 잡혀 순위에 안 올라서 뺀다) */
-const FISH_OPTIONS = speciesOf("fish").filter((sp) => sp.size && !sp.where.includes("farm"));
+/**
+ * 최대어 랭킹 물고기 고르기 (크기가 있는 물고기만). 12/10 자동 낚시도 12/14 주부터 순위에 들어가 양식장 물고기(자동 낚시로만 잡힌다)도 넣는다.
+ * 먼바다 물고기도 12/14 주부터 모든 물고기 판에 (그 전엔 물고기별 판에만 — lib/forage/fishRankRule)
+ */
+const FISH_OPTIONS = speciesOf("fish").filter((sp) => sp.size);
+/** 최대어 판 안내 한 줄 (12/14 주 전·뒤) */
+const fishRankHint = (now: number) =>
+  fishRankOpen(now)
+    ? "직접 낚은 것과 자동 낚시로 낚은 것 모두 올라요."
+    : `직접 낚은 물고기만 올라요. 먼바다 물고기는 그 물고기 판에만 올라요. ${FISH_RANK_OPEN_TEXT} 주간부터는 자동 낚시와 먼바다 물고기도 모든 판에 올라요.`;
 const STAFF_RANK_NOTE = "운영자는 순위에 들지 않아요.";
 const EMPTY_HOUSE_WEEK = "이번 주에 꾸민 집이 아직 없어요.";
 
@@ -73,6 +82,7 @@ export default function RankingList() {
   const [tab, setTab] = useState<Tab>("points");
   const [period, setPeriod] = useState<RankPeriod>("week");
   const [fish, setFish] = useState("all");
+  const [openedAt] = useState(() => Date.now());
   const baseId = useId();
   // 11/24 사냥 탭은 처치 수(이번 주·전체)만, 집 꾸미기는 전체 기간 점수만
   const board: RankBoard = tab === "hunt" ? "huntKills" : (TAB_BOARD[tab] ?? "points");
@@ -122,13 +132,14 @@ export default function RankingList() {
             ))}
           </div>
           {tab === "tower" && <span className={styles.hint}>높이 오른 순이에요. 같은 층이면 먼저 오른 사람이 위예요. 이번 주 1위는 다음 한 주 동안 신화 칭호 「지난주 최고층」을 달아요.</span>}
-          {tab === "fish" && <span className={styles.hint}>직접 낚은 물고기만 올라요. 자동 낚시로 낚은 것은 도감에만 남아요.</span>}
+          {tab === "fish" && <span className={styles.hint}>{fishRankHint(openedAt)}</span>}
           {tab === "fish" && (
             <select className={styles.zone} value={fish} onChange={(e) => setFish(e.target.value)} aria-label="물고기">
               <option value="all">모든 물고기</option>
               {FISH_OPTIONS.map((sp) => (
                 <option key={sp.id} value={sp.id}>
                   {sp.name}
+                  {isOpenSeaSpecies(sp) ? " (먼바다)" : ""}
                 </option>
               ))}
             </select>

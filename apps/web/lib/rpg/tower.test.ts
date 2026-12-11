@@ -184,12 +184,12 @@ describe("층 배율·테마·저주", () => {
       }
   });
 
-  it("11/19 저주는 층대마다 쌓인다: 30 물약 절반 · 60 금지 · 80 이동 · 100 회복 절반 · 120 공격 속도 · 140 시간 −20% · 160 정예 섞임", () => {
+  it("11/19 저주는 층대마다 쌓인다: 30 물약 절반 · 60 금지 · 80 이동 · 100 회복 절반 · 220 공격 속도 · 280 시간 −20% · 320 정예 섞임 (12/11 완화 곡선으로 옮김)", () => {
     expect(cursesAt(29)).toEqual([]);
     expect(cursesAt(30)).toEqual(["potion_half"]);
     expect(cursesAt(99)).toEqual(["potion_half", "no_potion", "mon_move"]);
     expect(cursesAt(100)).toEqual(["potion_half", "no_potion", "heal_half", "mon_move"]);
-    expect(cursesAt(160)).toEqual([
+    expect(cursesAt(320)).toEqual([
       "potion_half",
       "no_potion",
       "heal_half",
@@ -219,15 +219,16 @@ describe("층 배율·테마·저주", () => {
       monAtk: 1,
     });
     expect(towerCurseFx(100).healMul).toBe(0.5);
-    expect(towerCurseFx(125).monAtk).toBe(1.2);
+    expect(towerCurseFx(219).monAtk).toBe(1);
+    expect(towerCurseFx(225).monAtk).toBe(1.2);
     expect(towerScale(85).speed).toBe(1.2);
     expect(towerScale(45).speed).toBe(1);
-    // 층 시간 60초 · 우두머리 층 90초, 140층부터 −20%
-    expect(towerFloorSec(139)).toBe(60);
-    expect(towerFloorSec(140)).toBe(72);
-    expect(towerFloorSec(141)).toBe(48);
-    expect(towerCurseFx(159).eliteMix).toBe(false);
-    expect(towerCurseFx(160).eliteMix).toBe(true);
+    // 층 시간 60초 · 우두머리 층 90초, 280층부터 −20%
+    expect(towerFloorSec(279)).toBe(60);
+    expect(towerFloorSec(280)).toBe(72);
+    expect(towerFloorSec(281)).toBe(48);
+    expect(towerCurseFx(319).eliteMix).toBe(false);
+    expect(towerCurseFx(320).eliteMix).toBe(true);
   });
 });
 
@@ -245,10 +246,10 @@ describe("층 계획", () => {
     expect(towerPlan(77, 2, 1)[1].earliestSec).toBe(3);
   });
 
-  it("「임원 순시」(160층)부터 우두머리 웨이브 빼고 웨이브마다 정예", () => {
-    for (const f of [161, 162, 163, 164])
-      for (const w of towerPlan(9, f, 161)) expect(w.elite).toBeDefined();
-    expect(towerPlan(9, 165, 161).at(-1)!.elite).toBeUndefined();
+  it("「임원 순시」(320층)부터 우두머리 웨이브 빼고 웨이브마다 정예", () => {
+    for (const f of [321, 322, 323, 324])
+      for (const w of towerPlan(9, f, 321)) expect(w.elite).toBeDefined();
+    expect(towerPlan(9, 325, 321).at(-1)!.elite).toBeUndefined();
   });
 });
 
@@ -740,7 +741,7 @@ import { activeCurses, CURSES_BY_FLOOR, curseNotice, curseText, newCurses, nextC
 // 11/27 판 HUD 저주 줄 · 새 저주 알림
 describe("저주 줄과 새 저주 알림", () => {
   it("걸린 저주는 층 순서, 짧은 이름이 다 있다", () => {
-    expect(CURSES_BY_FLOOR.map((c) => c.from)).toEqual([30, 60, 80, 100, 120, 140, 160]);
+    expect(CURSES_BY_FLOOR.map((c) => c.from)).toEqual([30, 60, 80, 100, 220, 280, 320]);
     for (const c of CURSES_BY_FLOOR) {
       expect(c.short.length).toBeGreaterThan(0);
       // PC 저주 판 한 줄 (「연차 반려 · 회복 절반」)
@@ -751,15 +752,15 @@ describe("저주 줄과 새 저주 알림", () => {
     expect(new Set(CURSES_BY_FLOOR.map((c) => c.short)).size).toBe(CURSES_BY_FLOOR.length);
     expect(activeCurses(29)).toEqual([]);
     expect(activeCurses(101).map((c) => c.name)).toEqual(["탕비실 절약", "탕비실 폐쇄", "독촉 메일", "연차 반려"]);
-    for (const f of [1, 30, 59, 60, 99, 100, 161, 300]) expect(new Set(activeCurses(f).map((c) => c.id))).toEqual(new Set(cursesAt(f)));
+    for (const f of [1, 30, 59, 60, 99, 100, 161, 300, 321]) expect(new Set(activeCurses(f).map((c) => c.id))).toEqual(new Set(cursesAt(f)));
   });
 
   it("다음 저주: 지금 층보다 위에서 처음 걸리는 것", () => {
     expect(nextCurse(1)).toMatchObject({ from: 30, name: "탕비실 절약" });
     expect(nextCurse(60)).toMatchObject({ from: 80, name: "독촉 메일" });
     expect(nextCurse(79)).toMatchObject({ from: 80 });
-    expect(nextCurse(101)).toMatchObject({ from: 120, name: "연달아 회의" });
-    expect(nextCurse(160)).toBeNull();
+    expect(nextCurse(101)).toMatchObject({ from: 220, name: "연달아 회의" });
+    expect(nextCurse(320)).toBeNull();
   });
 
   it("새 저주: 판 시작은 시작 층에 걸린 전부, 그 뒤는 새로 넘은 층의 것만 (한 번씩)", () => {
@@ -769,9 +770,9 @@ describe("저주 줄과 새 저주 알림", () => {
     expect(newCurses(29, 30).map((c) => c.id)).toEqual(["potion_half"]);
     expect(newCurses(30, 31)).toEqual([]);
     expect(newCurses(99, 100).map((c) => c.id)).toEqual(["heal_half"]);
-    // 1층부터 160층까지 한 층씩 오르면 저주마다 꼭 한 번
+    // 1층부터 320층까지 한 층씩 오르면 저주마다 꼭 한 번
     const seen: string[] = [];
-    for (let f = 1, prev: number | null = null; f <= 170; prev = f, f++) seen.push(...newCurses(prev, f).map((c) => c.id));
+    for (let f = 1, prev: number | null = null; f <= 330; prev = f, f++) seen.push(...newCurses(prev, f).map((c) => c.id));
     expect(seen).toEqual(CURSES_BY_FLOOR.map((c) => c.id));
   });
 

@@ -1574,6 +1574,11 @@ export const TITLE_IDS = [
   "t_burn100k",
   "t_burn500k",
   "t_burn1m",
+  // 12/10 요트 2차 먼바다 도감 전부 (먼바다 물고기 40종 — web lib/forage/catalog DEX_TITLES.open)
+  "t_open100",
+  // 12/10 「가장 큰 물고기」에 먼바다도 넣으면서 위로 두 단계 (5m 전설 · 10m 신화 — 둘 다 희귀 휘장, web lib/titles)
+  "t_big500",
+  "t_big1000",
 ] as const;
 export type TitleId = (typeof TITLE_IDS)[number];
 const titleSet = new Set<string>(TITLE_IDS);

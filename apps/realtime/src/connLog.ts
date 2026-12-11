@@ -25,14 +25,14 @@ const rideBase = (x: ConnRideExtra): ConnRideExtra => ({ g: x.g, m: x.m, ...(x.n
  * 접었으면 true (새 줄은 더하지 않는다)
  */
 export function foldRide(rows: ConnLogWire[], row: ConnLogWire): boolean {
-  if (!isAct(row) || row[6].g === "raft") return false;
+  if (!isAct(row) || row[6].g === "raft" || row[6].g === "yacht") return false;
   const [v, , at, ch, , , x] = row;
   let i = rows.length - 1;
   while (i >= 0 && !(rows[i][0] === v && rows[i][1] === "r")) i--;
   if (i < 0) return false;
   const prev = rows[i] as ActRow;
   const y = prev[6];
-  if (y.g === "raft" || y.g !== x.g || y.m !== x.m || y.n !== x.n || prev[3] !== ch) return false;
+  if (y.g === "raft" || y.g === "yacht" || y.g !== x.g || y.m !== x.m || y.n !== x.n || prev[3] !== ch) return false;
   const t = prev[2];
   if (!x.on) {
     if (!y.on || at < t || at - t > RIDE_TOGGLE_MS) return false;

@@ -23,7 +23,7 @@ const fmt = (n: number) => n.toLocaleString("ko-KR");
  * 11/24 아래 줄·메뉴의 [집]: 내 집 한눈에 보기 + [내 집 가기]·[오두막 가기]·[분양 사무소].
  * 11/26 캠핑장 집 카드 [캠핑장 집 가기]. 캠핑장에 있고 캠핑장 집이 있으면 아래 단추가 [○○ 분양] — 그 종류를 파는 NPC의 창 (onCampOffice).
  * 캠핑장 집이 없으면 어느 NPC 창인지 정할 수 없어 단추 대신 캠핑장 분양 NPC 안내 한 줄 (마을 분양 사무소로 가지 않는다)
- * 집이 하나도 없으면 창을 띄우지 않고 분양 사무소로 (onOffice). 가기는 onGo가 채널을 옮긴 뒤 집 안으로 바로 들어간다
+ * 집이 하나도 없으면 창을 띄우지 않고 분양 사무소로 (onOffice — 캠핑장은 안내만). 다 불러오기 전엔 창을 띄우지 않는다(검은 깜빡임). 가기는 onGo가 채널을 옮긴 뒤 집 안으로 바로 들어간다
  * (11/26 나오면 그 집이 있는 맵의 문 앞 — game/housing/housePlace)
  */
 export default function MyHouseDialog({
@@ -77,9 +77,11 @@ export default function MyHouseDialog({
   useEffect(() => {
     if (none) onOffice();
   }, [none, onOffice]);
-  if (none) return null;
-
+  // 12/10 다 불러올 때까지 창을 띄우지 않는다: 예전엔 「불러오는 중…」 창(어두운 배경)을 먼저 띄웠다가 집이 하나도 없으면 곧바로 닫고
+  // 안내만 띄워(캠핑장 — CAMP_SALE_GUIDE) 화면이 검게 한 번 깜빡였다. 마을·바닷가는 그 창이 닫히고 분양 사무소 창이 다시 떠올랐다
   const loading = house === undefined || sea === undefined || camp === undefined;
+  if (none || loading) return null;
+
   const card = (h: PublicHouse) => {
     const isSea = h.zone === "sea";
     const isCamp = isCampHouse(h);
@@ -120,19 +122,13 @@ export default function MyHouseDialog({
   return (
     <Dialog title="내 집" fitHeight onClose={onClose}>
       <div className={styles.stack}>
-        {loading ? (
-          <p className={styles.muted}>불러오는 중…</p>
-        ) : (
-          <>
-            {house && card(house)}
-            {sea && card(sea)}
-            {camp && card(camp)}
-            {error && !house && !sea && !camp && <p className={styles.notice}>{error}</p>}
-            {(house || sea || camp) && <p className={styles.small}>집에서 나오면 그 집 문 앞이에요.</p>}
-          </>
-        )}
+        {house && card(house)}
+        {sea && card(sea)}
+        {camp && card(camp)}
+        {error && !house && !sea && !camp && <p className={styles.notice}>{error}</p>}
+        {(house || sea || camp) && <p className={styles.small}>집에서 나오면 그 집 문 앞이에요.</p>}
         {/* 11/26 캠핑장에서 캠핑장 집이 없으면 마을 분양 사무소 단추 대신 분양 NPC 안내 (어느 NPC 창인지 정할 수 없다) */}
-        {inCamp && !loading && !camp ? (
+        {inCamp && !camp ? (
           <p className={styles.small}>{CAMP_SALE_GUIDE}</p>
         ) : (
           <div className={styles.row}>

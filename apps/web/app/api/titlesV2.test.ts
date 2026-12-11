@@ -96,6 +96,18 @@ describe("채집 종류별 누적 칭호", () => {
   });
 });
 
+describe("12/10 가장 큰 물고기에 먼바다 포함", () => {
+  it("도감 최대 기록에서 먼바다 물고기도 센다 — 고래상어 11m면 5m·10m 칭호까지", async () => {
+    const v = await newVisitor();
+    const store = getForageStore();
+    await store.grant(v.visitorId, kstDay(), "fish", [{ id: "os_whaleshark", size: 11_000 }], 9999);
+    forgetTitles(v.visitorId);
+    const st = await titleStatus(v.visitorId);
+    expect(st.progress.big).toBe(11_000);
+    expect(st.earned).toEqual(expect.arrayContaining(["t_big50", "t_big100", "t_big150", "t_big250", "t_big500", "t_big1000"]));
+  });
+});
+
 describe("12/5 운영자 전용 칭호 착용", () => {
   it("일반 계정은 얻을 수도 낄 수도 없고(403), 운영자 계정은 골라 끼고 다른 칭호로 바꿀 수 있다", async () => {
     const v = await newVisitor();

@@ -178,6 +178,8 @@ export type FarmArt = {
   windows: [number, number][];
   beacons: [number, number, number][];
   bulbs: [number, number, number][];
+  /** 12/10 사다리 손잡이 기둥 꼭대기 주황 등 [x, y] (헤엄쳐 오는 사람이 사다리를 찾게 — 낮에도 살짝, 밤엔 빛) */
+  ladderLamps: [number, number][];
   /** 현황판 등 (n번 칸 = i + 1, 2×2 등 왼쪽 위 — 장면이 캠핑장 lampArt로 덧그린다) */
   boardLamps: { x: number; y: number }[];
   /** 칸 번호 말뚝 위 작은 등 (2×2 왼쪽 위) */
@@ -519,8 +521,34 @@ export function farmArt(concept: MapConcept): FarmArt {
   drums(f, PLAT.x0 + 3, PLAT.x1 - 2, PLAT.y1 + 1, 11, 6);
   // 좌대 발판 여섯
   for (const p of PENS) deck(f, p, concept, penLamps);
-  // 사다리 (부잔교 북쪽 가장자리 — 물에서 올라오는 쇠 사다리 10px, 손잡이는 posts 층)
+  // 사다리 (부잔교 북쪽 가장자리 — 물에서 올라오는 쇠 사다리, 손잡이는 posts 층)
+  // 12/10 운영자 「사다리 위치가 잘 안 보인다」 → 물 밖 8칸 + 물속으로 비치는 6칸 (가로대 더) · 둘레 흰 물결 고리 · 손잡이 기둥은 크게 (posts 층)
   for (const lx of LADDERS_X) {
+    // 물결 고리 (사다리 밑 둘레 — 흰 점선 타원 둘, 바깥은 옅게)
+    const fy = WALK.y0 - 11;
+    for (const [rx, ry, al] of [
+      [9, 4, 120],
+      [13, 6, 60],
+    ] as const)
+      for (let i = 0; i < 56; i++) {
+        const a = (i / 56) * Math.PI * 2;
+        if (i % 7 === 6) continue;
+        const x = Math.round(lx - 0.5 + Math.cos(a) * rx);
+        const y = Math.round(fy + Math.sin(a) * ry);
+        if (y >= WALK.y0 - 1) continue;
+        f.blend(x, y, 0xeefaff, al);
+      }
+    // 물속 (가로대 셋 — 물빛에 묻혀 옅게)
+    for (let y = WALK.y0 - 14; y < WALK.y0 - 8; y++) {
+      const k = (WALK.y0 - 8 - y) / 6;
+      const al = Math.round(150 - k * 90);
+      f.blend(lx - 5, y, 0x9ab4c0, al);
+      f.blend(lx + 3, y, 0x9ab4c0, al);
+      f.blend(lx - 4, y, 0xc8dae2, al);
+      f.blend(lx + 4, y, 0x7a909c, al);
+      if ((WALK.y0 - y) % 2 === 1) for (let x = lx - 3; x <= lx + 2; x++) f.blend(x, y, 0xb8ccd6, al);
+    }
+    // 물 밖 (쇠 기둥 둘 + 가로대 넷)
     for (let y = WALK.y0 - 8; y < WALK.y0; y++) {
       f.set(lx - 5, y, IRON[1]);
       f.set(lx - 4, y, IRON[0]);
@@ -532,8 +560,8 @@ export function farmArt(concept: MapConcept): FarmArt {
       f.hl(lx - 3, lx + 2, y + 1, 0x16323e, 120);
     }
     // 물 닿는 곳 거품 · 사다리 그림자
-    f.hl(lx - 6, lx + 5, WALK.y0 - 9, 0xe0f4f8, 150);
-    f.hl(lx - 4, lx + 3, WALK.y0 - 10, 0xe0f4f8, 70);
+    f.hl(lx - 6, lx + 5, WALK.y0 - 9, 0xe0f4f8, 170);
+    f.hl(lx - 4, lx + 3, WALK.y0 - 10, 0xe0f4f8, 80);
   }
   // 모서리 계선주
   cleat(f, WALK.x0 + 1, WALK.y0 + 2);
@@ -828,12 +856,38 @@ export function farmArt(concept: MapConcept): FarmArt {
   post(WALK.x0 + 1, BOT.y0 + 4, 11);
   post(WALK.x1 - 3, BOT.y0 + 4, 11);
   post(PLAT.x1 - 3, HB + 4, 13);
-  // 사다리 손잡이 (부잔교 위로 휘어 오른 쇠 고리)
+  // 사다리 손잡이 기둥 둘 (12/10 운영자 「사다리가 잘 안 보인다」 → 부잔교 위로 높이 솟은 흰·주황 줄무늬 기둥 + 꼭대기 주황 등(밤엔 빛) + 서쪽 기둥 주황 깃발)
+  const ladderLamps: [number, number][] = [];
+  const LAD_TOP = WALK.y0 - 15;
   for (const lx of LADDERS_X)
     for (const sx of [lx - 5, lx + 4]) {
-      posts.vl(sx, WALK.y0 - 5, WALK.y0 + 3, IRON[0]);
-      posts.set(sx, WALK.y0 - 6, 0xd0d8e0);
-      posts.set(sx + (sx < lx ? 1 : -1), WALK.y0 - 6, IRON[1]);
+      const west = sx < lx;
+      for (let y = LAD_TOP + 3; y <= WALK.y0 + 3; y++) {
+        const band = Math.floor((y - LAD_TOP - 3) / 3) % 2 === 0;
+        posts.set(sx, y, band ? 0xf2803e : 0xf6f2ea);
+        posts.set(sx + (west ? -1 : 1), y, band ? 0xc85a28 : 0xc8c4bc);
+      }
+      // 손잡이 고리 (기둥 안쪽으로 휜 쇠 — 오를 때 잡는 곳)
+      posts.set(sx + (west ? 1 : -1), WALK.y0 - 5, IRON[1]);
+      posts.set(sx + (west ? 1 : -1), WALK.y0 - 4, IRON[2]);
+      // 꼭대기 등 (검은 갓 · 주황 유리 2×2 · 받침)
+      const ex = west ? sx - 1 : sx;
+      posts.hl(ex - 1, ex + 2, LAD_TOP - 1, DARK);
+      posts.rect(ex, LAD_TOP, 2, 2, 0xffa040);
+      posts.set(ex, LAD_TOP, 0xffe0a0);
+      posts.set(ex - 1, LAD_TOP, 0x3a3a44);
+      posts.set(ex + 2, LAD_TOP, 0x3a3a44);
+      posts.set(ex - 1, LAD_TOP + 1, 0x3a3a44);
+      posts.set(ex + 2, LAD_TOP + 1, 0x3a3a44);
+      posts.hl(ex - 1, ex + 2, LAD_TOP + 2, DARK);
+      ladderLamps.push([ex + 1, LAD_TOP + 1]);
+      if (snow) posts.hl(ex - 1, ex + 2, LAD_TOP - 2, SNOW);
+      // 서쪽 기둥: 등 위 작은 주황 깃발 (바깥쪽으로 나부낌 — 해변에서 헤엄쳐 오며 보인다)
+      if (west) {
+        posts.vl(ex, LAD_TOP - 6, LAD_TOP - 2, 0x6a5a4a);
+        for (let j = 0; j < 4; j++) posts.hl(ex - 1 - (3 - j), ex - 1, LAD_TOP - 6 + j, j === 0 ? 0xffb070 : 0xf26a2e);
+        posts.set(ex - 4, LAD_TOP - 6, 0xf26a2e);
+      }
     }
   // 모서리 큰 부표 (물 위 — 주황 공 + 밤 신호등)
   const buoy = (cx: number, cy: number, lightC: number) => {
@@ -1005,7 +1059,8 @@ export function farmArt(concept: MapConcept): FarmArt {
       }
     };
     // 북쪽은 등대 끝 데크 밑(서쪽 첫 칸)을 비우고 첫 세로 테 장대부터
-    const poleN = [FRAME_X[1] + 5, FRAME_X[2] + 5, WALK.x1 - 2];
+    // 12/10 사다리가 세로 테 바로 동쪽으로 와서 장대는 테 서쪽으로 (사다리 깃발·기둥과 안 붙게)
+    const poleN = [FRAME_X[1] - 4, FRAME_X[2] - 4, WALK.x1 - 2];
     for (let i = 0; i < poleN.length - 1; i++) sag(poleN[i], poleN[i + 1], WALK.y0 - 9, 5);
     for (const px of poleN.slice(0, -1)) deco.vl(px, WALK.y0 - 10, WALK.y0 + 1, 0x8a6a4a);
     // 남쪽 앞 가장자리 (아래 판 앞으로 늘어진 줄 — 물 위에 비친다)
@@ -1082,6 +1137,7 @@ export function farmArt(concept: MapConcept): FarmArt {
     postsSplit2: MID.y1 + 3,
     decoSplit: WALK.y0,
     lamps,
+    ladderLamps,
     windows,
     beacons,
     bulbs,

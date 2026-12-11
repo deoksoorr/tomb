@@ -38,7 +38,8 @@ const done = new WeakSet<object>();
 
 /** 메모리 계정 저장소를 만들 때마다 부른다. 계정이 이미 있어도 코드·운영자 지정·초월 레벨을 다시 맞춘다 (가방·포인트는 그대로) */
 export function ensureDevStaff(accounts: AccountStore): void {
-  if (env.isProd() || env.redis() || process.env.VITEST || done.has(accounts)) return;
+  // 12/11 이 컴퓨터의 도커 Redis(scripts/dev-redis.sh)면 심는다. 운영·외부 Redis는 그대로 건너뜀
+  if (env.isProd() || (env.redis() && !env.localRedis()) || process.env.VITEST || done.has(accounts)) return;
   const raw = process.env.DEV_STAFF_CODE?.trim();
   if (!raw) return;
   const code = normalizeCode(raw);
@@ -67,16 +68,27 @@ export function ensureDevStaff(accounts: AccountStore): void {
       // 레벨 50 · ★100, 스킬·초월 수련은 전부 최대 랭크로 찍어 두고(슈퍼 계정 예산), 능력치 포인트는 모두 남겨 둔다 (직접 배분해 시험)
       // 11/20 저장해 둔 캐릭터(능력치 배분·장비·단축키)가 있으면 그걸로 시작 (lib/devPersist)
       const saved = devRpgLoad<unknown>();
-      await getRpgStore().update(DEV_STAFF_ID, (cur) => {
-        const s = saved ? normalize(saved) : cur;
-        const skills = Object.fromEntries(SKILLS.map((k) => [k.id, k.maxLevel])) as CharacterState["skills"];
-        const tSkills = Object.fromEntries(T_NODES.map((n) => [n.id, n.maxLevel])) as CharacterState["tSkills"];
-        return {
-          // 11/20 회장님 독대 시험: 야근 빌딩 120층 기록 (입장 조건 100층)
-          state: dressed({ ...s, level: Math.max(s.level, MAX_LEVEL), exp: 0, tLevel: TRANSCEND_MAX, tExp: 0, skills, tSkills, treeVer: SKILL_TREE_VERSION, skillPoints: 0, fBest: Math.max(s.fBest ?? 0, 120) }),
-          result: null,
-        };
-      });
+      const fix = () =>
+        getRpgStore().update(DEV_STAFF_ID, (cur) => {
+          const s = saved ? normalize(saved) : cur;
+          const skills = Object.fromEntries(SKILLS.map((k) => [k.id, k.maxLevel])) as CharacterState["skills"];
+          const tSkills = Object.fromEntries(T_NODES.map((n) => [n.id, n.maxLevel])) as CharacterState["tSkills"];
+          return {
+            // 11/20 회장님 독대 시험: 야근 빌딩 120층 기록 (입장 조건 100층)
+            state: dressed({ ...s, level: Math.max(s.level, MAX_LEVEL), exp: 0, tLevel: TRANSCEND_MAX, tExp: 0, skills, tSkills, treeVer: SKILL_TREE_VERSION, skillPoints: 0, fBest: Math.max(s.fBest ?? 0, 120) }),
+            result: null,
+          };
+        });
+      // 12/11 로컬 Redis에선 사냥 중인 운영자와 잠금이 겹칠 수 있어 몇 번 다시 해 본다
+      for (let i = 0; ; i++) {
+        try {
+          await fix();
+          break;
+        } catch (e) {
+          if (i >= 4) throw e;
+          await new Promise((r) => setTimeout(r, 1500));
+        }
+      }
     } catch (e) {
       console.warn("[devStaff] 로컬 운영자 계정을 맞추지 못했어요", e);
     }

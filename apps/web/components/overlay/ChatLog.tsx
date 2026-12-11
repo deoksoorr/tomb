@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useBackground } from "@/lib/hooks/useBackground";
+import { toUi } from "@/lib/uiScale";
 import { CHAT_LOG_TTL_MS, chatChannelOf, visibleChatLines, type ChatLine } from "@/game/logic/chatLog";
 import { cx } from "../ui/cx";
 import ChatInput from "./ChatInput";
@@ -99,11 +100,55 @@ function MobileChat({ all, now }: { all: ChatLine[]; now: number }) {
   );
 }
 
+/** 아래 가운데 안내 칸(GameShell .bottomCenter)의 최대 폭 반 (알림·안내 띠 560px) */
+const LANE_HALF = 280;
+
+/**
+ * 12/11 운영자 「알림이 왜 한쪽으로 쏠려 있지?」: 아래 가운데 알림·안내 띠·바닷가 버튼 묶음은 늘 화면 가운데.
+ * 좁은 창이라 가운데 칸(최대 560px)이 이 채팅창(·위 [배경][−][+])에 닿으면 옆으로 밀지 않고 채팅창 위로 올린다 →
+ * 채팅창 윗변 + 8px(화면 아래에서 잰 HUD px)을 :root --lane-floor로 알린다 (닿지 않으면 지운다). 채팅창 크기를 바꾸면 따라간다.
+ * 12/11 운영자 결정: 그때 알림(토스트)만은 채팅 위가 아니라 화면 위쪽 가운데(채널 줄 아래)로 → html[data-lane-up]도 붙인다 (Hud .toastsTop).
+ *  버튼류(걸어가기 안내·바닷가 버튼 묶음·새 버전·좌대 연장)·늘 떠 있는 상태 띠·게이지는 아래(채팅 위)에 남는다
+ */
+function useLaneFloor(ref: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const el = ref.current;
+    const root = document.documentElement;
+    if (!el) return;
+    const fit = () => {
+      let top = Infinity;
+      let right = 0;
+      for (const c of [el, ...el.querySelectorAll("button")]) {
+        const b = c.getBoundingClientRect();
+        if (!b.width) continue;
+        top = Math.min(top, b.top);
+        right = Math.max(right, b.right);
+      }
+      const clash = right > 0 && toUi(window.innerWidth / 2 - right) < LANE_HALF + 12;
+      if (clash) root.style.setProperty("--lane-floor", `${Math.ceil(toUi(window.innerHeight - top)) + 8}px`);
+      else root.style.removeProperty("--lane-floor");
+      root.toggleAttribute("data-lane-up", clash);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    window.addEventListener("resize", fit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", fit);
+      root.style.removeProperty("--lane-floor");
+      root.removeAttribute("data-lane-up");
+    };
+  }, [ref]);
+}
+
 /** 데스크톱: 스크롤 기록(하단 고정, 11/17 배경 없이) + 입력칸. 11/17 오른쪽 위 탭 [−][+]로 크기 단계 */
 function DesktopBox({ lines: shown, now, hunt }: { lines: ChatLine[]; now: number; hunt: boolean }) {
   // 게임이 뜬 뒤에만 그려지므로(ready) 처음 값을 바로 저장소에서 읽어도 서버 렌더와 어긋나지 않는다
   const [size, setSize] = useState<ChatSize>(readChatSize);
   const [bg, setBg] = useState(readChatBg);
+  const boxRef = useRef<HTMLElement>(null);
+  useLaneFloor(boxRef);
   const toggleBg = () => {
     setBg(!bg);
     saveChatBg(!bg);
@@ -114,7 +159,7 @@ function DesktopBox({ lines: shown, now, hunt }: { lines: ChatLine[]; now: numbe
     saveChatSize(next);
   };
   return (
-    <section className={cx(styles.box, hunt && styles.huntBox)} data-size={size} data-bg={bg ? "on" : "off"} aria-label="채팅">
+    <section ref={boxRef} className={cx(styles.box, hunt && styles.huntBox)} data-size={size} data-bg={bg ? "on" : "off"} aria-label="채팅">
       <div className={styles.sizeTab}>
         {/* 11/18 채팅 기록 바탕 켜고 끄기 */}
         <button

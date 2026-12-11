@@ -1,9 +1,9 @@
 import { itemById, itemName } from "@tomb/protocol";
 import { FOOD_STACK_MAX, FOOD_TOTAL_MAX, foodName, isFoodId } from "./cooking/catalog";
-import { BAG_MAX, CAT_LABEL, isSpeciesId, speciesById, STACK_MAX } from "./forage/catalog";
+import { BAG_MAX, CAT_LABEL, isSpeciesId, speciesById } from "./forage/catalog";
 
 // 12/2 관리자 선물에 채집 재료·요리도 넣는다. 선물 아이템 id에 앞머리를 붙여 상점 아이템과 나눈다
-//  - "mat:{종 id}"  → 받을 때 채집 가방(forage:{a}:bag)에 (한 칸 STACK_MAX, 전체 BAG_MAX)
+//  - "mat:{종 id}"  → 받을 때 채집 가방(forage:{a}:bag)에 (12/10 한 종 한도 없음 — 전체는 받는 계정의 가방 한도, 보낼 때는 BAG_MAX까지)
 //  - "food:{요리 id}" → 받을 때 요리 칸(cook:{a}:food)에 (한 종류 FOOD_STACK_MAX, 전체 FOOD_TOTAL_MAX)
 //  - 앞머리 없음 → 지금처럼 상점 카탈로그 아이템 (가방 이용권·꾸미기 기간)
 // 자리가 모자라면 받기를 통째로 거절한다 (선물은 선물함에 그대로 — 비우고 다시 받으면 된다)
@@ -31,7 +31,7 @@ export function isAdminGiftItem(itemId: string): boolean {
 /** 한 줄 개수 상한: 재료는 가방 한 칸, 요리는 한 종류 상한, 아이템은 maxItem */
 export function giftCountMax(itemId: string, maxItem: number): number {
   const { kind } = giftKindOf(itemId);
-  return kind === "mat" ? Math.min(maxItem, STACK_MAX) : kind === "food" ? Math.min(maxItem, FOOD_STACK_MAX) : maxItem;
+  return kind === "mat" ? Math.min(maxItem, GIFT_MAT_TOTAL_MAX) : kind === "food" ? Math.min(maxItem, FOOD_STACK_MAX) : maxItem;
 }
 
 /** 한 선물에 넣는 재료·요리 총합 상한 (가방·요리 칸 전체보다 많으면 절대 받을 수 없다) */

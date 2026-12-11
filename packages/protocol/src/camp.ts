@@ -3,6 +3,7 @@ import { MAP_HEIGHT, MAP_WIDTH, SPOT_KINDS, fishingWaterOf, seatSlot, spotKindOf
 import * as CampHomes from "./campHomes";
 import { WORK_SPOTS, workZoneOfSpot, type WorkSpot } from "./workZones";
 import { SEA_FARM_SPOTS } from "./seaFarm";
+import { isYachtSeatId } from "./yachtDeck";
 import { SEA_ARRIVE, SEA_FISHING_SPOTS, SEA_JETSKI_RADIUS, SEA_KAYAK_RADIUS, SEA_KAYAK_SEATS, SEA_REST_SEATS, SEA_RIDES, SEA_HEIGHT, SEA_SEATS, SEA_TUBE_RADIUS, SEA_WIDTH, seaFishingSpotById } from "./sea";
 
 // 11/15 두 번째 맵 「언젠가 캠핑장 · Someday Camp」 (1차: 맵·버스·앉기·NPC 말 걸기).
@@ -32,12 +33,13 @@ export const awayTag = (m: unknown): { m?: AwayMapId } => (isAwayMap(m) ? { m } 
  * 11/17 채팅 줄을 쓴 곳 (chat·chatLog의 m): 마을 밖 맵 + 사냥터 "hunt" (사냥 중에도 채널 채팅을 쓴다 — 서버가 실내 장소 hunt로 붙인다).
  * 없으면 마을. 옛 클라이언트는 "hunt"를 모르니 맵 표시 없이(마을 줄처럼) 본다
  */
-export type ChatPlace = AwayMapId | "hunt";
-export const isChatPlace = (v: unknown): v is ChatPlace => isAwayMap(v) || v === "hunt";
+export type ChatPlace = AwayMapId | "hunt" | "osea";
+/** 12/10 "osea" = 요트를 타고 먼바다에 나가 있는 사람 (바닷가 채널 — 서버가 붙인다. 옛 클라이언트는 표시 없이 본다) */
+export const isChatPlace = (v: unknown): v is ChatPlace => isAwayMap(v) || v === "hunt" || v === "osea";
 /** 와이어 m 값 → 채팅 줄 장소 표시 (마을이면 없음) */
 export const chatTagOf = (m: unknown): { m?: ChatPlace } => (isChatPlace(m) ? { m } : {});
 /** 11/17 채팅 줄 장소 표시 (다른 곳에서 쓴 줄 앞에) — 맵 표시 + [사냥터] */
-export const CHAT_PLACE_TAG: Record<MapId | "hunt", string> = { ...MAP_TAG, hunt: "[사냥터]" };
+export const CHAT_PLACE_TAG: Record<MapId | "hunt" | "osea", string> = { ...MAP_TAG, hunt: "[사냥터]", osea: "[먼바다]" };
 /** 11/17 마을 전체 이름 (버스 안내·마을행 표지판). 묘역 옆 숲과 추억 분위기. 짧게 부를 땐 MAP_NAME의 "마을" */
 export const VILLAGE_TITLE = "기억숲 마을";
 export const VILLAGE_TITLE_EN = "Memory Woods Village";
@@ -482,7 +484,8 @@ export function campFishingSpotById(id: string): FishingSpot | undefined {
 }
 /** 낚시 자리 id → 물 종류 (마을 자리·배 위 가상 자리·캠핑장 자리·바닷가 자리). 웹 서버(lib/forage)가 쓴다 */
 export function anyFishingWaterOf(id: string): FishingSpot["water"] | null {
-  return fishingWaterOf(id) ?? campFishingSpotById(id)?.water ?? seaFishingSpotById(id)?.water ?? null;
+  // 12/9 요트 갑판 낚시 자리 (f_y칸_자리 — 바닷가 물고기)
+  return fishingWaterOf(id) ?? campFishingSpotById(id)?.water ?? seaFishingSpotById(id)?.water ?? (isYachtSeatId(id) ? "sea" : null);
 }
 
 // ── NPC ── 관리소 언젠가 씨(카라반 분양) · 매점 알바 · 계곡 할머니 · 기타 캠퍼(밤 9~11시) · 소슬댁(펜션 분양) · 순이 할머니(촌캉스 분양)

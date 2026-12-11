@@ -64,6 +64,8 @@ function isButtonLike(t: EventTarget | null): boolean {
 
 export class KeyboardInput {
   private readonly down = new Set<string>();
+  /** 12/10 막혀 있는 동안 눌린 이동 키 → 누른 시각 (그 키가 창을 닫았으면 — 낚시 창의 방향키 「일어나기」 — 막힘이 풀리는 즉시 눌린 것으로 이어 받는다) */
+  private readonly heldBlocked = new Map<string, number>();
   private blocked = false;
   private attached = false;
 
@@ -92,11 +94,22 @@ export class KeyboardInput {
   }
 
   setBlocked(b: boolean): void {
+    const was = this.blocked;
     this.blocked = b;
-    if (b) this.clear();
+    if (b) {
+      this.down.clear();
+      return;
+    }
+    // 방금(0.4초 안) 눌러서 창을 닫은 이동 키는 첫 키를 버리지 않고 바로 이어 간다 (요트 키 자리 낚시 중 방향키 = 낚시 끝 + 바로 몰기)
+    if (was) {
+      const now = performance.now();
+      for (const [code, at] of this.heldBlocked) if (now - at < 400) this.down.add(code);
+    }
+    this.heldBlocked.clear();
   }
 
   readonly clear = (): void => {
+    this.heldBlocked.clear();
     this.down.clear();
   };
 
@@ -126,6 +139,7 @@ export class KeyboardInput {
   }
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
+    if (this.blocked && !e.repeat && !isEditable(e.target) && (UP.has(e.code) || DOWN.has(e.code) || LEFT.has(e.code) || RIGHT.has(e.code))) this.heldBlocked.set(e.code, performance.now());
     if (this.blocked || e.isComposing || isEditable(e.target) || isEditable(document.activeElement)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const code = e.code;
@@ -147,6 +161,7 @@ export class KeyboardInput {
   };
 
   private readonly onKeyUp = (e: KeyboardEvent): void => {
+    this.heldBlocked.delete(e.code);
     this.down.delete(e.code);
   };
 }

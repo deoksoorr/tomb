@@ -200,15 +200,19 @@ export default function OddsDialog({ section, onClose }: { section: OddsSection;
           <OddsTable head={["등급", "무게", "비율"]} rows={rarityRows()} bar={2} />
           <ul className={styles.facts}>
             <li>
-              자동 낚시는 {f.autoEvery}마다 찌를 올려 {f.autoCatch} 확률로 한 마리가 걸려요. 하루 한도는 없어요. 캠핑장 물고기 중 희귀 이상은 직접 낚을 때만 나와요.
+              자동 낚시는 {f.autoEvery}마다 찌를 올려 {f.autoCatch} 확률로 한 마리가 걸려요. 하루 한도는 없어요. 캠핑장 물고기 중 희귀 이상은 직접 낚을 때만 나와요. 12월 14일부터 먼바다 전설과 만타가오리는 나오는 조건이 아니어도 아주 드물게 나와요. 자동 낚시는 조건과 상관없이 한 마리마다 {f.openSeaAuto}이고, 직접 낚시는 그 2배 이상이에요(조건이 맞으면 더 잘 나와요).
             </li>
             <li>
               직접 낚시하면 찌를 던질 때마다 {f.sunken}, 자동 낚시는 걸린 한 마리마다 {f.sunkenAuto} 확률로 물고기 대신 물에 빠진 꾸미기가 걸려요. 기간제이고 기간은 {f.sunkenDays}예요(전설 등급은 30일 대신 7일). 영구로 가진 꾸미기는 나오지 않고, 기간제로 가진 꾸미기는 남은 기간에 더해져요.
             </li>
             <li>바닷가 만조 앞뒤 30분쯤은 {f.highTide} 확률로 크기를 한 번 더 굴려 큰 쪽을 가져요.</li>
+            {/* 12/10 요트 갑판 낚시 (lib/yacht/captain) */}
+            <li>
+              요트 갑판에 2명 이상 타면 함께 낚시로 낚이는 속도가 {f.together} 빨라져요. 선장은 자기 배에서 따로 정박·연안 {f.captainCoast}, 먼바다 {f.captainOpen}를 더 받아요(직접·자동 모두). 희귀는 희귀 이상 확률이 그만큼 늘고, 늘어난 몫은 흔한 물고기에서 빠져요.
+            </li>
             {/* 11/22 물고기 크기 등급 (catalog GRADE_U·GRADE_MULT) */}
             <li>
-              직접 낚은 물고기는 크기가 그 종의 위 {Math.round((1 - GRADE_U[1]) * 100)}%면 대물, 위 {Math.round((1 - GRADE_U[2]) * 100)}%면 월척이에요. 대물은 {GRADE_MULT[1]}배, 월척은 {GRADE_MULT[2]}배 값에 팔려요. 자동 낚시는 늘 보통이에요.
+              직접 낚은 물고기는 크기가 그 종의 위 {Math.round((1 - GRADE_U[1]) * 100)}%면 대물, 위 {Math.round((1 - GRADE_U[2]) * 100)}%면 월척이에요. 대물은 {GRADE_MULT[1]}배, 월척은 {GRADE_MULT[2]}배 값에 팔려요. 자동 낚시는 늘 보통이고, 12월 14일부터는 대물 크기도 나오지 않아요(양식장 빼고).
             </li>
             <li>채집은 {f.gatherDouble} 확률로 같은 것이 2개 나와요. 갯벌 파기는 늘 1개예요.</li>
             <li>긴급 의뢰 축제 동안은 희귀 이상이 {f.festBoost} 더 잘 나와요.</li>

@@ -23,6 +23,7 @@ import { Grid, parseHex, type Color } from "./pixel";
 import { avatarWingsGrid } from "./fx";
 import { dyeFxAt, glowTime, type DyeFxPart } from "./dyeFxCore";
 import { dyeWingGrid, wingMaskGrid } from "./wingDye";
+import { PetPath, petBoxHalf, type PetSolid } from "./petFollow";
 
 // F8 캐릭터 꾸미기 추가분 중 "아바타 시트 밖에 따로 그리는 연출" (날개 2종·우산·풍선·발자국 5종·오라 6종·펫 6종).
 // 그림(FX_ART)과 움직임(CosmeticFxSim)을 한곳에 두고, 게임(entities/CosmeticFxView, Phaser)과
@@ -1435,6 +1436,8 @@ export type FxInput = {
   depth?: number;
   /** 화면 밖 (주간 1위 오라처럼 무거운 연출은 그리지 않는다) */
   offscreen?: boolean;
+  /** 12/11 장면의 정적 충돌 상자 (있으면 펫도 벽·건물·가구를 못 지나간다 — game/world/petSolid). 미리보기·사냥 화면엔 없다 */
+  solid?: PetSolid;
   /**
    * 오라(착용 오라·전용 오라)를 그릴 몸 자리. 주면 hidden 자세(수영·잠수·매달리기·해먹·눕기·욕조)에서도 오라를 그린다:
    * base = 발밑 줄(물이면 수면, 공중이면 몸 아래), top = 보이는 몸 꼭대기, dim = 밝기 배율(잠수 중엔 은은하게)
@@ -1510,6 +1513,21 @@ export function petBack(dir: DirId): [number, number] {
   return dir === DIR.left ? [12, -1] : dir === DIR.right ? [-12, -1] : dir === DIR.up ? [7, 5] : [-9, -5];
 }
 
+/**
+ * 12/11 뒤 자리(back)가 벽 속일 때 차례로 볼 다른 자리 (주인 기준): 절반 거리 → 반대쪽 → 반대쪽 절반 → 앞 → 양옆.
+ * 방향·배율 조합이 몇 개뿐이라 만들어 둔 배열을 돌려 쓴다
+ */
+const ALT_CACHE = new Map<string, readonly (readonly [number, number])[]>();
+export function petAlts(bx: number, by: number): readonly (readonly [number, number])[] {
+  const key = `${bx},${by}`;
+  let a = ALT_CACHE.get(key);
+  if (!a) {
+    a = [[bx / 2, by / 2], [-bx, by], [-bx / 2, by / 2], [0, 6], [8, 2], [-8, 2]];
+    ALT_CACHE.set(key, a);
+  }
+  return a;
+}
+
 /** 11/20 앉은 주인의 펫 자리: 옆 발치 앞 (y가 커서 벤치·의자보다 앞에 그려진다) */
 export function petSeat(dir: DirId): [number, number] {
   return dir === DIR.left ? [-13, 9] : [13, 9];
@@ -1570,6 +1588,11 @@ export class CosmeticFxSim {
   private kiteX = 0;
   private kiteY = 0;
   private kiteOn = false;
+  /** 12/11 펫 충돌 길찾기 (주인 발자취) + 매 프레임 돌려 쓰는 점 */
+  private readonly petPath = new PetPath();
+  private readonly petPt = { x: 0, y: 0 };
+  private readonly ownerPt = { x: 0, y: 0 };
+  private readonly backPt = { x: 0, y: 0 };
   /** 11/17 펫이 멈춰 선 시각 (걷는 중이면 NaN) — 오래 서 있으면 귀여운 동작 */
   private petRestAt = NaN;
   /** 11/19 펫이 마지막으로 걸은 방향 (네 방향 펫 dirs가 앞·뒷모습을 고른다. -1 = 아직 안 걸음 → 옆모습) */
@@ -1896,14 +1919,31 @@ export class CosmeticFxSim {
       this.petX = tx - hx * lag;
       this.petY = ty - hy * lag;
       this.petOn = true;
+      this.petPath.clear();
     } else if (!this.petOn) {
       this.petX = tx;
       this.petY = ty;
       this.petOn = true;
+      this.petPath.clear();
+    } else if (f.solid && !f.offscreen) {
+      // 12/11 장면 충돌 상자가 있으면 펫도 벽·건물·가구를 못 지나간다 (막히면 주인 발자취를 따라 돌아온다 — game/sprites/petFollow)
+      const k = 1 - Math.exp(-f.dt / PET_LAG_MS);
+      const p = this.petPt;
+      p.x = this.petX;
+      p.y = this.petY;
+      this.ownerPt.x = f.x;
+      this.ownerPt.y = f.y;
+      this.backPt.x = tx;
+      this.backPt.y = ty;
+      this.petPath.step(p, this.ownerPt, this.backPt, petAlts(back[0] * far, back[1] * far), k, f.dt, f.solid, petBoxHalf(FX_ART[s.art].w), s.hover > 0);
+      this.petX = p.x;
+      this.petY = p.y;
     } else {
       const k = 1 - Math.exp(-f.dt / PET_LAG_MS);
       this.petX += (tx - this.petX) * k;
       this.petY += (ty - this.petY) * k;
+      // 화면 밖(남의 펫)은 충돌을 안 보지만 발자취는 찍어 둔다 (화면에 들어와 벽 속이면 주인 옆으로 다시 나타난다)
+      this.petPath.record(f.x, f.y);
     }
     const gap = Math.hypot(tx - this.petX, ty - this.petY);
     const walking = f.moving || gap > 2;
@@ -1993,6 +2033,7 @@ export class CosmeticFxSim {
   private mounted(s: PetSpec, f: FxInput, t: number, out: FxCmd[]): void {
     this.petX = f.x;
     this.petY = f.y;
+    this.petPath.clear();
     this.petOn = true;
     this.petSink = 0;
     if (f.hidden) return;

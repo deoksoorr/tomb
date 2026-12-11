@@ -19,7 +19,7 @@ import { WHARF_BOARD, WHARF_PLACARD } from "../fishZone";
 import { SEA_BUYER, SEA_BUYER_STALL } from "../../sea/seaLayout";
 import { destroyAura, ensureNodeFxTextures, gatheredFx, makeAura, spawnFx, updateAura, vanishFx, type NodeAura } from "./nodeFx";
 import { ForageSfx } from "./sounds";
-import { itemById } from "@tomb/protocol";
+import { itemById, isYachtSeatId, YACHT_FISH_R } from "@tomb/protocol";
 import { itemIconCanvas } from "../../sprites/itemIcons";
 
 // 4·32번 낚시·채집 (월드 쪽). WorldScene은 이 클래스 하나만 들고 몇 군데(접속·좌석·E·매 프레임)에서 부른다.
@@ -58,6 +58,16 @@ export type ForageDeps = {
   nodeBlocked?: (n: GatherNode) => string | null;
   /** 11/27 이 낚시 자리의 손 낚싯대·찌를 숨긴다 (캠핑장 좌대 주인이 앉으면 받침틀 낚싯대 넷이 대신 — game/camp/CampRafts) */
   hideRod?: (spotId: string) => boolean;
+  /**
+   * 12/9 바뀌는 낚시 자리 (바닷가 요트 갑판 — game/sea/yacht/SeaYachtDeck). all = 낚싯대를 그릴 자리 전부(다른 사람 배 포함),
+   * mine = E로 앉을 수 있는 자리 (내가 탄 배). 바뀌면 refreshSpots()
+   */
+  extraSpots?: () => { all: readonly FishingSpot[]; mine: readonly FishingSpot[] };
+  /**
+   * 12/10 이 낚시 자리 낚싯대를 배와 같이: dy = 출렁임 px (낚싯대·줄만 — 찌는 물 위 그대로), depth = 움직이는 배 덩어리 깊이 (game/sea/yacht/yachtDepth).
+   * null이면 원래대로
+   */
+  rodLook?: (spotId: string) => { dy: number; depth: ((d: number) => number) | null } | null;
 };
 
 /** 낚시 자리 표시 (마을 FishZoneView · 캠핑장 game/camp/campForage) */
@@ -223,9 +233,16 @@ export class Foraging {
     return !this.destroyed && this.scene.sys.isActive();
   }
 
-  /** 이 맵의 낚시 자리 */
+  /** 이 맵의 낚시 자리 (12/9 + 요트 갑판 자리) */
   private spotById(id: string): FishingSpot | undefined {
-    return this.mapId === "camp" ? campFishingSpotById(id) : this.mapId === "sea" ? seaFishingSpotById(id) : fishingSpotById(id);
+    return (this.mapId === "camp" ? campFishingSpotById(id) : this.mapId === "sea" ? seaFishingSpotById(id) : fishingSpotById(id)) ?? this.d.extraSpots?.().all.find((s) => s.id === id);
+  }
+
+  /** 12/9 바뀌는 낚시 자리(요트 갑판)가 바뀌었다 → E 안내·낚싯대를 다시 */
+  refreshSpots(): void {
+    if (this.destroyed) return;
+    this.rebuildItems();
+    this.syncRods();
   }
 
   private isNight(): boolean {
@@ -237,10 +254,11 @@ export class Foraging {
 
   private rebuildItems(): void {
     const items: Interactable[] = [];
-    for (const s of this.spots) {
+    for (const s of [...this.spots, ...(this.d.extraSpots?.().mine ?? [])]) {
       // 앉아 있는 동안은 낚시 창이 조작을 맡는다 (E 안내를 띄우지 않는다). 누가 앉은 자리의 회색 안내는 WorldScene이 (spots.ts spotOf)
       if (this.fishing?.id === s.id) continue;
-      items.push({ id: `forage:fish:${s.id}`, kind: "forage", forage: `fish:${s.id}`, x: s.x, y: s.y, r: 16, ax: s.x, ay: s.y, label: "낚시하기" });
+      // 12/10 요트 갑판 낚시 자리는 반지름 12 (트랩·키 E 반지름과 안 겹치게 — protocol YACHT_FISH_R)
+      items.push({ id: `forage:fish:${s.id}`, kind: "forage", forage: `fish:${s.id}`, x: s.x, y: s.y, r: isYachtSeatId(s.id) ? YACHT_FISH_R : 16, ax: s.x, ay: s.y, label: "낚시하기" });
     }
     for (const n of this.npcs)
       items.push({ id: `forage:npc:${n.id}`, kind: "forage", forage: `npc:${n.id}`, x: n.x, y: n.y + 10, r: 20, ax: n.x, ay: n.y + 10, label: `${n.name}에게 팔기` });
@@ -407,6 +425,11 @@ export class Foraging {
     bridge.emit("forage:use", { kind: "fish", spot: id, water: at.water });
   }
 
+  /** 12/10 지금 낚시 중인 자리 id (없으면 null — 요트 닻을 올릴 때 멈출 자리) */
+  get fishingSpotId(): string | null {
+    return this.fishing && !this.boatFish ? this.fishing.id : null;
+  }
+
   /** 11/29 물가 낚시 자리에 앉아 낚시 중 (자동 낚시·좌대 포함, 배 위 낚시 제외) — 벤치 상태(Expressions)가 본다 */
   get atSpot(): boolean {
     return !!this.fishing && !this.boatFish;
@@ -468,7 +491,7 @@ export class Foraging {
   private resumeOnSpot(m: WelcomeMsg): void {
     const pl = this.d.player();
     if (pl.inBoat || pl.anchored) return;
-    const spot = this.spots.find((s) => Math.abs(s.x - pl.x) <= 1.5 && Math.abs(s.y - pl.y) <= 1.5);
+    const spot = [...this.spots, ...(this.d.extraSpots?.().mine ?? [])].find((s) => Math.abs(s.x - pl.x) <= 1.5 && Math.abs(s.y - pl.y) <= 1.5);
     if (!spot) return;
     const owner = m.seats[spot.id];
     if (owner !== undefined && owner !== m.sid) return;
@@ -574,7 +597,7 @@ export class Foraging {
       f.y = pl.y;
     }
     const [dx, dy] = STEP[f.facing];
-    const dist = CAST_DIST * (1 - pull);
+    const dist = (f.cast ?? CAST_DIST) * (1 - pull);
     return { x: f.x + dx * dist, y: f.y + dy * dist - (dy === 0 ? 2 : 0) };
   }
 
@@ -688,6 +711,14 @@ export class Foraging {
       spot.facing = at.facing;
       g.setDepth(spot.y + 2); // 배 앞 그림(y + 1.5) 위
     }
+    // 12/10 요트 갑판 낚싯대는 배와 같이 출렁이고, 움직이는 배면 배 덩어리 깊이 안에
+    const look = r.follow ? null : (this.d.rodLook?.(spot.id) ?? null);
+    if (look || g.y !== 0) {
+      g.setY(look?.dy ?? 0);
+      const base = spot.y + (spot.facing === DIR.up ? -1 : 1);
+      const dep = look?.depth ? look.depth(base) : base;
+      if (g.depth !== dep) g.setDepth(dep);
+    }
     const [dx, dy] = STEP[spot.facing];
     // 손 → 낚싯대 끝 (11/16 바베큐로 커진 사람이면 손 자리·낚싯대도 그만큼 — 줄·찌는 물 위 그대로)
     const sc = this.rodScale(r);
@@ -711,7 +742,9 @@ export class Foraging {
       }
       return;
     }
-    const home = { x: spot.x + dx * CAST_DIST, y: spot.y + dy * CAST_DIST - (dy === 0 ? 2 : 0) };
+    // 12/9 요트 갑판 자리는 선체 밖 물까지 (spot.cast)
+    const cast = spot.cast ?? CAST_DIST;
+    const home = { x: spot.x + dx * cast, y: spot.y + dy * cast - (dy === 0 ? 2 : 0) };
     let bx = home.x;
     let by = home.y;
     let sink = 0;
@@ -728,8 +761,8 @@ export class Foraging {
       bx += Math.sin(t * 40) * 1.2;
     } else if (phase === "reel") {
       const pull = Math.min(0.85, this.tension * 0.3 + Math.min(1, t / 12) * 0.5);
-      bx = home.x - dx * CAST_DIST * pull + Math.sin(t * 30) * this.tension * 1.5;
-      by = home.y - dy * CAST_DIST * pull;
+      bx = home.x - dx * cast * pull + Math.sin(t * 30) * this.tension * 1.5;
+      by = home.y - dy * cast * pull;
       sink = 1;
     } else if (phase === "catch" || phase === "escape") {
       const k = Math.min(1, t / 0.4);
@@ -879,8 +912,15 @@ export class Foraging {
             net.rod(true);
           }
         }
-      } else if (pl.state !== "sitGround" || Math.hypot(pl.x - f.x, pl.y - f.y) > 6) this.dropFishing();
-      else {
+      } else if (pl.state !== "sitGround" || Math.hypot(pl.x - f.x, pl.y - f.y) > 6) {
+        // 12/10 요트 갑판 자리: 앞·뒷모습으로 몰다 멈추면 배가 옆모습으로 돌며 자리가 옮겨진다 (앉은 사람도 같이) —
+        // 닻이 내려가 자동 낚시가 다시 켜진 직후 옛 자리와 재서 꺼지던 것 (2026-12-10 3차 QA). 그 자리의 지금 위치로 다시 잰다
+        const live = f.id.startsWith("f_y") ? this.d.extraSpots?.().all.find((s) => s.id === f.id) : undefined;
+        if (live && pl.state === "sitGround" && Math.hypot(pl.x - live.x, pl.y - live.y) <= 6) {
+          f.x = live.x;
+          f.y = live.y;
+        } else this.dropFishing();
+      } else {
         // 11/16 바닷가: 낚는 동안 물이 빠져 찌 자리가 마르면 안내하고 일어나요
         const why = this.d.blocked?.(f);
         if (why) {

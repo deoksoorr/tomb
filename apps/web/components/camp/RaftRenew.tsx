@@ -8,6 +8,7 @@ import { errorMessage, request } from "@/lib/api";
 import { useBridgeEvent } from "@/lib/hooks/useBridge";
 import { meStore } from "@/lib/hooks/useMe";
 import type { RaftDealResponse } from "@/lib/raft/types";
+import { useLaneItem } from "../overlay/screenLanes";
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import s from "./RaftRenew.module.css";
@@ -20,6 +21,8 @@ export default function RaftRenew() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [clock, setClock] = useState(() => Date.now());
+  // 12/11 아래 가운데 안내 (좁은 PC에서 펼친 이야기·첫 걸음 목록과 겹치면 목록을 접는다 — RetainHud)
+  useLaneItem(!!p);
   // 12/9 바닷가 양식장 좌대 연장도 같은 칸 (kind "farm" — 앉는 건 한 곳이라 둘이 함께 뜨지 않는다)
   const onPrompt = (x: RaftPrompt | null, farm: boolean) => {
     setP((cur) => (x ? x : cur && !!cur.kind === farm ? null : cur));
@@ -52,7 +55,7 @@ export default function RaftRenew() {
   }
 
   return (
-    <div className={s.box} role="alertdialog" aria-live="polite" aria-label={`${p.n}번 ${farm ? "양식장 좌대" : "좌대"} 연장`}>
+    <div className={s.box} data-lane-item="" role="alertdialog" aria-live="polite" aria-label={`${p.n}번 ${farm ? "양식장 좌대" : "좌대"} 연장`}>
       <p className={s.head}>
         {p.n}번 {farm ? "양식장 좌대" : "좌대"} 시간이 <b className={s.sec}>{gaugeClock(leftMs)}</b> 남았어요
       </p>

@@ -1,4 +1,5 @@
-import { BOAT_FISHING_SPOTS, campFishingSpotById, fishingSpotById, seaFishingSpotById, workZoneOfSpot, type MapId, type PeerWhere } from "@tomb/protocol";
+import { BOAT_FISHING_SPOTS, campFishingSpotById, fishingSpotById, isYachtSeatId, seaFishingSpotById, workZoneOfSpot, type MapId, type PeerWhere } from "@tomb/protocol";
+import { yachtMoving, yachtOpenGround, yachtSpotAboard } from "./yachtFish";
 import type { MoveVia } from "../moveLog";
 import type { AutoSession } from "./auto";
 
@@ -15,6 +16,8 @@ export function autoSpotMap(spot: string): MapId | null {
   if (Object.prototype.hasOwnProperty.call(BOAT_FISHING_SPOTS, spot)) return spot === "boat:reservoir" ? "camp" : "village";
   if (campFishingSpotById(spot)) return "camp";
   if (seaFishingSpotById(spot)) return "sea";
+  // 12/9 요트 갑판 낚시 자리 (마리나 — 바닷가)
+  if (isYachtSeatId(spot)) return "sea";
   if (fishingSpotById(spot)) return "village";
   return null;
 }
@@ -23,11 +26,16 @@ export function autoSpotMap(spot: string): MapId | null {
  * 실시간 서버가 아는 지금 자리로 보면 자동 낚시 자리를 떠났는지. 떠났으면 그 까닭 (기록용), 그대로거나 모르면 null.
  * reached = 실시간 서버에 닿았는지, w = 그 사람 자리 (없으면 지금 연결이 없다 — 끊긴 것으로 보고 판단하지 않는다)
  */
-export function autoLeftSpot(s: Pick<AutoSession, "spot" | "ch">, reached: boolean, w: PeerWhere | undefined): MoveVia | null {
+export function autoLeftSpot(s: Pick<AutoSession, "spot" | "ch"> & Pick<Partial<AutoSession>, "os">, reached: boolean, w: PeerWhere | undefined): MoveVia | null {
   if (!reached || !w) return null;
   if (s.ch !== null && w.ch !== s.ch) return "fishChannel";
   if (w.away) return "fishAway";
   const map = autoSpotMap(s.spot);
   if (map !== null && (w.map ?? "village") !== map) return "fishMap";
+  // 12/9 요트 갑판 자리: 그 배에서 내렸다 (스스로·내려 줌·주인이 내리거나 나감)
+  if (yachtSpotAboard(s.spot, w) === false) return "fishYacht";
+  // 12/10 배가 닻을 올리고 움직인다 (출항·운전·귀항) · 먼바다 어장에서 켠 자동 낚시인데 이제 어장 위가 아니다
+  if (yachtMoving(s.spot, w)) return "fishYacht";
+  if (s.os && !yachtOpenGround(s.spot, w)) return "fishYacht";
   return null;
 }

@@ -25,12 +25,16 @@ const RETRY_MS = 1_500;
 export const RIDE_RETRY_FAST = 10;
 /** 늘린 간격 */
 export const RIDE_RETRY_SLOW_MS = 15_000;
+/** 12/10 밖에서 내려진 펫(요트 탑승: 서버 ride off·장면 boarded)을 이만큼 안에 못 타는 자리가 되면 기억한다 (ms) */
+const BLOCKED_RESUME_GRACE_MS = 3_000;
 
 export type RidingDeps = {
   player: () => Player;
   net: () => RealtimeClient;
   remotes: () => ReadonlyMap<Sid, RemoteAvatar>;
   toast: (message: string) => void;
+  /** 12/10 지금 이 자리에선 못 타는 까닭 (바닷가 요트 위 — 없으면 늘 null). 타 있으면 저절로 내리고, 내린 뒤 벗어나면 다시 탄다 */
+  blocked?: () => string | null;
 };
 
 /** 올라탈 수 있는 자세 (서 있기·걷기·달리기·점프) */
@@ -49,6 +53,9 @@ export class Riding {
   private retries = 0;
   /** 11/17 저절로 내린 펫 — 다시 탈 수 있는 자세가 되면 이 펫에 다시 올라탄다 */
   private resume: string | null = null;
+  /** 12/10 마지막으로 타고 있던 펫·그때 (R로 직접 내리면 지운다) */
+  private rodePet: string | null = null;
+  private rodeAt = 0;
 
   constructor(private readonly d: RidingDeps) {
     this.publish();
@@ -60,7 +67,14 @@ export class Riding {
 
   /** R 키·타기 버튼 */
   toggle(): void {
+    // 12/10 요트 위: 안내만 (저절로 내린 펫은 그대로 기억 — 배에서 내리면 다시 탄다)
+    const why = this.riding ? null : this.d.blocked?.();
+    if (why && ridePetOfLook(this.d.player().view.wearing)) {
+      this.d.toast(why);
+      return;
+    }
     this.resume = null;
+    this.rodePet = null;
     if (this.riding) {
       this.dismount(true);
       return;
@@ -128,8 +142,10 @@ export class Riding {
     const pl = this.d.player();
     if (this.riding) {
       const pet = ridePetOfLook(pl.view.wearing);
+      this.rodePet = pet;
+      this.rodeAt = Date.now();
       if (!pet) this.dismount(true);
-      else if (!freeToRide(pl)) {
+      else if (!freeToRide(pl) || this.d.blocked?.()) {
         if (pl.inWater) this.d.toast("물에 들어가서 펫에서 내렸어요.");
         this.dismount(true);
         this.resume = pet;
@@ -144,10 +160,18 @@ export class Riding {
     } else if (this.resume) {
       // 내렸던 펫을 그대로 데리고 있고, 다시 탈 수 있는 자세가 되면 다시 올라탄다 (펫을 바꿨으면 그만)
       if (ridePetOfLook(pl.view.wearing) !== this.resume) this.resume = null;
-      else if (freeToRide(pl) && myBig() <= 1) {
+      else if (freeToRide(pl) && myBig() <= 1 && !this.d.blocked?.()) {
         const pet = this.resume;
         this.resume = null;
         this.mount(pet);
+      }
+    } else if (this.rodePet) {
+      // 12/10 요트에 오를 때는 이 프레임 사이에 서버 ride off·장면 boarded()가 먼저 펫을 내린다 (update가 blocked를 보기 전) →
+      // 곧바로 못 타는 자리(요트 위)가 되면 그 펫을 기억해 두었다가, 배에서 내리면 다시 탄다
+      if (Date.now() - this.rodeAt > BLOCKED_RESUME_GRACE_MS) this.rodePet = null;
+      else if (this.d.blocked?.()) {
+        if (ridePetOfLook(pl.view.wearing) === this.rodePet) this.resume = this.rodePet;
+        this.rodePet = null;
       }
     }
     this.publish();
@@ -156,13 +180,14 @@ export class Riding {
   private publish(): void {
     const pl = this.d.player();
     const pet = ridePetOfLook(pl?.view.wearing ?? []);
-    const can = !!pet && !!pl && freeToRide(pl);
+    const why = pl ? (this.d.blocked?.() ?? null) : null;
+    const can = !!pet && !!pl && freeToRide(pl) && !why;
     // 12/1 이 인스턴스가 마지막에 보낸 값이 아니라 지금 브리지 값과 비교한다: 마을 장면은 버스로 캠핑장·바닷가에 가 있는 동안 자고,
     // 그 사이 그 맵 장면의 Riding이 같은 ride:state를 덮어쓴다(떠날 때 destroy는 null). 마을로 돌아와 자기 기억만 보면 다시 알리지 않아
     // 탄 모습인데 버튼이 사라지거나 「타기」로 남았다 (폰에서 못 내리던 문제)
     const prev = bridge.last("ride:state");
-    if (prev && prev.pet === pet && prev.riding === this.riding && prev.can === can) return;
-    bridge.emit("ride:state", { pet, riding: this.riding, can });
+    if (prev && prev.pet === pet && prev.riding === this.riding && prev.can === can && (prev.why ?? null) === why) return;
+    bridge.emit("ride:state", { pet, riding: this.riding, can, ...(why ? { why } : {}) });
   }
 
   /** 접속·재접속 직후: 타고 있었으면 서버에 다시 알린다 */

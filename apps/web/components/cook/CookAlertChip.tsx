@@ -9,7 +9,7 @@ import { openRecipe } from "./CookAlertCard";
 import { cookAlertStore, useCookAlert } from "./cookAlertStore";
 
 // 12/7 요리 재료 알림 — 폰(칩 줄이 있는 화면): 맵 위 카드 대신 칩 줄에 5초만 「🍳 고등어 숯불구이 만들 수 있어요」.
-// 「만들 수 있어요」 하나면 누르면 레시피 도감 그 요리로. 1개 부족(얻는 곳 줄이 있음)이나 여럿이면 칩 줄 아래 펼친 칸에 목록
+// 「만들 수 있어요」 하나면 누르면 요리 창 그 레시피로 (12/11 — 전엔 레시피 도감). 1개 부족(얻는 곳 줄이 있음)이나 여럿이면 칩 줄 아래 펼친 칸에 목록
 // (펼친 동안은 그대로, 접으면 본 것으로 사라진다)
 
 export default function CookAlertChip() {
@@ -40,7 +40,7 @@ export default function CookAlertChip() {
           type="button"
           className={cx(hc.chip, hc.chipCook)}
           onClick={() => {
-            if (one) return openRecipe(one.recipe);
+            if (one) return openRecipe(one);
             held.current = !open;
             cookAlertStore.hold(!open);
             setOpen(!open);
@@ -64,7 +64,7 @@ export default function CookAlertChip() {
                     className={hc.rowBody}
                     onClick={() => {
                       held.current = false;
-                      openRecipe(it.recipe);
+                      openRecipe(it);
                       setOpen(false);
                     }}
                   >

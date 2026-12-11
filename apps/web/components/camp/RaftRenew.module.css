@@ -2,7 +2,8 @@
 .box {
   position: fixed;
   left: 50%;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 132px);
+  /* 12/11 좁은 PC 창에서 아래 가운데 칸이 채팅창 위로 올라가면(--lane-floor, ChatLog useLaneFloor) 같이 올라간다 — 옆으로 밀지 않고 늘 화면 가운데 */
+  bottom: max(calc(env(safe-area-inset-bottom, 0px) + 132px), calc(var(--lane-floor, 0px) + 68px));
   transform: translateX(-50%);
   z-index: 40;
   display: grid;
@@ -39,9 +40,10 @@
 }
 
 /* 폰: 오른쪽 아래 [앉기]·[달리기]·[점프] 버튼 위로 */
+/* 12/11 폰: 220px은 왼쪽 아래 채팅 줄에 걸쳤다 → 안내 줄 높이(--hud-bottom, 채팅·행동 단추 위) */
 @media (max-width: 560px) {
   .box {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 220px);
+    bottom: var(--hud-bottom, calc(env(safe-area-inset-bottom, 0px) + 220px));
   }
 }
 
@@ -49,12 +51,12 @@
   components/forage/FishingPanel이 알린다)보다 위로 올려 창 단추를 가리지 않는다. 창이 없으면 변수가 없어 원래 자리 */
 @media (max-width: 700px), (pointer: coarse) {
   .box {
-    bottom: max(calc(env(safe-area-inset-bottom, 0px) + 132px), calc(var(--fish-dock-clear, 0px) + 8px));
+    bottom: max(calc(env(safe-area-inset-bottom, 0px) + 132px), calc(var(--fish-dock-clear, 0px) + 8px), calc(var(--lane-floor, 0px) + 68px));
   }
 }
 
 @media (max-width: 560px) {
   .box {
-    bottom: max(calc(env(safe-area-inset-bottom, 0px) + 220px), calc(var(--fish-dock-clear, 0px) + 8px));
+    bottom: max(var(--hud-bottom, calc(env(safe-area-inset-bottom, 0px) + 220px)), calc(var(--fish-dock-clear, 0px) + 8px));
   }
 }

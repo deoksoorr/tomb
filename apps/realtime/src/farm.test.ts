@@ -354,3 +354,43 @@ describe("양식장 주인 표 저장·복원 (RaftBoard 따로)", () => {
     expect(boards(a)[0].b).toEqual([{ n: 3, name: "달", u: 5_000_000 }]);
   });
 });
+
+// 12/9 양식장 이사 (남쪽으로 184 — 자리 id가 좌표 "f_x_y"에서 칸 번호 "f_farmN"으로): 배포 전 세션이 배포 뒤에도 이어진다
+describe("양식장 이사 — 예전 자리 id 세션이 배포 뒤에도 이어짐", () => {
+  const OLD = ["f_1453_749", "f_1541_749", "f_1629_749", "f_1453_803", "f_1541_803", "f_1629_803"];
+  it("배포 전 스냅샷(옛 자리 id·옛 의자 좌표)으로 깨어나면 새 자리 id·새 의자에 앉은 채로, 다시 붙어도 입장권으로 그대로 (내려보내지 않음)", () => {
+    const u = 9_000_000;
+    const b = new RaftBoard();
+    b.set("a", "a님", 2, u);
+    // 배포 전 실서버가 저장한 사람: 2번 옛 좌대 낚시 자리(좌표 id)에 앉아 낚시 자세
+    const { core: before, join: join0 } = setup();
+    join0("a", { spawn: walk(2) });
+    const rec = { ...(before.peer(1) as object), x: 1541, y: 749, state: STATE.sitGround, seatId: OLD[1], map: "sea", sea: true, ff: true } as unknown as Parameters<ChannelCore<Conn>["restore"]>[3] extends Iterable<infer R> ? R : never;
+    const { core, join } = setup();
+    core.restoreFarms(b.snapshot());
+    expect(core.restore([], [], 1000, [rec], 60_000)).toBe(1);
+    const s2 = spotOf(2);
+    expect(s2.id).toBe("f_farm2");
+    expect(core.peer(1)).toMatchObject({ seatId: s2.id, x: s2.x, y: s2.y });
+    // 새 화면으로 다시 붙음 (입장 토큰에 2번 입장권) → 자리 그대로, 낚시 자리 자세(sitGround) MOVE도 그대로, farmOut 없음
+    const a = join("a", { spawn: { x: s2.x, y: s2.y }, farm: { n: 2, u }, now: 2000 });
+    expect(core.peer(1)!.seatId).toBe(s2.id);
+    core.message(a, move(s2.x, s2.y, STATE.sitGround), 3000);
+    expect(core.peer(1)!.seatId).toBe(s2.id);
+    expect(outs(a)).toHaveLength(0);
+    expect(boards(a).at(-1)?.b).toEqual([{ n: 2, name: "a님", u }]);
+  });
+  it("옛 양식장 판 위에 서 있던 사람은 새 양식장 같은 자리로 · 그 물에서 헤엄치던 사람은 그대로", () => {
+    const { core: before, join: join0 } = setup();
+    join0("a", { spawn: walk(1) });
+    join0("b", { spawn: walk(1) });
+    const base = before.peer(1) as object;
+    // 옛 양식장(이사 전 · 12/10 넓히기 전) 1번 발판 바로 북쪽 부잔교 = 옛 판 x0 1392 + 옛 발판 가운데 61 → 지금 1번 발판 북쪽 부잔교
+    const onOld = { ...base, x: 1392 + 61, y: walk(1).y - 184, state: STATE.idle, seatId: null, map: "sea", sea: true };
+    const swim = { ...(before.peer(2) as object), x: walk(1).x, y: walk(1).y - 184, state: STATE.swim, seatId: null, map: "sea", sea: true };
+    const { core } = setup();
+    core.restore([], [], 1000, [onOld, swim] as never, 60_000);
+    expect(core.peer(1)).toMatchObject({ x: walk(1).x, y: walk(1).y });
+    expect(core.peer(2)).toMatchObject({ x: walk(1).x, y: walk(1).y - 184 });
+  });
+});

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CAMP_FALL_X, CAMP_LOTS, CAMP_NPCS, CAMP_RES, CAMP_WIDTH, CAMP_HEIGHT, campPoolD, inCampStream, onCampDeck } from "@tomb/protocol";
+import { CAMP_FALL_X, CAMP_LOTS, CAMP_NPCS, CAMP_RES, CAMP_WIDTH, CAMP_HEIGHT, SEA_SCOPES, MARINA_OFFICE, campPoolD, inCampStream, onCampDeck } from "@tomb/protocol";
 import { BUNGEO_SPOTS } from "@/lib/bungeo/schedule";
 import { campStandable } from "../camp/campLayout";
 import { CAMP_LANDMARKS, CAMP_MINIMAP_H, CAMP_MINIMAP_W, toCampMinimap } from "../camp/campMinimap";
 import { SEA_LANDMARKS, SEA_MINIMAP_H, SEA_MINIMAP_W, toSeaMinimap } from "../sea/seaMinimap";
 import { LANDMARKS, MINIMAP_H, MINIMAP_W, toMinimap } from "./minimapArt";
 import { MAP_ICONS } from "./minimapIcons";
-import { estimateTextWidth, labelText, MAP_LABELS, placeLabels, type LabelItem } from "./minimapLabels";
+import { CORNER_NARROW_PX, estimateTextWidth, labelText, MAP_LABELS, onCorner, placeLabels, type LabelItem } from "./minimapLabels";
 
 const MAPS = {
   village: { spots: LANDMARKS, w: MINIMAP_W, h: MINIMAP_H, to: toMinimap },
@@ -22,11 +22,11 @@ function items(map: keyof typeof MAPS, width: number, busOnly: boolean, snowy = 
   const out: LabelItem[] = [];
   for (const l of m.spots as readonly { id: string; x: number; y: number; kind: string }[]) {
     const lab = MAP_LABELS[map][l.id];
-    if (!lab || (busOnly && lab.group !== "bus")) continue;
+    if (!lab || (busOnly && !onCorner(lab))) continue;
     const p = m.to(l.x, l.y);
     const on = l.kind === "area";
     const g = on ? 0 : lab.group === "bus" ? Math.max(11, (unit < 2 ? 7.5 : 5.5) * unit) : Math.max(3, 3 * unit);
-    out.push({ id: l.id, x: p.x * unit, y: p.y * unit, w: estimateTextWidth(labelText(lab, snowy), 11) + 8, h: 15, g, pri: lab.pri, hard: lab.group === "bus", on });
+    out.push({ id: l.id, x: p.x * unit, y: p.y * unit, w: estimateTextWidth(labelText(lab, snowy, busOnly, busOnly && width < CORNER_NARROW_PX), 11) + 8, h: 15, g, pri: lab.pri, hard: lab.group === "bus", on });
   }
   return { items: out, W: width, H: Math.round(m.h * unit) };
 }
@@ -191,6 +191,80 @@ describe("11/26 캠핑장 큰 지도 이름표", () => {
     for (const width of [154, 270]) {
       const { items: its } = items("camp", width, true);
       expect(its.map((i) => i.id)).toEqual(["bus"]);
+    }
+  });
+});
+
+describe("12/10 바닷가 지도 마리나", () => {
+  it("큰 지도 이름표 「달물결 마리나」(사무소 자리 — 사무소 그림)·「선박용품점」 + 그림", () => {
+    expect(MAP_LABELS.sea.marina.text).toBe("달물결 마리나");
+    // 12/10 운영자 「마리나 글씨를 마리나 분양 사무소 위치에」 — 사무소 이름표는 마리나 이름표와 합쳤다
+    expect(MAP_LABELS.sea.marinaOffice).toBeUndefined();
+    const m = SEA_LANDMARKS.find((l) => l.id === "marina")!;
+    expect(m.kind).toBe("marinaOffice");
+    expect(m.x).toBe((MARINA_OFFICE.x0 + MARINA_OFFICE.x1) / 2);
+    expect(MAP_LABELS.sea.marinaShop.group).toBe("shop");
+    for (const k of ["marina", "marinaOffice", "marinaShop"]) expect(MAP_ICONS[k], k).toBeTruthy();
+    expect(MAP_ICONS.marinaShop).not.toEqual(MAP_ICONS.shop);
+  });
+
+  it("폰 큰 지도 폭에서도 마리나 이름표 셋이 다른 이름표와 안 겹치고 다 놓인다", () => {
+    for (const width of [340, 520, 900]) {
+      const { items: its, W, H } = items("sea", width, false);
+      const placed = placeLabels(its, W, H);
+      const ids = placed.map((p) => p.id);
+      for (const id of ["marina", "marinaShop", "diveStop"]) expect(ids, `${width}:${id}`).toContain(id);
+      const box = boxOf(its);
+      for (let i = 0; i < placed.length; i++)
+        for (let j = i + 1; j < placed.length; j++) {
+          const a = box(placed[i]);
+          const c = box(placed[j]);
+          expect(a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h, `${placed[i].id}~${placed[j].id}`).toBe(false);
+        }
+    }
+  });
+
+  it("작은 지도(폰 154px·데스크톱 270px)는 정류장 + 「잠수 정류장」·「마리나」·「양식장」만 (나머지는 큰 지도에만), 그 자리에 붙고 서로 안 겹친다", () => {
+    const corner = Object.entries(MAP_LABELS.sea).filter(([, l]) => onCorner(l)).map(([id]) => id).sort();
+    expect(corner).toEqual(["bus", "diveStop", "marina", "seaFarm"]);
+    expect(SEA_LANDMARKS.find((l) => l.id === "diveStop")?.kind).toBe("hunt");
+    expect(MAP_ICONS.hunt).toBeTruthy();
+    // 데스크톱 작은 지도는 간판 이름 그대로, 폰(좁은 작은 지도)은 짧게
+    expect(labelText(MAP_LABELS.sea.diveStop, false, true)).toBe("잠수 정류장");
+    expect(labelText(MAP_LABELS.sea.diveStop, false, true, true)).toBe("잠수");
+    expect(labelText(MAP_LABELS.sea.diveStop, false)).toBe("잠수 정류장");
+    expect(labelText(MAP_LABELS.sea.seaFarm, false, true)).toBe("양식장");
+    for (const map of ["village", "camp"] as const) for (const l of Object.values(MAP_LABELS[map])) expect(onCorner(l)).toBe(l.group === "bus");
+    expect(labelText(MAP_LABELS.sea.marina, false, true)).toBe("마리나");
+    expect(labelText(MAP_LABELS.sea.marina, false)).toBe("달물결 마리나");
+    for (const width of [154, 270]) {
+      const { items: its, W, H } = items("sea", width, true);
+      const unit = width / SEA_MINIMAP_W;
+      // 이름표 없는 장소 그림(망원경·그릴 …)은 되도록 안 덮는다 — Minimap MapLabels softIcons와 같게
+      const soft = [...SEA_LANDMARKS, ...SEA_SCOPES]
+        .filter((l) => !(MAP_LABELS.sea[l.id] && onCorner(MAP_LABELS.sea[l.id])))
+        .map((l) => {
+          const p = toSeaMinimap(l.x, l.y);
+          const g = Math.max(2, Math.round(3 * unit));
+          return { x: p.x * unit - g, y: p.y * unit - g, w: g * 2, h: g * 2 };
+        });
+      const placed = placeLabels(its, W, H, [], 2, soft);
+      expect(placed.map((p) => p.id).sort(), String(width)).toEqual(["bus", "diveStop", "marina", "seaFarm"]);
+      const box = boxOf(its);
+      // 12/10 운영자 「그 자리에」 — 마리나(사무소)·잠수 정류장 글씨는 그 그림 바로 옆 (가장자리까지 화면 6px 안 — 그 위 내 점을 덮으면 흐리게: Minimap data-under-me)
+      for (const id of ["marina", "diveStop"]) {
+        const m = box(placed.find((p) => p.id === id)!);
+        const it = its.find((i) => i.id === id)!;
+        const d = Math.hypot(Math.max(m.x - it.x, 0, it.x - (m.x + m.w)), Math.max(m.y - it.y, 0, it.y - (m.y + m.h)));
+        expect(d, `${width} ${id}`).toBeLessThanOrEqual(it.g + 6);
+      }
+      const bs = placed.map(box);
+      for (let i = 0; i < bs.length; i++)
+        for (let j = i + 1; j < bs.length; j++) {
+          const [a, c] = [bs[i], bs[j]];
+          expect(a.x < c.x + c.w && c.x < a.x + a.w && a.y < c.y + c.h && c.y < a.y + a.h, `${width} ${placed[i].id}~${placed[j].id}`).toBe(false);
+        }
+      for (const p of placed.map(box)) expect(p.x >= 0 && p.y >= 0 && p.x + p.w <= W && p.y + p.h <= H, String(width)).toBe(true);
     }
   });
 });

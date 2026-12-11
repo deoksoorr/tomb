@@ -1,7 +1,7 @@
 import * as Phaser from "phaser";
 import { MAP_WIDTH, mapHeight } from "@tomb/protocol";
 import { bridge } from "../bridge";
-import { CAMERA_FOLLOW_OFFSET_Y, CAMERA_LERP, LS_ZOOM } from "../config";
+import { CAMERA_FOLLOW_OFFSET_Y, CAMERA_LERP, LS_ZOOM, ZOOM_MIN } from "../config";
 import { arenaFrameZoom, frameBounds, type ArenaViewBox } from "../arena/arenaCamera";
 import { approach, cameraBounds, clampZoom, defaultZoom, fitMinZoom, parseStoredZoom, pinchZoom, snapZoom, stepZoom } from "./cameraMath";
 
@@ -29,6 +29,8 @@ const CINE_PAN_TAU_MS = 340;
 const CINE_ZOOM_TAU_MS = 300;
 /** 14번 연출 확대가 들어가고 빠지는 부드러움 */
 const ACCENT_TAU_MS = 520;
+/** 12/10 요트 돌기: 따라가는 대상이 그림 방향 바뀜으로 순간 옮겨진 만큼 남겨 둔 카메라가 따라붙는 부드러움 */
+const GLIDE_TAU_MS = 120;
 
 type Pt = { x: number; y: number };
 
@@ -42,6 +44,8 @@ export class CameraRig {
   private returning = false;
   /** Phaser 카메라가 지금 캐릭터를 따라가는 중인지 (startFollow 상태) */
   private following = false;
+  /** 12/10 따라가는 부드러움 (보통 CAMERA_LERP · 달리는 요트에 탄 동안 1 — setTight) */
+  private lerp = CAMERA_LERP;
   private panGoal: Pt | null = null;
   private mapH = mapHeight(0);
   /** 맵 너비 (마을 MAP_WIDTH, 11/15 캠핑장은 setMapSize로) */
@@ -69,6 +73,16 @@ export class CameraRig {
   private photo: { zoom: number } | null = null;
   /** 12/3 폰 눈싸움 경기 구도 (상자 · 들어갈 때의 줌), 아니면 null */
   private framed: { box: ArenaViewBox; zoom: number } | null = null;
+  /** 12/10 미끄러져 따라붙는 중인 카메라 어긋남 (월드 px — glide) */
+  private glideX = 0;
+  private glideY = 0;
+  /**
+   * 12/11 폰 요트 탑승 줌 (setModeZoom): key = 기억 이름(localStorage tomb.zoom.<key>) · saved = 타기 전 줌(내리면 돌아간다) · min = 그동안 가장 작은 줌.
+   * 그동안 + / −·핀치로 바꾼 줌은 이 모드 줌으로 기억한다
+   */
+  private mode: { key: string; saved: number; min: number } | null = null;
+  /** 모드 줌으로 들어가거나 나오는 중 (천천히) */
+  private modeEase = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -89,7 +103,7 @@ export class CameraRig {
     this.zoom = this.target = stored === null ? defaultZoom(this.cam.width, this.cam.height) : parseStoredZoom(stored);
     this.cam.setZoom(this.zoom);
     this.cam.setRoundPixels(true);
-    this.cam.startFollow(follow, true, CAMERA_LERP, CAMERA_LERP, 0, CAMERA_FOLLOW_OFFSET_Y);
+    this.cam.startFollow(follow, true, this.lerp, this.lerp, 0, CAMERA_FOLLOW_OFFSET_Y);
     this.following = true;
     this.applyBounds();
     this.attach();
@@ -134,9 +148,24 @@ export class CameraRig {
     this.applyBounds();
   }
 
+  /** 맵 왼쪽 위 (월드 — 보통 0,0) */
+  private mapX0 = 0;
+  private mapY0 = 0;
+  /**
+   * 12/10 요트 먼바다: 같은 장면 안에서 맵 자리를 통째로 옮긴다 (바닷가 ↔ 먼바다 — 물보라가 화면을 덮은 순간).
+   * 경계를 바꾸고 따라가는 중이면 캐릭터를 바로 가운데에 (미끄러져 가지 않게). 고른 줌은 그대로
+   */
+  setWorld(x0: number, y0: number, w: number, h: number): void {
+    this.mapX0 = x0;
+    this.mapY0 = y0;
+    this.mapW = w;
+    this.mapH = h;
+    this.resized();
+  }
+
   /** 이 화면에서 맵 밖이 안 보이는 가장 작은 줌 */
   private fitMin(): number {
-    return fitMinZoom(this.cam.width, this.cam.height, this.mapW, this.mapH);
+    return fitMinZoom(this.cam.width, this.cam.height, this.mapW, this.mapH, this.minZoom());
   }
 
   /**
@@ -161,13 +190,13 @@ export class CameraRig {
       return;
     }
     const b = cameraBounds(this.cam.width / this.cam.zoom, this.cam.height / this.cam.zoom, this.mapW, this.mapH + this.padBottom);
-    this.cam.setBounds(b.x, b.y, b.w, b.h);
+    this.cam.setBounds(b.x + this.mapX0, b.y + this.mapY0, b.w, b.h);
   }
 
   zoomBy(delta: number): void {
     if (this.cine || this.framed) return;
     // 11/16 맵에 맞춘 최소 줌보다 더 멀리 있던 목표면 거기서부터 한 칸
-    this.target = stepZoom(Math.max(this.target, delta > 0 ? this.fitMin() : 0), delta);
+    this.target = stepZoom(Math.max(this.target, delta > 0 ? this.fitMin() : 0), delta, this.minZoom());
     this.persist();
     this.emitState();
   }
@@ -230,7 +259,8 @@ export class CameraRig {
       this.zoom = this.target;
       cam.setZoom(this.zoom);
       this.applyBounds();
-      cam.startFollow(this.follow, true, CAMERA_LERP, CAMERA_LERP, 0, CAMERA_FOLLOW_OFFSET_Y);
+      this.glideX = this.glideY = 0;
+      cam.startFollow(this.follow, true, this.lerp, this.lerp, 0, CAMERA_FOLLOW_OFFSET_Y);
       this.following = true;
       this.returning = false;
     } else {
@@ -286,6 +316,28 @@ export class CameraRig {
     this.emitState();
   }
 
+  /**
+   * 12/10 QA: 달리는 요트에 탄 동안은 카메라를 배에 바로 붙인다 (on). 프레임마다 12%씩 따라가면 연안 출항(0.8초 물길)처럼 빠른 배에서
+   * 카메라가 배 뒤로 처져 폭 좁은 폰(390px)에선 배가 화면 밖으로 나가 빈 바다만 보였다 (PC는 화면이 넓어 가려지지 않았다)
+   */
+  /**
+   * 12/10 요트 돌기: 따라가는 대상(내 캐릭터)이 걸음이 아니라 배 그림 방향이 바뀌어 (dx, dy)만큼 순간 옮겨졌다 — 카메라는 그 자리에 두었다가
+   * GLIDE_TAU_MS로 따라붙는다 (돌기 한 장마다·좌우 뒤집힐 때 화면 전체가 뚝뚝 튀지 않게). 따라가는 중이 아니면 무시
+   */
+  glide(dx: number, dy: number): void {
+    if (!this.following || this.cine || (!dx && !dy)) return;
+    this.glideX = Math.max(-240, Math.min(240, this.glideX + dx));
+    this.glideY = Math.max(-240, Math.min(240, this.glideY + dy));
+    this.cam.followOffset.set(this.glideX, CAMERA_FOLLOW_OFFSET_Y + this.glideY);
+  }
+
+  setTight(on: boolean): void {
+    const l = on ? 1 : CAMERA_LERP;
+    if (l === this.lerp) return;
+    this.lerp = l;
+    if (this.following) this.cam.setLerp(l, l);
+  }
+
   /** 연출 구도 중인지 */
   get inCinematic(): boolean {
     return this.cine !== null;
@@ -294,10 +346,11 @@ export class CameraRig {
   update(dt: number): void {
     const cam = this.cam;
     if (this.zoom !== this.target && !this.pinch) {
-      const slow = this.cine !== null || this.leavingCine;
+      const slow = this.cine !== null || this.leavingCine || this.modeEase;
       this.zoom = approach(this.zoom, this.target, dt, slow ? CINE_ZOOM_TAU_MS : ZOOM_TAU_MS);
       if (Math.abs(this.zoom - this.target) < 0.003) this.zoom = this.target;
     }
+    if (this.modeEase && this.zoom === this.target) this.modeEase = false;
     const ag = this.cine ? 1 : this.accentGoal;
     if (this.accent !== ag) {
       this.accent = approach(this.accent, ag, dt, ACCENT_TAU_MS);
@@ -308,6 +361,15 @@ export class CameraRig {
     if (cam.zoom !== eff) {
       cam.setZoom(eff);
       this.applyBounds();
+    }
+    if (this.glideX || this.glideY) {
+      if (this.following && !this.cine) {
+        this.glideX = approach(this.glideX, 0, dt, GLIDE_TAU_MS);
+        this.glideY = approach(this.glideY, 0, dt, GLIDE_TAU_MS);
+        if (Math.abs(this.glideX) < 0.05) this.glideX = 0;
+        if (Math.abs(this.glideY) < 0.05) this.glideY = 0;
+      } else this.glideX = this.glideY = 0;
+      cam.followOffset.set(this.glideX, CAMERA_FOLLOW_OFFSET_Y + this.glideY);
     }
 
     if (this.cine) {
@@ -329,7 +391,8 @@ export class CameraRig {
       cam.scrollY = approach(cam.scrollY, ty, dt, tau);
       if (this.returning && Math.abs(cam.scrollX - tx) < 1 && Math.abs(cam.scrollY - ty) < 1) {
         this.returning = false;
-        cam.startFollow(this.follow, true, CAMERA_LERP, CAMERA_LERP, 0, CAMERA_FOLLOW_OFFSET_Y);
+        this.glideX = this.glideY = 0;
+        cam.startFollow(this.follow, true, this.lerp, this.lerp, 0, CAMERA_FOLLOW_OFFSET_Y);
         this.following = true;
       }
     }
@@ -344,8 +407,8 @@ export class CameraRig {
     let sx = cam.scrollX;
     let sy = cam.scrollY;
     if (this.following) {
-      sx += (this.follow.x - cam.width / 2 - sx) * CAMERA_LERP;
-      sy += (this.follow.y - CAMERA_FOLLOW_OFFSET_Y - cam.height / 2 - sy) * CAMERA_LERP;
+      sx += (this.follow.x - this.glideX - cam.width / 2 - sx) * this.lerp;
+      sy += (this.follow.y - CAMERA_FOLLOW_OFFSET_Y - this.glideY - cam.height / 2 - sy) * this.lerp;
     }
     if (cam.roundPixels) {
       sx = Math.floor(sx);
@@ -358,10 +421,50 @@ export class CameraRig {
     return out.setTo(Math.floor(sx + cam.width / 2 - dw / 2 + 0.5), Math.floor(sy + cam.height / 2 - dh / 2 + 0.5), dw, dh);
   }
 
+  /** 지금 허용하는 가장 작은 줌 (폰 요트 탑승 중이면 그 모드 값) */
+  private minZoom(): number {
+    return this.mode?.min ?? ZOOM_MIN;
+  }
+
+  /**
+   * 12/11 운영자 「모바일에서 배 타면 시야를 최대한 넓게 다 보이게」: 모드 줌 켜기(m)·끄기(null). 매 프레임 불러도 된다.
+   * 켜면 지금 줌을 기억해 두고 모드 줌(전에 그 모드에서 + / −로 고른 값이 있으면 그것)으로 천천히, 끄면 기억해 둔 줌으로 천천히 돌아간다.
+   * 연출 구도·촬영·경기 구도 중엔 켜지 않는다 (끝나면 다음 프레임에 켜진다)
+   */
+  setModeZoom(m: { key: string; zoom: number; min: number } | null): void {
+    if (!m) {
+      if (!this.mode) return;
+      const back = this.mode.saved;
+      this.mode = null;
+      if (this.cine) this.savedZoom = back;
+      else if (this.photo) this.photo.zoom = back;
+      else if (!this.framed) {
+        this.target = back;
+        this.modeEase = true;
+      }
+      this.emitState();
+      return;
+    }
+    if (this.mode?.key === m.key || this.cine || this.photo || this.framed) return;
+    let z = clampZoom(m.zoom, m.min);
+    try {
+      const raw = window.localStorage.getItem(`${LS_ZOOM}.${m.key}`);
+      const n = raw === null ? NaN : Number(raw);
+      if (Number.isFinite(n)) z = snapZoom(n, m.min);
+    } catch {
+      // 저장소를 못 쓰면 기본 모드 줌
+    }
+    this.mode = { key: m.key, saved: this.target, min: m.min };
+    this.pinch = null;
+    this.target = z;
+    this.modeEase = true;
+    this.emitState();
+  }
+
   private persist(): void {
     if (this.photo) return; // 촬영 모드 줌은 저장하지 않는다
     try {
-      window.localStorage.setItem(LS_ZOOM, String(this.target));
+      window.localStorage.setItem(this.mode ? `${LS_ZOOM}.${this.mode.key}` : LS_ZOOM, String(this.target));
     } catch {
       // 무시
     }
@@ -503,7 +606,7 @@ export class CameraRig {
     if (p && this.touches.size >= 2 && !this.cine) {
       const [a, b] = [...this.touches.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      this.zoom = this.target = pinchZoom(p.zoom, p.dist, dist);
+      this.zoom = this.target = pinchZoom(p.zoom, p.dist, dist, this.minZoom());
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       const mdx = mid.x - p.mid.x;
       const mdy = mid.y - p.mid.y;
@@ -529,7 +632,7 @@ export class CameraRig {
     if (this.touches.delete(e.pointerId)) this.release(e.pointerId);
     if (this.pinch && this.touches.size < 2) {
       this.pinch = null;
-      this.target = snapZoom(this.zoom);
+      this.target = snapZoom(this.zoom, this.minZoom());
       this.persist();
       this.emitState();
     }
@@ -544,7 +647,7 @@ export class CameraRig {
     this.tap = null;
     if (this.pinch) {
       this.pinch = null;
-      this.target = snapZoom(this.zoom);
+      this.target = snapZoom(this.zoom, this.minZoom());
       this.persist();
       this.emitState();
     }

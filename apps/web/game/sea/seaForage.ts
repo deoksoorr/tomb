@@ -1,5 +1,5 @@
 import type * as Phaser from "phaser";
-import { SEA_DIG_CLOSED_MSG, seaDigOpenAt, SEA_FISHING_SPOTS, SEA_TIDE_OUT_MSG, seaFishingSpotById, seaFishWetAt, type FishingSpot, type Sid } from "@tomb/protocol";
+import { isYachtSeatId, SEA_DIG_CLOSED_MSG, seaDigOpenAt, SEA_FISHING_SPOTS, SEA_TIDE_OUT_MSG, seaFishingSpotById, seaFishWetAt, type FishingSpot, type Sid } from "@tomb/protocol";
 import { gatherNodeById, type GatherNode } from "@/lib/forage/catalog";
 import type { Player } from "../entities/Player";
 import type { RemoteAvatar } from "../entities/RemoteAvatar";
@@ -36,6 +36,10 @@ export type SeaForageDeps = {
   farmBlocked?: (spotId: string) => string | null;
   /** 12/9 양식장 주인이 앉아 낚싯대 넷이 보이면 그 자리 손 낚싯대·찌를 숨긴다 */
   farmRig?: (spotId: string) => boolean;
+  /** 12/9 요트 갑판 낚시 자리 (game/sea/yacht/SeaYachtDeck — all = 낚싯대 그림, mine = 내가 탄 배) */
+  yachtSpots?: () => { all: readonly FishingSpot[]; mine: readonly FishingSpot[] };
+  /** 12/10 요트 갑판 낚싯대 출렁임·깊이 (Foraging rodLook) */
+  rodLook?: (spotId: string) => { dy: number; depth: ((d: number) => number) | null } | null;
 };
 
 /** 바닷가 낚시·갯벌 캐기·해녀 할망 좌판 (Foraging을 바닷가 맵으로) + 지금 E로 쓸 수 있는 낚시 자리·갯벌 구멍·할망 */
@@ -47,7 +51,8 @@ export class SeaForage {
   constructor(d: SeaForageDeps) {
     this.tide = d.tide;
     // 11/16 물때 규칙: 찌 자리가 물속이어야 낚아요 (protocol seaFishWetAt — 서버도 같은 계산으로 막아요)
-    const dry = (s: FishingSpot) => !seaFishWetAt(s, d.tide());
+    // 12/9 요트 갑판 자리는 마리나 칸 깊은 물이라 물때를 보지 않는다
+    const dry = (s: FishingSpot) => !isYachtSeatId(s.id) && !seaFishWetAt(s, d.tide());
     const covered = (n: GatherNode) => n.kind === "clam" && !seaDigOpenAt(n, d.tide());
     this.f = new Foraging({
       ...d,
@@ -58,6 +63,8 @@ export class SeaForage {
       blocked: (s) => (dry(s) ? SEA_TIDE_OUT_MSG : (d.farmBlocked?.(s.id) ?? null)),
       hideRod: (id) => d.farmRig?.(id) ?? false,
       nodeBlocked: (n) => (covered(n) ? SEA_DIG_CLOSED_MSG : null),
+      ...(d.yachtSpots ? { extraSpots: d.yachtSpots } : {}),
+      ...(d.rodLook ? { rodLook: d.rodLook } : {}),
     });
   }
 

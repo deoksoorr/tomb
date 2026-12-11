@@ -54,7 +54,7 @@ import {
 import { floorSeed, isChestFloor, TOWER_CHEST_FROM, towerChestDrops, towerChestFloors } from "./tower";
 
 // 11/19 상자 층 경계는 상수에서 찾는다 (경계가 바뀌어도 그대로 통과하게)
-const TOP = 400;
+const TOP = 450;
 /** 1..TOP층에서 처음으로 pred가 참인 층 (없으면 null) */
 const firstFloor = (pred: (f: number) => boolean): number | null => {
   for (let f = 1; f <= TOP; f++) if (pred(f)) return f;
@@ -195,15 +195,15 @@ describe("랜덤 옵션", () => {
 });
 
 describe("우두머리 상자 (게임 ↔ 서버, 천장)", () => {
-  // 11/27 운영자 확정 표 (상자 층 → [사원, 대리, 과장, 임원] %)
+  // 11/27 운영자 확정 표 (상자 층 → [사원, 대리, 과장, 임원] %). 12/11 야근 빌딩 완화 곡선으로 같은 세기 층에 옮겼다 (105 → 130 · 130 → 260 · 155 → 310 · 160 → 320 · 180 → 360 · 205 → 410)
   const APPROVED: [number, number, [number, number, number, number]][] = [
-    [55, 100, [100, 0, 0, 0]],
-    [105, 125, [0, 100, 0, 0]],
-    [130, 150, [0, 70, 30, 0]],
-    [155, 155, [0, 0, 100, 0]],
-    [160, 175, [0, 0, 80, 20]],
-    [180, 200, [0, 0, 50, 50]],
-    [205, TOP, [0, 0, 0, 100]],
+    [55, 125, [100, 0, 0, 0]],
+    [130, 255, [0, 100, 0, 0]],
+    [260, 305, [0, 70, 30, 0]],
+    [310, 315, [0, 0, 100, 0]],
+    [320, 355, [0, 0, 80, 20]],
+    [360, 405, [0, 0, 50, 50]],
+    [410, TOP, [0, 0, 0, 100]],
   ];
   const approvedAt = (f: number) => APPROVED.find(([a, b]) => f >= a && f <= b)![2];
 
@@ -219,10 +219,10 @@ describe("우두머리 상자 (게임 ↔ 서버, 천장)", () => {
     expect(sgGradesForFloor(TOWER_CHEST_FROM)).toEqual([0]);
   });
 
-  it("인감 도장·꾸미기 등급은 직급 섞기와 상관없이 101층·151층 경계 그대로", () => {
-    expect([100, 101, 150, 151].map(chestSeals)).toEqual([0, 1, 1, 2]);
-    expect([100, 101, 150, 151].map((f) => cosTierWeights(f)[2] > 0)).toEqual([false, true, true, true]);
-    expect([150, 151].map((f) => cosTierWeights(f)[3] > 0)).toEqual([false, true]);
+  it("인감 도장·꾸미기 등급은 직급 섞기와 상관없이 101층·301층 경계 (12/11 완화 곡선 — 예전 151층)", () => {
+    expect([100, 101, 300, 301].map(chestSeals)).toEqual([0, 1, 1, 2]);
+    expect([100, 101, 300, 301].map((f) => cosTierWeights(f)[2] > 0)).toEqual([false, true, true, true]);
+    expect([300, 301].map((f) => cosTierWeights(f)[3] > 0)).toEqual([false, true]);
   });
 
   it("직급 굴림은 100% 구간이어도 난수를 늘 딱 한 번 쓴다 (게임·서버 난수 순서가 층과 상관없이 같게)", () => {
@@ -240,9 +240,9 @@ describe("우두머리 상자 (게임 ↔ 서버, 천장)", () => {
     }
   });
 
-  it("직급 비율이 구간 확률대로 나오고 155층·205층부터는 한 직급만 (상자 굴림 그대로, 시드 여러 개)", () => {
+  it("직급 비율이 구간 확률대로 나오고 310층·410층부터는 한 직급만 (상자 굴림 그대로, 시드 여러 개)", () => {
     const N = 4000;
-    for (const f of [55, 100, 105, 125, 130, 150, 155, 160, 175, 180, 200, 205, 250, 300]) {
+    for (const f of [55, 125, 130, 255, 260, 305, 310, 320, 355, 360, 405, 410, 450]) {
       const cnt = [0, 0, 0, 0];
       for (let seed = 1; seed <= N; seed++) {
         const s = towerChestDrops(seed, f, 1, 0, true).find((x) => x.kind === "set")!;

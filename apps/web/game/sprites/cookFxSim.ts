@@ -71,6 +71,8 @@ const FOOT_ART: Readonly<Record<string, { art: CkArtId; life: number; glow?: boo
   snow: { art: "ckSnowStep", life: 3000, alt: true },
   gold: { art: "ckGoldDust", life: 1800, glow: true },
   note: { art: "ckNoteStep", life: 1900 },
+  // 12/10 먼바다 「쥐치포 구이」 (사전에 있던 버프 — 처음 쓰임)
+  cat: { art: "ckPawStep", life: 2400, alt: true },
 };
 /** 발자국 빛 색 (밤) */
 const PRINT_GLOW: Partial<Record<CkArtId, number>> = { ckFireStep: 0xff8a3a, ckStarStep: 0xffe070, ckGoldDust: 0xffd060 };
@@ -289,6 +291,16 @@ function aura(key: string, f: CkInput, t: number, out: CkCmd[]): void {
         out.push(cmd("ckFish", Math.floor(tt / 180 + i) % 2, x, y, { flip: !goingRight, depth: z > 0 ? d + 0.2 : d - 0.2, alpha: z < 0 ? 0.8 : 1 }));
       }
       break;
+    case "gull": {
+      // 12/10 갈매기 한 마리가 머리 위를 원을 그리며 맴돈다 (뒤로 돌 땐 몸 뒤 · 조금 흐리게, 날갯짓 위 → 펴기 → 아래 → 펴기)
+      const a = tt / 1700;
+      const z = Math.sin(a);
+      const x = x0 + Math.cos(a) * 12 * k;
+      const y = top - 7 * k + z * 2.5 + Math.sin(tt / 420) * 1.2 * calm;
+      const flap = [0, 1, 2, 1][Math.floor(tt / 140) % 4];
+      out.push(cmd("ckGull", flap, x, y, { flip: !(-Math.sin(a) > 0), depth: z > 0 ? d + 0.3 : d - 0.3, alpha: z < 0 ? 0.85 : 1 }));
+      break;
+    }
     case "heart":
       for (let i = 0; i < 3; i++) {
         const P = 1800;

@@ -21,7 +21,7 @@ installFakeCanvas();
 
 /** 맵에 깔거나 겹쳐 그리는 판·효과 (끝이 다른 그림과 이어지거나 끝까지 칠하는 게 맞는 것) — 왜 빼는지 하나씩 */
 const SKIP: readonly [RegExp, string][] = [
-  [/^sea-(water|duskWater|foam|duskFoam|lace|wet|sheen|sheenWet|depthShade|goldStreak|shimmer|iceBand)$/, "물·물거품·젖은 모래·반짝임 타일 (이어 붙이거나 맵 폭으로 늘이는 판)"],
+  [/^sea-(water|duskWater|foam|duskFoam|lace|wet|sheen|sheenWet|depthShade|goldStreak|shimmer|iceBand|ocean|duskOcean)$/, "물·물거품·젖은 모래·반짝임 타일 (이어 붙이거나 맵 폭으로 늘이는 판)"],
   [/^sea-(star|glowDot|lightColumn|lampGlow|beaconGlow|wake|spray|sparkle)$/, "빛·물살·물보라 효과 (부드러운 점·띠)"],
   [/^sea-(pier|pierEnd|pierArm|pontoon|pontoonRamp|kayakWalk|kayakDock|kayakHead|breakwater|tip)$/, "위에서 본 선착장·방파제 판 (원점 왼쪽 위 — 끝이 옆 판·땅과 이어진다)"],
   [/^sea-shipReflect-/, "배 물빛 반사 (물에 깨져 퍼지는 줄)"],

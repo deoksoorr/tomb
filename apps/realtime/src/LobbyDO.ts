@@ -273,6 +273,18 @@ export class LobbyDO extends DurableObject<Env> {
     return this.visitors.ids();
   }
 
+  /**
+   * 12/9 Channel DO → 요트 초대: 주인(from)의 친구 중 친구 키가 key인 사람과 지금 있는 채널.
+   * 친구 들고 남 등록(hello — 입장 때 웹이 맡긴 친구 목록)으로 찾는다. 서로 친구가 아니면 nf. ch 0 = 지금 채널을 모름 (보낼 때 채널마다 찾는다)
+   */
+  yachtFriend(from: string, key: string): { to: string; name: string; ch: number } | { why: "off" | "nf" } {
+    if (typeof from !== "string" || typeof key !== "string") return { why: "nf" };
+    const f = this.friends.friendByKey(from, key);
+    if (!f) return { why: "nf" };
+    // 등록이 늦거나 비어 있을 수 있다 (재접속·채널 옮김 직후) → 0 = 모름: 채널 DO가 사람이 있는 채널마다 찾아 보낸다
+    return { ...f, ch: this.visitors.channelOf(f.to) ?? 0 };
+  }
+
   /** Worker /internal/hello → 웹이 입장 토큰을 주기 직전: 이 사람이 들고 날 때 알릴 친구들 */
   friendHello(visitorId: string, name: string, key: string, friends: string[]): void {
     this.friends.hello(visitorId, name, key, friends);

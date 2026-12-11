@@ -13,7 +13,8 @@ import { AUTO_NO_END, autoFxSchedule } from "./auto";
 
 export type AutoFxNow = { bite: [number, number][]; pick: [number, number][] };
 
-export async function autoFxNow(acct: string, now: number): Promise<AutoFxNow> {
+/** together = 12/9 요트 「함께 낚시」 입질 기다림 줄이는 비율 (요트 갑판 자리에서 2명 이상 — lib/forage/yachtFish, 정산 때마다 다시 본다) */
+export async function autoFxNow(acct: string, now: number, together = 0): Promise<AutoFxNow> {
   const [perk, food, eg, bless] = await Promise.all([
     wornPerk(acct, now).catch(() => null),
     activeFoodBuffs(acct, now),
@@ -28,6 +29,7 @@ export async function autoFxNow(acct: string, now: number): Promise<AutoFxNow> {
     pick.push({ v: perk.gatherExtra, until: AUTO_NO_END });
   }
   bite.push({ v: eg.bite, until: AUTO_NO_END });
+  if (together > 0) bite.push({ v: together, until: AUTO_NO_END });
   pick.push({ v: eg.pick, until: AUTO_NO_END });
   for (const b of food.list) {
     const d = buffById(b.id);

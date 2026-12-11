@@ -4,7 +4,7 @@ import { itemById, PERMANENT_UNTIL } from "@tomb/protocol";
 import { WALLET_MAX } from "../economy";
 import { FOOD_STACK_MAX, FOOD_TOTAL_MAX } from "../cooking/catalog";
 import { ck } from "../cooking/store";
-import { BAG_MAX, STACK_MAX } from "../forage/catalog";
+import { BAG_MAX, bagMaxOf, STACK_MAX } from "../forage/catalog";
 import { lk as forageKeys } from "../forage/store";
 import { giftBagNeeds, giftKindOf, giftRoomOk } from "../giftKinds";
 import { GIFT_TERMS, type GiftEntry, type GiftItem, type GiftTerm } from "../types";
@@ -62,7 +62,13 @@ export type GiftLogEntry = GiftRecord & { claims: number };
 export type GiftClaimResult = { ok: true; gift: GiftRecord; points: number } | { ok: false; reason: "gone" | "done" | "bag" | "food" };
 
 /** 12/2 메모리 구현이 재료·요리를 넣을 칸 (lib/store/index가 채집·요리 메모리 저장소로 잇는다 — 순환 import를 피하려고) */
-export type GiftBagSide = { have(acct: string, id: string): number; total(acct: string): number; give(acct: string, id: string, n: number): void };
+export type GiftBagSide = {
+  have(acct: string, id: string): number;
+  total(acct: string): number;
+  give(acct: string, id: string, n: number): void;
+  /** 12/10 이 계정의 전체 한도 (채집 가방 — 상점 가방 확장. 없으면 기본 한도) */
+  max?(acct: string): number;
+};
 export type GiftBagDeps = { bag: GiftBagSide; food: GiftBagSide };
 
 export interface GiftStore {
@@ -233,7 +239,7 @@ export class MemoryGifts implements GiftStore {
     if (need.mat.size || need.food.size) {
       const b = this.bags?.();
       if (!b) return { ok: false, reason: need.mat.size ? "bag" : "food" };
-      if (!giftRoomOk(need.mat, (id) => b.bag.have(accountId, id), b.bag.total(accountId), STACK_MAX, BAG_MAX)) return { ok: false, reason: "bag" };
+      if (!giftRoomOk(need.mat, (id) => b.bag.have(accountId, id), b.bag.total(accountId), STACK_MAX, b.bag.max?.(accountId) ?? BAG_MAX)) return { ok: false, reason: "bag" };
       if (!giftRoomOk(need.food, (id) => b.food.have(accountId, id), b.food.total(accountId), FOOD_STACK_MAX, FOOD_TOTAL_MAX)) return { ok: false, reason: "food" };
       for (const [id, n] of need.mat) b.bag.give(accountId, id, n);
       for (const [id, n] of need.food) b.food.give(accountId, id, n);
@@ -431,6 +437,8 @@ export class RedisGifts implements GiftStore {
     // 선물 내용은 보낸 뒤 바뀌지 않으므로 먼저 읽고, 한 번만 받는 판정과 반영은 Lua 한 번에 한다
     const g = await this.find(accountId, giftId, created, now);
     if (!g) return { ok: false, reason: "gone" };
+    // 12/10 재료가 든 선물만 이 계정의 가방 한도(상점 가방 확장 단계)를 읽는다
+    const bagMax = g.items.some((i) => giftKindOf(i.itemId).kind === "mat") ? bagMaxOf(await this.redis.get(forageKeys.bagLv(accountId))) : BAG_MAX;
     const r = Number(
       await this.redis.eval<string[], number>(
         GIFT_CLAIM_LUA,
@@ -464,7 +472,7 @@ export class RedisGifts implements GiftStore {
             return [i.itemId, String(i.count), t, slot ?? ""];
           }),
           String(STACK_MAX),
-          String(BAG_MAX),
+          String(bagMax),
           String(FOOD_STACK_MAX),
           String(FOOD_TOTAL_MAX),
         ],

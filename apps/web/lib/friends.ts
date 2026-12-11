@@ -108,7 +108,8 @@ export function toFriendWhere(w: PeerWhere | undefined, reached: boolean): Frien
   if (!reached) return { at: "unknown" };
   if (!w) return { at: "offline" };
   if (w.away) return { at: "away", ch: w.ch, sid: w.sid, place: w.place ?? null, ...(w.place === "house" && w.house ? { houseId: w.house } : {}) };
-  return { at: "world", ch: w.ch, sid: w.sid, x: w.x, y: w.y, ...(w.map === "camp" || w.map === "sea" ? { map: w.map } : {}) };
+  // 12/9 요트 갑판 위면 x·y는 그 칸 앞 부잔교 (실시간 서버가 그렇게 알린다 — [이동하기]는 배에 태우지 않는다) + 배 이름
+  return { at: "world", ch: w.ch, sid: w.sid, x: w.x, y: w.y, ...(w.map === "camp" || w.map === "sea" ? { map: w.map } : {}), ...(w.yacht && typeof w.yacht.nm === "string" ? { yacht: { b: w.yacht.b, nm: w.yacht.nm, ...(w.yacht.sea ? { sea: true as const } : {}), ...(w.yacht.os !== undefined ? { os: true as const } : {}) } } : {}) };
 }
 
 /** 친구 집 id (분양받았고 숨겨지지 않았으면). 11/16 마을 집이 없으면 포구 오두막, 11/26 그것도 없으면 캠핑장 집 */

@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { FISH_RANK_OPEN_TEXT, fishRankOpen } from "@/lib/forage/fishRankRule";
 import { LIKE_WEIGHT, TIER_SCORE_NOTE } from "@/lib/housing/catalog";
 import { DYE_SPECIAL_BONUS, LOOK_SCORE_DIVISOR } from "@/lib/lookScore";
 import { STAY_TICK_MINUTES } from "@/lib/stayTime";
@@ -5,6 +7,8 @@ import { InfoCard, InfoGrid, TipList } from "../ui/InfoBlocks";
 
 /** 랭킹 창 아래: 탭마다 순위를 어떻게 매기는지와 올리는 방법 */
 export default function RankingGuide() {
+  // 12/14 주부터 낚시 순위에 자동 낚시·먼바다도 (lib/forage/fishRankRule) — 연 때 한 번 본다
+  const [fishOpen] = useState(() => fishRankOpen(Date.now()));
   return (
     <InfoGrid spaced>
       <InfoCard title="이렇게 순위를 매겨요" icon="list">
@@ -23,7 +27,15 @@ export default function RankingGuide() {
               <b>야근 빌딩</b>은 가장 높이 오른 층 순서예요. 같은 층이면 먼저 오른 사람이 앞이에요.
             </>,
             <>
-              <b>낚시</b>는 직접 낚은 가장 큰 물고기로 매겨요. 자동 낚시로 낚은 것은 들어가지 않아요.
+              {fishOpen ? (
+                <>
+                  <b>낚시</b>는 가장 큰 물고기로 매겨요. 직접 낚은 것과 자동 낚시로 낚은 것 모두 들어가요.
+                </>
+              ) : (
+                <>
+                  <b>낚시</b>는 직접 낚은 가장 큰 물고기로 매겨요. {FISH_RANK_OPEN_TEXT} 주간부터는 자동 낚시로 낚은 것과 먼바다 물고기도 들어가요.
+                </>
+              )}
             </>,
             <>
               <b>꾸미기</b>는 지금 입은 코디, 펫, 프리미엄 외형으로 매겨요. 영구 소장 값 {LOOK_SCORE_DIVISOR}P마다 1점이고, 특수 염색은 부위마다 +{DYE_SPECIAL_BONUS}점이에요. 펫은 값을 올리기 전 분양가로 쳐요. 기간이 끝난 코디는 바로 빠져요.

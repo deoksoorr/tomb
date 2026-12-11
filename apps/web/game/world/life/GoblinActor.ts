@@ -27,6 +27,8 @@ export type GoblinActorDeps = {
   map: MapId;
   player: () => { x: number; y: number };
   net: () => RealtimeClient;
+  /** 12/10 이 맵을 잠시 떠나 있다 (바닷가 요트 먼바다 — 집·사냥터처럼 고블린·화살표를 그리지 않는다) */
+  offstage?: () => boolean;
 };
 
 /**
@@ -114,6 +116,7 @@ export class GoblinActor {
     }
     const v = this.view;
     if (!v) return;
+    if (this.d.offstage?.()) return this.hide(v);
     const t = net.serverNow();
     if (t < v.info.at) return this.hide(v);
     if (v.stop) return this.updateAway(v, pnow);

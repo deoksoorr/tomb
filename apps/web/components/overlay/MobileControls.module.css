@@ -91,6 +91,33 @@
   height: 52px;
 }
 
+/* 12/11 요트 키 앞 [출항]을 누르면 바로 위로 펼치는 작은 [연안]·[먼바다] (달리기·펫 자리 — 펼친 동안 그 둘은 숨긴다) */
+.action[data-slot="sailA"] {
+  right: 10px;
+  bottom: 82px;
+  width: 52px;
+  height: 52px;
+}
+
+.action[data-slot="sailB"] {
+  right: 10px;
+  bottom: 142px;
+  width: 52px;
+  height: 52px;
+}
+
+/* 금색 테 ([상호작용] 금색과 같은 빛) — 펼친 출항 두 개 · 키를 잡았을 때 [키 놓기] */
+.action[data-slot="sailA"],
+.action[data-slot="sailB"],
+.action[data-slot="run"][data-near="true"] {
+  color: var(--bone);
+  line-height: 1.2;
+  word-break: keep-all;
+  box-shadow:
+    inset 0 0 0 2px var(--candle),
+    0 0 12px rgba(224, 195, 106, 0.3);
+}
+
 /* 11/18 캠핑장 눈덩이를 들고 있을 때 [점프] 자리의 [굴리기]: 눈빛 테두리로 바뀐 걸 알리고, 누르는 동안 눌린 모습 + 덩이 그림이 앞으로 구른다 */
 .action.roll {
   gap: 1px;
@@ -251,4 +278,11 @@
     right: 72px;
     bottom: 144px;
   }
+}
+
+/* 12/10 요트 키 잡기·놓기 (금색) */
+.action[data-gold] {
+  border-color: #e8c25a;
+  box-shadow: 0 0 0 1px #e8c25a, 0 0 10px rgb(232 194 90 / 45%);
+  color: #ffe7a0;
 }

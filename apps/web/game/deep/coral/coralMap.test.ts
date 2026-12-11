@@ -59,18 +59,23 @@ describe("산호 미로 지도", () => {
 
   it("벽 충돌: 벽 칸 안으로 들어가지 못하고, 통로를 따라 미끄러진다", () => {
     const m = new CoralMaze(5);
+    // 12/11 가끔 실패하던 것: 걸음 방향이 Math.random이라 벽 모서리에 대각선으로 붙는 판에서, 원(반지름 5)으로 밀어낸 자리를
+    // 네모(±4) 걷기 검사로 봐서 모서리 칸에 걸렸다 (반지름 5 원 밖이면 그 안 네모는 ±3.5까지만 비어 있음 — 게임 충돌은 맞다).
+    // 원 안에 들어가는 네모(±3)로 보고, 걸음은 정해진 난수로 (3,000가지 시드 모두 통과 확인)
+    let r = 2026_12_11;
+    const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
     // 걷는 것처럼: 통로 한 칸에서 한 걸음(최대 4px)씩 아무 쪽으로 2,000걸음
     const p = { ...CORAL_START };
     for (let k = 0; k < 2000; k++) {
-      const a = Math.random() * Math.PI * 2;
+      const a = rnd() * Math.PI * 2;
       p.x += Math.cos(a) * 4;
       p.y += Math.sin(a) * 4;
       m.collide(p, 5);
-      expect(m.walkable(p.x, p.y, 4)).toBe(true);
+      expect(m.walkable(p.x, p.y, 3)).toBe(true);
     }
     // 멀리 벽 속 자리도 통로로 꺼낸다
     for (let k = 0; k < 200; k++) {
-      const q = { x: TILE + Math.random() * (CORAL_W - 2 * TILE), y: TILE + Math.random() * (CORAL_H - 2 * TILE) };
+      const q = { x: TILE + rnd() * (CORAL_W - 2 * TILE), y: TILE + rnd() * (CORAL_H - 2 * TILE) };
       m.collide(q, 5);
       expect(m.walkable(q.x, q.y, 3)).toBe(true);
     }

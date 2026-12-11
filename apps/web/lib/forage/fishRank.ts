@@ -5,8 +5,8 @@ import { getAccounts } from "../store";
 import { kstDay, rankValue, WEEK_RANK_TTL_SEC, WEEK_TIE_SCALE } from "../store/accounts";
 import { K } from "../store/keys";
 
-// 최대어 랭킹: 물고기별·전체 가장 큰 크기 기록 (이번 주·전체). 낚시 결과 API(reelIn)에서 서버만 기록한다
-// (직접 낚은 것만 — 자동 낚시로 낚은 물고기는 크기가 있어도 내 도감 최대 기록에만 들어간다).
+// 최대어 랭킹: 물고기별·전체 가장 큰 크기 기록 (이번 주·전체). 서버만 기록한다 — 직접 낚시 결과(reelIn)와
+// 12/14 주부터 자동 낚시 정산(lib/forage/autoSettle — 걸린 시각이 lib/forage/fishRankRule FISH_RANK_OPEN_AT 뒤인 것). 그 전 자동 낚시는 도감 최대 기록에만.
 // Redis 정렬 집합 (점수 = 크기 cm×10, 멤버 = 계정 id). 한 사람은 판마다 한 줄 — 더 큰 기록일 때만 바꾼다 (Lua 한 번, 원자적).
 // 전체(모든 물고기) 판은 그 기록이 어떤 물고기인지 옆 해시에 함께 둔다.
 
@@ -14,8 +14,11 @@ export type FishRankEntry = { accountId: string; name: string | null; size: numb
 export type FishBoard = { rows: FishRankEntry[]; mine: FishRankEntry | null };
 
 export interface FishRankStore {
-  /** 새 기록이면 그 판들(물고기별·전체 × 주간·전체)을 바꾼다 */
-  record(acct: string, sp: string, size: number, week: string): Promise<void>;
+  /**
+   * 새 기록이면 그 판들(물고기별·전체 × 주간·전체)을 바꾼다.
+   * all = false면 물고기별 판만 (12/10 먼바다 물고기 — 12/14 주 전까지만. 그 뒤로는 모든 물고기 판에도: lib/forage/fishRankRule fishRankAll)
+   */
+  record(acct: string, sp: string, size: number, week: string, all?: boolean): Promise<void>;
   /** sp = 물고기 id, null = 모든 물고기 */
   board(sp: string | null, week: string | null, limit: number, me: string | null): Promise<FishBoard>;
 }
@@ -32,13 +35,15 @@ const FK = {
 
 /**
  * KEYS: 물고기별 전체, 물고기별 주간, 전체, 주간, 전체 물고기 해시, 주간 물고기 해시
- * ARGV: 계정, 크기, 물고기 id, 주간 TTL, now
+ * ARGV: 계정, 크기, 물고기 id, 주간 TTL, now, 전체 판도("1" — 12/10 "0"이면 물고기별 판 둘만)
  * 주간 판(2·4)은 동점이면 먼저 낚은 사람이 위: 점수에 달성 시각 소수부를 싣는다 (lib/store/accounts.ts weekTieFrac, 읽을 때 버린다)
  */
 const RECORD_LUA = `
 local size = tonumber(ARGV[2])
 local frac = (${WEEK_TIE_SCALE} - tonumber(ARGV[5])) / ${WEEK_TIE_SCALE}
-for i = 1, 4 do
+local last = 4
+if ARGV[6] == '0' then last = 2 end
+for i = 1, last do
   local cur = redis.call('ZSCORE', KEYS[i], ARGV[1])
   if not cur or size > math.floor(tonumber(cur)) then
     if i == 2 or i == 4 then redis.call('ZADD', KEYS[i], string.format('%.17g', size + frac), ARGV[1]) else redis.call('ZADD', KEYS[i], size, ARGV[1]) end
@@ -67,12 +72,12 @@ export class RedisFishRank implements FishRankStore {
     this.redis = redisClient(conn, "forage/fishRank");
   }
 
-  async record(acct: string, sp: string, size: number, week: string): Promise<void> {
+  async record(acct: string, sp: string, size: number, week: string, all = true): Promise<void> {
     if (!(size > 0)) return;
     await this.redis.eval<string[], number>(
       RECORD_LUA,
       [FK.sp(sp), FK.spWeek(sp, week), FK.all, FK.allWeek(week), FK.allSp, FK.allWeekSp(week)],
-      [acct, String(Math.round(size)), sp, String(WEEK_RANK_TTL_SEC), String(Date.now())],
+      [acct, String(Math.round(size)), sp, String(WEEK_RANK_TTL_SEC), String(Date.now()), all ? "1" : "0"],
     );
   }
 
@@ -115,9 +120,9 @@ export class MemoryFishRank implements FishRankStore {
   boards = new Map<string, Map<string, { size: number; sp: string; seq: number }>>();
   private seq = 0;
 
-  async record(acct: string, sp: string, size: number, week: string): Promise<void> {
+  async record(acct: string, sp: string, size: number, week: string, all = true): Promise<void> {
     if (!(size > 0)) return;
-    for (const key of [FK.sp(sp), FK.spWeek(sp, week), FK.all, FK.allWeek(week)]) {
+    for (const key of all ? [FK.sp(sp), FK.spWeek(sp, week), FK.all, FK.allWeek(week)] : [FK.sp(sp), FK.spWeek(sp, week)]) {
       let b = this.boards.get(key);
       if (!b) this.boards.set(key, (b = new Map()));
       const cur = b.get(acct);

@@ -96,7 +96,10 @@ describe("11/16 칭호 능력 갈래 표", () => {
     // 12/1 요리 「별 셋 주방장」도 신화 등급 (요리 경험치 3,000 + 전설 요리 3종 — 누구나 얻을 수 있다)
     // 12/5 운영자 전용 「서버비 내는 사람」(t_svr)은 신화지만 능력이 없어 따로 (lib/staffTitle.test)
     // 12/7 평생 소각 「태양」(100만P)도 신화 등급 (능력은 칭호마다 — app/api/burnTitles.test)
-    expect(TITLES.filter((t) => t.grade === "mythic" && !t.holder && !t.staffOnly).map((t) => t.id).sort()).toEqual(["t_burn1m", "t_cook3000", "t_ssLounge", "t_ssPowder", "t_ssRunway", "t_ssVip", "t_ssYacht"]);
+    // 12/10 가장 큰 물고기 10m (먼바다 포함)도 신화 — 낚시 갈래 신화 값 (5m는 전설)
+    expect(TITLES.filter((t) => t.grade === "mythic" && !t.holder && !t.staffOnly).map((t) => t.id).sort()).toEqual(["t_big1000", "t_burn1m", "t_cook3000", "t_ssLounge", "t_ssPowder", "t_ssRunway", "t_ssVip", "t_ssYacht"]);
+    expect(titlePerk("t_big1000")).toMatchObject({ group: "fish", bigFish: PERK_VALUES.fish.mythic, speed: GRADE_SPEED.mythic });
+    expect(titlePerk("t_big500")).toMatchObject({ group: "fish", bigFish: PERK_VALUES.fish.legend, speed: GRADE_SPEED.legend });
     // 11/29 2차: VIP 라운지 = 의뢰 도장 · 요트 클럽 회원 = 큰 물고기 · 셀렉트숍 VIP = 가구 할인 (다섯이 모두 다른 갈래)
     expect(titlePerk("t_ssLounge")).toMatchObject({ group: "quest", questStamp: PERK_VALUES.quest.mythic, speed: GRADE_SPEED.mythic });
     expect(titlePerk("t_ssYacht")).toMatchObject({ group: "fish", bigFish: PERK_VALUES.fish.mythic, speed: GRADE_SPEED.mythic });

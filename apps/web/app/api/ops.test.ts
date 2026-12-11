@@ -1,11 +1,11 @@
-import { isPermanentUntil, isShopListed, ITEMS, STAFF_ITEM_IDS, verifyJoinToken } from "@tomb/protocol";
+import { isPermanentUntil, isRideablePet, isShopListed, ITEMS, STAFF_ITEM_IDS, verifyJoinToken } from "@tomb/protocol";
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { WALLET_MAX } from "@/lib/economy";
 import { getAnalytics } from "@/lib/analyticsService";
 import type { AnalyticsReport } from "@/lib/analyticsReport";
 import { adminActor } from "@/lib/ban";
-import { grantStaffItems, setStaff } from "@/lib/staff";
+import { DEV_STAFF_RIDE_PET, grantStaffItems, setStaff, staffGrants } from "@/lib/staff";
 import { getAccounts, getStore } from "@/lib/store";
 import type { ApiError, CreateGraveResponse, JoinResponse, Me } from "@/lib/types";
 import type { AdminStaffResponse } from "./admin/staff/route";
@@ -151,7 +151,8 @@ describe("31번 운영자 계정", () => {
     const op = await newVisitor();
     await setStaff(op.visitorId);
     try {
-      expect(await grantStaffItems(getAccounts(), op.visitorId)).toBe(STAFF_ITEM_IDS.length);
+      // 12/10 로컬(테스트도 실서버가 아니다)에선 타는 펫 하나가 더 들어온다
+      expect(await grantStaffItems(getAccounts(), op.visitorId)).toBe(STAFF_ITEM_IDS.length + 1);
       // 이미 다 있으면 더 넣지 않는다
       expect(await grantStaffItems(getAccounts(), op.visitorId)).toBe(0);
       // 하나가 빠지면(벗어 둔 꾸미기에서 사라짐) 내 정보를 불러올 때 그것만 채운다
@@ -161,6 +162,28 @@ describe("31번 운영자 계정", () => {
       expect(mine.stash.filter((e) => STAFF_ITEM_IDS.includes(e.itemId) && isPermanentUntil(e.until))).toHaveLength(STAFF_ITEM_IDS.length);
       // 없는 계정
       expect(await grantStaffItems(getAccounts(), "nobody-here")).toBe(-1);
+    } finally {
+      await setStaff(null);
+    }
+  });
+
+  it("12/10 로컬 운영자 계정엔 타는 펫 하나를 영구로 (이미 있으면 그대로) · 실서버에선 절대 안 넣는다", async () => {
+    expect(isRideablePet(DEV_STAFF_RIDE_PET)).toBe(true);
+    expect(staffGrants(false).some((g) => g.itemId === DEV_STAFF_RIDE_PET && g.slot === "pet")).toBe(true);
+    expect(staffGrants(true).some((g) => g.itemId === DEV_STAFF_RIDE_PET)).toBe(false);
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      expect(staffGrants().some((g) => isRideablePet(g.itemId))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const op = await newVisitor();
+    await setStaff(op.visitorId);
+    try {
+      await grantStaffItems(getAccounts(), op.visitorId);
+      const mine = await bodyOf<Me>(me.GET(call("/api/me", { visitor: op })));
+      expect(mine.stash.filter((e) => e.itemId === DEV_STAFF_RIDE_PET && isPermanentUntil(e.until))).toHaveLength(1);
+      expect(await grantStaffItems(getAccounts(), op.visitorId)).toBe(0);
     } finally {
       await setStaff(null);
     }

@@ -1555,7 +1555,732 @@ const DISH: Readonly<Record<string, Draw>> = {
   r_overtime: (g) => overtime(g),
   r_whalegukbap: (g) => whaleBowl(g),
   r_foxtteok: (g) => foxTail(g),
+  // ── 12/9 달물결 양식장 8 ──
+  r_pufferbroth: (g) => pufferBroth(g),
+  r_greenlingbraise: (g) => fishBraise(g, 0x9a6a4a, 0xb8442a, 0xe8402a),
+  r_farmsashimi: (g) => farmSashimi(g),
+  r_abaloneporridge: (g) => abalonePorridge(g),
+  r_abalonegrill: (g) => abaloneGrill(g),
+  r_dageumbarisashimi: (g) => dageumbariSashimi(g),
+  r_yellowtailssam: (g) => yellowtailSsam(g),
+  r_goldflounderset: (g) => {
+    goldFlounderSet(g);
+    goldRim(g);
+  },  // ── 12/10 요트 2차 먼바다 20 (선상 요리 7: 오징어 버터구이·가다랑어·만새기·청새치·대게·황새치·황금 청새치) ──
+  r_saurysalt: (g) => saurySalt(g),
+  r_anchovyball: (g) => anchovyBall(g),
+  r_flyingroe: (g) => flyingRoe(g),
+  r_squidbutter: (g) => squidButter(g),
+  r_filefishjerky: (g) => filefishJerky(g),
+  r_skipjacktataki: (g) => skipjackTataki(g),
+  r_spanishhoney: (g) => spanishHoney(g),
+  r_pollockstew: (g) => pollockStew(g),
+  r_codsoup: (g) => codSoup(g),
+  r_mahisteak: (g) => mahiSteak(g),
+  r_tilefishgrill: (g) => tilefishGrill(g),
+  r_hanchimulhoe: (g) => hanchiMulhoe(g),
+  r_bluefinsushi: (g) => bluefinSushi(g),
+  r_marlinsteak: (g) => marlinSteak(g),
+  r_monkstew: (g) => monkStew(g),
+  r_snowcrabsteam: (g) => snowCrab(g),
+  r_swordskewer: (g) => swordSkewer(g),
+  r_goldmarlinset: (g) => {
+    goldMarlinSet(g);
+    goldRim(g);
+  },
+  r_giantsquidink: (g) => {
+    giantSquidInk(g);
+    goldRim(g);
+  },
+  r_oarfishset: (g) => {
+    oarfishSet(g);
+    goldRim(g);
+  },
 };
+
+// ── 12/9 달물결 양식장 요리 8 ──
+/** 광어 우럭 모둠회: 나무 도마에 비스듬히 겹쳐 놓은 회 두 줄 (흰 광어 · 회색 껍질 우럭) + 깻잎 · 고추냉이 */
+function farmSashimi(g: Grid): void {
+  g.ellipse(8, 13.4, 7, 1.4, PLATE_IN);
+  g.rect(1, 9, 14, 4, WOOD[0]);
+  g.hline(1, 14, 9, WOOD[1]);
+  g.hline(1, 14, 12, WOOD[2]);
+  g.rect(2, 13, 2, 1, WOOD[2]);
+  g.rect(12, 13, 2, 1, WOOD[2]);
+  // 깻잎 (뒤에 깔린)
+  g.ellipse(3.5, 8.6, 2.4, 1.8, 0x3a7a3a);
+  g.set(2, 8, 0x5aa04a);
+  g.set(3, 7, 0x5aa04a);
+  // 뒷줄 광어 (흰 살, 끝이 살짝 분홍) — 왼쪽에서 오른쪽으로 겹친다
+  for (let i = 0; i < 4; i++) {
+    const x = 4 + i * 2;
+    g.ellipse(x + 1, 8, 1.6, 1.4, 0xf4f0ea);
+    g.set(x + 1, 7, 0xffffff);
+    g.set(x + 2, 9, 0xe0d4cc);
+    // 겹친 자리 그늘 (한 점씩 나뉘어 보이게)
+    if (i) g.vline(x, 7, 8, 0xd4c8c0);
+  }
+  // 앞줄 우럭 (껍질 쪽 회색 테)
+  for (let i = 0; i < 4; i++) {
+    const x = 3 + i * 2;
+    g.ellipse(x + 1, 10.6, 1.6, 1.2, 0xf0e4dc);
+    g.set(x, 10, 0xfaf4ee);
+    g.set(x + 2, 11, 0x7a7068);
+    if (i) g.set(x, 11, 0xd0c0b4);
+  }
+  g.ellipse(13, 10.4, 1.2, 1, 0x8ad05a);
+  g.set(13, 10, 0xc0f09a);
+}
+/** 졸복 지리: 맑은 국물 + 노란 껍질 졸복 토막 · 미나리 · 다진 마늘 */
+function pufferBroth(g: Grid): void {
+  soup(g, 0xe6ece2, []);
+  for (const [x, y] of [
+    [5, 8],
+    [9, 9],
+  ] as const) {
+    g.rect(x, y, 2, 1, 0xfaf6ec);
+    g.set(x - 1, y, 0xc8a850);
+    g.set(x + 1, y - 1, 0xb89a4a);
+  }
+  g.ellipse(11, 7.6, 1.3, 0.8, 0xfaf6ec);
+  g.set(12, 7, 0xc8a850);
+  g.set(11, 7, 0x3a2a1a);
+  for (const [x, y] of [
+    [7, 8],
+    [8, 9],
+    [4, 9],
+  ] as const)
+    g.set(x, y, 0x5aa04a);
+  g.set(7, 9, 0xf4ecc8);
+}
+/** 전복죽: 연둣빛 죽 + 썬 전복 세 점 · 잣 · 김가루 */
+function abalonePorridge(g: Grid): void {
+  porridge(g, 0xd8d8a8, []);
+  for (const [x, y] of [
+    [5, 8],
+    [8, 7],
+    [10, 9],
+  ] as const) {
+    g.hline(x, x + 1, y, 0xc8b490);
+    g.set(x, y + 1, 0x8a7458);
+  }
+  for (const [x, y] of [
+    [7, 9],
+    [11, 7],
+  ] as const)
+    g.set(x, y, 0xfaf0d0);
+  for (const [x, y] of [
+    [6, 7],
+    [9, 9],
+    [12, 8],
+  ] as const)
+    g.set(x, y, 0x2a3a2e);
+}
+/** 전복 숯불구이: 석쇠 위 전복 한 개 (껍데기 숨구멍 줄 · 자개 테 · 칼집 낸 노릇한 살) + 산마늘 · 숯불 */
+function abaloneGrill(g: Grid): void {
+  // 석쇠
+  g.ellipse(8, 12.6, 7.4, 2.2, 0x3a3634);
+  g.recolor((_x, y) => y >= 14, 0x26222a);
+  for (let x = 2; x <= 14; x += 2) g.vline(x, 11, 13, 0x6a6460);
+  // 껍데기
+  g.ellipse(7.6, 9.2, 5.8, 3.3, 0x7e8060);
+  g.recolor((_x, y) => y <= 6, 0xa09a74);
+  g.recolor((_x, y) => y >= 12, 0x5a5c44);
+  for (const x of [4, 6, 8, 10]) g.set(x, 6, 0x2a2420);
+  // 자개 테 (안쪽)
+  g.ellipse(7.8, 9.4, 4.6, 2.4, 0xa8d8d0);
+  g.recolor((x, y) => x >= 8 && y >= 8 && g.get(x, y) >>> 8 === 0xa8d8d0, 0xc8b8e0);
+  // 살
+  g.ellipse(8, 9.4, 3.4, 1.7, 0xe0a860);
+  g.recolor((x, y) => y <= 8 && g.get(x, y) >>> 8 === 0xe0a860, 0xf4c880);
+  g.recolor((_x, y) => y >= 11 && g.get(_x, y) >>> 8 === 0xe0a860, 0xb87a3a);
+  for (const [x, y] of [
+    [6, 9],
+    [8, 9],
+    [10, 9],
+    [7, 10],
+    [9, 10],
+  ] as const)
+    g.set(x, y, 0x8a5226);
+  // 산마늘 잎 + 숯불
+  g.hline(12, 14, 9, 0x5aa04a);
+  g.set(13, 8, 0x7ac05a);
+  g.set(14, 8, 0x7ac05a);
+  g.set(1, 12, 0xff8a3a);
+  g.set(14, 13, 0xffb060);
+  steam(g, [6, 10]);
+}
+/** 다금바리 회: 흰 접시에 국화처럼 둥글게 편 얇은 회 (껍질 쪽 자줏빛 한 줄) + 가운데 고추냉이 */
+function dageumbariSashimi(g: Grid): void {
+  onPlate(g, (f) => {
+    const pts: (readonly [number, number])[] = [
+      [8, 7],
+      [11, 8],
+      [12, 10],
+      [10, 12],
+      [6, 12],
+      [4, 10],
+      [5, 8],
+    ];
+    for (const [x, y] of pts) {
+      f.ellipse(x, y, 1.6, 1.2, 0xf8ecea);
+      f.set(x, y - 1, 0xffffff);
+      f.set(x + (x >= 8 ? 1 : -1), y, 0xb87a88);
+    }
+    f.ellipse(8, 10, 1.5, 1.2, 0x8ad05a);
+    f.set(8, 9, 0xc0f09a);
+    f.set(2, 12, 0x5aa04a);
+    f.set(3, 13, 0x3a7a3a);
+  });
+}
+/** 대방어 김쌈: 기름진 대방어 뱃살 두 토막(흰 마블) + 네모 김 두 장 + 굵은 소금 */
+function yellowtailSsam(g: Grid): void {
+  onPlate(g, (f) => {
+    // 김 (뒤)
+    f.rect(2, 8, 4, 4, 0x2a3a2e);
+    f.hline(2, 5, 8, 0x3e5242);
+    f.rect(10, 9, 4, 3, 0x2a3a2e);
+    f.hline(10, 13, 9, 0x3e5242);
+    // 뱃살 두 토막
+    for (const x of [5, 8]) {
+      f.rect(x, 7, 3, 4, 0xe88a84);
+      f.hline(x, x + 2, 7, 0xf8b8b0);
+      f.set(x, 8, 0xfae8e0);
+      f.set(x + 1, 9, 0xfae8e0);
+      f.set(x + 2, 10, 0xfae8e0);
+      f.hline(x, x + 2, 10, 0xc8645e);
+    }
+    for (const [x, y] of [
+      [3, 12],
+      [12, 12],
+      [4, 13],
+    ] as const)
+      f.set(x, y, 0xffffff);
+  });
+}
+/** 황금 넙치 금빛 정식: 납작 엎드린 금빛 넙치(두 눈이 위로) + 전복 한 점 · 다금바리 한 점 */
+function goldFlounderSet(g: Grid): void {
+  onPlate(g, (f) => {
+    // 넙치 몸 (납작한 마름모꼴) + 꼬리
+    f.ellipse(8, 9.6, 5.2, 2.6, 0xe8b830);
+    f.recolor((_x, y) => y <= 8, 0xf8d870);
+    f.recolor((_x, y) => y >= 11, 0xc08a20);
+    f.vline(2, 8, 11, 0xc08a20);
+    f.vline(1, 7, 12, 0xd8a028);
+    // 지느러미 테 (몸 둘레 점선)
+    for (let x = 4; x <= 11; x += 2) f.set(x, 7, 0xfff0a0);
+    // 무늬 · 위를 보는 두 눈
+    for (const [x, y] of [
+      [6, 9],
+      [9, 10],
+      [5, 11],
+    ] as const)
+      f.set(x, y, 0xb07a18);
+    f.set(11, 8, 0x101010);
+    f.set(12, 9, 0x101010);
+    f.set(10, 8, 0xffffff);
+    // 곁들인 전복(자개) · 다금바리 한 점
+    f.ellipse(13, 12.2, 1.4, 1, 0xa8d8d0);
+    f.set(13, 12, 0xd8a058);
+    f.rect(3, 12, 2, 1, 0xf8ecea);
+    f.set(5, 12, 0xb87a88);
+  });
+}
+
+// ── 12/10 요트 2차 먼바다 요리 20 (기본 5 · 고급 7 · 희귀 5 · 전설 3) ──
+// 그릇이 겹치지 않게: 대나무 발 · 김 두른 롤 · 무쇠 팬 · 슬레이트 · 무쇠 스테이크 판 · 스테인리스 전골냄비 · 유리 물회 대접 · 나무 게타 · 칼 모양 꼬치 · 옻칠 쟁반
+const BAMBOO = 0xc8b878;
+const BAMBOO_LO = 0x9a8a50;
+const IRON = 0x34302e;
+const IRON_HI = 0x5a5450;
+const IRON_LO = 0x1e1c1c;
+const SLATE = 0x4a5058;
+const SLATE_HI = 0x6a727c;
+const STEEL = 0xb8c0c8;
+const STEEL_HI = 0xe0e6ec;
+const STEEL_LO = 0x7a8490;
+const GLASS = 0xa8d8f0;
+const GLASS_HI = 0xe0f4ff;
+const GLASS_LO = 0x6aa8c8;
+const GETA = 0xd8b07a;
+const GETA_LO = 0x9a7448;
+const OS_VESSELS: readonly Color[] = [BAMBOO, BAMBOO_LO, IRON, IRON_HI, IRON_LO, SLATE, SLATE_HI, STEEL, STEEL_HI, STEEL_LO, GLASS, GLASS_HI, GLASS_LO, GETA, GETA_LO];
+for (const c of OS_VESSELS) VESSEL.add(c);
+
+/** 꽁치 소금구이: 대나무 발 위 가늘고 긴 꽁치 두 마리 (노란 주둥이 끝 · 굵은 소금) + 무즙 */
+function saurySalt(g: Grid): void {
+  g.rect(1, 11, 14, 3, BAMBOO);
+  for (let x = 2; x <= 14; x += 2) g.vline(x, 11, 13, BAMBOO_LO);
+  g.hline(1, 14, 13, BAMBOO_LO);
+  for (const [y, dx] of [
+    [7, 0],
+    [10, 1],
+  ] as const) {
+    // 가늘고 긴 몸: 짙은 남색 등 · 은빛 배
+    g.hline(3 + dx, 12 + dx, y, 0x2e4466);
+    g.hline(3 + dx, 12 + dx, y + 1, 0xdce2ea);
+    g.hline(4 + dx, 11 + dx, y + 1, 0xb8c4d4);
+    g.set(13 + dx, y, 0xf0c838); // 노란 주둥이
+    g.set(13 + dx, y + 1, 0xe0b030);
+    g.set(12 + dx, y, 0x101010);
+    g.set(2 + dx, y - 1, 0x2e4466);
+    g.set(2 + dx, y + 2, 0x2e4466);
+    for (const x of [5, 8]) g.set(x + dx, y, 0x5a3a24);
+    g.set(6 + dx, y, 0xffffff);
+    g.set(10 + dx, y, 0xffffff);
+  }
+  g.ellipse(13, 13.2, 1.4, 0.9, 0xf4f0e6); // 무즙
+  g.set(1, 10, 0x5aa04a);
+  steam(g, [6, 10]);
+}
+/** 회식 멸치 주먹밥: 동글동글 주먹밥 두 개에 은빛 잔멸치가 콕콕 + 참붕어 조림 한 점 */
+function anchovyBall(g: Grid): void {
+  onPlate(g, (f) => {
+    for (const cx of [4.5, 11.5]) {
+      f.ellipse(cx, 9.6, 2.7, 2.6, 0xf8f6ee);
+      f.recolor((x, y) => Math.abs(x + 0.5 - cx) < 3 && y >= 11 && x + 0.5 >= cx, 0xdcd6c6);
+      const c = Math.round(cx);
+      f.set(c - 2, 8, 0xffffff);
+      // 은빛 잔멸치 (짧은 줄 + 까만 눈)
+      for (const [dx, dy] of [
+        [-1, -1],
+        [0, 1],
+        [-2, 1],
+      ] as const) {
+        f.set(c + dx, 9 + dy, 0xa8b4c8);
+        f.set(c + dx + 1, 9 + dy, 0x5a6478);
+      }
+      f.hline(c - 1, c, 12, 0x2a3a2e); // 김 띠
+    }
+    // 가운데 참붕어 조림 한 점
+    f.hline(7, 9, 12, 0x9a5a2a);
+    f.set(9, 12, 0x101010);
+    f.set(8, 11, 0xc88040);
+  });
+}
+/** 날치알 김밥: 바깥을 주황 날치알로 굴린 누드 김밥 세 조각 (흰 밥 · 김 줄 · 속 재료) */
+function flyingRoe(g: Grid): void {
+  onPlate(g, (f) => {
+    for (const [x, y] of [
+      [4.5, 10.4],
+      [11.5, 10.4],
+      [8, 7.4],
+    ] as const) {
+      f.ellipse(x, y, 2.6, 2.2, 0xf08a2a);
+      for (const [dx, dy] of [
+        [-2, 0],
+        [1, -2],
+        [2, 1],
+        [-1, 2],
+      ] as const)
+        f.set(Math.round(x) + dx, Math.round(y) + dy, 0xffc070);
+      f.ellipse(x, y, 1.7, 1.4, 0xf8f6ee);
+      f.set(Math.round(x) - 1, Math.round(y) - 1, 0x2a3a2e);
+      f.set(Math.round(x), Math.round(y) - 1, 0x2a3a2e);
+      f.set(Math.round(x) - 1, Math.round(y), 0xe84a3a);
+      f.set(Math.round(x), Math.round(y), 0x5aa04a);
+    }
+  });
+}
+/** 밤샘 오징어 버터구이: 무쇠 팬에 칼집 낸 통오징어 (세모 지느러미 · 다리) + 녹는 버터 한 조각 */
+function squidButter(g: Grid): void {
+  g.rect(13, 11, 3, 1, 0x5a4636); // 손잡이 (오른쪽)
+  g.ellipse(7.5, 11.2, 6.6, 2.8, IRON);
+  g.recolor((_x, y) => y >= 13, IRON_LO);
+  g.hline(2, 12, 9, IRON_HI);
+  // 몸통 (왼쪽 세모 지느러미 → 오른쪽 다리)
+  g.rect(4, 9, 6, 3, 0xf0d8c0);
+  g.set(3, 9, 0xe8c8a8);
+  g.set(2, 10, 0xe8c8a8);
+  g.set(3, 11, 0xe8c8a8);
+  g.hline(4, 9, 9, 0xfae8d4);
+  for (const x of [5, 7]) {
+    g.set(x, 10, 0xc87a3a);
+    g.set(x + 1, 11, 0xc87a3a);
+  }
+  for (const y of [9, 10, 11, 12]) g.hline(10, 12, y, y % 2 ? 0xe8a888 : 0xd88a6a);
+  g.set(9, 10, 0x101010);
+  // 버터
+  g.rect(6, 7, 3, 2, 0xfff0a0);
+  g.set(8, 8, 0xf0d060);
+  g.set(5, 9, 0xfff6c0);
+  steam(g, [5, 9]);
+}
+/** 쥐치포 구이: 노릇하게 구운 납작 쥐포 두 장 (반투명 호박빛 · 그을린 가장자리) + 마요 종지 */
+function filefishJerky(g: Grid): void {
+  onPlate(g, (f) => {
+    for (const [x, y, c] of [
+      [2, 7, 0xd89a4a],
+      [6, 9, 0xe8b060],
+    ] as const) {
+      f.rect(x, y, 7, 4, c);
+      f.set(x, y, 0);
+      f.set(x + 6, y + 3, 0);
+      f.hline(x + 1, x + 5, y, lighten(c, 0.3));
+      f.vline(x + 6, y, y + 2, 0x8a4a1e);
+      f.set(x + 2, y + 2, darken(c, 0.25));
+      f.set(x + 4, y + 1, darken(c, 0.25));
+      f.set(x + 3, y + 3, 0x6a3414);
+    }
+    f.ellipse(12.5, 7.6, 1.6, 1.2, 0xfaf4d8); // 마요
+    f.set(12, 7, 0xe84a2a);
+  });
+}
+/** 가다랑어 짚불구이: 슬레이트 판에 겉만 그을린 붉은 살 네 점 + 산마늘 · 짚불 불씨 */
+function skipjackTataki(g: Grid): void {
+  g.rect(1, 10, 14, 4, SLATE);
+  g.hline(1, 14, 10, SLATE_HI);
+  g.set(1, 13, IRON_LO);
+  g.set(14, 13, IRON_LO);
+  for (let i = 0; i < 4; i++) {
+    const x = 2 + i * 3;
+    const y = 7 + (i % 2);
+    g.rect(x, y, 3, 4, 0xc83a3a);
+    g.hline(x, x + 2, y, 0x3a2620); // 그을린 겉
+    g.set(x, y + 1, 0x6a2a24);
+    g.set(x + 1, y + 2, 0xe86a68);
+    g.vline(x + 2, y + 1, y + 3, 0x8a2224);
+  }
+  for (const [x, y] of [
+    [4, 6],
+    [7, 7],
+    [10, 6],
+  ] as const)
+    g.set(x, y, 0x7ac05a);
+  g.set(13, 7, 0x5aa04a);
+  g.set(1, 9, 0xff8a3a);
+  g.set(14, 9, 0xffc060);
+}
+/** 삼치 꿀간장구이: 꿀간장 윤기 도는 두툼한 삼치 토막 (흰 단면 · 푸른 껍질) + 깨 · 꿀 방울 */
+function spanishHoney(g: Grid): void {
+  onPlate(g, (f) => {
+    f.ellipse(8, 11.8, 5.6, 1.4, 0x8a4a1a); // 꿀간장 소스
+    f.rect(4, 7, 8, 4, 0xb8682a);
+    f.hline(4, 11, 7, 0x4a5a78); // 푸른 껍질
+    f.hline(5, 10, 8, 0xe8903a); // 윤기
+    f.set(6, 8, 0xfff0a0);
+    f.vline(11, 8, 10, 0xf4eadc); // 흰 단면
+    f.vline(12, 8, 10, 0xe0d4c0);
+    f.hline(4, 11, 10, 0x8a4a1a);
+    for (const [x, y] of [
+      [7, 9],
+      [9, 8],
+      [5, 9],
+    ] as const)
+      f.set(x, y, 0xf8f0d0);
+    f.set(3, 9, 0xf0c040);
+    f.set(13, 12, 0xf0c040);
+  });
+}
+/** 직급 동태찌개: 스테인리스 전골냄비에 빨간 국물 · 동태 토막 · 두부 · 쑥갓 · 고추 */
+function pollockStew(g: Grid): void {
+  g.rect(2, 9, 12, 5, STEEL);
+  g.recolor((x) => x >= 11, STEEL_LO);
+  g.recolor((x) => x <= 3, STEEL_HI);
+  g.rect(0, 9, 2, 1, STEEL_LO);
+  g.rect(14, 9, 2, 1, STEEL_LO);
+  g.hline(3, 12, 13, STEEL_LO);
+  g.ellipse(8, 8.8, 5.6, 1.6, 0xd8341e);
+  g.ellipse(8.6, 9.2, 3.6, 0.8, 0xb8240e);
+  // 동태 토막 (회색 껍질 + 흰 살)
+  g.rect(4, 7, 3, 2, 0xf4f0e8);
+  g.hline(4, 6, 7, 0x7a7c84);
+  g.rect(9, 8, 3, 1, 0xf4f0e8);
+  g.hline(9, 11, 7, 0x7a7c84);
+  g.set(8, 8, 0xfaf6ec); // 두부
+  g.set(7, 9, 0xfaf6ec);
+  g.set(12, 8, 0x5aa04a); // 쑥갓
+  g.set(3, 9, 0x5aa04a);
+  g.set(8, 7, 0x3a8a34);
+  g.set(10, 9, 0xff6a3a);
+  steam(g);
+}
+/** 대구 맑은탕: 뚝배기에 맑은 국물 · 큼직한 흰 대구살 · 무 네모 · 미나리 · 홍고추 */
+function codSoup(g: Grid): void {
+  ttuk(g, 0xeef2e8);
+  g.ellipse(7.2, 7.6, 2.4, 1.3, 0xfaf8f2);
+  g.hline(6, 8, 7, 0xffffff);
+  g.set(9, 8, 0xd8d0c4);
+  g.rect(10, 7, 2, 2, 0xf0ecd8); // 무
+  g.set(11, 8, 0xd8d4bc);
+  g.set(4, 8, 0x5aa04a);
+  g.set(5, 9, 0x3a8a34);
+  g.set(12, 9, 0x5aa04a);
+  g.set(9, 9, 0xe8402a);
+}
+/** 만새기 스테이크: 나무 받침 무쇠 판 위 금초록 껍질의 두툼한 살 (격자 그릴 자국) + 레몬 · 잣 */
+function mahiSteak(g: Grid): void {
+  g.rect(1, 12, 14, 2, WOOD[0]);
+  g.hline(1, 14, 13, WOOD[2]);
+  g.ellipse(8, 11, 6.8, 2.2, IRON);
+  g.hline(2, 13, 10, IRON_HI);
+  g.recolor((_x, y) => y >= 12 && g.get(_x, y) >>> 8 === IRON, IRON_LO);
+  g.rect(3, 7, 8, 4, 0xf0d8b0);
+  g.hline(3, 10, 7, 0x8ab04a); // 금초록 껍질
+  g.set(3, 7, 0xd8c040);
+  g.set(10, 7, 0xd8c040);
+  g.vline(10, 8, 10, 0xc8a878);
+  g.hline(3, 10, 10, 0xc8a878);
+  for (const [x, y] of [
+    [4, 8],
+    [6, 8],
+    [8, 8],
+    [5, 9],
+    [7, 9],
+    [9, 9],
+  ] as const)
+    g.set(x, y, 0x6a3a1a);
+  g.ellipse(12.6, 9, 1.3, 1.1, 0xf4e050); // 레몬
+  g.set(12, 8, 0xfff8a0);
+  g.set(13, 10, 0xd8b830);
+  g.set(2, 10, 0xf0e0b0);
+  steam(g, [5, 9]);
+}
+/** 옥돔 구이: 반으로 갈라 펼친 분홍 옥돔 (네모난 머리 · 흰 살) + 무순 */
+function tilefishGrill(g: Grid): void {
+  onPlate(g, (f) => {
+    // 몸 (분홍 껍질 · 반 갈라 드러난 흰 살)
+    f.ellipse(7.4, 9.6, 4.6, 2.4, 0xe88a8a);
+    f.recolor((_x, y) => y <= 8, 0xf8b0a8);
+    f.recolor((_x, y) => y >= 11, 0xc8605e);
+    f.hline(4, 9, 10, 0xfaf0e8);
+    f.hline(5, 8, 11, 0xf0dcd0);
+    // 네모난 머리 (오른쪽 — 이마가 반듯)
+    f.rect(11, 7, 3, 5, 0xe07a7a);
+    f.vline(11, 7, 11, 0xf8a8a0);
+    f.hline(11, 13, 7, 0xf0a098);
+    f.vline(13, 8, 11, 0xb05050);
+    f.set(12, 8, 0x101010);
+    f.set(12, 10, 0xc8605e);
+    // 꼬리 지느러미
+    f.vline(2, 7, 12, 0xd87070);
+    f.set(3, 9, 0xd87070);
+    f.set(3, 10, 0xd87070);
+    f.set(1, 7, 0xc8605e);
+    f.set(1, 12, 0xc8605e);
+    for (const x of [6, 9]) f.set(x, 8, 0x8a3a2a);
+    f.set(3, 13, 0x7ac05a);
+    f.set(4, 13, 0xd8f0b0);
+  });
+}
+/** 한치 물회: 푸른 유리 대접에 빨간 살얼음 국물 · 흰 한치 채 · 오이 · 얼음 조각 */
+function hanchiMulhoe(g: Grid): void {
+  for (let y = 9; y <= 14; y++) {
+    const half = y <= 10 ? 6.8 : 6.8 - (y - 10) * 1;
+    for (let x = Math.round(8 - half); x < Math.round(8 + half); x++) g.set(x, y, GLASS);
+  }
+  g.recolor((_x, y) => y >= 12, GLASS_LO);
+  g.recolor((x, y) => x <= 3 && y <= 11, GLASS_HI);
+  g.rect(6, 15, 4, 1, GLASS_LO);
+  g.ellipse(8, 9, 6.2, 1.8, 0xe8604a);
+  g.ellipse(8.4, 9.4, 4, 0.9, 0xd04a3a);
+  for (const [x, y] of [
+    [5, 8],
+    [6, 7],
+    [9, 7],
+    [10, 8],
+    [7, 9],
+  ] as const) {
+    g.set(x, y, 0xfaf8f4);
+    g.set(x + 1, y, 0xe8e4ec);
+  }
+  g.set(8, 7, 0x6ac05a); // 오이
+  g.set(11, 9, 0x6ac05a);
+  g.set(4, 9, 0xd8f4ff); // 얼음
+  g.set(12, 8, 0xd8f4ff);
+  g.set(9, 6, 0xffffff);
+  g.set(3, 7, 0xe0f4ff, 200); // 찬 기운
+  g.set(13, 6, 0xe0f4ff, 160);
+}
+/** 연봉협상 참다랑어 뱃살 초밥: 나무 게타 위 마블 분홍 대뱃살 초밥 두 점 + 고추냉이 · 생강 */
+function bluefinSushi(g: Grid): void {
+  g.rect(1, 11, 14, 2, GETA);
+  g.hline(1, 14, 11, lighten(GETA, 0.25));
+  g.rect(2, 13, 2, 2, GETA_LO);
+  g.rect(12, 13, 2, 2, GETA_LO);
+  for (const x of [1, 6]) {
+    g.rect(x, 9, 4, 2, 0xf8f6ee); // 밥
+    g.set(x + 3, 10, 0xe0dccc);
+    g.rect(x, 7, 4, 2, 0xf0a0a8); // 대뱃살
+    g.hline(x, x + 3, 7, 0xffc8cc);
+    g.set(x + 1, 8, 0xfff0f0);
+    g.set(x + 2, 7, 0xfff0f0);
+    g.set(x + 3, 8, 0xd87880);
+  }
+  g.ellipse(12.4, 9.6, 1.4, 1.1, 0x8ad05a);
+  g.set(12, 9, 0xc0f09a);
+  g.rect(13, 9, 2, 2, 0xf8c8b8); // 생강
+  g.set(14, 9, 0xffe0d4);
+}
+/** 청새치 스테이크: 두툼한 동그란 스테이크 두 겹 (붉은 살 · 그릴 줄) + 산마늘 · 숯불 */
+function marlinSteak(g: Grid): void {
+  onPlate(g, (f) => {
+    for (const [cx, cy] of [
+      [6, 10],
+      [10, 8.6],
+    ] as const) {
+      f.ellipse(cx, cy, 3.4, 2.4, 0xe07a5a);
+      f.recolor((x, y) => Math.hypot(x + 0.5 - cx, (y + 0.5 - cy) * 1.4) > 2.8 && Math.hypot(x + 0.5 - cx, (y + 0.5 - cy) * 1.4) < 3.6, 0xa84a30);
+      f.set(Math.round(cx) - 2, Math.round(cy) - 1, 0xf8b090);
+      for (const d of [-1, 1]) {
+        f.set(Math.round(cx) + d, Math.round(cy) - 1, 0x5a2a1a);
+        f.set(Math.round(cx) + d + 1, Math.round(cy), 0x5a2a1a);
+      }
+    }
+    f.hline(12, 14, 12, 0x5aa04a);
+    f.set(13, 11, 0x7ac05a);
+    f.set(2, 12, 0x5aa04a);
+  });
+  steam(g, [6, 10]);
+}
+/** 회식 아귀찜: 큰 접시에 소복한 빨간 아귀찜 (아삭한 콩나물 줄기 · 아귀 토막 · 미나리) */
+function monkStew(g: Grid): void {
+  onPlate(g, (f) => {
+    for (let y = 6; y <= 12; y++) {
+      const half = y <= 7 ? 2 + (y - 6) * 2 : 5.6;
+      for (let x = Math.round(8 - half); x <= Math.round(7 + half); x++) f.set(x, y, 0xc8301c);
+    }
+    f.recolor((x, y) => y <= 8 && x <= 7, 0xe8503a);
+    f.recolor((_x, y) => y >= 12, 0x8a1e10);
+    // 콩나물 (노란 머리 + 흰 줄기)
+    for (const [x, y] of [
+      [4, 9],
+      [9, 7],
+      [11, 10],
+      [6, 11],
+    ] as const) {
+      f.set(x, y, 0xf8e070);
+      f.set(x + 1, y + 1, 0xf8f4e4);
+      f.set(x + 2, y + 1, 0xf8f4e4);
+    }
+    f.rect(7, 9, 2, 2, 0xf4ece0); // 아귀 토막
+    f.set(8, 9, 0x6a5a58);
+    f.set(10, 8, 0x5aa04a);
+    f.set(5, 7, 0x5aa04a);
+  });
+  steam(g, [5, 10]);
+}
+/** 대게 찜: 곧은 대나무 마디 같은 붉은 다리를 부챗살로 + 가운데 등딱지 · 흰 속살 */
+function snowCrab(g: Grid): void {
+  onPlate(g, (f) => {
+    // 곧은 다리 넷 (붉은 마디 · 흰 속살 끝) — 등딱지 양옆으로 비스듬히
+    for (const [x0, y0, dx] of [
+      [5, 8, -1],
+      [5, 10, -1],
+      [10, 8, 1],
+      [10, 10, 1],
+    ] as const)
+      for (let i = 0; i < 4; i++) {
+        const x = x0 + dx * (i + 1);
+        const y = y0 - (y0 === 8 ? i : Math.floor(i / 2));
+        f.set(x, y, i === 3 ? 0xfaf0e8 : i % 2 ? 0xc8401e : 0xf07a4a);
+      }
+    // 등딱지
+    f.ellipse(7.5, 9.4, 2.8, 2.2, 0xd84a2a);
+    f.recolor((_x, y) => y <= 8, 0xf07a4a);
+    f.recolor((_x, y) => y >= 11, 0xa83a1e);
+    f.set(6, 8, 0xffb08a);
+    f.set(6, 10, 0x101010);
+    f.set(8, 10, 0x101010);
+    // 발라 둔 흰 속살
+    f.hline(4, 6, 12, 0xfaf0e8);
+    f.hline(9, 11, 12, 0xfaf0e8);
+    f.set(11, 12, 0xf09a7a);
+  });
+  steam(g, [6, 10]);
+}
+/** 칼퇴 황새치 꼬치: 칼 모양 꼬치 (손잡이 · 코등이) 에 흰 황새치 토막 · 피망 · 그을린 자국 */
+function swordSkewer(g: Grid): void {
+  onPlate(g, (f) => {
+    // 칼날 꼬치 — 왼쪽 아래 손잡이에서 오른쪽 위로
+    for (let i = 0; i < 10; i++) f.set(4 + i, 11 - Math.floor(i * 0.75), 0xc8ccd8);
+    f.set(14, 3, 0xffffff);
+    // 손잡이 · 금빛 코등이
+    f.set(1, 13, 0x5a3a1e);
+    f.set(2, 12, 0x7a4e28);
+    f.set(3, 12, 0x5a3a1e);
+    f.vline(3, 10, 11, 0xe8b830);
+    f.set(4, 12, 0xe8b830);
+    f.set(2, 11, 0xf8d860);
+    // 토막: 흰 황새치 · 피망 · 흰 황새치
+    for (const [x, y, c] of [
+      [5, 9, 0xf0c890],
+      [8, 7, 0x5aa04a],
+      [11, 5, 0xf0c890],
+    ] as const) {
+      f.rect(x, y, 3, 3, c);
+      f.hline(x, x + 1, y, lighten(c, 0.3));
+      f.vline(x + 2, y + 1, y + 2, darken(c, 0.25));
+      if (c !== 0x5aa04a) {
+        f.set(x + 1, y + 1, 0x6a3a1a);
+        f.set(x, y + 2, 0x8a5a3a);
+      }
+    }
+  });
+}
+/** 황금 청새치 선장 정식: 나무 쟁반에 금빛 청새치 (긴 주둥이 · 돛 지느러미) + 진주 · 밥 */
+function goldMarlinSet(g: Grid): void {
+  tray(g);
+  // 돛 지느러미
+  for (let x = 5; x <= 9; x++) g.vline(x, 4 + Math.abs(x - 6), 6, x % 2 ? GOLD_HI : GOLD);
+  // 몸
+  g.ellipse(7, 8, 4.2, 1.8, GOLD);
+  g.recolor((_x, y) => y >= 9 && g.get(_x, y) >>> 8 === GOLD, GOLD_LO);
+  g.hline(5, 9, 7, GOLD_HI);
+  g.vline(2, 6, 10, GOLD_LO); // 꼬리
+  g.set(3, 7, GOLD);
+  g.set(3, 9, GOLD);
+  g.hline(11, 14, 8, 0xd8c070); // 주둥이
+  g.set(10, 7, 0x101010);
+  // 진주 · 밥 한 공기
+  g.ellipse(13, 11, 1.2, 1, 0xf8f4ff);
+  g.set(13, 10, 0xffffff);
+  miniBowl(g, 4, 10, 0xf8f6ee, true);
+}
+/** 대왕오징어 먹물 국수: 새까만 먹물 국수 · 말린 흰 다리 · 톳 · 갑오징어 고리 */
+function giantSquidInk(g: Grid): void {
+  bowl(g, 0x2a2630);
+  for (const y of [7, 8, 9]) for (let x = 4 + (y % 2); x <= 12; x += 2) g.set(x, y, y === 7 ? 0x4a4458 : 0x1a1820);
+  g.hline(5, 11, 8, 0x3a3444);
+  // 말린 다리 (흰 분홍 소용돌이)
+  g.set(9, 5, 0xf8e4e8);
+  g.set(10, 5, 0xf8e4e8);
+  g.set(11, 6, 0xf0c8d0);
+  g.set(10, 7, 0xf0c8d0);
+  g.set(9, 6, 0xd8a0b0);
+  // 갑오징어 고리
+  g.set(5, 6, 0xfaf6f0);
+  g.set(6, 6, 0xfaf6f0);
+  g.set(5, 7, 0xfaf6f0);
+  g.set(6, 7, 0x3a3444);
+  // 톳
+  g.set(7, 6, 0x5a8a3a);
+  g.set(12, 8, 0x5a8a3a);
+  steam(g, [4, 12]);
+}
+/** 용궁 산갈치 정식: 붉은 옻칠 쟁반에 물결처럼 휜 은빛 리본 산갈치 (붉은 볏) + 월장석 · 용궁 미역 */
+function oarfishSet(g: Grid): void {
+  tray(g, [0xa8282a, 0xc84a3a, 0x7a1a1c]);
+  // 은빛 리본 (S자)
+  const ys = [9, 9, 8, 7, 7, 7, 8, 9, 9, 9, 8, 7];
+  ys.forEach((y, i) => {
+    const x = 2 + i;
+    g.set(x, y, 0xf0f4ff);
+    g.set(x, y + 1, 0xb8c4d4);
+    g.set(x, y - 1, 0xe03a3a); // 붉은 볏
+  });
+  g.set(13, 6, 0xff6a4a);
+  g.set(13, 7, 0xff6a4a);
+  g.set(13, 8, 0xe8eef8);
+  g.set(12, 7, 0x101010);
+  g.set(1, 9, 0xb8c4d4);
+  // 월장석 · 용궁 미역
+  g.ellipse(4, 12, 1.3, 1, 0xd8e8ff);
+  g.set(4, 11, 0xffffff);
+  g.hline(9, 12, 12, 0x2a6a3a);
+  g.set(10, 11, 0x3a8a4a);
+  g.set(12, 11, 0x3a8a4a);
+}
 
 function mysteryPorridge(g: Grid): void {
   bowl(g, 0x7a8a4a);
@@ -1608,7 +2333,7 @@ function burnt(src: Grid): Grid {
 
 const BURNT_COURSE = "x_course";
 /** 전설 요리·용궁 잔치: 테 밖에 반짝이 (탄 요리는 없음) */
-const SPARKLE = new Set(["r_elixirstew", "r_dragonnoodle", "r_moonhairset", "r_yeouijutteok", "r_mermaidjelly", "r_kingcourse", "c_dragon"]);
+const SPARKLE = new Set(["r_elixirstew", "r_dragonnoodle", "r_moonhairset", "r_yeouijutteok", "r_mermaidjelly", "r_kingcourse", "r_goldflounderset", "r_goldmarlinset", "r_giantsquidink", "r_oarfishset", "c_dragon"]);
 
 /** 요리 칸 id(r_… · x_… · x_mystery · 코스 c_… · 탄 코스 x_course) → 16×16 그림 (테 포함) */
 export function foodIconGrid(foodId: string): Grid {

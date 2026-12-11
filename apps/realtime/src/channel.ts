@@ -115,9 +115,22 @@ import {
   campRaftAt,
   campRaftExit,
   campRaftOfSpot,
+  seaFarmCanonSpot,
   seaFarmExit,
+  seaFarmMovedPos,
   seaFarmOfSpot,
   seaFarmPenAt,
+  seaFarmSeat,
+  onSeaFarmDeck,
+  seaFarmRideBlocked,
+  seaFarmRideExit,
+  seaMarinaRideBlocked,
+  seaBuoyInside,
+  inYachtWet,
+  yachtWetRect,
+  YACHT_WET_SERVER_SLACK,
+  seaKayakSeatById,
+  seaRideById,
   type RaftOutWhy,
   type ConnActExtra,
   type RideOffWhy,
@@ -129,6 +142,37 @@ import {
   type ArenaResultReply,
   type ArenaStartBody,
   type ArenaStartResult,
+  YACHT_BOARD_SERVER_R,
+  YACHT_INVITE_MS,
+  clampYachtDeck,
+  marinaBerthAt,
+  onYachtDeck,
+  parseYachtSeatId,
+  YACHT_HELM_SEAT,
+  yachtBoardPoint,
+  yachtFront,
+  yachtSeatSlot,
+  parseYachtFurnSeatId,
+  yachtFurnSeatSlot,
+  type PeerYacht,
+  type YachtInvDeny,
+  type YachtJoinDeny,
+  type YachtOutWhy,
+  YACHT_ASK_GAP_MS,
+  YACHT_IDLE_FREE_MS,
+  isYachtRel,
+  decodeYachtRel,
+  encodeYachtRel,
+  encodeSchools,
+  inOpenSea,
+  yachtDockPose,
+  yachtSailFishable,
+  yachtToArt,
+  yachtToWorld,
+  type YachtDock,
+  type YachtPose,
+  type YachtSailDeny,
+  type YachtSailMode,
 } from "@tomb/protocol";
 import { shareOfferOf, shareSpotOf, shareTargets } from "./share";
 import { ChatRecent, type RecentChat } from "./chatRecent";
@@ -140,6 +184,10 @@ import { HomesCoalescer } from "./homesRelay";
 import { RaftBoard } from "./rafts";
 import { ActLog, rideChange, rideOf } from "./rideLog";
 import { ARENA_JOIN_GAP_MS, ArenaHall, type ArenaPeer } from "./arena";
+import { YachtDecks, type YachtDeck } from "./yachts";
+
+/** 12/10 같은 바다(A안): 먼바다에 나간 사람이 모두 드는 방 (channel openZones — 배 id 대신 하나) */
+const OPEN_ZONE = "open";
 
 // 채널 하나의 상태 머신. ChannelDO는 소켓·스토리지·타이머만 이어 주고 판정은 전부 여기서 동기적으로 한다.
 // Workers API를 쓰지 않으므로 Node에서 그대로 단위 테스트하고(channel.test.ts) 부하 테스트의 틱 벤치마크에도 쓴다.
@@ -345,6 +393,12 @@ export interface ChannelHost<C> {
   raftsChanged?(snap: unknown): void;
   /** 12/9 양식장 주인 표가 바뀌었다 → 저장하고 알람을 다시 잡는다 */
   farmsChanged?(snap: unknown): void;
+  /** 12/9 마리나 갑판 위 배 표가 바뀌었다 → 저장 (DO가 잠들었다 깨면 restoreYachts) */
+  yachtsChanged?(snap: unknown): void;
+  /** 12/9 요트 초대: 주인(from)의 친구 키(key)가 누구이고 지금 어느 채널에 있는지 (로비 — 친구 들고 남 등록, ch 0 = 모름). 없으면 까닭 */
+  yachtFriend?(from: string, key: string): Promise<{ to: string; name: string; ch: number } | { why: "off" | "nf" }>;
+  /** 12/9 요트 초대 알림을 ch채널의 to에게 (이 채널이면 바로, 0·없으면 사람이 있는 채널마다). 받는 사람이 접속 중이라 보냈으면 true */
+  yachtDeliver?(ch: number, to: string, msg: Extract<S2C, { t: "yInvite" }>): Promise<boolean>;
   /** 11/28 탈것 타고 내림·좌대에서 내려보냄 (접속 기록 "r" 줄 — 로비가 모아 웹으로). 월드 채널만, 한 사람 1분 상한 안에서만 온다 (rideLog.ts) */
   actLogged?(visitorId: string, x: ConnActExtra): void;
   // ── 12/3 눈싸움 배틀존 (arena.ts — 월드 채널만. 없으면 웹 없이: 바로 시작·정산 없음) ──
@@ -366,6 +420,9 @@ export type ChannelConfig = {
   room?: boolean;
   /** 11/13 사냥터 방("hunt:…"): 공격·스킬 동작(hunt)과 자리 비움(away)을 같은 방 사람에게 중계한다. 마을·집 방은 받지 않는다 */
   hunt?: boolean;
+  /** 12/10 개발용: 요트 자동 귀항까지 시간·안내 시간 (없으면 4시간·5분 — protocol YACHT_SAIL_LIMIT_MS). ChannelDO가 DEV_HOOKS + YACHT_SAIL_LIMIT_SEC일 때만 준다 */
+  yachtLimitMs?: number;
+  yachtWarnMs?: number;
 };
 
 /** 클라이언트가 채널 이동·나가기로 직접 닫을 때 쓰는 코드. 유예 없이 바로 퇴장시킨다. 그 밖의 코드는 모두 유예. */
@@ -420,6 +477,9 @@ export const MAP_INTERVAL_MS = 1_000;
 const SEAT_KEY_PREFIX: Record<AwayMapId, string> = { camp: "@c:", sea: "@s:" };
 /** 이 사람이 있는 맵 */
 const mapOfPeer = (p: { map?: AwayMapId }): MapId => mapOf(p.map);
+/** 12/11 요트 항해 명령 간격 (ms — 명령마다 따로 센다. yDock = 내 칸에 멈춘 자동 정박 yRet k:1) */
+type YachtCmdKey = "ySail" | "yAnc" | "yRet" | "yDock" | "yStay";
+const YACHT_CMD_GAP_MS: Record<YachtCmdKey, number> = { ySail: 250, yAnc: 400, yRet: 400, yDock: 400, yStay: 400 };
 /** 11/26 고블린 등장 알림: 마을은 옛 모양(goblin — 옛 클라이언트도 그린다), 바닷가·캠핑장은 goblinMap (옛 클라이언트는 모르는 t라 버린다) */
 const goblinSpawnEvent = (g: GoblinInfo): string => encodeEvent(g.m ? { t: "goblinMap", g } : { t: "goblin", g });
 /** 11/17 월드 채널에서 사냥터에 들어가 있는 사람(away + 장소 hunt)은 실내여도 채널 채팅을 쓴다 */
@@ -454,6 +514,8 @@ const DECKS: Record<DeckKind, DeckSpec> = {
   farm: { map: "sea", at: seaFarmPenAt, ofSpot: seaFarmOfSpot, exit: (n) => seaFarmExit(n) },
 };
 /** 그 맵의 입장권 판 (마을은 없다) */
+/** 12/10 바닷가 놀거리 자리 (튜브·제트스키 pU·pJ · 카약 pK) */
+const seaRideSeat = (seatId: string): boolean => !!seaRideById(seatId) || !!seaKayakSeatById(seatId);
 const deckOfMap = (map: MapId): DeckKind | null => (map === "camp" ? "raft" : map === "sea" ? "farm" : null);
 
 /** warp 서버 쿨다운. 클라이언트(WARP_COOLDOWN_MS 1초)보다 짧게 둬서 네트워크 지터로 정상 요청이 버려지지 않게 한다 */
@@ -466,6 +528,10 @@ export const REJOIN_MAX = 6;
  * 연결 단위 기록을 이 시간 동안 DO 메모리에 남겨 새 입장에 이어 붙인다 (계정 = visitorId 기준. 저장소에는 쓰지 않는다)
  */
 export const DEPART_MEMO_MS = 60_000;
+/** 12/10 귀항 자동 항해 배 자리 보내는 간격 (ms — 화면은 조금 늦춰 부드럽게 잇는다) */
+const YACHT_NAV_SEND_MS = 100;
+/** 12/10 항해 중에 끊긴 손님을 다음 접속 때 부잔교에서 시작하게 기억하는 시간 */
+export const YACHT_HOME_MS = 12 * 3_600_000;
 /** 11/18 보안: 캠핑장 눈덩이 놓기·올리기·다시 들기를 한 사람이 1분에 이만큼까지 (넘치면 "wait" — 반복 저장·방송 남용 방지) */
 export const SNOW_ACTS_PER_MINUTE = 30;
 /** 11/18 보안: 앉기 거리를 잴 때 클라이언트가 보고한 목표 지점(tx,ty)을 인정하는 서버 위치와의 거리 (고블린 잡기와 같다) */
@@ -532,6 +598,20 @@ type Peer<C> = PeerRecord & {
   lastRaftAt?: number;
   /** 12/9 마지막 양식장 증서 */
   lastFarmAt?: number;
+  /** 12/9 마지막 요트 타기 증서·초대·타기 요청 */
+  lastYachtAt?: number;
+  lastYInvAt?: number;
+  lastYJoinAt?: number;
+  /**
+   * 12/10 요트 항해: 마지막 출항·닻·귀항·정박·머물기 요청 (연결 단위). 12/11 명령마다 따로 센다 —
+   * 하나로 세면 배가 멈출 때 화면이 저절로 보내는 닻(yAnc)·자동 정박 직후 0.4초 안에 누른 [먼바다로]·[귀항]이 말없이 버려졌다 (「출항하지 못했어요」)
+   */
+  yGap?: Partial<Record<YachtCmdKey, number>>;
+  /**
+   * 12/10 항해 중인 배에 탄 사람의 배 기준 좌표 (그림 좌표 — protocol yachtSail). 있으면 스냅샷·입장 정보에 이것을 YACHT_REL_BASE 위로 싣고,
+   * 서버 위치(x,y)는 배 자리에서 다시 셈한다 (가까운 사람 판정용). 정박하면 지운다
+   */
+  yr?: { x: number; y: number };
   /** 11/13 사냥터 공격·스킬 동작 (없으면 아직 안 씀) */
   lastHuntAt?: number;
   /** 11/15 맵 옮기기 (없으면 아직 안 씀) */
@@ -592,6 +672,9 @@ const DEPART_KEEP = [
   "lastShareAt",
   "lastRaftAt",
   "lastFarmAt",
+  "lastYachtAt",
+  "lastYInvAt",
+  "lastYJoinAt",
   "lastWhoOnAt",
   "lastSnowmanAt",
   "lastSnowActAt",
@@ -649,6 +732,15 @@ export class ChannelCore<C extends object> {
   private readonly rafts = new RaftBoard();
   /** 12/9 바닷가 양식장 입장권 주인 표 (월드 채널만 — 좌대와 따로) */
   private readonly farms = new RaftBoard();
+  /** 12/9 마리나 갑판 위 배 (월드 채널 바닷가만 — yachts.ts) */
+  private readonly yachts = new YachtDecks();
+  /** 12/10 항해 중에 끊긴 손님 → 다음 접속 때 그 칸 앞 부잔교 (방문자 → 칸·시각, 메모리에만) */
+  private readonly yachtHome = new Map<string, { b: number; at: number }>();
+  /** 12/10 운전 중 배 자리가 바뀌어 다음 틱에 yPos로 보낼 배 · 저장할 것이 남았는지 */
+  private readonly yachtPosDirty = new Set<string>();
+  private yachtSaveDirty = false;
+  /** 12/10 귀항 자동 항해 배 자리를 마지막으로 보낸 때 (배 id → ms — YACHT_NAV_SEND_MS마다) */
+  private readonly yachtNavSent = new Map<string, number>();
   /** 11/28 탈것·좌대 기록 줄 (탄 시각·상한 — 메모리만) */
   private readonly acts = new ActLog();
   /** 12/3 눈싸움 배틀존 (월드 채널 마을만, 메모리에만) */
@@ -704,6 +796,8 @@ export class ChannelCore<C extends object> {
     private readonly host: ChannelHost<C>,
   ) {
     this.arena = cfg.room ? null : new ArenaHall(this.arenaHost());
+    if (cfg.yachtLimitMs) this.yachts.limitMs = cfg.yachtLimitMs;
+    if (cfg.yachtWarnMs) this.yachts.warnMs = cfg.yachtWarnMs;
   }
 
   /** 12/3 배틀존이 채널에 맡기는 것 (피어 보기·보내기·옮기기) */
@@ -918,6 +1012,7 @@ export class ChannelCore<C extends object> {
     if (t.raft) this.setDeck("raft", t.visitorId, t.name, t.raft.n, t.raft.u, now);
     if (t.farm) this.setDeck("farm", t.visitorId, t.name, t.farm.n, t.farm.u, now);
     this.deckArrive(p, true, now);
+    this.yachtArrive(p, true, now);
     this.broadcastMap(map, encodeEvent({ t: "join", ...this.info(p) }), p.sid);
     this.host.countChanged(this.count);
     this.broadcastCount(p.sid);
@@ -1053,6 +1148,8 @@ export class ChannelCore<C extends object> {
     if (t.farm) this.setDeck("farm", t.visitorId, t.name, t.farm.n, t.farm.u, now);
     else if (this.farms.rename(t.visitorId, t.name)) this.decksChanged("farm", now);
     this.deckArrive(p, true, now);
+    if (this.yachts.rename(t.visitorId, t.name)) this.yachtsChanged(now);
+    this.yachtArrive(p, true, now);
     // 이름·색·몸·꾸미기는 입장 때 한 번만 보낸다. 바뀌었을 때만 join을 다시 보낸다(클라이언트는 같은 sid의 join을 덮어쓰기로 처리).
     if (renamed) this.broadcastMap(mapOfPeer(p), encodeEvent({ t: "join", ...this.info(p) }), p.sid);
     // 11/20 운영자 여부가 바뀌었다 → 인원(운영자 빼고 센다)도 바뀐다
@@ -1067,7 +1164,7 @@ export class ChannelCore<C extends object> {
 
   /** 복귀한 클라이언트가 알려 준 위치로 옮긴다(위치의 원천은 클라이언트). 앉아 있던 좌석 근처면 좌석을 유지한다. */
   private relocate(p: Peer<C>, want: Point): void {
-    const seat = p.seatId ? seatSlotIn(mapOfPeer(p), p.seatId) : undefined;
+    const seat = p.seatId ? this.slotIn(mapOfPeer(p), p.seatId) : undefined;
     // 움직이는 자리(조각배, 50번): 자리는 그대로 두고 위치만 클라이언트가 알려 준 물 위로 (앵커와 멀어도 된다)
     if (seat?.mobile) return this.moveSeated(p, seat.area ? clampToArea(seat.area, want.x, want.y) : want);
     if (seat && dist(seat, want) <= SEAT_SERVER_RADIUS) return;
@@ -1096,7 +1193,7 @@ export class ChannelCore<C extends object> {
     if (this.cfg.room) return pos;
     for (const [seatId, sid] of Object.entries(this.seatsOf(map))) {
       if (sid === self) continue;
-      const s = seatSlotIn(map, seatId);
+      const s = this.slotIn(map, seatId);
       // 움직이는 자리(조각배)는 앵커에 사람이 있지 않다 (배가 물 위에 나가 있다)
       if (s && !s.mobile && dist(s, pos) < SEAT_CLEAR_RADIUS) return { x: s.x, y: s.y + SEAT_STAND_DY };
     }
@@ -1288,7 +1385,7 @@ export class ChannelCore<C extends object> {
    * 친구 위치: 이 채널에 자리를 가진 모든 사람(접속 중 + 재연결 유예 중)의 방문자 id·sid·서버 위치·실내 여부.
    * 실시간 서버 안(Worker)에서만 쓰고, 웹 서버는 친구 사이인 계정만 골라 브라우저에 넘긴다
    */
-  roster(): { visitorId: string; sid: number; name: string; x: number; y: number; away?: true; place?: AwayPlace; house?: string; map?: AwayMapId }[] {
+  roster(): { visitorId: string; sid: number; name: string; x: number; y: number; away?: true; place?: AwayPlace; house?: string; map?: AwayMapId; yacht?: PeerYacht }[] {
     return [...this.peers.values()].map((p) => ({
       visitorId: p.visitorId,
       sid: p.sid,
@@ -1299,6 +1396,8 @@ export class ChannelCore<C extends object> {
       ...(p.away && p.place ? { place: p.place } : {}),
       ...(p.away && p.house ? { house: p.house } : {}),
       ...mapField(mapOfPeer(p)),
+      // 12/9 요트 갑판 위면 그 칸 앞 부잔교 + 배 (친구 창 [이동하기]는 부잔교까지)
+      ...(this.yachtWhere(p) ?? {}),
     }));
   }
 
@@ -1337,11 +1436,13 @@ export class ChannelCore<C extends object> {
 
   private onMove(p: Peer<C>, m: MoveMsg, now: number): void {
     const map = mapOfPeer(p);
+    // 12/10 항해 중인 배에 탄 사람: 배 기준 좌표로 갑판을 걷는다 (배가 움직여도 갑판에 붙어 있다 — 맵 범위 검사보다 먼저)
+    if (this.yachtSailMove(p, m, now)) return;
     if (!this.inBounds(m.x, m.y, map)) return;
     // 12/3 배틀존 선수: 경기장 안으로 당기고 자리·놀이 자세는 받지 않는다 (속도는 chase가 선수 예산으로)
     if (this.arena?.locked(p.visitorId)) return this.onArenaMove(p, m, now);
     // 좌석 판정은 서버가 한다. 자리를 차지한 상태(의자 sitChair, 나무 hang, 그네 swing)가 아닌 MOVE가 오면 자리를 놓는다.
-    let held = p.seatId ? seatSlotIn(map, p.seatId) : undefined;
+    let held = p.seatId ? this.slotIn(map, p.seatId) : undefined;
     if (p.seatId && (!held || m.state !== held.state)) {
       this.releaseSeat(p);
       held = undefined;
@@ -1365,6 +1466,8 @@ export class ChannelCore<C extends object> {
     }
     // 타는 펫: 물에 들어가거나 자리에 앉으면 내린다 (클라이언트도 스스로 내리고 ride off를 보낸다)
     if (p.ride && (state === STATE.swim || state === STATE.dive || held)) this.clearRide(p);
+    // 12/10 양식장 판 위로 올라오면 내린다 (화면도 스스로 내린다 — 다시 접속한 자리·옛 화면)
+    else if (p.ride && map === "sea" && onSeaFarmDeck(m.x, m.y)) this.clearRide(p);
     const changed = state !== p.state || m.dir !== p.dir;
     p.state = state;
     // 벤치 상태: 자리도 없고 물속도 아니면 푼다
@@ -1374,14 +1477,45 @@ export class ChannelCore<C extends object> {
     if (!p.seatId || held?.mobile) {
       // 11/26 다닐 수 있는 타원이 있는 자리(캠핑장 트램펄린 매트)는 그 밖으로 나가지 않는다
       const to = held?.area ? clampToArea(held.area, m.x, m.y) : m;
-      p.tx = to.x;
-      p.ty = to.y;
+      // 12/10 튜브·제트스키·카약은 양식장 둘레(그림 사각형 + 여유) 안으로 못 간다 — 화면은 더 바깥에서 막으니 그 안 자리는 받지 않는다 (그 자리에 둔다)
+      // 12/10 헤엄·놀거리는 나가 있는 요트 선체 안으로, 놀거리는 마리나 판·정박 칸 물로 못 들어간다 (seaWaterBlocked — 그 자리에 둔다)
+      if (!(held?.mobile && map === "sea" && p.seatId && seaRideSeat(p.seatId) && seaFarmRideBlocked(to.x, to.y, 0)) && !this.seaWaterBlocked(p, to, state, !!held?.mobile, now)) {
+        p.tx = to.x;
+        p.ty = to.y;
+      }
     }
     // 즉시 중계하지 않는다. 서버 위치만 갱신하고 "바뀐 사람"에 넣어 다음 틱에 한 번에 보낸다.
     // 11/27 좌대 입장권: 입장권 없이 좌대 마루로 가려 하면 내려보낸다 (판자 다리·사다리 칸까지는 그대로)
     // 12/9 바닷가 양식장 좌대 발판도 같이 (deckBlocked가 맵으로 고른다)
     if (!p.seatId && this.deckBlocked(p, p.tx, p.ty, now)) return;
+    // 12/9 요트: 탄 사람은 갑판 밖으로 못 나가고(되돌림), 안 탄 사람은 배가 있는 칸 안으로 못 들어간다(부잔교로)
+    if (this.yachtGuard(p, now)) return;
     if (this.chase(p, now) || changed) this.markDirty(p);
+  }
+
+  /**
+   * 12/10 운영자 「튜브·제트스키·카약이 요트·마리나에 겹치면 안 된다」: 바닷가에서 헤엄치는 사람(헤엄·잠수)과 놀거리(튜브·제트스키·카약)가
+   * 나가 있는 요트(출항·운전·귀항 — 먼바다로 넘어간 배는 빼고, 탄 배도 빼고)의 물에 닿는 선체 상자 안쪽(가장자리 여유 YACHT_WET_SERVER_SLACK)으로,
+   * 놀거리가 마리나 판·정박 칸 물로 새로 들어가려는 자리는 받지 않는다. 이미 안이면(배가 다가와 덮음 — 화면이 밖으로 밀어내는 중) 막지 않는다 (갇히지 않게).
+   * 요트 자체는 막지 않는다 (길 막기 장난 방지 — 사람이 밀려난다)
+   */
+  private seaWaterBlocked(p: Peer<C>, to: { x: number; y: number }, state: StateId, mobile: boolean, now: number): boolean {
+    if (this.cfg.room || mapOfPeer(p) !== "sea") return false;
+    const ride = mobile && !!p.seatId && seaRideSeat(p.seatId);
+    if (!ride && state !== STATE.swim && state !== STATE.dive) return false;
+    if (ride && seaMarinaRideBlocked(to.x, to.y) && !seaMarinaRideBlocked(p.x, p.y)) return true;
+    // 12/11 부표 몸 (헤엄·놀거리 모두 — 이미 안이면 빠져나가게 둔다)
+    if (seaBuoyInside(to.x, to.y, 1) && !seaBuoyInside(p.x, p.y, 1)) return true;
+    if (this.yachts.size === 0 || this.yachts.deckOf(p.visitorId)) return false;
+    // 12/11 칸 물 통째 대신 서 있는 배(주인이 오른 배 — 정박 자리)의 선체도 같이 본다 (나가 있는 배와 같은 상자)
+    for (const deck of this.yachts.all()) {
+      const base = YachtDecks.baseDock(deck);
+      const pose = YachtDecks.poseAt(deck, now);
+      if (!base || !pose || inOpenSea(pose.x, pose.y)) continue;
+      const r = yachtWetRect(base.g, pose);
+      if (inYachtWet(r, to.x, to.y, YACHT_WET_SERVER_SLACK) && !inYachtWet(r, p.x, p.y, YACHT_WET_SERVER_SLACK)) return true;
+    }
+    return false;
   }
 
   /** 12/3 배틀존 선수의 MOVE: 목표를 경기장 안으로, 앉기·놀이기구·물속 자세는 서 있는 것으로 */
@@ -1482,6 +1616,45 @@ export class ChannelCore<C extends object> {
         if (this.cfg.room || now - (p.lastRaftAt ?? -Infinity) < 1_000) return;
         p.lastRaftAt = now;
         return this.verifyThenApply(p, "raft", m.grant);
+      case "yBoard":
+        // 12/9 요트 주인 타기 증서 → 검증 뒤 갑판에 (applyGrant → yachtBoard)
+        if (this.cfg.room || now - (p.lastYachtAt ?? -Infinity) < 1_000) return;
+        p.lastYachtAt = now;
+        return this.verifyThenApply(p, "yacht", m.grant);
+      case "yInv":
+        if (this.cfg.room || now - (p.lastYInvAt ?? -Infinity) < 1_000) return;
+        p.lastYInvAt = now;
+        return this.yachtInvite(p, m.k, now);
+      case "yJoin":
+        if (this.cfg.room || now - (p.lastYJoinAt ?? -Infinity) < 500) return;
+        p.lastYJoinAt = now;
+        return this.yachtJoin(p, m.y, now);
+      case "yOff":
+        if (this.cfg.room) return;
+        return this.yachtOff(p, m.sid, now);
+      // 12/10 요트 2차 운전 (yachtSail)
+      case "ySail":
+      case "yAnc":
+      case "yRet": {
+        if (this.cfg.room) return;
+        // 12/11 명령마다 따로 센다 (자동 닻·자동 정박이 사람이 누른 출항·귀항을 막지 않게). 출항을 못 받으면 선장에게 까닭 (화면이 바로 되돌린다)
+        const k: YachtCmdKey = m.t === "yRet" && m.k === 1 ? "yDock" : m.t;
+        if (!this.yachtGapOk(p, k, now)) {
+          if (m.t === "ySail") this.sendTo(p, { t: "ySailNo", why: "wait" });
+          return;
+        }
+        return this.yachtSailCmd(p, m, now);
+      }
+      case "yDrv":
+        if (this.cfg.room) return;
+        return this.yachtDrive(p, { x: m.x, y: m.y, f: m.f, ...(m.o ? { o: m.o } : {}) }, now);
+      case "yAsk":
+        if (this.cfg.room) return;
+        return this.yachtAsk(p, now);
+      case "yStay":
+        // 12/10 선장 [좀 더 머물기] (12/11 출항·닻·귀항과 따로 센다)
+        if (this.cfg.room || !this.yachtGapOk(p, "yStay", now)) return;
+        return this.yachtStay(p, now);
       case "farm":
         // 12/9 양식장 입장권 증서 → 검증 뒤 양식장 주인 표에 (좌대와 같은 간격, 따로 센다)
         if (this.cfg.room || now - (p.lastFarmAt ?? -Infinity) < 1_000) return;
@@ -1552,7 +1725,8 @@ export class ChannelCore<C extends object> {
         const hunting = huntChatOk(this.cfg.room, p);
         if ((p.away && !hunting) || !takeChatToken((p.chatBucket ??= newChatBucket()), now)) return;
         // 11/16 채팅은 채널 전체(마을·캠핑장)로 — 줄마다 쓴 사람의 맵을 붙이고, 다른 맵 사람도 채팅창에 이름을 쓰게 이름·딱지를 싣는다
-        const camp: { m?: ChatPlace } = hunting ? { m: "hunt" } : awayTag(mapOfPeer(p));
+        // 12/10 먼바다에 나가 있으면 [먼바다]
+        const camp: { m?: ChatPlace } = hunting ? { m: "hunt" } : this.openZones(now)?.has(p.sid) ? { m: "osea" } : awayTag(mapOfPeer(p));
         // 11/20 닉네임 꾸미기도 싣는다: 다른 맵 사람(착용을 모름)과 늦게 들어온 사람의 채팅창에도 꾸민 이름이 보이게
         const ns = chatNameStyle(p.look);
         // 11/22 새싹(새 이웃) 줄: 쓴 순간 아직 새싹이면
@@ -1925,9 +2099,15 @@ export class ChannelCore<C extends object> {
     const cur = mapOfPeer(p);
     // 12/3 배틀존 선수는 경기 중 같은 맵 안 옮기기(순간이동)를 받지 않는다.
     // 12/4 다른 맵(버스·친구에게 가기)도 받지 않는다 — 준비 확인 「준비」부터 경기 끝 화면까지 (지금 맵 그대로 mapped → 화면이 되돌린다)
-    const ok = mapAllowed(target, p) && inMapBounds(target, at.x, at.y) && !this.arena?.travelLocked(p.visitorId);
+    // 12/9 요트 2차: 항해 중인 배의 손님은 맵 옮기기·순간이동을 못 한다 (1차엔 늘 통과)
+    const ok = mapAllowed(target, p) && inMapBounds(target, at.x, at.y) && !this.arena?.travelLocked(p.visitorId) && !this.yachtLocked(p);
     if (ok && target === cur) {
       if (p.seatId) this.releaseSeat(p);
+      // 12/9 갑판 위에서 같은 맵 다른 곳으로 (친구한테 가기 등) → 배에서 내린 것으로 (탄 배 칸 안이면 갑판 안으로)
+      p.x = at.x;
+      p.y = at.y;
+      this.yachtWarped(p, now);
+      at = { x: p.x, y: p.y };
       if (p.state === STATE.sitChair || p.state === STATE.sitGround || spotKindOfState(p.state)) p.state = STATE.idle;
       p.x = p.tx = at.x;
       p.y = p.ty = at.y;
@@ -1941,6 +2121,7 @@ export class ChannelCore<C extends object> {
     this.sendTo(p, { t: "mapped", m: map, peers: this.othersOf(p), seats: this.seatsOf(map) });
     if (ok && target !== cur && map === "camp") this.sendSnowmen(p, now);
     if (ok) this.deckArrive(p, target !== cur, now); // 12/9 캠핑장 좌대·바닷가 양식장 (마을은 없다)
+    if (ok) this.yachtArrive(p, target !== cur, now);
     if (ok && target !== cur) this.sendChatLog(p, now);
     if (ok && target !== cur && map === "village") this.arena?.greet(p.sid);
     // 12/3 같은 맵 옮기기·마을 도착 자리가 울타리 안이면 입구 밖으로
@@ -1991,6 +2172,7 @@ export class ChannelCore<C extends object> {
       this.sendTo(p, { t: "mapped", m: target, peers: this.othersOf(p), seats: this.seatsOf(target) });
       if (target === "camp") this.sendSnowmen(p, now);
       this.deckArrive(p, true, now);
+      this.yachtArrive(p, true, now);
       if (target === "village") this.arena?.greet(p.sid);
       this.sendChatLog(p, now);
     }
@@ -2006,6 +2188,8 @@ export class ChannelCore<C extends object> {
     const from = mapOfPeer(p);
     // 11/27 기록 (월드 채널만 — 방은 맵이 없다)
     if (!this.cfg.room && from !== target) this.host.mapMoved?.(p.visitorId, from, target, cause);
+    // 12/9 요트 갑판에서 다른 맵으로 → 배에서 내린 것으로 (주인이면 손님 모두 부잔교로)
+    this.yachtLeave(p, "self", now, false);
     if (p.seatId) this.releaseSeat(p, "map");
     if (p.state === STATE.sitChair || p.state === STATE.sitGround || spotKindOfState(p.state)) p.state = STATE.idle;
     if (from === "camp" && !this.cfg.room) this.leaveSnow(p);
@@ -2111,6 +2295,7 @@ export class ChannelCore<C extends object> {
       if (to.length) this.sendTo(p, { t: "cookShared", n: to.length });
       return;
     }
+    if (g.kind === "yacht") return this.yachtBoard(p, g, Date.now());
     if (g.kind === "raft" || g.kind === "farm") {
       const ch = this.host.channelNo?.();
       if (this.cfg.room || (ch !== undefined && ch !== g.ch)) return;
@@ -2171,7 +2356,7 @@ export class ChannelCore<C extends object> {
     // 커졌으면 타고 있던 것에서 내린다 (클라이언트는 타는 동안 못 먹게 막지만, 서버도 "커진 채로 타기"가 없게 맞춘다)
     if (kind === "grow" && (bbqItem(g.item)?.scale ?? 1) > 1) {
       this.clearRide(p);
-      const seat = p.seatId ? seatSlotIn(mapOfPeer(p), p.seatId) : undefined;
+      const seat = p.seatId ? this.slotIn(mapOfPeer(p), p.seatId) : undefined;
       if (seat && isRideSpotKind(seat.kind)) {
         this.releaseSeat(p, "big");
         if (p.state === seat.state) p.state = STATE.idle;
@@ -2251,7 +2436,7 @@ export class ChannelCore<C extends object> {
     // 12/3 배틀존 선수는 경기 중 앉지 못한다
     if (this.arena?.locked(p.visitorId)) return this.sendTo(p, { t: "seatDenied", seatId });
     const map = mapOfPeer(p);
-    const found = seatSlotIn(map, seatId);
+    const found = this.slotIn(map, seatId);
     // 열기구: 출발장에 있을 때(태우는 동안)만 탄다 — 날아가 있는 기구의 자리는 거절 (운항 시간표 = 서버 시계)
     const air = found?.kind === "balloon" ? balloonSeatById(seatId) : undefined;
     if (air && this.seats.get(seatKey(map, seatId)) !== p.sid && !balloonBoarding(air.balloon, now, BALLOON_BOARD_GRACE_MS)) {
@@ -2265,8 +2450,10 @@ export class ChannelCore<C extends object> {
     if (seat && this.tooBigToRide(p, seat.kind, now)) return this.sendTo(p, { t: "seatDenied", seatId });
     // 11/17 바닷가 놀거리(튜브·제트스키·카약)는 술이 깰 때까지 못 타요 (클라이언트도 「술 마시고 물에…」로 막아요)
     if (seat && map === "sea" && seat.kind === "boat" && drunkNoSea(p.drunk, now)) return this.sendTo(p, { t: "seatDenied", seatId });
+    // 12/10 양식장 판 위에서는 튜브·제트스키·카약을 못 탄다 (화면 FARM_NO_RIDE)
+    if (seat && map === "sea" && seaRideSeat(seatId) && onSeaFarmDeck(p.tx, p.ty)) return this.sendTo(p, { t: "seatDenied", seatId });
     // 긴 벤치에서 앉은 채 옆자리로: 같은 가구의 다른 좌석이면 거리와 상관없이 옮겨 앉는다
-    const old = p.seatId ? seatSlotIn(map, p.seatId) : undefined;
+    const old = p.seatId ? this.slotIn(map, p.seatId) : undefined;
     const slide = !!seat && !!old && old.furnitureId !== null && old.furnitureId === seat.furnitureId;
     // 위치는 클라이언트가 마지막으로 보고한 지점으로 잰다 (서버 위치가 속도 예산 때문에 잠깐 뒤처져 있어도 거절하지 않게).
     // 11/18 보안: 다만 그 지점이 서버 위치에서 SEAT_TARGET_SLACK 안일 때만 — 먼 좌석 좌표를 MOVE로 찍고 앉아 순간이동하는 것을 막는다
@@ -2288,7 +2475,7 @@ export class ChannelCore<C extends object> {
     const r = seat.radius ?? SEAT_SERVER_RADIUS;
     for (const [id, sid] of Object.entries(this.seatsOf(map))) {
       if (sid === self || id === seat.id) continue;
-      if (seatSlotIn(map, id)?.furnitureId !== seat.furnitureId) continue;
+      if (this.slotIn(map, id)?.furnitureId !== seat.furnitureId) continue;
       const q = this.peers.get(sid);
       if (q && dist(q, at) <= r) return true;
     }
@@ -2298,7 +2485,7 @@ export class ChannelCore<C extends object> {
   /** MOVE로 들어온 나무·그네 상태의 자리 잡기 (이전 클라이언트용). 잡았으면(이미 내 자리 포함) true. 거절 알림은 보내지 않는다 */
   private claimSpot(p: Peer<C>, seatId: string, now = Date.now()): boolean {
     const map = mapOfPeer(p);
-    const seat = seatSlotIn(map, seatId);
+    const seat = this.slotIn(map, seatId);
     if (!seat) return false;
     const holder = this.seats.get(seatKey(map, seatId));
     if (holder === p.sid) return true;
@@ -2342,6 +2529,15 @@ export class ChannelCore<C extends object> {
       if (Math.hypot(seat.x - p.x, seat.y - p.y) > SEAT_JUMP_PX) p.lastTeleportAt = Date.now();
       p.x = p.tx = seat.x;
       p.y = p.ty = seat.y;
+      // 12/10 항해 중인 배의 낚시·가구 자리: 배 기준 좌표도 그 자리로
+      if (p.yr) {
+        const deck = this.yachts.deckOf(p.visitorId);
+        const d = deck ? this.deckDock(deck) : null;
+        if (d) {
+          const a = yachtToArt(d, seat.x, seat.y);
+          p.yr = { x: Math.round(a.x), y: Math.round(a.y) };
+        }
+      }
     }
     p.state = seat.state;
     p.dir = seat.facing;
@@ -2359,7 +2555,7 @@ export class ChannelCore<C extends object> {
 
   private onStand(p: Peer<C>): void {
     if (!p.seatId) return;
-    const held = seatSlotIn(mapOfPeer(p), p.seatId);
+    const held = this.slotIn(mapOfPeer(p), p.seatId);
     this.releaseSeat(p);
     if (p.state === STATE.sitChair || (held && p.state === held.state)) p.state = STATE.idle;
     this.markDirty(p);
@@ -2371,7 +2567,7 @@ export class ChannelCore<C extends object> {
    */
   private onMood(p: Peer<C>, m: string): void {
     if (m === "") return this.clearMood(p);
-    const seat = p.seatId ? seatSlotIn(mapOfPeer(p), p.seatId) : undefined;
+    const seat = p.seatId ? this.slotIn(mapOfPeer(p), p.seatId) : undefined;
     // 상호작용 중이면 받는다: 어떤 자리든 차지했거나 수영·잠수 중
     const engaged = !!seat || p.state === STATE.swim || p.state === STATE.dive;
     if (!isSeatMood(m) || !engaged || p.mood === m) return;
@@ -2388,6 +2584,10 @@ export class ChannelCore<C extends object> {
   private onRide(p: Peer<C>, on: boolean): void {
     if (!on) return this.clearRide(p);
     if (this.cfg.room || p.seatId || !ridePetOfLook(p.look)) return;
+    // 12/10 요트 위(정박·항해)에서는 못 탄다 → 화면을 되돌린다 (남 화면에 펫 타고 갑판에 선 모습이 나오지 않게)
+    if (this.yachts.size && this.yachts.deckOf(p.visitorId)) return p.ride ? this.clearRide(p) : this.sendTo(p, { t: "ride", sid: p.sid, on: false });
+    // 12/10 양식장 판 위에서도 못 탄다 (화면 FARM_NO_RIDE와 같이)
+    if (mapOfPeer(p) === "sea" && onSeaFarmDeck(p.tx, p.ty)) return p.ride ? this.clearRide(p) : this.sendTo(p, { t: "ride", sid: p.sid, on: false });
     // 12/3 배틀존 선수는 경기 중 타지 못한다 → 화면을 되돌린다
     if (this.arena?.locked(p.visitorId)) return this.sendTo(p, { t: "ride", sid: p.sid, on: false });
     // 11/15 바베큐로 커진 동안에는 펫에도 못 탄다 → 보낸 사람에게 "안 탔다"를 알려 화면을 되돌린다
@@ -2509,6 +2709,8 @@ export class ChannelCore<C extends object> {
     if (!this.inBounds(to.x, to.y, mapOfPeer(p)) || now - p.lastWarpAt < SERVER_WARP_COOLDOWN_MS) return;
     // 12/3 배틀존 선수는 경기 중 순간이동하지 못한다
     if (this.arena?.locked(p.visitorId)) return;
+    // 12/9 요트 2차: 항해 중인 배의 손님은 순간이동하지 못한다 (1차엔 늘 통과)
+    if (this.yachtLocked(p)) return;
     p.lastWarpAt = now;
     if (p.seatId) this.releaseSeat(p);
     if (p.state === STATE.sitChair || p.state === STATE.sitGround || spotKindOfState(p.state)) p.state = STATE.idle;
@@ -2517,6 +2719,9 @@ export class ChannelCore<C extends object> {
     this.chasing.delete(p.sid);
     this.markDirty(p); // 96px 넘게 떨어지면 클라이언트가 보간 없이 스냅한다
     this.deckBlocked(p, p.x, p.y, now);
+    // 12/9 탄 배 칸 밖으로 순간이동 → 배에서 내린 것으로 (칸 안이면 갑판 안으로 당긴다) · 안 탄 사람이 배 칸 안으로 → 부잔교로
+    this.yachtWarped(p, now);
+    this.yachtGuard(p, now);
     // 12/3 순간이동으로 눈싸움장 울타리 안에 내리지 않는다
     if (mapOfPeer(p) === "village") this.arena?.guard(p.visitorId, now);
   }
@@ -2621,6 +2826,14 @@ export class ChannelCore<C extends object> {
 
   /** 좌대(양식장) 낚시 자리는 그 주인만 */
   private deckSeatBlocked(p: Peer<C>, seatId: string, now: number): boolean {
+    // 12/9 요트 갑판 낚시 자리는 그 배에 탄 사람만 (출항 중엔 2차)
+    const ys = parseYachtSeatId(seatId) ?? parseYachtFurnSeatId(seatId);
+    if (ys) {
+      const deck = this.yachts.deckOf(p.visitorId);
+      // 12/10 낚시는 배가 멈춰 있을 때만 (정박 중 · 닻을 내림). 키 자리(YACHT_HELM_SEAT)는 선장만
+      if ("i" in ys && ys.i === YACHT_HELM_SEAT && deck?.owner !== p.visitorId) return true;
+      return this.cfg.room || !deck || deck.b !== ys.berth || !yachtSailFishable(deck.sail ? this.yachts.view(deck) : null);
+    }
     const k = deckOfMap(mapOfPeer(p));
     if (this.cfg.room || k === null || !this.deckGuarded(k, p)) return false;
     const n = DECKS[k].ofSpot(seatId);
@@ -2675,6 +2888,690 @@ export class ChannelCore<C extends object> {
     if (this.cfg.room || k === null) return;
     if (fresh) this.sendTo(p, this.boardEvent(k, now));
     this.deckBlocked(p, p.x, p.y, now);
+  }
+
+  // ── 12/9 달물결 마리나 요트 1차 (표는 yachts.ts YachtDecks, 규칙·자리표는 protocol yachtDeck.ts) ──
+  // 사람은 바닷가 맵 월드 좌표로 다닌다 (정박 중 — 다른 사람 화면에도 배 위에 보인다). 주인만 증서로 오르고, 손님은 주인이 초대해야 탄다.
+  // 주인이 내리거나 나가면 배를 닫고 손님은 모두 그 칸 앞 부잔교로. 친구 위치(roster)는 탄 사람을 부잔교로 알린다 (친구 창 [이동하기]는 배에 태우지 않는다)
+
+  restoreYachts(raw: unknown): void {
+    if (!this.cfg.room) this.yachts.restore(raw);
+  }
+
+  /** 12/9 되살린 표에서 이 채널에 자리가 없는 사람은 내린다 (DO가 잠든 사이 유예가 끝남 — 주인이 없으면 배를 닫는다). 사람을 되살린 뒤 부른다 */
+  sweepYachts(now = Date.now()): void {
+    if (this.cfg.room || this.yachts.size === 0) return;
+    let changed = false;
+    for (const deck of [...this.yachts.all()]) {
+      for (const v of [...deck.on]) {
+        if (this.byVisitor.has(v)) continue;
+        const r = this.yachts.leave(v);
+        changed = true;
+        if (r) for (const g of r.guests) {
+          const q = this.peerOfVisitor(g);
+          if (q) this.yachtPut(q, r.deck, "owner", now);
+        }
+      }
+    }
+    // 12/10 잠들었다 깬 배: 항해 중이면 탄 사람을 배 기준 좌표로 (저장한 월드 자리에서)
+    for (const deck of this.yachts.all()) if (deck.sail) for (const v of deck.on) {
+      const q = this.peerOfVisitor(v);
+      const d = YachtDecks.dockAt(deck, now);
+      if (q && d && !q.yr) {
+        const at = onYachtDeck(d, q.x, q.y) ? { x: q.x, y: q.y } : clampYachtDeck(d, q.x, q.y, q.x, q.y);
+        const a = yachtToArt(d, at.x, at.y);
+        q.yr = { x: Math.round(a.x), y: Math.round(a.y) };
+      }
+    }
+    if (changed) this.yachtsChanged(now);
+  }
+
+  /** 12/10 테스트·디버그용: 항해 중인 배에 탄 사람의 배 기준 좌표 */
+  yachtRelOf(sid: number): { x: number; y: number } | undefined {
+    const p = this.peers.get(sid);
+    return p?.yr ? { ...p.yr } : undefined;
+  }
+
+  /** 12/9 테스트·디버그용 */
+  get yachtDecks(): YachtDecks {
+    return this.yachts;
+  }
+
+  /** 좌석 판정: 요트 갑판 낚시 자리(f_y칸_자리)는 그 칸에 올라 있는 배의 자리표로, 나머지는 맵 좌석 */
+  private slotIn(map: MapId, id: string): SeatSlot | undefined {
+    const ys = map === "sea" && !this.cfg.room ? parseYachtSeatId(id) : null;
+    if (ys) {
+      const deck = this.yachts.atBerth(ys.berth);
+      const d = deck ? this.deckDock(deck) : null;
+      return d ? yachtSeatSlot(d, ys.i) : undefined;
+    }
+    // 12/9 갑판 가구 자리 (선박용품점 가구에 앉기·눕기 — y_f칸_x_y_자세): 그 칸에 올라 있는 배 그림 상자 안이면
+    const fs = map === "sea" && !this.cfg.room ? parseYachtFurnSeatId(id) : null;
+    if (fs) {
+      const deck = this.yachts.atBerth(fs.berth);
+      const d = deck ? this.deckDock(deck) : null;
+      return d ? yachtFurnSeatSlot(d, id) : undefined;
+    }
+    return seatSlotIn(map, id);
+  }
+
+  private peerOfVisitor(v: string): Peer<C> | undefined {
+    const sid = this.byVisitor.get(v);
+    return sid === undefined ? undefined : this.peers.get(sid);
+  }
+
+  /** 12/10 항해 중인 배에 탄 사람 (출항 뒤 — 손님은 스스로 내리기·순간이동·맵 옮기기 막기, 주인도 순간이동·맵 옮기기는 귀항한 뒤에) */
+  private yachtLocked(p: Peer<C>, guestOnly = false): boolean {
+    const deck = this.yachts.size ? this.yachts.deckOf(p.visitorId) : undefined;
+    return !!deck && deck.atSea && (!guestOnly || deck.owner !== p.visitorId);
+  }
+
+  /**
+   * 순간이동 뒤 (서버 위치 p.x·p.y): 탄 배의 칸 안이면 갑판 안으로 당기고(갑판 꾸미기·자리 맞추기 — 화면 위치와 몇 px 어긋나도 내리지 않게),
+   * 칸 밖이면 배에서 내린 것으로 (친구한테 가기·버스 등)
+   */
+  private yachtWarped(p: Peer<C>, now: number): void {
+    const deck = this.yachts.size ? this.yachts.deckOf(p.visitorId) : undefined;
+    const d = deck ? this.deckDock(deck) : null;
+    if (!deck || !d || onYachtDeck(d, p.x, p.y)) return;
+    if (marinaBerthAt(p.x, p.y) === deck.b) {
+      const c = clampYachtDeck(d, p.x, p.y, p.x, p.y);
+      p.x = p.tx = c.x;
+      p.y = p.ty = c.y;
+      return;
+    }
+    this.yachtLeave(p, "self", now, false);
+  }
+
+  private yachtRoster(): S2C {
+    return { t: "yachts", b: this.yachts.roster((v) => this.byVisitor.get(v)) };
+  }
+
+  private yachtsChanged(now: number): void {
+    this.broadcastMap("sea", encodeEvent(this.yachtRoster()));
+    this.host.yachtsChanged?.(this.yachts.snapshot(now));
+  }
+
+  /** 서버가 사람을 옮긴다 (자리·놀이 자세를 놓고 서버 위치를 바로) — 부른 쪽이 본인에게 yIn·yOut */
+  private yachtPlace(p: Peer<C>, x: number, y: number, now: number): void {
+    p.yr = undefined;
+    if (p.seatId) this.releaseSeat(p);
+    if (p.ride) this.clearRide(p);
+    if (p.state !== STATE.idle && p.state !== STATE.walk && p.state !== STATE.run) p.state = STATE.idle;
+    p.x = p.tx = x;
+    p.y = p.ty = y;
+    p.lastTeleportAt = now;
+    p.budget = new MoveBudget(now);
+    this.chasing.delete(p.sid);
+    this.markDirty(p);
+  }
+
+  /** 그 칸 앞 부잔교로 내려 준다 (본인에게 yOut) */
+  private yachtPut(p: Peer<C>, deck: { id: string; b: number }, why: YachtOutWhy, now: number): void {
+    const f = yachtFront(deck.b);
+    if (!f || mapOfPeer(p) !== "sea") return;
+    this.yachtPlace(p, f.x, f.y, now);
+    this.sendTo(p, { t: "yOut", id: deck.id, x: f.x, y: f.y, why });
+  }
+
+  /** 배에서 내린다 (place면 부잔교로 옮기고 yOut). 주인이면 배를 닫고 손님 모두 부잔교로 (owner). 내렸으면 true */
+  private yachtLeave(p: Peer<C>, why: YachtOutWhy, now: number, place = true): boolean {
+    if (this.cfg.room || this.yachts.size === 0) return false;
+    const sailing = !!this.yachts.deckOf(p.visitorId)?.sail;
+    const r = this.yachts.leave(p.visitorId);
+    if (!r) return false;
+    p.yr = undefined;
+    // 12/10 항해 중에 손님이 끊겼다(맵을 옮겼다) → 다음 접속은 그 칸 앞 부잔교에서 (yachtArrive)
+    if (sailing && !r.owner && !place) this.yachtHome.set(p.visitorId, { b: r.deck.b, at: now });
+    for (const v of r.guests) {
+      const q = this.peerOfVisitor(v);
+      // 12/10 항해 중 선장이 떠났다 → 배는 칸으로, 손님은 부잔교로 + 손님 화면 「선장님이 떠나서 배가 돌아왔어요」
+      if (q) this.yachtPut(q, r.deck, sailing ? "captain" : "owner", now);
+      else if (sailing) this.yachtHome.set(v, { b: r.deck.b, at: now });
+    }
+    if (place) this.yachtPut(p, r.deck, why, now);
+    this.yachtsChanged(now);
+    return true;
+  }
+
+  /** 바닷가에 들어왔다(입장·재접속·맵 옮김): 배 표를 보내고(fresh), 탄 배 갑판이 아닌데 배 칸 안이면(다시 접속·옛 자리) 부잔교로 */
+  private yachtArrive(p: Peer<C>, fresh: boolean, now: number): void {
+    if (this.cfg.room || mapOfPeer(p) !== "sea") return;
+    if (fresh) this.sendTo(p, this.yachtRoster());
+    const deck = this.yachts.deckOf(p.visitorId);
+    const d = deck ? this.deckDock(deck) : null;
+    if (deck && d) {
+      // 12/10 항해 중에 다시 붙은 선장은 키 자리 (2·3단계 2층 조타석 — 화면이 다시 키를 잡는다), 손님은 기억한 배 기준 자리가 갑판이면 거기
+      const helm = deck.sail && deck.owner === p.visitorId ? d.g.helm : null;
+      const kept = deck.sail && p.yr && !helm ? yachtToWorld(d, p.yr.x, p.yr.y) : null;
+      if (helm) {
+        const w = yachtToWorld(d, helm.x, helm.y);
+        this.yachtPlace(p, w.x, w.y, now);
+        p.yr = { x: helm.x, y: helm.y };
+      } else if (kept && onYachtDeck(d, kept.x, kept.y)) {
+        const yr = p.yr;
+        this.yachtPlace(p, kept.x, kept.y, now);
+        p.yr = yr;
+      } else if (!onYachtDeck(d, p.x, p.y)) {
+        const at = clampYachtDeck(d, p.x, p.y, p.x, p.y);
+        const yr = deck.sail ? yachtToArt(d, at.x, at.y) : undefined;
+        this.yachtPlace(p, at.x, at.y, now);
+        if (yr) p.yr = yr;
+      } else if (deck.sail && !p.yr) p.yr = yachtToArt(d, p.x, p.y);
+      // 12/10 다시 붙었는데 타는 펫에 탄 채로 남아 있었다 → 내린다 (요트 위에서는 못 탄다)
+      if (p.ride) this.clearRide(p);
+      // 다시 붙은 화면에 갑판 위라는 것을 알린다 (칩·걷기 제한 — 12/10 항해 중이면 배 기준 좌표도)
+      const r: [number, number] | undefined = deck.sail && p.yr ? [Math.round(p.yr.x), Math.round(p.yr.y)] : undefined;
+      this.sendTo(p, { t: "yIn", id: deck.id, x: Math.round(p.x), y: Math.round(p.y), ...(deck.owner === p.visitorId ? { own: true as const } : {}), ...(r ? { r } : {}) });
+      // 12/10 먼바다에 나가 있는 배에 다시 붙었다 → 그 배 어군
+      if (deck.sail?.os) this.sendTo(p, { t: "yGr", id: deck.id, g: encodeSchools(deck.sail.os.g) });
+      return;
+    }
+    // 12/10 항해 중에 끊겼던 손님 (또는 선장이 떠나 배가 돌아온 사이에 없던 손님) → 그 칸 앞 부잔교에서
+    const home = this.yachtHome.get(p.visitorId);
+    if (home) {
+      this.yachtHome.delete(p.visitorId);
+      if (now - home.at < YACHT_HOME_MS) return this.yachtPut(p, { id: this.yachts.atBerth(home.b)?.id ?? "", b: home.b }, "rejoin", now);
+    }
+    const b = marinaBerthAt(p.x, p.y);
+    if (b === null) return;
+    const there = this.yachts.atBerth(b);
+    this.yachtPut(p, { id: there?.id ?? "", b }, "rejoin", now);
+  }
+
+  /** MOVE 목표: 탄 사람은 갑판 안으로 되돌리고, 안 탄 사람이 주인이 올라 있는 배 칸 안으로 오면 부잔교로 (그랬으면 true) */
+  private yachtGuard(p: Peer<C>, now: number): boolean {
+    if (this.cfg.room || this.yachts.size === 0 || mapOfPeer(p) !== "sea" || p.away) return false;
+    const deck = this.yachts.deckOf(p.visitorId);
+    if (deck) {
+      // 12/10 갑판 위에서는 타는 펫에서 내린다 (놓친 내리기·옛 화면)
+      if (p.ride) this.clearRide(p);
+      const d = this.deckDock(deck);
+      if (d && !p.seatId) {
+        const c = clampYachtDeck(d, p.tx, p.ty, p.x, p.y);
+        p.tx = c.x;
+        p.ty = c.y;
+      }
+      return false;
+    }
+    // 12/11 헤엄·놀거리는 칸 물에 들어가도 된다 (빈 칸 물 — 서 있는 배 선체는 seaWaterBlocked가 막는다). 걸어서 칸으로 들어오는 것만 부잔교로
+    if (p.state === STATE.swim || p.state === STATE.dive || (!!p.seatId && seaRideSeat(p.seatId))) return false;
+    const b = marinaBerthAt(p.tx, p.ty);
+    const there = b === null ? undefined : this.yachts.atBerth(b);
+    if (!there) return false;
+    this.yachtPut(p, there, "guard", now);
+    return true;
+  }
+
+  /** 칸 앞 부잔교 가까이 있는지 (서버 위치나 마지막 보고 위치) */
+  private nearFront(p: Peer<C>, b: number): boolean {
+    const f = yachtFront(b);
+    return !!f && (dist(p, f) <= YACHT_BOARD_SERVER_R || dist({ x: p.tx, y: p.ty }, f) <= YACHT_BOARD_SERVER_R);
+  }
+
+  /** 주인이 오른다 (웹이 서명한 요트 증서 — 그 채널·내 칸 앞) */
+  private yachtBoard(p: Peer<C>, g: Extract<Grant, { kind: "yacht" }>, now: number): void {
+    const deny = (why: YachtJoinDeny) => this.sendTo(p, { t: "yDeny", why });
+    const ch = this.host.channelNo?.();
+    if (this.cfg.room || mapOfPeer(p) !== "sea" || p.away) return;
+    if (ch !== undefined && ch !== g.ch) return deny("none");
+    const cur = this.yachts.deckOf(p.visitorId);
+    const again = cur?.id === g.id && cur.b === g.b && cur.tier === g.tier && cur.d === g.d;
+    if (!again && !this.nearFront(p, g.b)) return deny("far");
+    const r = this.yachts.board(p.visitorId, p.name, { id: g.id, b: g.b, tier: g.tier, d: g.d, nm: g.nm });
+    for (const e of r.evicted) {
+      const q = this.peerOfVisitor(e.v);
+      if (q) this.yachtPut(q, e, "gone", now);
+    }
+    const d = this.deckDock(r.deck)!;
+    if (!again || !onYachtDeck(d, p.x, p.y)) {
+      const at = yachtBoardPoint(d);
+      this.yachtPlace(p, Math.round(at.x), Math.round(at.y), now);
+    }
+    // 12/10 요트 위에서는 타는 펫을 못 탄다 (이미 갑판 위라 옮기지 않은 경우도)
+    if (p.ride) this.clearRide(p);
+    this.sendTo(p, { t: "yIn", id: g.id, x: Math.round(p.x), y: Math.round(p.y), own: true });
+    this.yachtsChanged(now);
+  }
+
+  /** 주인이 친구(친구 키)를 초대한다: 로비가 받는 사람을 찾고 → 초대를 적고 → 그 사람이 있는 채널로 알림 */
+  private yachtInvite(p: Peer<C>, key: string, now: number): void {
+    const res = (ok: boolean, why?: YachtInvDeny, name?: string) => {
+      if (this.peers.get(p.sid) === p) this.sendTo(p, { t: "yInvR", ok, ...(why ? { why } : {}), ...(name ? { name } : {}) });
+    };
+    const first = this.yachts.canInvite(p.visitorId, null, now);
+    if (first) return res(false, first);
+    const find = this.host.yachtFriend;
+    const deliver = this.host.yachtDeliver;
+    if (!find || !deliver) return res(false, "err");
+    find(p.visitorId, key).then(
+      (f) => {
+        if ("why" in f) return res(false, f.why);
+        const t = this.clock ?? Date.now();
+        const why = this.yachts.canInvite(p.visitorId, f.to, t);
+        if (why) return res(false, why);
+        const deck = this.yachts.invite(p.visitorId, f.to, t);
+        if (!deck) return res(false, "notAboard");
+        // 초대도 저장한다 — 주인이 가만히 있으면 DO가 잠들었다 깰 수 있다 (받는 사람이 버스를 타고 오는 동안)
+        this.host.yachtsChanged?.(this.yachts.snapshot(t));
+        const msg = { t: "yInvite" as const, y: deck.id, ch: this.host.channelNo?.() ?? 0, b: deck.b, from: p.name, nm: deck.nm, exp: t + YACHT_INVITE_MS };
+        deliver(f.ch, f.to, msg).then(
+          (sent) => res(sent, sent ? undefined : "off", f.name),
+          () => res(false, "err"),
+        );
+      },
+      () => res(false, "err"),
+    );
+  }
+
+  /** 다른 채널(또는 이 채널)에서 온 요트 초대 알림을 받는 사람에게 (접속 중이면 true) */
+  yachtInviteDeliver(to: string, msg: Extract<S2C, { t: "yInvite" }>): boolean {
+    const p = this.peerOfVisitor(to);
+    if (!p?.conn) return false;
+    this.sendTo(p, msg);
+    return true;
+  }
+
+  /** 초대받은 사람이 탄다 (그 칸 앞 부잔교에서 — 화면이 선착장까지 데려온 뒤) */
+  private yachtJoin(p: Peer<C>, id: string, now: number): void {
+    const deny = (why: YachtJoinDeny) => this.sendTo(p, { t: "yDeny", why });
+    if (mapOfPeer(p) !== "sea" || p.away) return deny("far");
+    const why = this.yachts.canJoin(p.visitorId, id, now);
+    if (why) return deny(why);
+    const deck = this.yachts.byYacht(id)!;
+    // 주인이 지금 접속해 있어야 (끊겨 유예 중이면 안 받는다)
+    if (!this.peerOfVisitor(deck.owner)?.conn) return deny("gone");
+    if (!this.yachts.deckOf(p.visitorId) && !this.nearFront(p, deck.b)) return deny("far");
+    const r = this.yachts.join(p.visitorId, id);
+    if (!r) return deny("gone");
+    if (r.left) for (const v of r.left.guests) {
+      const q = this.peerOfVisitor(v);
+      if (q) this.yachtPut(q, r.left.deck, "owner", now);
+    }
+    const d = this.deckDock(deck)!;
+    if (!onYachtDeck(d, p.x, p.y)) {
+      const at = yachtBoardPoint(d);
+      this.yachtPlace(p, Math.round(at.x), Math.round(at.y), now);
+    }
+    if (p.ride) this.clearRide(p);
+    this.sendTo(p, { t: "yIn", id, x: Math.round(p.x), y: Math.round(p.y) });
+    this.yachtsChanged(now);
+  }
+
+  /** 내리기: sid 없음 = 나 (손님은 정박 중에만), sid = 주인이 그 손님을 [내려 주기] */
+  private yachtOff(p: Peer<C>, sid: number | undefined, now: number): void {
+    const deck = this.yachts.deckOf(p.visitorId);
+    if (!deck) return;
+    if (sid === undefined || sid === p.sid) {
+      // 12/10 항해 중엔 손님은 [내려 달라고 하기]로, 주인은 [귀항]으로 (주인이 내리면 배가 칸으로 돌아가니 막는다)
+      if (this.yachtLocked(p) || (deck.sail && deck.owner === p.visitorId)) return;
+      this.yachtLeave(p, "self", now);
+      return;
+    }
+    if (deck.owner !== p.visitorId) return;
+    this.yachts.touch(p.visitorId, now);
+    const q = this.peers.get(sid);
+    if (!q || this.yachts.deckOf(q.visitorId)?.id !== deck.id) return;
+    this.yachtLeave(q, "kick", now);
+  }
+
+  /** 친구 위치용: 탄 사람은 그 칸 앞 부잔교 + 배 (친구 창 [이동하기]가 배에 태우지 않게) */
+  private yachtWhere(p: Peer<C>): { x: number; y: number; yacht: PeerYacht } | null {
+    const deck: YachtDeck | undefined = this.yachts.size ? this.yachts.deckOf(p.visitorId) : undefined;
+    const f = deck ? yachtFront(deck.b) : null;
+    if (!deck || !f) return null;
+    return { x: f.x, y: f.y, yacht: { b: deck.b, nm: deck.nm, n: deck.on.length, ...(deck.owner === p.visitorId ? { own: true as const } : {}), ...(deck.atSea ? { sea: true as const } : {}), ...(deck.sail?.ph === "sail" && deck.sail.anc ? { anc: true as const } : {}), ...this.yachtOpenWhere(deck) } };
+  }
+
+  /** 12/10 먼바다 자리 표시 (친구 창 「먼바다 · ○○호」 · 웹 낚시가 먼바다 표를 고른다 — 0 어장 밖 · 1 어장 위에 닻 · 2 큰 어군 위에 닻) */
+  private yachtOpenWhere(deck: YachtDeck): { os?: 0 | 1 | 2 } {
+    const g = YachtDecks.openGround(deck, this.clock ?? Date.now());
+    return g === undefined ? {} : { os: g };
+  }
+
+  // ── 12/10 요트 2차 운전 (상태 기계·배 자리는 yachts.ts, 길·금지 구역·배 기준 좌표는 protocol yachtSail) ──
+  // 탄 사람은 출항 5초 전(warn)부터 배 기준 좌표(p.yr)로 다닌다 — 스냅샷에 그대로 싣고, 화면이 자기 화면의 배 자리에 붙여 그린다.
+  // 배 자리는 주인만 보낸다(yDrv → 속도·금지 구역 검사 → yPos 중계). 출항·귀항 길은 같은 시계로 모두가 같이 셈한다 (yachts sl.t0).
+
+  /** 지금 배 자리에 놓은 자리표 (정박이면 칸 자리) */
+  private deckDock(deck: YachtDeck): YachtDock | null {
+    return YachtDecks.dockAt(deck, this.clock ?? Date.now());
+  }
+
+  /** 그 배에 탄 사람의 서버 위치(월드)를 지금 배 자리로 다시 셈한다 (가까운 사람 판정용 — 스냅샷은 배 기준 좌표라 보내지 않는다) */
+  private yachtSyncWorld(deck: YachtDeck, now: number): void {
+    const d = YachtDecks.dockAt(deck, now);
+    if (!d) return;
+    for (const v of deck.on) {
+      const q = this.peerOfVisitor(v);
+      if (!q?.yr) continue;
+      const w = yachtToWorld(d, q.yr.x, q.yr.y);
+      q.x = q.tx = w.x;
+      q.y = q.ty = w.y;
+      q.saved = false;
+    }
+  }
+
+  /** 출항 안내(warn)가 시작됐다: 탄 사람 모두 배 기준 좌표로 (지금 서 있는 갑판 자리) */
+  private yachtToRel(deck: YachtDeck, now: number): void {
+    const d = YachtDecks.dockAt(deck, now);
+    if (!d) return;
+    for (const v of deck.on) {
+      const q = this.peerOfVisitor(v);
+      if (!q || mapOfPeer(q) !== "sea") continue;
+      const at = onYachtDeck(d, q.x, q.y) || this.helmNear(deck, d, q) ? { x: q.x, y: q.y } : clampYachtDeck(d, q.x, q.y, q.x, q.y);
+      const a = yachtToArt(d, at.x, at.y);
+      q.yr = { x: Math.round(a.x), y: Math.round(a.y) };
+      this.chasing.delete(q.sid);
+      this.markDirty(q);
+    }
+  }
+
+  /** 귀항이 끝나 정박했다(또는 출항을 그만뒀다): 탄 사람을 칸에 놓인 갑판의 월드 좌표로 */
+  private yachtDocked(deck: YachtDeck): void {
+    const d = YachtDecks.baseDock(deck);
+    if (!d) return;
+    for (const v of deck.on) {
+      const q = this.peerOfVisitor(v);
+      if (!q?.yr) continue;
+      const w = yachtToWorld(d, q.yr.x, q.yr.y);
+      q.yr = undefined;
+      q.x = q.tx = Math.round(w.x);
+      q.y = q.ty = Math.round(w.y);
+      q.budget = new MoveBudget(this.clock ?? Date.now());
+      this.markDirty(q);
+    }
+  }
+
+  /** 주인이 키 앞(그림 helm ±3px)에 있는지 — 2층 조타석은 걷는 줄 밖이라 따로 받아 준다 */
+  private helmNear(deck: YachtDeck, d: YachtDock, q: Peer<C>, at?: { x: number; y: number }): boolean {
+    if (deck.owner !== q.visitorId) return false;
+    const a = yachtToArt(d, at?.x ?? q.x, at?.y ?? q.y);
+    return Math.abs(a.x - d.g.helm.x) <= 3 && Math.abs(a.y - d.g.helm.y) <= 3;
+  }
+
+  /** 12/10 연안 항해 중 선장이 나갔다 → 손님이 남아 있으면 서버가 자동 항해로 칸까지 (배 표는 주인 sid 0 · sl.cg). 그랬으면 true */
+  private yachtCaptainLeft(p: Peer<C>, now: number): boolean {
+    if (this.cfg.room || this.yachts.size === 0) return false;
+    this.yachtAdvance(now);
+    const deck = this.yachts.captainLeft(p.visitorId, (v) => v !== p.visitorId && !!this.peerOfVisitor(v), now);
+    if (!deck) return false;
+    p.yr = undefined;
+    this.yachtSyncWorld(deck, now);
+    this.yachtsChanged(now);
+    this.host.requestTick();
+    return true;
+  }
+
+  /**
+   * 12/10 운영자 「귀항을 누르면 자동으로 그냥 다 배에서 내리게」: 선장 [귀항]으로 칸에 정박 → 손님부터 선장까지 모두 부잔교(칸 앞)로 내리고 배를 닫는다
+   * (까닭 home — 화면은 「배에서 내렸어요」 내리기 길 그대로: 펫 다시 타기·낚시 끝). 4시간 자동 귀항·선장 끊김 귀항은 여기로 오지 않는다 (갑판에 그대로)
+   */
+  private yachtHomeOff(deck: YachtDeck, now: number): void {
+    const order = [...deck.on.filter((v) => v !== deck.owner), ...deck.on.filter((v) => v === deck.owner)];
+    for (const v of order) {
+      const r = this.yachts.leave(v);
+      const q = this.peerOfVisitor(v);
+      if (q) {
+        q.yr = undefined;
+        if (r) this.yachtPut(q, r.deck, "home", now);
+      }
+    }
+    this.yachtsChanged(now);
+  }
+
+  /** 12/10 선장이 나간 배가 칸에 닿았다 → 배를 닫고 손님은 부잔교로 (까닭 captain — 화면은 이미 칸에 닿은 배라 물보라 없이 내린다) */
+  private yachtGoneDocked(deck: YachtDeck, now: number): void {
+    const guests = [...deck.on];
+    for (const v of guests) {
+      const r = this.yachts.leave(v);
+      const q = this.peerOfVisitor(v);
+      if (q && r) this.yachtPut(q, r.deck, "captain", now);
+      else if (r) this.yachtHome.set(v, { b: deck.b, at: now });
+    }
+  }
+
+  /** 시간이 된 단계를 넘기고 알린다 (틱·메시지마다) */
+  private yachtAdvance(now: number): void {
+    if (this.cfg.room || this.yachts.size === 0) return;
+    const steps = this.yachts.advance(now);
+    // 12/10 귀항 자동 항해로 움직인 배: 탄 사람 서버 위치를 따라 옮기고 다음 틱에 yPos (0.1초마다)
+    if (this.yachts.navMoved.size) {
+      for (const id of this.yachts.navMoved) {
+        const d = this.yachts.byYacht(id);
+        if (!d) continue;
+        this.yachtSyncWorld(d, now);
+        if (now - (this.yachtNavSent.get(id) ?? -Infinity) >= YACHT_NAV_SEND_MS) {
+          this.yachtNavSent.set(id, now);
+          this.yachtPosDirty.add(id);
+        }
+      }
+      this.yachts.navMoved.clear();
+      this.yachtSaveDirty = true;
+    }
+    if (!steps.length) return;
+    for (const st of steps) {
+      if (st.to === "docked") {
+        this.yachtNavSent.delete(st.deck.id);
+        if (st.deck.gone) this.yachtGoneDocked(st.deck, now);
+        else if (st.home) this.yachtHomeOff(st.deck, now);
+        else this.yachtDocked(st.deck);
+      } else this.yachtSyncWorld(st.deck, now);
+      // 12/10 4시간이 지나 저절로 귀항 → 관리자 접속 기록 (탄 사람 모두 한 줄씩)
+      if (st.auto) for (const v of st.deck.on) {
+        const q = this.peerOfVisitor(v);
+        if (q) this.logAct(q, this.acts.yacht(v, st.deck.b, "auto", now));
+      }
+    }
+    this.yachtsChanged(now);
+  }
+
+  /** 12/10 다음 자동 귀항 시각 (DO 알람 — 4시간 동안 틱이 멈춰 있어도 그때 깨운다). 없으면 null */
+  yachtDue(): number | null {
+    return this.cfg.room || this.yachts.size === 0 ? null : this.yachts.due();
+  }
+
+  /** 12/10 알람: 시간이 된 배를 귀항시키고, 귀항 연출이 남았으면 틱을 돌린다 */
+  yachtCheck(now: number): void {
+    if (this.cfg.room || this.yachts.size === 0) return;
+    this.clock = now;
+    this.yachtAdvance(now);
+    if (this.yachts.timed) this.host.requestTick();
+  }
+
+  /** 12/10 선장 [좀 더 머물기]: 귀항 5분 전부터 — 자동 귀항을 4시간 뒤로 (몇 번이든). 손님 안내는 표(sl.wa)가 바뀌어 사라진다 */
+  private yachtStay(p: Peer<C>, now: number): void {
+    if (mapOfPeer(p) !== "sea" || p.away) return;
+    this.yachtAdvance(now);
+    const deck = this.yachts.stay(p.visitorId, now);
+    if (!deck) return;
+    this.logAct(p, this.acts.yacht(p.visitorId, deck.b, "stay", now));
+    this.yachtsChanged(now);
+  }
+
+  /** 틱: 단계 넘기기 · 운전 중 배 자리 중계. 시간으로 넘어갈 단계가 남았으면 true (틱을 계속 돌린다) */
+  private yachtTick(now: number): boolean {
+    if (this.cfg.room || this.yachts.size === 0) return false;
+    this.yachtAdvance(now);
+    if (this.yachtPosDirty.size) {
+      const out: ([string, number, number, 1 | -1] | [string, number, number, 1 | -1, 1 | -1])[] = [];
+      for (const id of this.yachtPosDirty) {
+        const s = this.yachts.byYacht(id)?.sail;
+        // 12/10 위·아래 방향(o)은 5번째 칸 (옆모습이면 없음 — 옛 화면은 그대로 읽는다). 12/10 연안 귀항 자동 항해(nv)도 서버가 몬 자리
+        if (s?.ph === "sail" || (s?.ph === "return" && s.nv)) out.push(s.pose.o ? [id, Math.round(s.pose.x * 10) / 10, Math.round(s.pose.y * 10) / 10, s.pose.f, s.pose.o] : [id, Math.round(s.pose.x * 10) / 10, Math.round(s.pose.y * 10) / 10, s.pose.f]);
+      }
+      this.yachtPosDirty.clear();
+      if (out.length) this.broadcastMap("sea", encodeEvent({ t: "yPos", p: out }));
+    }
+    // 12/10 먼바다 어군이 바뀐 배 → 그 배에 탄 사람에게만 (출항·새 어군·닻)
+    for (const deck of this.yachts.all()) {
+      const s = deck.sail;
+      if (!s?.osDirty) continue;
+      s.osDirty = false;
+      this.yachtSaveDirty = true;
+      if (!s.os) continue;
+      const msg = encodeEvent({ t: "yGr", id: deck.id, g: encodeSchools(s.os.g) });
+      for (const v of deck.on) {
+        const q = this.peerOfVisitor(v);
+        if (q?.conn) this.host.send(q.conn, msg);
+      }
+    }
+    return this.yachts.timed;
+  }
+
+  /** 항해 중인 배에 탄 사람의 MOVE: 배 기준 좌표(월드 좌표가 와도 지금 배 자리로 바꿔)로 갑판 안에서만. 이 사람 것이면 true */
+  private yachtSailMove(p: Peer<C>, m: MoveMsg, now: number): boolean {
+    const rel = isYachtRel(m.x, m.y);
+    if (this.cfg.room || this.yachts.size === 0) return rel;
+    const deck = this.yachts.deckOf(p.visitorId);
+    // 배 기준 좌표인데 항해 중이 아니면 버린다 (정박한 뒤 늦게 온 MOVE — 화면이 곧 월드 좌표로 보낸다)
+    if (!deck?.sail || mapOfPeer(p) !== "sea" || p.away) return rel;
+    if (!p.yr && !rel) return false;
+    const d = this.deckDock(deck);
+    if (!d) return true;
+    // 지난 자리를 지금 배 자리로 (배가 움직였으면 월드 위치가 달라졌다)
+    if (p.yr) {
+      const w = yachtToWorld(d, p.yr.x, p.yr.y);
+      p.x = w.x;
+      p.y = w.y;
+    }
+    const rx = decodeYachtRel(m.x);
+    const ry = decodeYachtRel(m.y);
+    let at = rx !== null && ry !== null ? yachtToWorld(d, rx, ry) : { x: m.x, y: m.y };
+    let held = p.seatId ? this.slotIn("sea", p.seatId) : undefined;
+    if (p.seatId && (!held || m.state !== held.state)) {
+      this.releaseSeat(p);
+      held = undefined;
+    }
+    let state: StateId = m.state;
+    if (held) at = { x: held.x, y: held.y };
+    else {
+      // 갑판 위에서는 서기·걷기·달리기·점프·바닥 앉기만 (물속·놀이 자세는 서기로)
+      if (state === STATE.sitChair) state = STATE.sitGround;
+      else if (state !== STATE.idle && state !== STATE.walk && state !== STATE.run && state !== STATE.jump && state !== STATE.sitGround) state = STATE.idle;
+      if (!onYachtDeck(d, at.x, at.y) && !this.helmNear(deck, d, p, at)) at = clampYachtDeck(d, at.x, at.y, p.x, p.y);
+    }
+    if (p.ride) this.clearRide(p);
+    if (p.mood && !p.seatId) this.clearMood(p);
+    const a = yachtToArt(d, at.x, at.y);
+    const yr = { x: Math.round(a.x), y: Math.round(a.y) };
+    const moved = !p.yr || p.yr.x !== yr.x || p.yr.y !== yr.y;
+    const changed = moved || state !== p.state || m.dir !== p.dir;
+    p.yr = yr;
+    p.state = state;
+    p.dir = m.dir;
+    p.x = p.tx = at.x;
+    p.y = p.ty = at.y;
+    this.chasing.delete(p.sid);
+    if (moved && deck.owner === p.visitorId) this.yachts.touch(p.visitorId, now);
+    if (changed) this.markDirty(p);
+    return true;
+  }
+
+  /** 12/11 요트 항해 명령 간격 (명령마다 따로 — 출항은 더 짧게: [연안 출항] 뒤 바로 [먼바다로]도 받게) */
+  private yachtGapOk(p: Peer<C>, k: YachtCmdKey, now: number): boolean {
+    const g = (p.yGap ??= {});
+    if (now - (g[k] ?? -Infinity) < YACHT_CMD_GAP_MS[k]) return false;
+    g[k] = now;
+    return true;
+  }
+
+  /** 주인: 출항·닻·귀항 */
+  private yachtSailCmd(p: Peer<C>, m: Extract<C2S, { t: "ySail" | "yAnc" | "yRet" }>, now: number): void {
+    // 12/11 출항을 못 받으면 선장에게 까닭 (화면이 먼저 시작한 연출을 2초 기다리지 않고 바로 거둔다)
+    const no = (why: YachtSailDeny) => {
+      if (m.t === "ySail") this.sendTo(p, { t: "ySailNo", why });
+    };
+    if (mapOfPeer(p) !== "sea" || p.away) return no("notOwner");
+    this.yachtAdvance(now);
+    const deck = this.yachts.deckOf(p.visitorId);
+    if (!deck || deck.owner !== p.visitorId) return no("notOwner");
+    if (m.t === "ySail") {
+      // 12/10 항해 중에 다른 바다(연안 ↔ 먼바다)를 고르면 그 자리에서 바로 — 탄 사람은 이미 배 기준 좌표
+      const was = !!deck.sail;
+      const deny = this.yachts.startSail(p.visitorId, m.m as YachtSailMode, m.s === 1, now);
+      if (deny) return no(deny);
+      if (!was) this.yachtToRel(deck, now);
+    } else if (m.t === "yAnc") {
+      if (!this.yachts.anchor(p.visitorId, m.on, now)) return;
+    } else if (m.k === 1) {
+      // 12/10 내 칸 자리에 멈춤 → 그 자리에서 정박 (손님은 그대로 — 탄 사람 자리는 칸 갑판 월드 좌표로)
+      if (!this.yachts.dockHere(p.visitorId, now)) return;
+      this.yachtDocked(deck);
+    } else if (m.c === 1) {
+      // 12/10 [귀항 그만두기]·방향키: 자동 항해를 멈추고 그 자리에서 운전
+      if (!this.yachts.stopReturn(p.visitorId, now)) return;
+      this.yachtNavSent.delete(deck.id);
+      this.yachtSyncWorld(deck, now);
+    } else {
+      // 12/10 [연안 출항]만 누르고 안 움직였으면 [귀항]은 바로 정박 → 모두 부잔교로 (옛 저장의 출항 안내 중 [출항 그만두기]는 그대로 갑판에)
+      const parked = YachtDecks.atHome(deck);
+      if (!this.yachts.returnHome(p.visitorId, m.s === 1, now)) return;
+      if (!deck.sail) {
+        if (parked) this.yachtHomeOff(deck, now);
+        else this.yachtDocked(deck);
+      }
+    }
+    this.yachtsChanged(now);
+    this.host.requestTick();
+  }
+
+  /** 주인이 몬 배 자리 (운전 단계) — 받으면 다음 틱에 yPos, 못 받으면 주인에게 지금 자리(yFix) */
+  private yachtDrive(p: Peer<C>, to: YachtPose, now: number): void {
+    const deck = this.yachts.deckOf(p.visitorId);
+    if (!deck?.sail || deck.owner !== p.visitorId || mapOfPeer(p) !== "sea") return;
+    this.yachtAdvance(now);
+    const s = deck.sail;
+    if (!s || s.ph !== "sail") return;
+    const got = this.yachts.drive(p.visitorId, to, now);
+    if (!got) {
+      // 12/10 같은 바다: 튕겨 미끄러지는 중이면 고치지 않는다 (화면이 yBump 끝자리로 미끄러진다)
+      if (!s.anc && !YachtDecks.bumping(deck, now)) this.sendTo(p, { t: "yFix", x: s.pose.x, y: s.pose.y, f: s.pose.f, ...(s.pose.o ? { o: s.pose.o } : {}) });
+      return;
+    }
+    // 12/10 같은 바다: 배끼리 부딪혔다 → 두 배 끝자리를 바닷가 모두에게 (같은 끝자리로 미끄러진다), 두 배 탄 사람 자리도 따라
+    if (this.yachts.bumps.length) this.yachtBumps(now);
+    // 12/10 닻 자동: 몰기 시작해 닻이 저절로 올라갔다 → 탄 사람 낚시 멈춤 (표를 다시 알린다)
+    if (this.yachts.anchorDirty) {
+      this.yachts.anchorDirty = false;
+      this.yachtsChanged(now);
+    }
+    this.yachtSyncWorld(deck, now);
+    this.yachtPosDirty.add(deck.id);
+    this.yachtSaveDirty = true;
+    this.host.requestTick();
+  }
+
+  /** 12/10 배끼리 부딪힘 알리기 (yBump — 바닷가·먼바다 모두. 다른 채널은 다른 DO라 안 보인다) */
+  private yachtBumps(now: number): void {
+    for (const b of this.yachts.bumps.splice(0)) {
+      const r1 = (v: number) => Math.round(v * 10) / 10;
+      const w = (q: { id: string; p: YachtPose }): [string, number, number, 1 | -1] | [string, number, number, 1 | -1, 1 | -1] => (q.p.o ? [q.id, r1(q.p.x), r1(q.p.y), q.p.f, q.p.o] : [q.id, r1(q.p.x), r1(q.p.y), q.p.f]);
+      this.broadcastMap("sea", encodeEvent({ t: "yBump", p: [w(b.a), w(b.b)], ms: b.ms, k: b.k, x: b.at.x, y: b.at.y }));
+      for (const id of [b.a.id, b.b.id]) {
+        const d = this.yachts.byYacht(id);
+        if (!d) continue;
+        this.yachtSyncWorld(d, now);
+        this.yachtPosDirty.add(id);
+      }
+    }
+  }
+
+  /** 손님: [내려 달라고 하기] — 선장이 5분 넘게 조작이 없으면 바로 그 칸 앞 부잔교로 (갇힘 방지), 아니면 선장에게 알린다 */
+  private yachtAsk(p: Peer<C>, now: number): void {
+    this.yachtAdvance(now);
+    const deck = this.yachts.deckOf(p.visitorId);
+    const s = deck?.sail;
+    if (!deck || !s || deck.owner === p.visitorId) return;
+    if (YachtDecks.idle(deck, now, YACHT_IDLE_FREE_MS)) {
+      this.yachtLeave(p, "idle", now);
+      return;
+    }
+    if (now - (s.ask.get(p.visitorId) ?? -Infinity) < YACHT_ASK_GAP_MS) return this.sendTo(p, { t: "yAskR", ok: false });
+    s.ask.set(p.visitorId, now);
+    const o = this.peerOfVisitor(deck.owner);
+    if (o?.conn) this.sendTo(o, { t: "yAsk", sid: p.sid, name: p.name });
+    this.sendTo(p, { t: "yAskR", ok: !!o?.conn });
   }
 
   goblinDue(): number | null {
@@ -2763,16 +3660,27 @@ export class ChannelCore<C extends object> {
     }
     // 12/3 눈싸움 배틀존: 준비 확인·경기가 있는 동안 틱을 계속 돌린다 (눈덩이·시간·끊김 판정)
     const arenaBusy = this.arena?.tick(now) ?? false;
+    // 12/10 요트 출항·귀항 단계 넘기기 · 운전 중 배 자리 중계
+    const yachtBusy = this.yachtTick(now);
     if (this.dirty.size > 0) {
       // 11/15 맵마다 따로 묶어 그 맵 사람에게만 (마을 사람만 있으면 예전과 똑같이 한 번)
       // 11/16 바닷가도 같은 방식으로 따로 묶는다
       const village: PeerState[] = [];
       let camp: PeerState[] | null = null;
       let sea: PeerState[] | null = null;
+      // 12/10 먼바다: 채널마다 한 방 (A안 같은 바다 — 먼바다에 나온 배 사람끼리 서로 보인다), 바닷가 움직임은 먼바다에 나간 사람에게 보내지 않는다
+      const zones = this.openZones(now);
+      let open: Map<string, PeerState[]> | null = null;
       for (const sid of this.dirty) {
         const p = this.peers.get(sid);
         if (!p) continue;
-        if (p.map === "camp") (camp ??= []).push(this.state(p));
+        const z = zones?.get(sid);
+        if (z !== undefined) {
+          open ??= new Map();
+          let list = open.get(z);
+          if (!list) open.set(z, (list = []));
+          list.push(this.state(p));
+        } else if (p.map === "camp") (camp ??= []).push(this.state(p));
         else if (p.map === "sea") (sea ??= []).push(this.state(p));
         else village.push(this.state(p));
       }
@@ -2780,15 +3688,23 @@ export class ChannelCore<C extends object> {
       // 엔트리 63개(512바이트)를 넘으면 나눠 보낸다. 같은 tick 번호를 쓴다.
       for (const [map, entries] of [["village", village], ["camp", camp ?? []], ["sea", sea ?? []]] as const) {
         for (let i = 0; i < entries.length; i += SNAPSHOT_MAX_ENTRIES) {
-          this.broadcastMap(map, encodeSnapshot(this.tickNo, entries.slice(i, i + SNAPSHOT_MAX_ENTRIES)));
+          const data = encodeSnapshot(this.tickNo, entries.slice(i, i + SNAPSHOT_MAX_ENTRIES));
+          if (map === "sea" && zones) this.sendZone(zones, null, data);
+          else this.broadcastMap(map, data);
         }
       }
+      if (open && zones) for (const [z, entries] of open) for (let i = 0; i < entries.length; i += SNAPSHOT_MAX_ENTRIES) this.sendZone(zones, z, encodeSnapshot(this.tickNo, entries.slice(i, i + SNAPSHOT_MAX_ENTRIES)));
       this.tickNo = (this.tickNo + 1) & 0xffff;
       return true;
     }
-    if (this.chasing.size > 0 || this.lookWaiting.size > 0 || arenaBusy) return true;
+    if (this.chasing.size > 0 || this.lookWaiting.size > 0 || arenaBusy || yachtBusy) return true;
     // 루프가 멈춘다 = 곧 hibernate될 수 있다. MOVE마다 하지 않고 이때 한 번 attachment를 갱신한다.
     for (const p of this.peers.values()) if (!p.saved) this.save(p);
+    // 12/10 운전 중 배 자리도 이때 저장 (잠들었다 깨면 그 자리에서)
+    if (this.yachtSaveDirty) {
+      this.yachtSaveDirty = false;
+      this.host.yachtsChanged?.(this.yachts.snapshot(now));
+    }
     return false;
   }
 
@@ -2818,6 +3734,9 @@ export class ChannelCore<C extends object> {
     if (p.seatId) this.releaseSeat(p, "quit");
     if (mapOfPeer(p) === "camp" && !this.cfg.room) this.leaveSnow(p);
     this.arena?.drop(p.visitorId, now);
+    // 12/9 요트: 나간 사람은 배에서 내린다 (주인이면 배를 닫고 손님 모두 부잔교로 — 다시 들어오면 부잔교에서)
+    // 12/10 연안 항해 중 선장이 나갔고 손님이 남아 있으면 서버가 자동 항해로 칸까지 몰고, 닿으면 손님을 부잔교로 (yachtAdvance)
+    if (!this.yachtCaptainLeft(p, now)) this.yachtLeave(p, "owner", now, false);
     this.peers.delete(p.sid);
     this.byVisitor.delete(p.visitorId);
     this.dirty.delete(p.sid);
@@ -2846,9 +3765,13 @@ export class ChannelCore<C extends object> {
     if (this.peers.has(rec.sid) || this.byVisitor.has(rec.visitorId)) return false;
     const p = this.adoptNew(rec, conn, now);
     p.until = until;
+    if (mapOfPeer(p) === "sea") {
+      this.adoptFarmMove(p);
+      this.adoptFarmRide(p);
+    }
     if (p.seatId) {
       const map = mapOfPeer(p);
-      if (!seatSlotIn(map, p.seatId) || this.seats.has(seatKey(map, p.seatId))) p.seatId = null;
+      if (!this.slotIn(map, p.seatId) || this.seats.has(seatKey(map, p.seatId))) p.seatId = null;
       else this.seats.set(seatKey(map, p.seatId), p.sid);
     }
     if (!p.seatId) {
@@ -2856,6 +3779,45 @@ export class ChannelCore<C extends object> {
       p.rod = undefined;
     }
     return true;
+  }
+
+  /**
+   * 12/9 양식장 이사 (배포 전 스냅샷·유예 예약에서 되살린 사람): 옛 좌대 낚시 자리(좌표 id)에 앉아 있었으면 새 자리 id·새 의자 자리로,
+   * 옛 양식장 판 위에 서 있었으면 새 양식장의 같은 자리로 (그대로 두면 빈 물에 빠진다 — 입장권·자동 낚시가 이어진다)
+   */
+  /**
+   * 12/10 되살린 사람이 양식장 판 위에서 타는 펫에 타 있었으면 내리고, 튜브·제트스키·카약을 탄 채 양식장 둘레 안이었으면
+   * 자리를 놓고 둘레 밖 물로 (가두리 물칸 막이 안에 갇히지 않게 — 판 위면 그 자리에 선다)
+   */
+  private adoptFarmRide(p: Peer<C>): void {
+    if (p.ride && onSeaFarmDeck(p.x, p.y)) p.ride = undefined;
+    if (!p.seatId || !seaRideSeat(p.seatId) || !seaFarmRideBlocked(p.x, p.y, 0)) return;
+    p.seatId = null;
+    p.state = onSeaFarmDeck(p.x, p.y) ? STATE.idle : STATE.swim;
+    if (p.state === STATE.idle) return;
+    const to = seaFarmRideExit(p.x, p.y);
+    p.x = p.tx = to.x;
+    p.y = p.ty = to.y;
+  }
+
+  private adoptFarmMove(p: Peer<C>): void {
+    if (p.seatId) {
+      const id = seaFarmCanonSpot(p.seatId);
+      const n = id !== p.seatId ? seaFarmOfSpot(id) : null;
+      const at = n !== null ? seaFarmSeat(n) : null;
+      if (at) {
+        p.seatId = id;
+        p.x = p.tx = at.x;
+        p.y = p.ty = at.y;
+      }
+      return;
+    }
+    // 배포 뒤 그 물에서 헤엄치던 사람은 그대로 (판 위에 서 있던 사람만 옮긴다)
+    if (p.state === STATE.swim || p.state === STATE.dive) return;
+    const to = seaFarmMovedPos(p.x, p.y);
+    if (!to) return;
+    p.x = p.tx = to.x;
+    p.y = p.ty = to.y;
   }
 
   private adoptNew(rec: PeerRecord, conn: C | null, now: number): Peer<C> {
@@ -2919,12 +3881,39 @@ export class ChannelCore<C extends object> {
     for (const p of this.peers.values()) if (p.conn && p.sid !== except) this.host.send(p.conn, data);
   }
 
+  /**
+   * 12/10 먼바다에 나가 있는 사람 → 방 이름. 먼바다 배가 없으면 null (예전과 똑같이 맵마다 보낸다).
+   * 배 자리가 먼바다(protocol openSea)에 있는 동안 — 출항 물보라가 덮인 뒤부터 귀항 물보라가 덮일 때까지.
+   * 12/10 운영자 확정 A안 「같은 바다」: 같은 채널 먼바다는 한 방 (OPEN_ZONE — 배끼리 탄 사람·움직임이 서로 보인다. 예전엔 배마다 따로였다)
+   */
+  private openZones(now: number): Map<number, string> | null {
+    if (this.cfg.room || this.yachts.size === 0) return null;
+    let out: Map<number, string> | null = null;
+    for (const deck of this.yachts.all()) {
+      if (deck.sail?.m !== "open") continue;
+      const pose = YachtDecks.poseAt(deck, now);
+      if (!pose || !inOpenSea(pose.x, pose.y)) continue;
+      for (const v of deck.on) {
+        const q = this.peerOfVisitor(v);
+        if (q && mapOfPeer(q) === "sea") (out ??= new Map()).set(q.sid, OPEN_ZONE);
+      }
+    }
+    return out;
+  }
+
+  /** 바닷가 접속자 중 그 방(먼바다 배 id, null = 바닷가)에 있는 사람에게만 */
+  private sendZone(zones: Map<number, string>, zone: string | null, data: string | ArrayBuffer): void {
+    for (const p of this.peers.values()) if (p.conn && mapOfPeer(p) === "sea" && (zones.get(p.sid) ?? null) === zone) this.host.send(p.conn, data);
+  }
+
   /** 11/15 그 맵에 있는 접속자에게만 (except 제외). 옛 클라이언트는 언제나 마을에 있다 */
   private broadcastMap(map: MapId, data: string | ArrayBuffer, except?: number): void {
     for (const p of this.peers.values()) if (p.conn && p.sid !== except && mapOfPeer(p) === map) this.host.send(p.conn, data);
   }
 
   private state(p: Peer<C>): PeerState {
+    // 12/10 항해 중인 배에 탄 사람은 배 기준 좌표 (화면이 자기 화면의 배 자리에 붙여 그린다 — protocol yachtSail)
+    if (p.yr) return { sid: p.sid, x: encodeYachtRel(p.yr.x), y: encodeYachtRel(p.yr.y), state: p.state, dir: p.dir };
     return { sid: p.sid, x: p.x, y: p.y, state: p.state, dir: p.dir };
   }
 

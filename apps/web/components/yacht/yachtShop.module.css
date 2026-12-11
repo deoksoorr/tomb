@@ -1,0 +1,257 @@
+/* 12/9 선박용품점 · 갑판 꾸미기 (상점 창 ShopDialog.module.css 판 위에 요트 미리보기만 더한다) */
+
+/* 자세히 보기 칸 340px 안: 미리보기 320×216 (2배) + 조작 줄 + 글 */
+.panel {
+  grid-template-columns: 344px minmax(0, 1fr);
+}
+
+.detail {
+  justify-items: stretch;
+  gap: 6px;
+}
+
+.stageWrap {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #0c1a2c;
+  box-shadow: var(--px-border);
+}
+
+/* 12/10 캔버스 그대로 1배 (칸 폭에 맞춰 1.02배로 늘이면 픽셀이 고르지 않다 — 칸보다 좁은 화면만 줄인다) */
+.stage {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.controls {
+  display: grid;
+  gap: 4px;
+}
+
+.dirs,
+.swatches,
+.equipRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.chip {
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 0;
+  background: var(--bg-raised, #2a2a24);
+  box-shadow: var(--px-border);
+  color: var(--bone);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chip[aria-pressed="true"] {
+  background: #4a4224;
+  outline: 2px solid var(--candle);
+  outline-offset: -2px;
+}
+
+.swLabel {
+  margin-right: 4px;
+  color: var(--bone-dim, #b8b2a0);
+  font-size: 11px;
+}
+
+.sw {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: #e8e4d8;
+  box-shadow: var(--px-border);
+  color: #1e1a10;
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.sw[aria-pressed="true"] {
+  outline: 2px solid var(--candle);
+  outline-offset: 1px;
+}
+
+.wearing {
+  padding: 2px 8px;
+  background: var(--moss-deep);
+  color: var(--bone);
+  font-size: 12px;
+}
+
+.noYacht {
+  margin: 0;
+  padding: 6px 10px;
+  background: #3a2e18;
+  box-shadow: var(--px-border);
+  color: var(--candle);
+  font-size: 12px;
+}
+
+.paintBox {
+  margin-bottom: 8px;
+  padding: 8px;
+  background: var(--bg-deep);
+  box-shadow: var(--px-border);
+}
+
+@media (max-width: 560px) {
+  /* 폰: 미리보기를 위에 폭 가득, 글은 그 아래 (상점 창의 「그림 옆 글」 대신 — 배 그림이 가로로 길다) */
+  .detail {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 58%;
+  }
+
+  .detail > * {
+    flex: none;
+  }
+
+  /* 폰: 사기 버튼까지 한 화면에 (미리보기 높이를 줄인다) */
+  .stage {
+    width: auto;
+    max-width: 100%;
+    max-height: 150px;
+    margin: 0 auto;
+  }
+
+}
+
+/* ── 갑판 꾸미기 ── */
+@media (min-width: 561px) {
+  dialog.deckWindow {
+    width: min(900px, var(--dialog-max-w));
+  }
+}
+
+.deck {
+  display: grid;
+  gap: 8px;
+}
+
+.deckTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.deckCount strong {
+  color: var(--candle);
+}
+
+.deckStage {
+  position: relative;
+  overflow: hidden;
+  background: #0c1a2c;
+  box-shadow: var(--px-border);
+  touch-action: none;
+}
+
+.deckCanvas {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+  height: auto;
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+
+.deckBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  font-size: 12px;
+}
+
+.deckHint {
+  color: var(--bone-dim, #b8b2a0);
+  font-size: 11px;
+}
+
+.deckWarn {
+  margin: 0;
+  color: #ffb07a;
+  font-size: 12px;
+}
+
+.bag {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 6px;
+  max-height: 190px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.bagItem {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 74px;
+  padding: 4px;
+  border: 0;
+  background: var(--bg-deep);
+  box-shadow: var(--px-border);
+  color: var(--bone);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.bagItem[aria-pressed="true"] {
+  outline: 2px solid var(--candle);
+  outline-offset: -3px;
+}
+
+.bagItem:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.bagThumb {
+  display: grid;
+  place-items: center;
+  height: 40px;
+}
+
+.deckFoot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+@media (max-width: 560px) {
+  .bag {
+    grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+    max-height: 150px;
+  }
+}
+
+/* 갑판 꾸미기: 고른 가구 천 염색 줄 */
+.furnDye {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}

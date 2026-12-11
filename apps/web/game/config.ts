@@ -25,6 +25,8 @@ export const DEPTH = {
 
 export const ZOOM_DEFAULT = ZOOM;
 export const ZOOM_MIN = 1.5;
+/** 12/11 어떤 모드에서도 이보다 멀리 보지 않는다 (폰 요트 탑승 줌 — CameraRig.setModeZoom). 화면 고정 레이어는 이 줌까지 덮는다 */
+export const ZOOM_FLOOR = 1;
 export const ZOOM_MAX = 5;
 export const ZOOM_STEP = 0.5;
 /** localStorage: 마지막 줌 */

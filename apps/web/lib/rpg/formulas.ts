@@ -169,6 +169,36 @@ export type MonsterStats = { maxHp: number; atk: number; def: number; hit: numbe
 export type MonsterScale = { hp: number; atk: number; def: number; speed?: number; flee?: number };
 
 /**
+ * 12/11 사냥터 몬스터 너프 (운영자 「더 쉽게 깰 수 있게」): 사냥터마다 체력·공격력 배율. 실서버 사냥 기록(12/1~12/10)에서
+ * 쓰러짐이 많던 곳(장바구니 정글·결재 늪·구조조정 발표 날·시험 전날 도서관 80% 안팎)일수록 크게, 안 쓰러지던 곳은 작게.
+ * EXP·포인트는 power로 따로 정해져서 그대로다 (MonsterScale은 체력·공격력만 바꾼다). 우두머리는 체력을 HUNT_BOSS_HP배 더
+ */
+export const HUNT_NERF: Partial<Record<string, { hp: number; atk: number }>> = {
+  // 쓰러짐 0% (쉬움 셋 · 지옥 축제장·분기 마감)
+  "meeting-room": { hp: 0.85, atk: 0.8 },
+  subway: { hp: 0.85, atk: 0.8 },
+  gym: { hp: 0.85, atk: 0.8 },
+  "new-year-eve": { hp: 0.8, atk: 0.75 },
+  "quarter-close": { hp: 0.8, atk: 0.75 },
+  // 기록 없음
+  "legacy-forest": { hp: 0.8, atk: 0.75 },
+  // 쓰러짐 15~29% (방학 숙제 사막 · 회식 3차)
+  "homework-desert": { hp: 0.75, atk: 0.7 },
+  "burnout-abyss": { hp: 0.75, atk: 0.7 },
+  // 쓰러짐 79~81% (시험 전날 도서관 · 장바구니 정글 · 결재 늪 · 구조조정 발표 날)
+  library: { hp: 0.65, atk: 0.6 },
+  "cart-jungle": { hp: 0.65, atk: 0.6 },
+  "deadline-swamp": { hp: 0.65, atk: 0.6 },
+  "layoff-day": { hp: 0.65, atk: 0.6 },
+};
+export const HUNT_BOSS_HP = 0.8;
+/** 보통 사냥터 zone의 id 몬스터 배율 (너프 표에 없는 곳은 그대로). 게임 출현과 서버 피해 검사가 같이 쓴다 */
+export function huntScale(zone: { id: string; boss: MonsterId }, id: MonsterId): MonsterScale {
+  const n = HUNT_NERF[zone.id] ?? { hp: 1, atk: 1 };
+  return { hp: n.hp * (id === zone.boss ? HUNT_BOSS_HP : 1), atk: n.atk, def: 1 };
+}
+
+/**
  * 난이도를 반영한 몬스터 능력치. power: 사냥터 배율 (40번, 같은 난이도에서 뒤에 열리는 곳일수록 조금 세다 — ZoneDef.power).
  * scale: 야근 빌딩 층 배율 (없으면 그대로)
  */

@@ -80,6 +80,8 @@ export const TITLE_PERK_GROUP: Readonly<Record<TitleId, PerkGroup>> = {
   t_star100: "dex",
   t_mob50: "dex",
   t_mob100: "dex",
+  // 12/10 먼바다 도감 전부 → 낚시 (물고기 도감 전부와 같은 갈래)
+  t_open100: "fish",
   // 주간 1위 · 누적 1위 · 개척자 · 추천 이웃 → 1위·명예
   t_champ_points: "champ",
   t_champ_hunt: "champ",
@@ -242,6 +244,9 @@ export const TITLE_PERK_GROUP: Readonly<Record<TitleId, PerkGroup>> = {
   t_dpBoss60: "hunt",
   t_dpBossKill: "hunt",
   t_big250: "fish",
+  // 12/10 가장 큰 물고기 5m · 10m (먼바다 포함)
+  t_big500: "fish",
+  t_big1000: "fish",
   t_look12k: "look",
   t_house2500: "house",
   t_fishn20k: "fish",
@@ -542,6 +547,8 @@ const DEX_OF: Record<string, [DexCat, DexTitleTier, TitleGrade]> = {
   // 11/16 몬스터 도감 (사냥터·야근 빌딩 몬스터 전부라 별자리처럼 전설)
   t_mob50: ["mob", 50, "silver"],
   t_mob100: ["mob", 100, "legend"],
+  // 12/10 먼바다 도감 전부 (40종 — 전설 넷이 계절·날씨·큰 어군을 타서 한 해쯤 걸린다 → 물고기 전부와 같은 전설)
+  t_open100: ["open", 100, "legend"],
 };
 const CHAMP_OF: Record<string, ChampBoard> = { t_champ_points: "points", t_champ_hunt: "huntKills", t_champ_fish: "fish" };
 const CHAMP_HOW: Record<ChampBoard, string> = { points: "포인트", huntKills: "사냥 처치", fish: "낚시(가장 큰 물고기)" };
@@ -573,11 +580,14 @@ const STEP_ROWS: readonly StepRow[] = [
     // 12/5 ★90은 하루 1~2시간이면 6~12개월 → 금 → 전설 (12/6 ★95)
     ["t_tlv90", "상무님", "legend", "초월 레벨 ★95", "tlv", 45, "hunt"],
     ["t_tlv100", "퇴사가 불가능한 자", "legend", "초월 레벨 ★100 (최고)", "tlv", 50, "hunt"],
-    ["t_floor10", "야근 입문", "bronze", "마을의 야근 빌딩에서 10층을 깨면", "floor", 10, "hunt"],
-    ["t_floor20", "번아웃 생존자", "silver", "야근 빌딩 20층을 깨면", "floor", 20, "hunt"],
-    ["t_floor30", "야근이 일상", "gold", "야근 빌딩 30층을 깨면", "floor", 30, "hunt"],
-    ["t_floor50", "퇴근을 잊은 자", "gold", "야근 빌딩 50층을 깨면", "floor", 50, "hunt"],
-    ["t_floor100", "사무실이 집", "legend", "야근 빌딩 100층을 깨면", "floor", 100, "hunt"],
+    // 12/11 야근 빌딩 완화(보통 사람이 250층까지 — lib/rpg/tower towerDiffFloor)로 기준 층을 원래의 2배로 (운영자 확정, id·이름·등급은 그대로):
+    //  10·20·30·50·100층 → 20·40·60·100·200층. 앞 넷은 예전에 받은 사람이 그대로 가지고, 「사무실이 집」·「엘리베이터도 모르는 층」은
+    //  지금 기록으로 다시 본다 (TITLE_RECHECK — 운영자 「기존 100층 달성 칭호자는 칭호 빼 버려」)
+    ["t_floor10", "야근 입문", "bronze", "마을의 야근 빌딩에서 20층을 깨면", "floor", 20, "hunt"],
+    ["t_floor20", "번아웃 생존자", "silver", "야근 빌딩 40층을 깨면", "floor", 40, "hunt"],
+    ["t_floor30", "야근이 일상", "gold", "야근 빌딩 60층을 깨면", "floor", 60, "hunt"],
+    ["t_floor50", "퇴근을 잊은 자", "gold", "야근 빌딩 100층을 깨면", "floor", 100, "hunt"],
+    ["t_floor100", "사무실이 집", "legend", "야근 빌딩 200층을 깨면", "floor", 200, "hunt"],
     ["t_pioneer", "개척자", "gold", "끝판이 열린 뒤 14일 안에 ★51에 닿거나 야근 빌딩 5층을 처음 넘으면 (닿은 차례대로 번호, 그 뒤로는 못 얻음)", "pioneer", 1, "hunt"],
     // 11/15 세트 장비 (lib/rpg/setGear): 같은 세트 네 부위를 처음 함께 끼면 · 장비 하나를 +15까지
     ["t_sgOvertime", "야근 세트 착용자", "silver", "야근 세트 네 부위를 함께 끼면", "sgOvertime", 1, "hunt"],
@@ -671,9 +681,14 @@ const STEP_ROWS: readonly StepRow[] = [
     ["t_arena1000", "눈보라 염라대왕", "legend", "눈싸움 1,000승", "arenaW", 1000, "arena"],
     // ── 12/5 칭호 개편 v2: 너무 쉽게 닿던 꼭대기 칭호 위로 한 단계 (예전 칭호 등급은 그대로) ──
     // 빌딩 200층 · 처치 50만 · 2.5m 대물은 하루 1~2시간이면 반년이 넘어 전설 + 희귀 휘장 (TITLE_RARE). 신화는 서버에 한 사람 칭호만이라 쓰지 않는다
-    ["t_floor200", "엘리베이터도 모르는 층", "legend", "야근 빌딩 200층을 깨면", "floor", 200, "hunt"],
+    // 12/11 200 → 400층 (원래 기준의 2배 — 옛 200층과 같은 세기 층이기도 하다, lib/rpg/tower towerDiffFloor)
+    ["t_floor200", "엘리베이터도 모르는 층", "legend", "야근 빌딩 400층을 깨면", "floor", 400, "hunt"],
     ["t_kill500k", "몬스터 정리해고 집행관", "legend", "누적 처치 500,000마리", "kills", 500000, "hunt"],
     ["t_big250", "용 될 뻔한 걸 낚은 자", "legend", "2.5m 넘는 물고기를 낚으면", "big", 2500, "fish"],
+    // 12/10 운영자 확정: 「가장 큰 물고기」에 먼바다 물고기도 넣고 위로 두 단계 — 5m 전설 · 10m 신화 (둘 다 희귀 휘장).
+    //  5m = 만타가오리(3~6m, 0.008%)·대왕오징어(5~10m, 0.006%)·산갈치(3~8m, 0.01%) · 10m = 고래상어(8~12m, 0.002%)만 (lib/yacht/openSeaFish FIXED_P)
+    ["t_big500", "바다의 주인", "legend", "5m 넘는 물고기를 낚으면 (먼바다 물고기 포함)", "big", 5000, "fish"],
+    ["t_big1000", "대표님을 낚은 자", "mythic", "10m 넘는 물고기를 낚으면", "big", 10000, "fish"],
     // 포인트로 사는 점수·켜 두면 쌓이는 수는 전설까지만 (희귀 휘장 없음)
     ["t_look12k", "걸어 다니는 쇼윈도", "legend", "꾸미기 점수 12,000점", "look", 12000, "look"],
     ["t_fishn20k", "물고기들의 공공의 적", "legend", "물고기 누적 20,000마리", "fishn", 20000, "fish"],
@@ -740,8 +755,8 @@ export const STAFF_TITLE = { name: "서버비 내는 사람", how: "운영자 �
 
 /** 11/15 긴급 의뢰 칭호 (받은 때부터 하루만 — lib/forage/quests/urgent) */
 const TIMED_ROWS: readonly (readonly [TitleId, string, TitleGrade, string])[] = [
-  ["t_urgKing", "긴급 배달왕", "gold", "긴급 의뢰를 100% 이상 채운 판에서 가장 많이 낸 1등 (받은 때부터 하루)"],
-  ["t_urgLast", "아슬아슬 마감", "silver", "긴급 의뢰 마지막 1분에 100%를 채우거나, 150%를 채워 일찍 끝낸 사람 (받은 때부터 하루)"],
+  ["t_urgKing", "긴급 배달왕", "gold", "긴급 의뢰를 100% 이상 채운 판에서 가장 많이 내고 전체의 30% 이상을 낸 사람 (받은 때부터 하루)"],
+  ["t_urgLast", "아슬아슬 마감", "silver", "긴급 의뢰 마지막 1분에 100%를 채우거나, 150%를 채워 일찍 끝낸 사람 (목표의 5% 이상 냈을 때, 받은 때부터 하루)"],
 ];
 const TIMED_OF = new Map(TIMED_ROWS.map((r) => [r[0], r]));
 
@@ -1048,6 +1063,8 @@ export function titleFrame(t: Pick<TitleDef, "id" | "group" | "metric">): TitleF
   switch (t.group) {
     case "dex": {
       const cat = m.startsWith("dex_") ? m.slice(4) : "";
+      // 12/10 먼바다 도감은 물고기 테 (밧줄 물결)
+      if (cat === "open") return "fish";
       return cat === "mob" ? "book" : cat === "fish" || cat === "herb" || cat === "ore" || cat === "bug" || cat === "dig" || cat === "star" ? cat : "book";
     }
     case "hunt":
@@ -1079,6 +1096,7 @@ export type TitleSub = { key: string; label: string; frame: TitleFrame; dex?: tr
 export const TITLE_SUBS: Readonly<Partial<Record<TitleGroup, readonly TitleSub[]>>> = {
   dex: [
     { key: "fish", label: "물고기", frame: "fish", dex: true },
+    { key: "open", label: "먼바다", frame: "fish", dex: true },
     { key: "herb", label: "약초·버섯", frame: "herb", dex: true },
     { key: "ore", label: "광석", frame: "ore", dex: true },
     { key: "bug", label: "곤충", frame: "bug", dex: true },
@@ -1156,6 +1174,7 @@ const RARE_IDS: ReadonlySet<string> = new Set([
   "t_star100",
   "t_arena1000",
   "t_fish100",
+  "t_open100",
   "t_bug100",
   "t_herb100",
   "t_ore100",
@@ -1165,11 +1184,19 @@ const RARE_IDS: ReadonlySet<string> = new Set([
   "t_floor200",
   "t_kill500k",
   "t_big250",
+  "t_big500",
+  "t_big1000",
   "t_dpM700",
   "t_dpBossKill",
   // 다시 못 얻는 기념
   "t_pioneer",
 ]);
+/**
+ * 12/11 알림 기록(한 번 받은 칭호는 남는다)을 믿지 않고 지금 기록으로만 보는 칭호: 야근 빌딩 완화로 기준 층을 올린 「사무실이 집」(100 → 200층)·
+ * 「엘리베이터도 모르는 층」(200 → 400층). 새 기준에 못 미치면 빠지고, 끼고 있던 칸도 비운다 (lib/titlesServer titleStatus)
+ */
+export const TITLE_RECHECK: ReadonlySet<string> = new Set(["t_floor100", "t_floor200"]);
+
 export function titleRare(t: Pick<TitleDef, "id" | "holder"> | null | undefined): TitleRare | null {
   if (!t) return null;
   if (t.holder) return "only";

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { bridge } from "@/game/bridge";
-import { alertItems, alertTitle, itemTitle, itemWhere } from "@/lib/cooking/alert";
+import { cookHere } from "@/game/world/cookGo";
+import { alertItems, alertTitle, itemTitle, itemWhere, type CookAlertItem } from "@/lib/cooking/alert";
 import { cx } from "../ui/cx";
 import dn from "../overlay/DevNoteCard.module.css";
 import { useTopLeftOn } from "../overlay/TopLeftCluster";
@@ -12,12 +13,16 @@ import c from "./CookAlertCard.module.css";
 
 // 12/7 요리 재료 알림 — 데스크톱 왼쪽 위 칸 흐름 안 작은 흰 카드 (새 개발자 노트 카드와 같은 모양, 그 아래).
 // 5초 뒤 사라지고(마우스를 올리거나 펼친 동안은 그대로), 누르면 레시피 도감 그 요리로. 여러 개면 한 장 + [펼치기] 목록.
+// 12/11 「만들 수 있어요」 줄은 도감 대신 요리 창(그 레시피를 고른 채) — 요리하는 곳 근처면 그 자리 창, 아니면 미리 고르기 창 (game/world/cookGo).
+//  「1개 부족」 줄은 그대로 도감 (얻는 곳을 본다)
 // 폰(칩 줄이 있는 화면)은 [소식] 칩이 대신 보여 준다 (MegaphoneFeed NewsChip)
 
-/** 레시피 도감 [요리] 칸을 그 요리로 */
-export function openRecipe(recipe: string): void {
+/** 알림 한 줄을 눌렀을 때: 다 모음이면 요리 창, 1개 부족이면 레시피 도감 [요리] 칸을 그 요리로 */
+export function openRecipe(it: Pick<CookAlertItem, "kind" | "recipe">): void {
   cookAlertStore.dismiss();
-  bridge.emit("forage:dex", { cook: recipe });
+  if (it.kind !== "ready") return bridge.emit("forage:dex", { cook: it.recipe });
+  const here = cookHere();
+  bridge.emit("cook:open", here?.near ? { ...here.near, recipe: it.recipe } : { recipe: it.recipe });
 }
 
 export default function CookAlertCard() {
@@ -49,7 +54,7 @@ export default function CookAlertCard() {
           type="button"
           className={cx(dn.open, c.open)}
           onClick={() => {
-            if (one) openRecipe(one.recipe);
+            if (one) openRecipe(one);
             else {
               setOpenId(open ? null : alert.id);
               cookAlertStore.hold(!open);
@@ -76,7 +81,7 @@ export default function CookAlertCard() {
             const w = itemWhere(it);
             return (
               <li key={`${it.kind}:${it.recipe}`}>
-                <button type="button" className={c.row} onClick={() => openRecipe(it.recipe)}>
+                <button type="button" className={c.row} onClick={() => openRecipe(it)}>
                   <FoodIcon foodId={it.recipe} size={16} />
                   <span className={c.rowText}>
                     <span className={c.rowTitle} data-kind={it.kind}>

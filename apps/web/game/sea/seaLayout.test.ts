@@ -377,3 +377,56 @@ describe("과자 자판기 · 과자 던지는 곳", () => {
     expect(at(P.SEA_BUS_STOP.x, P.SEA_BUS_STOP.y)).toBe(false);
   });
 });
+
+describe("12/10 바베큐 그릴 (protocol SEA_GRILLS)", () => {
+  const grills = P.SEA_GRILLS;
+  const spots = P.COOK_SPOTS.filter((c) => c.map === "sea" && c.kind === "grill");
+  it("셋 다 백사장 모래 위, 마리나·데크 밖이고 서로 멀리 떨어져 있다", () => {
+    expect(grills).toHaveLength(3);
+    for (const g of grills) {
+      expect(seaGroundKind(g.x, g.y), g.id).toBe("sand");
+      expect(onSeaDeck(g.x, g.y), g.id).toBe(false);
+      for (const h of grills) if (h !== g) expect(Math.hypot(h.x - g.x, h.y - g.y), `${g.id}~${h.id}`).toBeGreaterThan(150);
+    }
+  });
+  it("받침 상자는 다른 막힌 것과 겹치지 않고, 앞 E 자리에 걸어서 닿는다", () => {
+    const own = new Set(grills.map((g) => JSON.stringify(P.seaGrillCollider(g))));
+    const others = [...seaStaticColliders(), ...seaFurnitureColliders()].filter((r) => !own.has(JSON.stringify(r)));
+    for (const g of grills) {
+      const B = P.seaGrillCollider(g);
+      expect(seaStaticColliders().some((r) => JSON.stringify(r) === JSON.stringify(B)), g.id).toBe(true);
+      for (const r of others) expect(r.x < B.x + B.w && r.x + r.w > B.x && r.y < B.y + B.h && r.y + r.h > B.y, `${g.id} ${JSON.stringify(r)}`).toBe(false);
+      expect(seaStandable(g.x, g.y - P.SEA_GRILL_DEPTH - 4), `${g.id} 뒤로 지나간다`).toBe(true);
+      // 12/10 QA: 드럼 바로 뒤 띠(몸이 다 가려지던 자리)는 막는다
+      expect(seaStandable(g.x, g.y - 4), `${g.id} 드럼 바로 뒤`).toBe(false);
+    }
+    expect(spots).toHaveLength(3);
+    for (const s of spots) {
+      expect(seaStandable(s.x, s.y), s.id).toBe(true);
+      expect(reachableNear(s.x, s.y, 6), s.id).toBe(true);
+      const o = SEA_INTERACTABLES.find((i) => i.id === s.id);
+      expect(o?.kind, s.id).toBe("cook");
+    }
+  });
+  it("E 자리는 다른 상호작용·채집 지점·낚시 자리·자리(좌석)·망원경과 겹치지 않는다 (요리 E가 먼저 잡혀 막지 않게)", async () => {
+    const { GATHER_NODES } = await import("@/lib/forage/catalog");
+    for (const s of spots) {
+      for (const i of SEA_INTERACTABLES) if (i.id !== s.id) expect(Math.hypot(i.x - s.x, i.y - s.y), `${s.id}~${i.id}`).toBeGreaterThan(i.r + s.r);
+      for (const n of GATHER_NODES.filter((n) => n.map === "sea")) expect(Math.hypot(n.x - s.x, n.y + 6 - s.y), `${s.id}~${n.id}`).toBeGreaterThan(14 + s.r);
+      for (const f of SEA_FISHING_SPOTS) expect(Math.hypot(f.x - s.x, f.y - s.y), `${s.id}~${f.id}`).toBeGreaterThan(16 + s.r);
+      for (const st of SEA_SEATS) expect(Math.hypot(st.x - s.x, st.y - s.y), `${s.id}~${st.id}`).toBeGreaterThan(s.r + 12);
+      for (const sc of P.SEA_SCOPES) expect(Math.hypot(sc.x - s.x, sc.y - s.y), `${s.id}~scope`).toBeGreaterThan(40);
+      for (const p of SEA_FUTURE_SPOTS) expect(Math.hypot(p.x - s.x, p.y - s.y), `${s.id}~${p.x},${p.y}`).toBeGreaterThan(30);
+    }
+  });
+  it("돌아다니는 수레 자리(바닷가)와 떨어져 있다", async () => {
+    const { BUNGEO_SPOTS } = await import("@/lib/bungeo/schedule");
+    const { SELECT_SPOTS } = await import("@/lib/selectShop/schedule");
+    for (const g of grills) for (const c of [...BUNGEO_SPOTS, ...SELECT_SPOTS].filter((c) => c.map === "sea")) expect(Math.hypot(c.x - g.x, c.y - g.y), `${g.id}~${c.id}`).toBeGreaterThan(90);
+  });
+  it("미니맵에 그릴 그림(캠핑장 바베큐와 같은 bbq)으로 셋 다 있다", () => {
+    const marks = SEA_LANDMARKS.filter((l) => l.kind === "bbq");
+    expect(marks).toHaveLength(3);
+    for (const g of grills) expect(marks.some((m) => Math.hypot(m.x - g.x, m.y - g.y) < 12), g.id).toBe(true);
+  });
+});

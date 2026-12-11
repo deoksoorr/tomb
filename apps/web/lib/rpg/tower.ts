@@ -244,18 +244,19 @@ export const CURSES: readonly {
   },
   {
     id: "mon_atk",
-    from: 120,
+    // 12/11 야근 빌딩 완화 곡선(towerDiffFloor)에 맞춰 옮겼다: 예전 120층 세기 = 새 220층 (마감 당김 140 → 280 · 임원 순시 160 → 320)
+    from: 220,
     name: "연달아 회의",
     short: "회의",
     brief: "몬스터 공격 속도 +20%",
     desc: "몬스터 공격 속도가 20% 빨라져요",
   },
-  { id: "time_20", from: 140, name: "마감 당김",
+  { id: "time_20", from: 280, name: "마감 당김",
     short: "마감",
     brief: "층 제한 시간 −20%", desc: "층마다 제한 시간이 20% 줄어요" },
   {
     id: "elite_mix",
-    from: 160,
+    from: 320,
     name: "임원 순시",
     short: "순시",
     brief: "정예가 섞여 나옴",
@@ -351,9 +352,62 @@ export function towerScale(f: number): MonsterScale {
     flee: towerFleeAdd(f),
   };
 }
-/** f층 몬스터 능력치 (지옥 기준) */
+/** f층 몬스터 능력치 (지옥 기준). 심해·회장님 독대가 「몇 층 몬스터만큼」 세기 잣대로도 쓴다 — 12/11 야근 빌딩 너프(TOWER_NERF)는 여기 안 들어간다 */
 export const towerMonsterStats = (id: MonsterId, f: number) =>
   monsterStats(id, "hell", TOWER_POWER, towerScale(f));
+
+/**
+ * 12/11 야근 빌딩 완화 (운영자 「최소 사람들이 250층까지는 가게」): 야근 빌딩 판에만 쓰는 「세기 층」 d(f).
+ * 실서버 기록(12/1~12/10 쓰러짐 42번 중 40번이 124~150층, ★55~66 최고 층 124~139층)으로 보통 사람이 막히던 세기가 옛 125~135층이라
+ *  - 1~100층: 그대로 (d = f)
+ *  - 101~250층: 150층에 걸쳐 옛 101~125층 세기 (층마다 1/6층씩 — 체력 ×1.012·공격력 ×1.019, 예전 ×1.075·×1.12)
+ *  - 251층부터: 층마다 옛 1/2층씩 (꼭대기 경쟁은 남긴다 — 옛 202층 ≈ 새 404층)
+ * 체력·공격력·방어·회피는 d로 (연속 — 소수 층도 매끄럽게), 저주·우두머리 상자 직급·초월 EXP도 같은 d에 맞춰 옮겼다 (CURSES·setGearRoll·towerTExpFloor).
+ * 심해·회장님 독대의 「몇 층 몬스터만큼」 잣대(towerMonsterStats·floorTExp)는 그대로다
+ */
+export const TOWER_EASE_FROM = 100;
+export const TOWER_EASE_TO = 250;
+/** 250층의 세기 층 (옛 125층) */
+export const TOWER_EASE_D = 125;
+/** 251층부터 한 층에 오르는 세기 층 */
+export const TOWER_EASE_AFTER = 0.5;
+export function towerDiffFloor(f: number): number {
+  const x = fl(f);
+  if (x <= TOWER_EASE_FROM) return x;
+  if (x <= TOWER_EASE_TO) return TOWER_EASE_FROM + ((x - TOWER_EASE_FROM) * (TOWER_EASE_D - TOWER_EASE_FROM)) / (TOWER_EASE_TO - TOWER_EASE_FROM);
+  return TOWER_EASE_D + (x - TOWER_EASE_TO) * TOWER_EASE_AFTER;
+}
+/** 보상 쪽 세기 층 (정수 — 101층부터는 101 아래로 안 내려간다: 101층 위 초월 EXP·상자 구간이 그대로 열리게) */
+export const towerTExpFloor = (f: number) => (fl(f) <= TOWER_EASE_FROM ? fl(f) : Math.max(TOWER_EASE_FROM + 1, Math.round(towerDiffFloor(f))));
+
+/**
+ * 그 위에 곱하는 고른 너프 (실제 층 구간). 1~100층 조금, 101층부터 더. 우두머리는 체력을 TOWER_NERF_BOSS_HP배 더
+ * (쓰러진 층의 38%가 5층마다 하나인 우두머리 층이었다)
+ */
+export const TOWER_NERF: readonly { to: number; hp: number; atk: number }[] = [
+  { to: 100, hp: 0.9, atk: 0.9 },
+  { to: 120, hp: 0.8, atk: 0.8 },
+  { to: Infinity, hp: 0.75, atk: 0.7 },
+];
+export const TOWER_NERF_BOSS_HP = 0.8;
+/** 세기 층 d의 배율 (towerHpMul·towerAtkMul·towerDefMul·towerFleeAdd와 같은 식을 소수 층까지 연속으로) */
+const easeAt = (d: number, lo: number) => (d <= 100 ? lo : d >= 130 ? 1 : lo + ((1 - lo) * (d - 100)) / 30);
+const climbAt = (d: number, lo: number, hi: number) => lo ** (Math.min(d, TOWER_STEEP_FROM) - 1) * hi ** Math.max(0, d - TOWER_STEEP_FROM);
+/** 야근 빌딩 판의 f층 몬스터 배율 (boss = 그 층 우두머리). 이동 속도 저주는 실제 층으로 */
+export function towerRunScale(f: number, boss = false): MonsterScale {
+  const d = towerDiffFloor(f);
+  const n = TOWER_NERF.find((b) => fl(f) <= b.to)!;
+  return {
+    hp: TOWER_BASE * climbAt(d, TOWER_HP, TOWER_HP_HIGH) * easeAt(d, TOWER_EASY_HP) * n.hp * (boss ? TOWER_NERF_BOSS_HP : 1),
+    atk: TOWER_BASE * climbAt(d, TOWER_ATK, TOWER_ATK_HIGH) * easeAt(d, TOWER_EASY_ATK) * n.atk,
+    def: climbAt(d, TOWER_DEF, TOWER_DEF_HIGH),
+    speed: towerCurseFx(f).monMove,
+    flee: Math.max(0, d - TOWER_FLEE_FROM) * TOWER_FLEE_PER,
+  };
+}
+/** 야근 빌딩 판의 f층 몬스터 능력치 (게임 출현과 서버 피해 검사가 같이 쓴다) */
+export const towerRunMonsterStats = (id: MonsterId, f: number, boss = false) =>
+  monsterStats(id, "hell", TOWER_POWER, towerRunScale(f, boss));
 
 /** 층 제한 시간 (초): 보통 층 60초, 우두머리 층 90초 (11/19 레이스형: 예전 90·120초). 「마감 당김」 저주부터 −20% */
 export const TOWER_FLOOR_SEC = 60;
@@ -720,7 +774,8 @@ export function climbTime(ms: number): string {
 }
 
 /** 층 칭호 (동·은·금·금·전설) — lib/titles가 같은 값을 쓴다 */
-export const FLOOR_TITLE_FLOORS = [10, 20, 30, 50, 100] as const;
+// 12/11 완화 곡선(250층까지 보통 사람이 닿는다)에 맞춰 원래의 2배: 10·20·30·50·100층 → 20·40·60·100·200층 (200층 칭호는 400층 — lib/titles)
+export const FLOOR_TITLE_FLOORS = [20, 40, 60, 100, 200] as const;
 /** 서버 최초 (신화, 한 사람만 영원히): 칭호 id → 층. ★100은 t_firstStar100 (초월 레벨) */
 export const TOWER_FIRSTS: readonly {
   id: "t_first30" | "t_first50" | "t_first100";
@@ -900,7 +955,10 @@ export function evalTower(
   // 11/18 「그 속도로 때릴 수 있나」: 깬 층 몬스터 체력 합을 넣을 수 있는 최대 피해로 나눈 시간보다 빨랐으면 의심 판 (피하기·버티기는 보지 않는다)
   if (t.dm && k > 0) {
     let hp = 0;
-    for (let i = 0; i < k; i++) hp += planHp(towerPlan(t.seed, t.start + i, t.start), (id) => towerMonsterStats(id, t.start + i).maxHp);
+    for (let i = 0; i < k; i++) {
+      const boss = towerZone(t.seed, t.start, t.start + i).boss;
+      hp += planHp(towerPlan(t.seed, t.start + i, t.start), (id) => towerRunMonsterStats(id, t.start + i, id === boss).maxHp);
+    }
     const need = minDealSec(hp, t.dm, cardPower(owned));
     if (effSec + 1 < need) suspect.push(`deal:${Math.round(need)}s/${Math.round(effSec)}s`);
   }
@@ -1005,7 +1063,8 @@ export function towerSettle(
     const f = a.start + i;
     const tier = runTier(tRuns, d.tBank);
     tiers.push(tier);
-    tExp += Math.round(floorTExp(f) * RUN_TIERS[tier].rate);
+    // 12/11 완화 곡선: 깬 층의 초월 EXP는 세기 층으로 (예전과 같은 세기면 같은 EXP — towerTExpFloor)
+    tExp += Math.round(floorTExp(towerTExpFloor(f)) * RUN_TIERS[tier].rate);
     if (++tFl >= TOWER_FLOORS_PER_RUN) {
       tFl = 0;
       tRuns++;

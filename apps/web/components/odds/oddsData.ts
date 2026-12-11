@@ -1,7 +1,9 @@
-import { GOBLIN_MAP_ODDS, MAP_NAME, GOBLIN_GAP_MAX_MS, GOBLIN_GAP_MIN_MS, GOBLIN_JACKPOT_CHANCE, GOBLIN_JACKPOT_POINTS, GOBLIN_LIFE_MS, GOBLIN_POINTS_AVG, GOBLIN_POINTS_MAX, GOBLIN_POINTS_MIN, ITEMS, itemById, itemName, type DyeSpecial, DYE_SPECIAL_NAMES } from "@tomb/protocol";
+import { YACHT_TOGETHER_SPEED, GOBLIN_MAP_ODDS, MAP_NAME, GOBLIN_GAP_MAX_MS, GOBLIN_GAP_MIN_MS, GOBLIN_JACKPOT_CHANCE, GOBLIN_JACKPOT_POINTS, GOBLIN_LIFE_MS, GOBLIN_POINTS_AVG, GOBLIN_POINTS_MAX, GOBLIN_POINTS_MIN, ITEMS, itemById, itemName, type DyeSpecial, DYE_SPECIAL_NAMES } from "@tomb/protocol";
 import { DYE_TIERS, type DyeTier } from "@/lib/dye/palette";
-import { RARITY_LABEL, RARITY_WEIGHT, type Rarity } from "@/lib/forage/catalog";
+import { RARITY_LABEL, RARITY_WEIGHT, speciesById, type Rarity } from "@/lib/forage/catalog";
 import { AUTO_CATCH_CHANCE, AUTO_FISH_EVERY_MS } from "@/lib/forage/auto";
+import { OPEN_SEA_AUTO_P } from "@/lib/yacht/openSeaFish";
+import { YACHT_CAPTAIN } from "@/lib/yacht/captain";
 import { SEA_HIGH_TIDE_BIG } from "@/lib/forage/rules";
 import { SUNKEN_CHANCE, SUNKEN_CHANCE_AUTO } from "@/lib/forage/sunken";
 import { FEST_RARE_BOOST } from "@/lib/forage/quests/urgent";
@@ -214,6 +216,14 @@ export const forageFacts = () => ({
   /** 11/19 자동 낚시: 찌를 올리는 간격과 한 번에 걸릴 확률 (lib/forage/auto) */
   autoEvery: `${Math.round(AUTO_FISH_EVERY_MS / 1000)}초`,
   autoCatch: pct(AUTO_CATCH_CHANCE),
+  /** 12/10 요트 갑판 낚시: 함께 낚시 · 선장 보너스 (lib/yacht/captain) */
+  together: pct(YACHT_TOGETHER_SPEED),
+  captainCoast: `입질 +${pct(YACHT_CAPTAIN.coast.speed)} · 희귀 +${pct(YACHT_CAPTAIN.coast.rare)}`,
+  captainOpen: `입질 +${pct(YACHT_CAPTAIN.open.speed)} · 희귀 +${pct(YACHT_CAPTAIN.open.rare)}`,
+  /** 12/10 먼바다 자동 낚시 전설 4종·만타가오리 (한 마리마다, 조건이 맞을 때 — lib/yacht/openSeaFish OPEN_SEA_AUTO_P) */
+  openSeaAuto: Object.entries(OPEN_SEA_AUTO_P)
+    .map(([id, p]) => `${speciesById(id)?.name ?? id} ${oneIn(p)}`)
+    .join(" · "),
   highTide: pct(SEA_HIGH_TIDE_BIG),
   gatherDouble: pct(GATHER_DOUBLE),
   festBoost: `${FEST_RARE_BOOST}배`,

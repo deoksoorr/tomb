@@ -1,7 +1,8 @@
-import { campRaftOfSpot, RAFT_AUTO_EVERY_MS, seaFarmOfSpot, RAFT_GEAR_TIER_NAME, tideOpen, workZoneById, type FishWater, type RaftGearTier, type WorkKind, type WorkZoneId } from "@tomb/protocol";
-import { GATHER_NODES, GRADE_LABEL, NODE_CAT, nodeOnMap, nodeWheres, WATER_WHERES, type Species, type Where } from "./catalog";
-import { BITE_MAX_MS, BITE_MIN_MS, candidates, conditionsAt, hash01, reelMinMs, rollSize10, sizeText, weightOf, type Cond } from "./rules";
+import { campRaftOfSpot, RAFT_AUTO_EVERY_MS, seaFarmCanonSpot, seaFarmOfSpot, RAFT_GEAR_TIER_NAME, tideOpen, workZoneById, type FishWater, type RaftGearTier, type WorkKind, type WorkZoneId } from "@tomb/protocol";
+import { GATHER_NODES, GRADE_LABEL, GRADE_U, NODE_CAT, nodeOnMap, nodeWheres, WATER_WHERES, type Species, type Where } from "./catalog";
+import { BITE_MAX_MS, BITE_MIN_MS, candidates, conditionsAt, gradeMin10, hash01, rareBoostMul, reelMinMs, rollSize10, sizeText, weightOf, type Cond } from "./rules";
 import { FN_VALUE } from "../cooking/catalog";
+import { autoFishCapOn, FISH_RANK_OPEN_TEXT, fishRankOpen } from "./fishRankRule";
 
 // 자동 낚시 규칙 (순수 함수 — 서버가 쓰고 테스트한다).
 // 클라이언트 프레임이 아니라 서버 시각으로 센다: 켤 때 세션(시작 시각·자리·채널·물 종류·시드)을 저장하고,
@@ -92,6 +93,16 @@ export type AutoSession = {
    * 채집 세션(g): 간격은 그대로, 캔 것마다 합의 확률로 1개 더 (손 채집 gatherCount와 같은 규칙 — 발굴은 없다)
    */
   fx?: AutoFx;
+  /**
+   * 12/10 요트 2차 먼바다 자동 낚시 (lib/forage/openSea): 있으면 바다 후보 대신 먼바다 표로 굴린다 (간격은 좌대급 every).
+   * big = 큰 어군(금빛 물결) 위에 있던 시간 [시작, 끝] — 그 시각의 시도는 큰 어군 표로
+   */
+  os?: { big?: [number, number][] };
+  /**
+   * 12/10 요트 선장 (그 배 주인이 자기 배 갑판·키 자리에서 켬 — lib/yacht/captain): 희귀 +(정박·연안 5% · 먼바다 10%)를 굴릴 때 쓰고,
+   * 입질 속도 +는 정산 때마다 효과 일정(fx)에 함께 낚시와 곱해 적는다. 켤 때 정해 그 세션 동안 그대로 (배를 떠나면 세션이 끝난다)
+   */
+  cap?: true;
 };
 
 /** 12/8 자동 낚시·채집 효과 일정 (AutoSession.fx) */
@@ -117,6 +128,8 @@ export function parseAutoSession(raw: string | null): AutoSession | null {
     // 11/27 좌대 입장권 세션도 end(입장권 끝)를 지킨다
     // 12/9 양식장 입장권 세션도
     if ((!s.tide && !s.raft && !s.farm) || !Number.isFinite(s.end)) s.end = AUTO_NO_END;
+    // 12/9 양식장 이사 전 자리 id(좌표)로 켠 세션은 새 자리 id로 (입장권·정산은 칸 번호라 그대로 이어진다 — 화면 낚시 창이 같은 자리로 알아본다)
+    if (typeof s.spot === "string") s.spot = seaFarmCanonSpot(s.spot);
     return s;
   } catch {
     return null;
@@ -319,11 +332,13 @@ export function autoRareFactor(list: readonly Species[]): number {
   return common / (2 * common + rare);
 }
 
-/** 자동 낚시용 무게 뽑기 (rand: [0,1)) */
-export function pickAuto(list: readonly Species[], rand: number): Species | null {
+/** 자동 낚시용 무게 뽑기 (rand: [0,1)). capRare = 12/10 요트 선장 희귀 + (lib/yacht/captain — ★3 이상 ×(1+값), 늘어난 몫은 ★1~2에서) */
+export function pickAuto(list: readonly Species[], rand: number, capRare = 0): Species | null {
   if (!list.length) return null;
   const f = autoRareFactor(list);
-  const w = (s: Species) => weightOf(s) * (s.rarity >= 3 ? f : 1);
+  const w0 = (s: Species) => weightOf(s) * (s.rarity >= 3 ? f : 1);
+  const cap = rareBoostMul(list, w0, capRare);
+  const w = (s: Species) => w0(s) * cap(s);
   const total = list.reduce((n, s) => n + w(s), 0);
   let x = rand * total;
   for (const s of list) if ((x -= w(s)) < 0) return s;
@@ -332,15 +347,26 @@ export function pickAuto(list: readonly Species[], rand: number): Species | null
 
 /**
  * k번째 시도에 걸린 물고기: 그 시각의 조건으로, 시드 + 번호로 결정적으로 (같은 입력 → 같은 결과). 걸렸는지는 autoHit.
- * 크기는 직접 낚을 때와 같은 분포(rollSize10). 내 도감 최대 기록에는 들어가고, 최대어 순위에는 넣지 않는다
+ * 크기는 직접 낚을 때와 같은 분포(rollSize10) — 12/14 주부터는 대물 선 아래에서만 (autoSize10). 내 도감 최대 기록과 12/14 주부터 최대어 순위에 들어간다
  */
 /** 11/26 자동 낚시로 낚일 수 있는 것 (그 물·조건에서 — 캠핑장 희귀 이상 새 물고기 directOnly는 빼요) */
 export const autoCandidates = (water: FishWater, cond: Cond): Species[] => candidates("fish", WATER_WHERES[water], cond, (s) => !s.directOnly);
 
-export function rollAutoCatch(seed: number, k: number, water: FishWater, at: number, cond: Cond = conditionsAt(at)) {
-  const s = pickAuto(autoCandidates(water, cond), hash01(`auto|${seed}|${k}|sp`));
+export function rollAutoCatch(seed: number, k: number, water: FishWater, at: number, cond: Cond = conditionsAt(at), capRare = 0) {
+  const s = pickAuto(autoCandidates(water, cond), hash01(`auto|${seed}|${k}|sp`), capRare);
   if (!s) return null;
-  return { id: s.id, size: rollSize10(s, hash01(`auto|${seed}|${k}|sz`)), at };
+  return { id: s.id, size: autoSize10(s, hash01(`auto|${seed}|${k}|sz`), at), at };
+}
+
+/**
+ * 12/10 운영자 「A+B로 가자」 B: 자동 낚시 크기 (cm×10). 12/14 주부터 걸린 것(fishRankRule autoFishCapOn)은 대물 선 아래에서만 —
+ * 크기 분포에서 아래 GRADE_U[1](80%) 안에서 굴린다 (범위의 약 67% 지점까지). 반올림으로 대물 선에 닿지 않게 그 아래 정수로 자른다.
+ * 그 전 시각은 예전처럼 rollSize10 그대로 (같은 난수 → 같은 크기). 양식장(lib/forage/farmFish rollFarmCatch)은 쓰지 않는다
+ */
+export function autoSize10(s: Species, rand: number, at: number): number {
+  if (!autoFishCapOn(at) || !s.size) return rollSize10(s, rand);
+  const v = rollSize10(s, rand * GRADE_U[1]);
+  return Math.max(Math.round(s.size[0] * 10), Math.min(v, Math.ceil(gradeMin10(s, 1)) - 1));
 }
 
 // ── 11/30 자동 채집 (일터 자리) ──
@@ -427,8 +453,21 @@ export function autoChipText(today: number, nextMs: number | null, full: boolean
   return { head: "자동 낚시 중", count: `${today}마리`, next: "" };
 }
 
-/** 자동 낚시 안내. 11/28 운영자 「구구절절 계속 나온다」: 알림에서는 빼고 낚시 창 [자동 낚시 켜기] 도움말(autoTip) 한 곳에만 */
-export const AUTO_RANK_NOTE = "자동으로 낚은 물고기는 최대어 순위에 안 올라가요.";
+/**
+ * 자동 낚시 안내. 11/28 운영자 「구구절절 계속 나온다」: 알림에서는 빼고 낚시 창 [자동 낚시 켜기] 도움말(autoTip) 한 곳에만.
+ * 12/10 자동으로 낚은 것도 12/14 주부터 최대어 순위에 (lib/forage/fishRankRule) — 그 전엔 언제부터인지, 그 뒤엔 「올라가요」
+ */
+export const autoRankNote = (now = Date.now()): string =>
+  fishRankOpen(now) ? "자동으로 낚은 물고기도 최대어 순위에 올라가요." : `자동으로 낚은 물고기는 ${FISH_RANK_OPEN_TEXT}부터 최대어 순위에 올라가요.`;
+/**
+ * 12/10 운영자 「A+B로 가자」: 자동 낚시는 대물 크기가 안 나오고, 먼바다 전설·만타가오리는 아주 드물게 (fishRankRule autoFishCapOn · yacht/openSeaFish OPEN_SEA_AUTO_P).
+ * 바다 자리(바닷가·요트 갑판 — 요트 갑판에서 먼바다로 나간다)에서만 먼바다 쪽을 붙인다. 바뀌기 전엔 그날부터라고
+ */
+export function autoLimitNote(water: FishWater, now = Date.now(), sameDay = false): string {
+  const rule = `자동 낚시는 대물 크기가 나오지 않${water === "sea" ? "고, 먼바다 전설과 만타가오리는 아주 드물게 잡혀요." : "아요."}`;
+  // sameDay = 앞 문장이 이미 날짜를 말했으면 「그날부터」
+  return autoFishCapOn(now) ? rule : `${sameDay ? "그날" : FISH_RANK_OPEN_TEXT}부터 ${rule}`;
+}
 /** 11/26 캠핑장 물인지 (자동 낚시 안내) */
 export const isCampWater = (w: FishWater): boolean => w === "valley" || w === "pool" || w === "reservoir" || w === "rowboat";
 /** 11/28 좌대 자동 낚시 빠르기 (표준 용어 — 실제 간격은 protocol RAFT_AUTO_EVERY_MS 15초 = 보통 AUTO_FISH_EVERY_MS 30초의 절반) */
@@ -440,10 +479,14 @@ export const autoEndText = (caught: number): string => (caught > 0 ? `자동 낚
  * 11/28 [자동 낚시 켜기] 도움말 (운영자: 짧게, 초 숫자 없이). 캠핑장 물이면 희귀 물고기 안내를 최대어 안내와 한 문장으로 묶는다
  * (11/26 캠핑장 희귀 이상 새 물고기는 직접 낚시로만 — catalog directOnly)
  */
-export function autoTip(water: FishWater, raft: boolean): string {
+export function autoTip(water: FishWater, raft: boolean, now = Date.now()): string {
   const head = `자리를 비워도 접속해 있는 동안 자동으로 낚아요.${raft ? ` 좌대에서는 ${RAFT_SPEED_TEXT}예요.` : ""}`;
-  if (!isCampWater(water)) return `${head} ${AUTO_RANK_NOTE}`;
-  return `${head} 최대어 순위와 캠핑장 희귀 물고기는 ${raft ? "좌대 밖에서 " : ""}직접 낚아야 해요.`;
+  // 12/10 자동 낚시 크기·먼바다 전설 안내 한 줄을 끝에 (autoLimitNote). 바다 물 좌대 = 양식장 — 크기 상한이 없어 빼요
+  const limit = water === "sea" && raft ? "" : ` ${autoLimitNote(water, now, !isCampWater(water))}`;
+  if (!isCampWater(water)) return `${head} ${autoRankNote(now)}${limit}`;
+  const where = raft ? "좌대 밖에서 " : "";
+  // 12/14 주부터 최대어 순위는 자동도 들어가 캠핑장 희귀 물고기 안내만 남는다
+  return fishRankOpen(now) ? `${head} 캠핑장 희귀 물고기는 ${where}직접 낚아야 해요.${limit}` : `${head} 최대어 순위와 캠핑장 희귀 물고기는 ${where}직접 낚아야 해요.${limit}`;
 }
 /** 11/28 좌대 낚시 자리는 자동 낚시만 (운영자 「좌대에서는 자동낚시만 가능하게」) — 서버 castLine·reelIn이 막고, 낚시 창은 찌 던지기를 뺀다 */
 export const RAFT_AUTO_ONLY_MSG = "좌대에서는 자동 낚시만 할 수 있어요.";

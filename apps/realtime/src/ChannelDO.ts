@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { CLOSE, LOBBY_DEBOUNCE_MS, PING, PONG, ROOM_CAPACITY, TICK_MS, connDeviceOf, isHuntRoom, signGrant, verifyGrant, type ArenaResultBody, type ConnActExtra, type HomesZone, type MapCause, type MapId } from "@tomb/protocol";
+import { CLOSE, LOBBY_DEBOUNCE_MS, PING, PONG, ROOM_CAPACITY, TICK_MS, connDeviceOf, isHuntRoom, signGrant, verifyGrant, type ArenaResultBody, type ConnActExtra, type HomesZone, type MapCause, type MapId, type S2C } from "@tomb/protocol";
 import { arenaResultWeb, arenaStartWeb } from "./arenaWeb";
 import { TICKET_HEADER, decodeTicket, rejectSocket } from "./auth";
 import { ChannelCore, type PeerRecord, type Reservation } from "./channel";
@@ -45,6 +45,8 @@ const HOMES_KEY = "homesV";
 const RAFT_KEY = "rafts";
 /** 12/9 바닷가 양식장 입장권 주인 표 (좌대와 같은 RaftBoard 스냅샷, 따로 된 키) */
 const FARM_KEY = "farms";
+/** 12/9 마리나 갑판 위 배 표 (yachts.ts YachtDecks 스냅샷 — 잠들었다 깨도 탄 사람이 배 위에 남게) */
+const YACHT_KEY = "yachts";
 /**
  * 12/3 눈싸움 배틀존: 웹에 아직 다 보내지 못한 경기 결과 ("arena:<판 번호>" → { b, fin }).
  * 시작하면 무효 결과(fin=false)를 적어 두고, 끝나면 진짜 결과(fin=true)로 바꾸고, 웹이 받으면 지운다.
@@ -121,12 +123,15 @@ export class ChannelDO extends DurableObject<Env> {
     const reserved = Array.from(ctx.storage.kv.list<Reservation>({ prefix: RES_PREFIX }), ([, r]) => r);
     const live = this.room === null ? (ctx.storage.kv.get<PeerRecord[]>(LIVE_KEY) ?? []) : [];
     const { graceMs } = readConfig(env);
+    // 12/9 요트 표는 사람을 되살리기 전에 (갑판 낚시 자리 좌석을 되살릴 때 배 자리표를 본다)
+    if (this.room === null) this.core.restoreYachts(ctx.storage.kv.get(YACHT_KEY));
     const revived = this.core.restore(active, reserved, Date.now(), Array.isArray(live) ? live : [], Math.max(graceMs, RESTART_GRACE_MIN_MS));
     this.liveSavedAt = Date.now();
     if (this.room === null) this.core.restoreGoblin(ctx.storage.kv.get(GOBLIN_KEY));
     if (this.room === null) this.core.restoreSnowmen(ctx.storage.kv.get(SNOW_KEY));
     if (this.room === null) this.core.restoreSnowStacks(ctx.storage.kv.get(SNOW_STACK_KEY));
     if (this.room === null) this.core.restoreHomes(ctx.storage.kv.get(HOMES_KEY));
+    if (this.room === null) this.core.sweepYachts();
     if (this.room === null) this.core.restoreRafts(ctx.storage.kv.get(RAFT_KEY));
     if (this.room === null) this.core.restoreFarms(ctx.storage.kv.get(FARM_KEY));
     if (this.room === null) this.flushArenaLeftovers();
@@ -145,7 +150,7 @@ export class ChannelDO extends DurableObject<Env> {
     const { capacity, graceMs } = readConfig(env);
     const room = this.room !== null;
     return new ChannelCore<WebSocket>(
-      { capacity: room ? ROOM_CAPACITY : capacity, graceMs, room, hunt: isHuntRoom(this.room) },
+      { capacity: room ? ROOM_CAPACITY : capacity, graceMs, room, hunt: isHuntRoom(this.room), ...devYachtLimit(env) },
       {
         send: (ws, data) => {
           try {
@@ -294,6 +299,28 @@ export class ChannelDO extends DurableObject<Env> {
             console.error("raft save failed", e);
           }
           this.scheduleAlarm();
+        },
+        yachtsChanged: (snap) => {
+          if (room) return;
+          try {
+            if (Array.isArray(snap) && snap.length === 0) ctx.storage.kv.delete(YACHT_KEY);
+            else ctx.storage.kv.put(YACHT_KEY, snap);
+          } catch (e) {
+            console.error("yacht save failed", e);
+          }
+          // 12/10 4시간 자동 귀항 시각이 바뀌었을 수 있다 (출항·[좀 더 머물기]·귀항)
+          this.scheduleAlarm();
+        },
+        // 12/9 요트 초대: 로비가 친구 키로 받는 사람·채널을 찾고, 그 채널 DO가 알림을 보낸다 (이 채널이면 바로)
+        yachtFriend: (from, key) => (room ? Promise.resolve({ why: "nf" as const }) : lobbyStub(env).yachtFriend(from, key)),
+        yachtDeliver: async (ch, to, msg) => {
+          if (room) return false;
+          const one = (id: number) => (id === this.channel ? Promise.resolve(this.core.yachtInviteDeliver(to, msg)) : channelStub(env, id).yachtInviteDeliver(to, msg).catch(() => false));
+          if (ch >= 1 && (await one(ch))) return true;
+          // 로비 등록이 늦었거나 그 사이 채널을 옮겼다 → 사람이 있는 채널마다 (받는 사람은 한 곳에만 있다)
+          const ids = await lobbyStub(env).liveChannels().catch(() => [] as number[]);
+          const sent = await Promise.all(ids.filter((id) => id !== ch).map(one));
+          return sent.some(Boolean);
         },
         farmsChanged: (snap) => {
           if (room) return;
@@ -494,6 +521,12 @@ export class ChannelDO extends DurableObject<Env> {
     return this.core.friendNotice(to, key, name, on);
   }
 
+  /** 12/9 요트 초대 알림 (다른 채널 DO가 부른다): 이 채널에 접속 중인 to에게 yInvite. 보냈으면 true (RPC) */
+  yachtInviteDeliver(to: string, msg: Extract<S2C, { t: "yInvite" }>): boolean {
+    if (this.room !== null || typeof to !== "string" || !msg || msg.t !== "yInvite") return false;
+    return this.core.yachtInviteDeliver(to, msg);
+  }
+
   /** 친구 위치 (Worker의 /internal/where가 채널마다 묻는다). 이 채널 접속자 전부 — 웹 서버가 친구만 골라 낸다 */
   roster(): ReturnType<ChannelCore<WebSocket>["roster"]> {
     return this.core.roster();
@@ -570,6 +603,7 @@ export class ChannelDO extends DurableObject<Env> {
     this.core.goblinCheck(now); // 22번: 고블린 등장·사라짐
     this.core.raftCheck(now); // 11/27 좌대 입장권이 끝났으면 내려보낸다
     this.core.farmCheck(now); // 12/9 양식장 입장권도
+    this.core.yachtCheck(now); // 12/10 요트 4시간 자동 귀항
     if (this.reapDueAt !== null && now >= this.reapDueAt) {
       this.reapDueAt = null;
       this.core.reap(now);
@@ -594,6 +628,9 @@ export class ChannelDO extends DurableObject<Env> {
     // 12/9 양식장 입장권도 (둘 중 이른 쪽)
     const farm = this.core.farmDue();
     if (farm !== null) at = at === null ? farm : Math.min(at, farm);
+    // 12/10 요트 4시간 자동 귀항 (가장 이른 배)
+    const yacht = this.core.yachtDue();
+    if (yacht !== null) at = at === null ? yacht : Math.min(at, yacht);
     if (at === this.alarmAt) return;
     this.alarmAt = at;
     const op = at === null ? this.ctx.storage.deleteAlarm() : this.ctx.storage.setAlarm(at);
@@ -721,4 +758,12 @@ export class ChannelDO extends DurableObject<Env> {
     this.seq = Math.max(Date.now(), this.seq + 1);
     return this.seq;
   }
+}
+
+/** 12/10 개발용: 요트 자동 귀항 시간을 줄인다 (로컬 wrangler dev에서 --var DEV_HOOKS:1 --var YACHT_SAIL_LIMIT_SEC:360 — 안내는 그 1/6, 최대 5분). 운영엔 두지 않는다 */
+function devYachtLimit(env: Env): { yachtLimitMs?: number; yachtWarnMs?: number } {
+  const sec = Number(env.YACHT_SAIL_LIMIT_SEC);
+  if (env.DEV_HOOKS !== "1" || !Number.isFinite(sec) || sec < 30) return {};
+  const ms = Math.round(sec * 1000);
+  return { yachtLimitMs: ms, yachtWarnMs: Math.min(5 * 60_000, Math.round(ms / 6)) };
 }

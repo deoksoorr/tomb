@@ -68,7 +68,11 @@ function seedDevStaff(accounts: AccountStore): void {
 export function getAccounts(): AccountStore {
   const cur = g.__tombAccounts;
   const conn = env.redis();
-  if (conn) return cur instanceof RedisAccounts ? cur : (g.__tombAccounts = new RedisAccounts(conn));
+  if (conn) {
+    const a = cur instanceof RedisAccounts ? cur : (g.__tombAccounts = new RedisAccounts(conn));
+    if (env.localRedis()) seedDevStaff(a); // 12/11 로컬 도커 Redis에서도 로컬 운영자를 맞춘다 (저장소마다 한 번)
+    return a;
+  }
   getStore(); // 운영에서 Redis가 없으면 여기서 실패한다
   if (cur instanceof MemoryAccounts) {
     seedDevStaff(cur);
@@ -186,7 +190,7 @@ function memGiftBags(): GiftBagDeps {
   const forage = getForageStore() as MemoryForageStore;
   const cook = cookStore() as MemoryCookStore;
   return {
-    bag: { have: (a, id) => forage.bagNow(a, id), total: (a) => forage.bagTotalNow(a), give: (a, id, n) => forage.giveNow(a, id, n) },
+    bag: { have: (a, id) => forage.bagNow(a, id), total: (a) => forage.bagTotalNow(a), give: (a, id, n) => forage.giveNow(a, id, n), max: (a) => forage.bagMaxNow(a) },
     food: { have: (a, id) => cook.foodNow(a, id), total: (a) => cook.foodTotalNow(a), give: (a, id, n) => cook.giveFoodNow(a, id, n) },
   };
 }

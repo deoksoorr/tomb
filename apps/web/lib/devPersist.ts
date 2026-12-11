@@ -10,7 +10,8 @@ const ID = "devstaff-local-moon01";
 const DIR = join(process.cwd(), ".local-dev");
 const FILE = join(DIR, "devstaff-rpg.json");
 
-const on = () => !env.isProd() && !env.redis() && !process.env.VITEST;
+// 12/11 이 컴퓨터의 도커 Redis(scripts/dev-redis.sh)일 때도 같은 파일을 같이 쓴다 (운영·외부 Redis는 아무것도 안 함)
+const on = () => !env.isProd() && (!env.redis() || env.localRedis()) && !process.env.VITEST;
 
 /** 메모리 사냥 저장소가 캐릭터를 쓸 때마다 부른다 (로컬 운영자만 파일로) */
 export function devRpgSave(acct: string, state: unknown): void {

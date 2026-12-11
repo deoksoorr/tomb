@@ -57,6 +57,14 @@
 
 }
 
+/* 12/11 세로 폰: [눈 던지기]가 있어 [타기]가 한 칸 위(오른쪽 아래 +206px, 52px)로 올라가면 행동 단추 무리가 안내 줄 높이보다 높다 →
+   안내 줄(알림·안내 띠·낚시 창·바다 보기 등 --hud-bottom을 쓰는 아래 가운데 것 모두)을 그 위로 올린다 (옆으로 밀지 않는다) */
+@media (pointer: coarse) and (min-height: 521px) {
+  .shell:has([data-slot="snow"] ~ [data-slot="ride"]) {
+    --hud-bottom: calc(var(--safe-bottom) + 266px);
+  }
+}
+
 /* 가로 폰처럼 낮은 터치 화면: 조이스틱과 행동 버튼 사이 맨 아래 (확성기 창은 조이스틱 위 왼쪽이라 닿지 않는다) */
 @media (pointer: coarse) and (max-height: 520px) {
   .shell {
@@ -137,8 +145,11 @@
   /* 12/01 좁은 PC 창: 아래로 자라는 포인트 띠가 오른쪽 위 작은 지도·왼쪽 먹거리 게이지 칸을 덮었다 → 양쪽 칸(지도 폭·왼쪽 칸 --left-col-w)을 비운 폭 */
   width: min(520px, calc(100% - 2 * max(250px, var(--minimap-w) + 24px, var(--left-col-w) + var(--safe-left) + 12px)));
   transform: translateX(-50%);
+  /* 12/11 채널 줄(Hud) 아래에 좁은 PC 창 알림(ToastList top)이 이어진다 */
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 
 .topRight {
@@ -255,7 +266,11 @@
 .bottomCenter {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--safe-bottom) + 64px);
+  /* 12/11 아래 가운데 칸(알림·안내 띠·걸어가기 안내)은 늘 화면 가로 가운데. 좁은 PC 창에서 이 칸(560px)이 왼쪽 아래 채팅창에 닿으면
+     옆으로 밀지 않고 채팅창 위로 올린다 (ChatLog useLaneFloor가 --lane-floor = 채팅창 윗변 + 8px을 알려 준다, 닿지 않으면 없음) */
+  bottom: max(calc(var(--safe-bottom) + 64px), var(--lane-floor, 0px));
+  /* 12/11 좁은 PC 창: 오른쪽 아래 펼친 이야기·첫 걸음 목록(RetainHud .dock z 3)이 가운데 알림 오른쪽을 덮어 글이 잘렸다 → 알림이 위 (잠깐 떴다 사라진다) */
+  z-index: 4;
   display: grid;
   justify-items: center;
   gap: 8px;

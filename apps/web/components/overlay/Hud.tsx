@@ -9,8 +9,10 @@ import { deviceSettings } from "@/lib/deviceSettings";
 import { useAmbience } from "@/lib/hooks/useAmbience";
 import { useBridgeValue } from "@/lib/hooks/useBridge";
 import { hudPlace } from "@/lib/placeName";
+import { YACHT_PLACE_LABEL } from "@tomb/protocol";
 import { showToast, type Toast } from "@/lib/hooks/useToasts";
 import { cx } from "../ui/cx";
+import { useLaneItem } from "./screenLanes";
 import ui from "../ui/ui.module.css";
 import styles from "./Hud.module.css";
 import hc from "./HudChips.module.css";
@@ -57,14 +59,18 @@ export default function Hud({ onOpenChannels, compact = false }: { onOpenChannel
   const channel = status?.channel ?? null;
   // 11/15 캠핑장: 같은 채널을 마을과 나눠 쓴다 → "3채널 캠핑장 · 12/40명" (인원은 맵 상관없이 채널 전체). 11/16 바닷가도 "3채널 바닷가"
   // 11/17 마을도 이름을 붙이고 넓은 화면은 정식 이름("3채널 기억숲 마을 · 12/60명"). 좁은 화면(모바일)은 채널만 ("3채널 12/60")
-  const place = hudPlace(status?.map, compact);
-  // 11/16 바닷가에 있는 동안만 물때 시계
-  const tide = useTideText(status?.map === "sea");
+  // 12/9 요트 갑판 위(정박 중)면 「달물결 포구 · 마리나」
+  const aboard = useBridgeValue("yacht:state");
+  // 12/10 먼바다에 나가 있으면 「1채널 먼바다」 (폰 한 줄에도)
+  const openSea = useBridgeValue("openSea:mini") != null && status?.map === "sea";
+  const place = openSea ? "먼바다" : aboard && status?.map === "sea" && !compact ? YACHT_PLACE_LABEL : hudPlace(status?.map, compact);
+  // 11/16 바닷가에 있는 동안만 물때 시계 (먼바다엔 물때가 없다)
+  const tide = useTideText(status?.map === "sea" && !openSea);
 
   if (compact) {
     const where =
       mode === "online" && channel !== null
-        ? `${channel}채널 ${status?.count}/${status?.cap}`
+        ? `${channel}채널 ${openSea ? "먼바다 " : ""}${status?.count}/${status?.cap}`
         : MODE_TEXT[mode === "online" ? "connecting" : mode];
     const sky = ambience ? (
       <>
@@ -168,13 +174,17 @@ function useTideText(on: boolean): string | null {
   return on ? tideText().text : null;
 }
 
-/** 알림. 위쪽에 두면 스폰 자리(맵 위 끝)에 선 내 캐릭터 이름표를 가리므로 아래 안내 줄에 쌓는다 */
-export function ToastList({ toasts }: { toasts: Toast[] }) {
+/**
+ * 알림. 위쪽에 두면 스폰 자리(맵 위 끝)에 선 내 캐릭터 이름표를 가리므로 아래 안내 줄에 쌓는다.
+ * 12/11 운영자 결정: 좁은 PC 창(아래 가운데 칸이 채팅창에 닿는 html[data-lane-up])에서는 위쪽 가운데 줄(top — 채널·물때·포인트 띠 아래)에 쌓는다.
+ *  둘 다 그려 두고 CSS가 하나만 보인다 (숨은 쪽은 display: none이라 읽는 기기도 한 번만 읽는다)
+ */
+export function ToastList({ toasts, top = false }: { toasts: Toast[]; top?: boolean }) {
   return (
-    <ol className={styles.toasts} aria-live="polite">
+    <ol className={cx(styles.toasts, top ? styles.toastsTop : styles.toastsBottom)} data-toasts={top ? "top" : "bottom"} aria-live="polite">
       {toasts.map((t) => (
-        <li key={t.id} className={styles.toast}>
-          {t.message}
+        <li key={t.id} className={styles.toastRow}>
+          <span className={styles.toast}>{t.message}</span>
         </li>
       ))}
     </ol>
@@ -189,24 +199,26 @@ export function StatusBanners() {
   const status = useBridgeValue("net:status");
   const queue = useBridgeValue("queue:status");
   const mode = status?.mode;
+  // 12/11 아래 가운데 안내 (좁은 PC에서 펼친 이야기·첫 걸음 목록과 겹치면 목록을 접는다 — RetainHud)
+  useLaneItem(mode === "queue" || mode === "spectator" || mode === "replaced" || mode === "offline");
 
   if (mode === "queue") {
     return (
-      <p className={styles.banner} role="status">
+      <p className={styles.banner} role="status" data-lane-item="">
         {queueText(queue)}
       </p>
     );
   }
   if (mode === "spectator") {
     return (
-      <p className={styles.banner} role="status">
+      <p className={styles.banner} role="status" data-lane-item="">
         지금 마을이 붐벼요. 자리가 나면 저절로 들어가요.
       </p>
     );
   }
   if (mode === "replaced" || mode === "offline") {
     return (
-      <div className={cx(styles.banner, styles.disconnected)} role="alert">
+      <div className={cx(styles.banner, styles.disconnected)} role="alert" data-lane-item="">
         <p>{mode === "replaced" ? "다른 곳에서 입장해서 이 탭은 연결이 끊겼어요" : "이 탭은 연결이 끊겼어요"}</p>
         <button type="button" className={cx(ui.button, ui.primary)} onClick={() => bridge.emit("net:reconnect")}>
           여기서 다시 접속

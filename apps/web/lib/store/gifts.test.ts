@@ -307,7 +307,7 @@ function giftBagContract(make: () => { gifts: GiftStore; accounts: AccountStore;
     }
   });
 
-  it("가방 한 칸·요리 칸 전체가 모자라면 아무것도 넣지 않고 거절, 비우면 받을 수 있다", async () => {
+  it("가방 전체·요리 칸 전체가 모자라면 아무것도 넣지 않고 거절, 비우면 받을 수 있다 (12/10 한 종 99개 제한 없음)", async () => {
     const { gifts, accounts, probe, cleanup } = make();
     const [a1, a2] = [`t-${nanoid(10)}`, `t-${nanoid(10)}`];
     const g1 = gift({ target: a1, points: 10, items: [{ itemId: "mat:f_crucian", count: 3 }, { itemId: "food:r_chubfry", count: 1 }] });
@@ -315,9 +315,10 @@ function giftBagContract(make: () => { gifts: GiftStore; accounts: AccountStore;
     try {
       await gifts.send(g1);
       await gifts.send(g2);
-      await probe.fillBag(a1, "f_crucian", 98);
+      // 가방 합 498 (한 종 — 예전 한 칸 99개 제한은 없다): 3개는 안 들어간다
+      await probe.fillBag(a1, "f_crucian", 498);
       expect(await gifts.claim(a1, g1.id, T0 - 1, T0 + 5)).toEqual({ ok: false, reason: "bag" });
-      expect(await probe.bag(a1, "f_crucian")).toBe(98);
+      expect(await probe.bag(a1, "f_crucian")).toBe(498);
       expect(await probe.food(a1, "r_chubfry")).toBe(0);
       expect((await accounts.get(a1, "20261112", T0)).points).toBe(0);
       expect((await gifts.inbox(a1, T0 - 1, T0 + 6)).find((x) => x.id === g1.id)?.claimedAt).toBeNull();
@@ -328,7 +329,7 @@ function giftBagContract(make: () => { gifts: GiftStore; accounts: AccountStore;
       expect(await probe.bag(a2, "f_carp")).toBe(0);
 
       // 다른 칸에 들어갈 자리가 있으면 받는다 (a1: 다른 계정의 같은 선물이 아니라 같은 선물을 다시)
-      await probe.fillBag(a1, "f_crucian", -98);
+      await probe.fillBag(a1, "f_crucian", -498);
       const ok = await gifts.claim(a1, g1.id, T0 - 1, T0 + 7);
       expect(ok.ok).toBe(true);
       expect(await probe.bag(a1, "f_crucian")).toBe(3);

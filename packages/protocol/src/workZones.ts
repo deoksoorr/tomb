@@ -121,5 +121,5 @@ export const WORK_SPOT_NEAR = 12;
 /** 일터 안내 문구 (화면·서버 같이) */
 export const WORK_FULL_MSG = "빈자리가 없어요. 다른 채널은 비어 있을 수 있어요";
 export const WORK_TAKEN_MSG = "누가 먼저 쓰고 있어요. 다른 빈자리를 써 주세요";
-export const WORK_BAG_FULL_MSG = "가방이 가득 차서 자동 채집을 멈췄어요. 팔고 다시 오세요";
+export const WORK_BAG_FULL_MSG = "가방이 가득 차서 자동 채집을 멈췄어요. 팔고 다시 오세요. 상점에서 가방을 넓힐 수 있어요";
 export const WORK_AUTO_ONLY_MSG = "일터 자리에서는 자동 채집만 할 수 있어요";

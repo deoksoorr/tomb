@@ -156,7 +156,7 @@ function allPages(ch: StoryReadCh): StoryPage[] {
  * active = 지금 띄워도 되는 때 (마을·바닷가·캠핑장 화면, 프롤로그·첫 방문 안내가 없을 때 — GameShell). 도감 [이야기]의 읽기는 bridge story:replay
  * 옛 계정은 장면·잠금이 없고, 도감에서 장을 끝까지 읽으면 그 장 보상을 한 번 받는다
  */
-export default function StoryTalk({ active }: { active: boolean }) {
+export default function StoryTalk({ active, onBusy }: { active: boolean; /** 12/10 QA: 대화 창이 떠 있거나 곧 뜰 차례 (GameShell intro:on — 맵 이름 카드가 기다린다) */ onBusy?: (on: boolean) => void }) {
   const { me } = useMe();
   const [pc] = useState(() => typeof window !== "undefined" && window.innerWidth >= 700);
   const [show, setShow] = useState<Show | null>(null);
@@ -196,6 +196,11 @@ export default function StoryTalk({ active }: { active: boolean }) {
   const nextOne: Next | undefined = pending.length ? { ch: 1, beat: pending[0] } : pending2[0];
   const nextKey = nextOne ? `${nextOne.ch}:${nextOne.beat}` : "";
   const next = active && !show ? nextKey : "";
+  // 12/10 QA: 떠 있거나 SHOW_DELAY_MS 뒤에 뜰 차례면 「안내 중」 (첫 접속 맵 이름 카드가 대화 뒤에 뜨게)
+  useEffect(() => {
+    onBusy?.(!!show || !!next);
+  }, [show, next, onBusy]);
+  useEffect(() => () => onBusy?.(false), [onBusy]);
   useEffect(() => {
     if (!next) return;
     let t = 0;

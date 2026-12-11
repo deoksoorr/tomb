@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAMP_AGUNGI_SPOTS, CAMP_GRILL, CAMP_GRILLS, CAMPFIRES, COOK_SPOTS, SEA_BONFIRE, cookSpotNear } from "@tomb/protocol";
+import { CAMP_AGUNGI_SPOTS, CAMP_GRILL, CAMP_GRILLS, CAMPFIRES, COOK_SPOTS, SEA_BONFIRE, SEA_GRILLS, cookSpotNear } from "@tomb/protocol";
 import { cookSpotVerdict } from "./spot";
 
 const at = (x: number, y: number, map?: "camp" | "sea") => ({ ch: 1, sid: 1, x, y, ...(map ? { map } : {}) });
@@ -30,9 +30,10 @@ describe("요리하는 곳 판정 (12/1)", () => {
   it("접속해 있지 않으면 notInGame", () => {
     expect(cookSpotVerdict("bonfire", undefined, [])).toBe("notInGame");
   });
-  it("요리 자리 표: 마을 2 · 바닷가 1 · 캠핑장 모닥불 4 + 아궁이 2 + 그릴 4, 가장 가까운 자리를 고른다", () => {
+  it("요리 자리 표: 마을 2 · 바닷가 모닥불 1 + 그릴 3 · 캠핑장 모닥불 4 + 아궁이 2 + 그릴 4, 가장 가까운 자리를 고른다", () => {
     expect(COOK_SPOTS.filter((s) => s.map === "village")).toHaveLength(2);
-    expect(COOK_SPOTS.filter((s) => s.map === "sea")).toHaveLength(1);
+    expect(COOK_SPOTS.filter((s) => s.map === "sea" && s.kind === "bonfire")).toHaveLength(1);
+    expect(COOK_SPOTS.filter((s) => s.map === "sea" && s.kind === "grill")).toHaveLength(3);
     expect(COOK_SPOTS.filter((s) => s.map === "camp" && s.kind === "bonfire" && s.lot === undefined)).toHaveLength(4);
     expect(COOK_SPOTS.filter((s) => s.map === "camp" && s.kind === "bonfire" && s.lot !== undefined)).toHaveLength(2);
     expect(COOK_SPOTS.filter((s) => s.map === "camp" && s.kind === "grill")).toHaveLength(4);
@@ -45,6 +46,23 @@ describe("요리하는 곳 판정 (12/1)", () => {
       expect(cookSpotVerdict("grill", at(g.x, g.y + 16), []), `${g.id} 마을`).toBe("notHere");
       expect(cookSpotVerdict("bonfire", at(g.x, g.y + 16, "camp"), []), g.id).toBe("notHere");
     }
+  });
+  it("12/10 바닷가 바베큐 그릴 셋: 그릴 앞에서 그릴 요리가 되고, 모닥불 요리·다른 맵·멀리서는 안 된다", () => {
+    for (const g of SEA_GRILLS) {
+      expect(cookSpotVerdict("grill", at(g.x, g.y + 14, "sea"), []), g.id).toBe("ok");
+      expect(cookSpotVerdict("grill", at(g.x + 20, g.y + 24, "sea"), []), `${g.id} 옆`).toBe("ok");
+      expect(cookSpotVerdict("bonfire", at(g.x, g.y + 14, "sea"), []), `${g.id} 모닥불`).toBe("notHere");
+      expect(cookSpotVerdict("grill", at(g.x, g.y + 14), []), `${g.id} 마을`).toBe("notHere");
+      expect(cookSpotVerdict("grill", at(g.x, g.y + 14, "camp"), []), `${g.id} 캠핑장`).toBe("notHere");
+      expect(cookSpotVerdict("grill", at(g.x + 120, g.y + 14, "sea"), []), `${g.id} 멀리`).toBe("notHere");
+      expect(cookSpotVerdict("grill", { ...at(g.x, g.y + 14, "sea"), away: true, place: "house", house: "h1" }, []), `${g.id} 실내`).toBe("notHere");
+      expect(cookSpotNear("sea", "grill", g.x, g.y + 12)?.id).toBe(`cook:sea-${g.id}`);
+    }
+    // 바닷가 모닥불은 그대로 모닥불 요리 (그릴 자리가 아니다)
+    expect(cookSpotVerdict("grill", at(SEA_BONFIRE.x, SEA_BONFIRE.y + 20, "sea"), [])).toBe("notHere");
+  });
+  it("12/10 선상 그릴 요리(deck)는 바닷가 그릴 앞이라도 안 된다 (요트 갑판 위가 아니다)", () => {
+    for (const g of SEA_GRILLS) expect(cookSpotVerdict("deck", at(g.x, g.y + 14, "sea"), []), g.id).toBe("notHere");
   });
   it("12/1 촌캉스 아궁이는 모닥불처럼 요리된다 (캠핑장에서만, 멀면 안 된다)", () => {
     for (const a of CAMP_AGUNGI_SPOTS) {

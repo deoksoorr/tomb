@@ -74,6 +74,7 @@ import {
   type PropDef,
   type Rect,
 } from "./layout";
+import { markPetLow } from "./petSolid";
 
 // 맵: 바닥(정사각 덩어리 텍스처, 화면 근처만 생성), 담장, 정문, 소품, 가구, 유령 잡화점·분양 사무소 오두막, 사냥터 동굴, 성황당,
 // 주거 구역의 집(마을 정보를 받으면 setHouses), 구역 이름표, 충돌 박스.
@@ -258,7 +259,7 @@ export class WorldMap {
       this.cull(x, y, this.skin(scene.add.image(x, y + 2, GY.fencePost).setOrigin(0.5, 1).setDepth(y + 1), GY.fencePost));
     };
     for (const f of FENCE_RUNS) {
-      this.addCollider(this.colliders, fenceCollider(f));
+      markPetLow(this.addCollider(this.colliders, fenceCollider(f))); // 12/11 나는 펫은 담을 넘어 난다 (걷는 펫은 막힘)
       if (f.y0 === f.y1) {
         for (let x = f.x0; x < f.x1; x += FENCE_H_W) {
           const w = Math.min(FENCE_H_W, f.x1 - x);
@@ -306,10 +307,11 @@ export class WorldMap {
     for (const l of this.houseLabels) scaleLotLabel(l, s);
   }
 
-  private addCollider(group: Phaser.Physics.Arcade.StaticGroup, r: Rect): void {
+  private addCollider(group: Phaser.Physics.Arcade.StaticGroup, r: Rect): Phaser.GameObjects.Zone {
     const z = this.scene.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h);
     z.removeFromDisplayList();
     group.add(z);
+    return z;
   }
 
   /** 컬링 칸에 그림을 넣는다 (받침 좌표 기준) */

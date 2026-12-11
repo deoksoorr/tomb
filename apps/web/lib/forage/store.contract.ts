@@ -22,7 +22,7 @@ export function contract(make: () => ForageStore, cleanup?: (ids: string[]) => P
     const a = acct();
     const s = await store.snapshot(a, DAY, 1);
     const pay = { settled: null, pending: {}, paid: {}, marks: [] };
-    expect(s).toEqual({ bag: {}, dex: {}, claims: {}, pay, day: { fish: 0, gather: 0, auto: 0, autoG: 0 }, took: [] });
+    expect(s).toEqual({ bag: {}, bagLv: 0, dex: {}, claims: {}, pay, day: { fish: 0, gather: 0, auto: 0, autoG: 0 }, took: [] });
     expect(await store.dex(a)).toEqual({ dex: {}, claims: {}, pay });
   });
 

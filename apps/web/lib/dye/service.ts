@@ -20,6 +20,10 @@ import { chairPerkSafe } from "../chairman/settle";
 import { champBoardsSafe } from "../store/champ";
 import { discountedPrice } from "../titles";
 import { titleDiscount } from "../titlesServer";
+import { yachtDyeChOf, yachtDyePartOf, yachtFurnDyeU } from "../yacht/catalog";
+import { assertYachtFurnDyeable, syncYachtFurnDye } from "../yacht/shopService";
+import { getYachtStore, hasYacht, syncYachtDye } from "../yacht/service";
+import { notifyMarina } from "../yacht/notify";
 
 // 46·25·30번 서버 로직 (라우트가 부른다). 포인트·가방이 바뀌는 일은 모두 저장소(lib/store/style.ts)에서 원자적으로.
 
@@ -29,6 +33,11 @@ const view = (s: DyeSession, now: number): DyeSessionView => ({ ...s, serverNow:
 /** 바뀐 내 정보 + 착용 증서 (염색·몸 모양 포함) — 11/22 붕어빵 수레(lib/bungeo/service)도 외형을 사면 이것으로 돌려준다 */
 /** account = 11/22 이 요청에서 이미 읽었고 그 뒤 계정 쪽(포인트·가방·착용)이 바뀌지 않았으면 다시 읽지 않는다 ({ bought: true }로 읽은 것 — 색 칸 고르기) */
 export async function changed(accountId: string, now: number, extra: Partial<StyleChangeResponse> = {}, account?: AccountRecord): Promise<StyleChangeResponse> {
+  // 12/9 요트 선체·포인트 띠를 칠했으면 요트 기록에도 남기고 그 채널 마리나에 알린다 (염색권·판은 캐릭터 염색과 같은 길)
+  if (extra.color && !extra.kept && extra.part && yachtDyePartOf(extra.part)) notifyMarina((await syncYachtDye(accountId, extra.part, extra.color, now))?.ch, now);
+  // 12/9 요트 갑판 가구 천 (yachtf:{u}) — 그 배치에 색을 남긴다
+  const fu = extra.color && !extra.kept && extra.part ? yachtFurnDyeU(extra.part) : null;
+  if (fu && extra.color) notifyMarina((await syncYachtFurnDye(getYachtStore(), accountId, fu, extra.color, yachtDyeChOf(extra.part), now))?.ch, now);
   const me = await loadMe(getAccounts(), accountId, now, account);
   await recordLook(accountId, me, { now }); // 꾸미기 랭킹 점수 (외형·염색·영구 구매)
   return { me, lookGrant: await lookGrant(env.joinSecret(), accountId, lookOf(me), now, me), ...extra };
@@ -40,6 +49,17 @@ export async function changed(accountId: string, now: number, extra: Partial<Sty
  */
 async function assertDyeable(accountId: string, target: DyeTarget, now: number, slot?: number, items?: StyleState["items"]): Promise<number | undefined> {
   if (isCharDyePart(target)) return undefined;
+  // 12/9 요트 선체·띠: 요트가 있어야 하고 색 칸은 하나 (0번). 12/10 대상에 채널이 붙어 오면 그 채널의 내 배
+  if (yachtDyePartOf(target)) {
+    if (!(await hasYacht(accountId, yachtDyeChOf(target)))) throw new HttpError(409, "NOT_DYEABLE", "요트가 있어야 칠할 수 있어요. 마리나 사무소에서 분양받아 주세요.");
+    return 0;
+  }
+  // 12/9 요트 갑판 가구 천: 놓인 가구이고 천이 있어야 (색 칸은 하나)
+  const fu = yachtFurnDyeU(target);
+  if (fu) {
+    await assertYachtFurnDyeable(getYachtStore(), accountId, fu, yachtDyeChOf(target));
+    return 0;
+  }
   // 11/22 계정·스타일을 같이 읽는다 (부른 쪽이 이미 스타일을 읽었으면 그것으로 — items)
   const [a, styleItems] = await Promise.all([getAccounts().get(accountId, kstDay(now), now), items ?? style().get(accountId).then((x) => x.items)]);
   const block = dyeTargetBlock(target, (item) => ownsCosmetic(a, item, now));

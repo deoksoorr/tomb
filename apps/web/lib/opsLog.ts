@@ -22,11 +22,13 @@ function serverMoveOf(r: Extract<ConnLogWire, [string, "m" | "t", ...unknown[]]>
   };
 }
 
-/** 11/28 실시간 서버의 탈것·좌대 줄 "r" → 동작 줄 (rideOn·rideOff·raftOut) */
+/** 11/28 실시간 서버의 탈것·좌대 줄 "r" → 동작 줄 (rideOn·rideOff·raftOut · 12/10 요트 yachtAct) */
 export function serverActOf(r: Extract<ConnLogWire, [string, "r", ...unknown[]]>, now: number): MoveLogEntry {
   const [a, , at, ch, dev, , x] = r;
   const base = { a, k: "mv" as const, at: Math.min(at, now), src: "s" as const, ...(ch ? { ch } : {}), ...(dev ? { dev } : {}), ...(x.s ? { skip: x.s } : {}) };
   if (x.g === "raft") return { ...base, m: "raftOut", n: x.n, out: x.w };
+  // 12/10 요트 4시간 귀항: 선장 [좀 더 머물기] · 자동 귀항 (요트 조작 줄 — 대상 「3채널 마리나 4번 칸」)
+  if (x.g === "yacht") return { ...base, m: "yachtAct", via: x.w === "stay" ? "yachtStay" : "yachtAutoBack", n: x.n, tgt: `${ch || "?"}채널 마리나 ${x.n}번 칸` };
   return {
     ...base,
     m: x.on ? "rideOn" : "rideOff",

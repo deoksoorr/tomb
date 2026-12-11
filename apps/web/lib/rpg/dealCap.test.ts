@@ -61,11 +61,12 @@ describe("야근 빌딩: 그 속도로 때릴 수 있나", () => {
   const seed = 9753;
 
   // 11/19 레이스형 곡선(100층까지 완만)으로 130층까지는 맨몸 최대 피해로도 닿는다 → 가팔라진 위층(200층)까지로 본다
-  it("장비 없는 캐릭터가 200층을 층 최소 시간에 깼다고 하면 의심 판 (deal)", () => {
-    const r = climb(seed, 1, 200, 0);
-    const sec = minFloorsSec(seed, 1, 200);
+  // 12/11 야근 빌딩 완화(250층 = 옛 125층 세기 — towerDiffFloor)로 몬스터 체력이 줄어 1~200층 → 301~400층 (옛 151~200층 세기)
+  it("장비 없는 캐릭터가 301~400층을 층 최소 시간에 깼다고 하면 의심 판 (deal)", () => {
+    const r = climb(seed, 301, 100, 0);
+    const sec = minFloorsSec(seed, 301, 100);
     const fake = { ...r, durationMs: sec * 1000 + 2000, floorMs: sec * 1000 };
-    const v = evalTower({ seed, level: 50, start: 1, dm: NAKED }, fake, fake.durationMs + 1000);
+    const v = evalTower({ seed, level: 50, start: 301, dm: NAKED }, fake, fake.durationMs + 1000);
     expect(v.ok).toBe(true);
     expect(deal(v).length).toBe(1);
   });
