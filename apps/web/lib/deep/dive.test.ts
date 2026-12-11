@@ -258,6 +258,10 @@ describe("판 끝 검증 (통로 통과 시각 · 깊이 · 처치 · 상자)", 
     const deep = honest(15, dm);
     expect(checkDiveFinish({ ...deep, kills: { ds_dv_chest: 1, ds_warden: 3 } }, { ageMs: deep.durationMs + 1000, dm }).ok).toBe(true);
     expect(checkDiveFinish({ ...r, kills: { not_deep: 1 } }, { ageMs: r.durationMs + 1000, dm }).ok).toBe(false);
+    // 12/12 실서버 거절: 통로 14개(280m) 지나 300m 수문장을 잡고 298.68m에서 끝냄 → 받는다 (다음 통로 수문장까지)
+    const at298 = { ...honest(14, dm), depth: 298.68 };
+    expect(checkDiveFinish({ ...at298, kills: { ds_warden: 3 } }, { ageMs: at298.durationMs + 1000, dm }).ok).toBe(true);
+    expect(checkDiveFinish({ ...at298, kills: { ds_warden: 4 } }, { ageMs: at298.durationMs + 1000, dm }).ok).toBe(false);
   });
   it("올라오기(5배속 2초 · 최소 1초)가 너무 빠르면 거절 · 개발 서버 깊이 건너뛰기는 시각 검사를 뺀다", () => {
     const r = honest(3, dm);

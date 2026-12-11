@@ -249,7 +249,8 @@ export function checkDiveFinish(r: DiveResult, a: { ageMs: number; dm: number; s
     kills += n ?? 0;
   }
   if (kills > (gates + 1) * DIVE_KILL_CAP_GATE) return { ok: false, why: `처치 수 ${kills}` };
-  if ((r.kills[DIVE_WARDEN] ?? 0) > Math.floor((r.depth + 0.5) / DIVE_WARDEN_M)) return { ok: false, why: `수문장 처치 ${r.kills[DIVE_WARDEN]}` };
+  // 12/12 수문장은 그 통로(100m 배수) 바로 위 구간에서 싸운다 → 깊이 298m에서 300m 수문장을 잡고 끝낼 수 있다 (실서버 거절 「수문장 처치 3」 @298.68m). 다음 통로 한 칸까지 센다
+  if ((r.kills[DIVE_WARDEN] ?? 0) > Math.floor((r.depth + DIVE_GATE_M) / DIVE_WARDEN_M)) return { ok: false, why: `수문장 처치 ${r.kills[DIVE_WARDEN]}` };
   if ((r.kills[DIVE_CHEST] ?? 0) > diveBranchesReached(r.depth)) return { ok: false, why: `상자 ${r.kills[DIVE_CHEST]}` };
   return { ok: true };
 }
