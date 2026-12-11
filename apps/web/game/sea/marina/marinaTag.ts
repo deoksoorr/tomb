@@ -16,11 +16,20 @@ export type MarinaTagInfo = {
 
 /**
  * 「N번 칸 분양 중」 · 「N번 칸 · 주인의 배 이름 (내 요트) (항해 중)」.
- * 한 줄이 max(화면 px)를 넘으면 배 이름부터, 그래도 넘으면 주인 이름까지 「…」로 줄인다 (칸 번호·(내 요트)·(항해 중)은 그대로 — 집 문패 fitFirst와 같은 규칙)
+ * 한 줄이 max(화면 px)를 넘으면 배 이름부터, 그래도 넘으면 주인 이름까지 「…」로 줄인다 (칸 번호·(내 요트)·(항해 중)은 그대로 — 집 문패 fitFirst와 같은 규칙).
+ * 빈 칸은 좁으면 「N번 분양 중」까지만 줄인다 — 칸 번호는 어떤 폭에서도 빠지지 않는다.
+ * 12/12 빈 칸도 늘 measure로 잰다: measure(GlyphAtlas)가 글자를 아틀라스에 올리는데, 예전엔 빈 칸 글씨를 재지 않아
+ * 배가 0척인 채널에서 「칸」·숫자·「번」이 등록되지 않은 채 그려져 「분양 중」만 보였다 (운영자 12/12)
  */
 export function marinaTagText(t: MarinaTagInfo, max: number, measure: (s: string) => number): string {
   const head = `${t.n}번 칸`;
-  if (t.owner === undefined) return `${head} 분양 중`;
+  if (t.owner === undefined) {
+    const full = `${head} 분양 중`;
+    const short = `${t.n}번 분양 중`;
+    if (measure(full) <= max) return full;
+    measure(short);
+    return short;
+  }
   const ship = t.ship || "요트";
   const tail = `${t.mine ? " (내 요트)" : ""}${t.away ? " (항해 중)" : ""}`;
   return fitFirst(

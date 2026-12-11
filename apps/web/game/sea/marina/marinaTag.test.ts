@@ -28,4 +28,30 @@ describe("마리나 칸 이름표", () => {
       expect(t).toContain("…");
     }
   });
+
+  it("12/12 칸 번호는 절대 안 빠진다 (빈 칸은 좁으면 「N번 분양 중」, 아주 좁아도 번호는 남는다)", () => {
+    expect(marinaTagText({ n: 5 }, 9 * 12, measure)).toBe("5번 칸 분양 중");
+    expect(marinaTagText({ n: 5 }, 9 * 12 - 1, measure)).toBe("5번 분양 중");
+    for (const n of [1, 2, 3, 4, 5, 6, 12])
+      for (const max of [0, 10, 40, 80, 120, 200, 999]) {
+        expect(marinaTagText({ n }, max, measure).startsWith(`${n}번 `)).toBe(true);
+        expect(marinaTagText({ n, owner: "눈꽃왕자열두글자닉네임", ship: "열글자배이름입니다", mine: true }, max, measure).startsWith(`${n}번 칸 · `)).toBe(true);
+      }
+  });
+
+  it("12/12 배 0척일 때도 빈 칸 글씨를 잰다 — 잰 글자만 아틀라스에 올라가 그려진다 (「분양 중」만 보이던 것)", () => {
+    const seen = new Set<string>();
+    const m = (s: string) => {
+      for (const c of s) seen.add(c);
+      return measure(s);
+    };
+    const t = marinaTagText({ n: 3 }, 999, m);
+    for (const c of t) expect(seen.has(c), c).toBe(true);
+    const seen2 = new Set<string>();
+    const t2 = marinaTagText({ n: 4 }, 10, (s) => {
+      for (const c of s) seen2.add(c);
+      return measure(s);
+    });
+    for (const c of t2) expect(seen2.has(c), c).toBe(true);
+  });
 });

@@ -449,8 +449,13 @@ export class SeaMarina {
       }
       const room = b.box.x1 - b.box.x0 + 1 - TAG_PAD;
       const info: MarinaTagInfo = cfg ? { n: b.n, owner, ship, mine: my, away } : { n: b.n };
-      const fit = (zoom: number) => marinaTagText(info, Math.floor(room * zoom), (t) => this.d.atlas.measure(t));
-      const fitPx = (px: number) => marinaTagText(info, Math.floor(px), (t) => this.d.atlas.measure(t));
+      // 12/12 고른 글씨는 꼭 아틀라스에 올린다 (없는 글자는 BitmapText가 건너뛴다 — 배 0척 채널에서 빈 칸이 「분양 중」만 보이던 것)
+      const ready = (s: string) => {
+        this.d.atlas.ensure(s);
+        return s;
+      };
+      const fit = (zoom: number) => ready(marinaTagText(info, Math.floor(room * zoom), (t) => this.d.atlas.measure(t)));
+      const fitPx = (px: number) => ready(marinaTagText(info, Math.floor(px), (t) => this.d.atlas.measure(t)));
       const zoom = 1 / ls;
       const text = this.s.add
         .bitmapText((b.box.x0 + b.box.x1) / 2, b.waterY + MARINA_TAG_DY, FONT_KEY, fit(zoom), FONT_PX)
