@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AWAY_PLACE_LABEL, FRIEND_MAX, MAP_NAME, isAwayMap, mapOf, type AwayMapId, type MapId } from "@tomb/protocol";
+import { AWAY_PLACE_LABEL, FRIEND_MAX, FRIEND_ON_YACHT_MSG, MAP_NAME, friendOnYachtMsg, isAwayMap, mapOf, type AwayMapId, type MapId } from "@tomb/protocol";
 import { bridge } from "@/game/bridge";
 import { errorMessage } from "@/lib/api";
 import type { FriendCard, FriendEntry, FriendHouse, FriendListResponse, FriendWhere } from "@/lib/friendTypes";
@@ -14,6 +14,7 @@ import { friendJoinToastOn, friendsApi, friendsStore, isOnline, lastSeenText, se
 import { friendRoute } from "@/lib/friendRoute";
 import { yachtTravelBlock } from "@/lib/ridePolicy";
 import { myBig } from "@/game/camp/foodState";
+import { isTouchUi } from "@/game/input/keyHint";
 import { showFriendNotice } from "../overlay/FriendNotice";
 import AvatarThumb from "./AvatarThumb";
 import StaffPeople from "./StaffPeople";
@@ -48,15 +49,14 @@ export function whereText(w: FriendWhere, myCh: number | null, myMap: MapId = "v
   }
 }
 
-/** 친구한테 못 갈 때 안내 */
-function cannotGo(name: string, w: FriendWhere): string | null {
+/** 친구한테 못 갈 때 안내. touch = 폰(터치)이면 요트 안내를 짧게 */
+export function cannotGo(name: string, w: FriendWhere, touch = isTouchUi()): string | null {
   if (w.at === "offline") return `${name}님은 지금 접속하지 않았어요.`;
   if (w.at === "unknown") return "지금은 위치를 알 수 없어요. 잠시 뒤 다시 해 주세요.";
   if (w.at === "away" && w.place === "house") return `${name}님이 어느 집에 있는지 몰라서 따라갈 수 없어요.`;
   if (w.at === "away") return `${name}님은 지금 ${w.place ? AWAY_PLACE_LABEL[w.place] : "실내"}에 있어 따라갈 수 없어요.`;
-  // 12/9 요트 2차: 먼바다에 나가 있으면 못 간다 (정박 중이면 그 칸 앞 부잔교까지만 — 배에 타는 길은 주인의 초대뿐)
-  if (w.at === "world" && w.yacht?.os) return `${name}님은 먼바다에 나가 있어요.`;
-  if (w.at === "world" && w.yacht?.sea) return `${name}님은 요트를 타고 앞바다에 나가 있어요.`;
+  // 12/12 운영자 「아예 막아버려」: 요트에 타 있으면(정박 중 갑판·연안·먼바다 모두) 못 간다 — 먼바다면 맵 밖 자리라 맵 끝으로 잘려 갔다
+  if (w.at === "world" && w.yacht) return friendOnYachtMsg(touch);
   return null;
 }
 
@@ -235,7 +235,7 @@ export default function FriendsDialog({ onClose }: { onClose: () => void }) {
             .where(f.key)
             .then((again) => {
               const a = again.where;
-              if (a.at === "world" && a.ch === w.ch) bridge.emit("friend:goto", { sid: a.yacht ? -1 : a.sid, name: again.name, x: a.x, y: a.y, ...(isAwayMap(a.map) ? { map: a.map } : {}) });
+              if (a.at === "world" && a.ch === w.ch && !cannotGo(again.name, a)) bridge.emit("friend:goto", { sid: a.yacht ? -1 : a.sid, name: again.name, x: a.x, y: a.y, ...(isAwayMap(a.map) ? { map: a.map } : {}) });
               else showFriendNotice(cannotGo(again.name, a) ?? `${again.name}님이 다른 곳으로 옮겼어요.`);
             })
             .catch((e) => showFriendNotice(errorMessage(e))),
@@ -360,6 +360,9 @@ export default function FriendsDialog({ onClose }: { onClose: () => void }) {
                   const online = isOnline(f.where);
                   const here = f.where.at === "world" && f.where.ch === myCh && mapOf(f.where.map) === myMap;
                   const full = friendFullReason(f.name, f.where, myCh, lobby);
+                  // 12/12 친구가 요트에 타 있으면(정박 중 갑판 포함) 흐리게 — 누르면 안내만 (내가 배에 탄 것과 같은 모양)
+                  const onYacht = f.where.at === "world" && f.where.yacht ? FRIEND_ON_YACHT_MSG : null;
+                  const goNo = yachtNo ?? onYacht;
                   return (
                     <li key={f.key} className={cx(styles.card, !online && styles.offline)}>
                       <div className={styles.top}>
@@ -415,10 +418,10 @@ export default function FriendsDialog({ onClose }: { onClose: () => void }) {
                         {/* 늘 보인다: 갈 수 없는 곳(사냥터·잡화점·접속 안 함 …)이면 누를 때 이유를 알려 준다 */}
                         <button
                           type="button"
-                          className={cx(ui.button, online && !full && !yachtNo && ui.primary, yachtNo && styles.dimmed)}
+                          className={cx(ui.button, online && !full && !goNo && ui.primary, goNo && styles.dimmed)}
                           disabled={busy || !!full}
-                          aria-disabled={yachtNo ? true : undefined}
-                          title={full ?? yachtNo ?? undefined}
+                          aria-disabled={goNo ? true : undefined}
+                          title={full ?? goNo ?? undefined}
                           onClick={() => void go(f)}
                         >
                           {f.where.at === "world" && !here ? `친구한테 가기 (${f.where.ch}채널 ${MAP_NAME[mapOf(f.where.map)]})` : "친구한테 가기"}

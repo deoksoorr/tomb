@@ -63,12 +63,14 @@ describe("레이스 1위 오라 (아이템)", () => {
     }
   });
 
-  it("2관왕·3관왕은 허리 고리 한 겹 더 (발밑 고리 둘 + 허리), 한 랭킹은 발밑만", () => {
+  it("2관왕·3관왕은 허리 고리 한 겹 더 (발밑 고리 + 허리), 한 랭킹은 발밑만 — 발밑에서는 물결이 퍼진다", () => {
     const rings = (bits: number) => frames(bits, [], {}, 1)[0].filter((c) => c.art === "champRingFront").map((c) => c.y);
     expect(rings(1).every((y) => y === 200)).toBe(true);
+    // 12/12 예전 크게 숨 쉬던 바깥 고리 대신 발밑에서 퍼져 나가는 물결
+    expect(frames(1, [], {}, 1)[0].some((c) => c.art === "champRipFront" && c.y === 200)).toBe(true);
     for (const bits of [3, 7]) {
       const ys = rings(bits);
-      expect(ys.filter((y) => y === 200).length).toBeGreaterThanOrEqual(2);
+      expect(ys.filter((y) => y === 200).length).toBeGreaterThanOrEqual(1);
       expect(ys.some((y) => y < 195 && y > 200 - 18)).toBe(true);
     }
   });
@@ -91,8 +93,8 @@ describe("레이스 1위 오라 (아이템)", () => {
           const overlaps = left < f.x + 7 && left + w > f.x - 7 && top < f.y - 1 && top + h > f.y - f.artTop;
           if (!overlaps || c.layer === "ground") continue;
           if (c.art === "champHalo") {
-            // 후광 고리는 가운데가 뚫려 있다: 구멍이 몸(반너비 7, 머리 위까지)보다 크다
-            expect(HALO_HOLE_RX * c.sx).toBeGreaterThan(7 + 2);
+            // 후광 고리는 가운데가 뚫려 있다: 구멍이 몸(반너비 7, 머리 위까지)보다 크다 (12/12 컴팩트 — 몸 반너비 + 1.5)
+            expect(HALO_HOLE_RX * c.sx).toBeGreaterThan(7 + 1);
             expect(HALO_HOLE_RY * c.sy * 2).toBeGreaterThan(f.artTop + 2);
             expect(c.y).toBeCloseTo(f.headY - f.artTop / 2, 0);
             continue;
@@ -154,31 +156,51 @@ describe("오라는 모든 자세에서 (수영·잠수·매달리기·해먹 �
   });
 });
 
-describe("타는 펫에 올라탄 오라", () => {
-  it("발밑 줄은 펫 발밑(땅), 펫과 사람을 감싸게 넓고, 앞쪽 빛은 펫+사람 상자를 가리지 않는다", () => {
-    const worn = frames(0, ["aura_sparkle"], { aura: { base: 200, top: 165, dim: 1, wide: 1.75 } }, 30).flat().filter((c) => c.art === "sparkStar");
-    const wornPlain = frames(0, ["aura_sparkle"], { aura: { base: 200, top: 165, dim: 1 } }, 30).flat().filter((c) => c.art === "sparkStar");
-    // 착용 오라도 몸 둘레 거리가 넓어진다
-    expect(Math.max(...worn.map((c) => Math.abs(c.x - 100)))).toBeGreaterThan(Math.max(...wornPlain.map((c) => Math.abs(c.x - 100))) * 1.5);
-    const wide = 1.75;
-    const a = { base: 200, top: 165, dim: 1, wide };
-    // 전용 오라만 (착용 오라는 원래 앞쪽 반원이 몸 앞을 지나가는 연출이라 따로 — 거리만 넓힌다)
-    const all = frames(7, [], { headY: 189, aura: a });
-    const plain = frames(7, [], { aura: { base: 200, top: 165, dim: 1 } }, 2)[1];
-    const ring = all[1].find((c) => c.art === "champRingFront")!;
-    expect(ring.y).toBe(200);
-    expect(ring.sx).toBeGreaterThan(plain.find((c) => c.art === "champRingFront")!.sx * 1.5);
-    for (const out of all)
-      for (const c of out) {
-        if (c.layer !== "light" || c.art === "champHalo" || c.art.startsWith("champRing")) continue;
-        const art = FX_ART[c.art];
-        const w = art.w * Math.abs(c.sx);
-        const h = art.h * Math.abs(c.sy);
-        const left = c.x - w * c.ox;
-        const top = c.y - h * c.oy;
-        const overlaps = left < 100 + 7 * wide && left + w > 100 - 7 * wide && top < a.base - 1 && top + h > a.top;
-        expect(overlaps, `${c.art} ${c.x},${c.y}`).toBe(false);
-      }
+describe("타는 펫에 올라탄 오라 (12/12 — 원래 크기 그대로, 자리만 옮긴다)", () => {
+  // 땅(탈것 발) 200, 탄 사람 발바닥은 그 11px 위 (riderLift): 오라 자리 base = 탄 사람 발, lift = 땅까지
+  const LIFT = 11;
+  const stand = { base: 200, top: 182, dim: 1 };
+  const ride = { base: 200 - LIFT, top: 182 - LIFT, dim: 1, lift: LIFT };
+  /** 같은 시각들의 서 있는 오라·탄 오라를 짝지어 본다 */
+  const pairs = (bits: number, look: string[], dir: FxInput["dir"]) => {
+    const s = frames(bits, look, { headY: 200, dir, aura: stand }, 40);
+    const r = frames(bits, look, { headY: 200 - LIFT, dir, aura: ride }, 40);
+    return s.map((out, i) => [out, r[i]] as const);
+  };
+  const LOOKS: [number, string[]][] = [[7, []], [1, []], [0, ["aura_sparkle"]], [0, ["chair_aura_gold"]], [0, ["chair_aura_ember"]], [0, ["chair_aura_stamp"]], [0, ["dp_aura_glow"]], [0, ["dp_aura_duo"]], [0, ["hs_aura_sunset"]], [0, ["hc_aura_aurora"]]];
+
+  it("모든 방향에서 그림 크기·가로 자리는 서 있을 때와 똑같다 (탈것 몸집·좌우 방향 따라 넓히거나 늘이지 않는다) — 세로만 땅~탄 높이 사이로 옮긴다", () => {
+    for (const [bits, look] of LOOKS)
+      for (const dir of [DIR.down, DIR.left, DIR.right, DIR.up])
+        for (const [s, r] of pairs(bits, look, dir)) {
+          expect(r.length, `${look[0] ?? bits} dir${dir}`).toBe(s.length);
+          for (let i = 0; i < s.length; i++) {
+            const a = s[i];
+            const b = r[i];
+            const tag = `${look[0] ?? bits} dir${dir} ${a.art}`;
+            expect(b.art, tag).toBe(a.art);
+            expect(b.sx, tag).toBe(a.sx);
+            // 세로 크기도 같다 — 오로라 양옆 빛 커튼(발밑 고리에서 머리 위 띠까지 잇는 2px 빛줄기)만 고리가 땅에 있는 만큼 길다
+            if ((a.art as string) === "heBeam" && look[0] === "hc_aura_aurora") expect(b.sy * 20 - a.sy * 20, tag).toBeCloseTo(LIFT, 5);
+            else expect(b.sy, tag).toBe(a.sy);
+            expect(b.x, tag).toBe(a.x);
+            expect(b.flip, tag).toBe(a.flip);
+            // 바닥 그림은 그대로(0), 몸 둘레 그림은 탄 높이만큼 위(-LIFT), 발밑에서 머리 위로 솟는 입자는 그 사이 (그림 크기는 같다)
+            expect(b.y - a.y, `${tag} y ${a.y}→${b.y}`).toBeGreaterThanOrEqual(-LIFT - 1e-9);
+            expect(b.y - a.y, `${tag} y ${a.y}→${b.y}`).toBeLessThanOrEqual(1e-9);
+          }
+        }
+  });
+
+  it("발밑 고리·바닥 빛은 탈것 발(땅)에, 후광·몸 뒤 빛은 탄 사람 몸에", () => {
+    const at = (look: string[], bits: number, art: string) => frames(bits, look, { headY: 200 - LIFT, aura: ride }, 3)[2].find((c) => c.art === art)!;
+    expect(at([], 7, "champRingFront").y).toBe(200);
+    expect(at([], 7, "champGlow").y).toBe(200);
+    expect(at([], 7, "champGlow").layer).toBe("ground");
+    expect(at([], 7, "champHalo").y).toBe(Math.round(200 - LIFT - 18 * 0.5));
+    expect(at(["chair_aura_gold"], 0, "chSealFront").y).toBe(200);
+    expect(at(["chair_aura_gold"], 0, "chHalo").y).toBe(Math.round(200 - LIFT - 18 * 0.5));
+    expect(at(["dp_aura_glow"], 0, "dpFloor").y).toBe(200);
   });
 });
 

@@ -1,4 +1,4 @@
-import { itemName } from "@tomb/protocol";
+import { giftItemText } from "./giftKinds";
 import type { GiftItem } from "./types";
 
 // 11/17 관리자 선물 「지금 접속 중인 사람 모두」의 순수 규칙 (서버 lib/giftOnlineServer · 테스트가 쓴다).
@@ -31,7 +31,7 @@ export function chunk<T>(list: readonly T[], size = ONLINE_GIFT_BATCH): T[][] {
 
 /** 감사 기록에 남길 보낸 것 요약 ("포인트 100, 크리스마스 선물상자 ×1") */
 export function giftDetail(points: number, items: readonly GiftItem[]): string {
-  const parts = [...(points > 0 ? [`포인트 ${points}`] : []), ...items.map((i) => `${itemName(i.itemId)} ${i.term ? `(${i.term})` : `×${i.count}`}`)];
+  const parts = [...(points > 0 ? [`포인트 ${points}`] : []), ...items.map(giftItemText)];
   return parts.join(", ");
 }
 

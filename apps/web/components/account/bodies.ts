@@ -1,4 +1,4 @@
-import { ALLEY_BODIES, bodyTier, isAvatarBody, PREMIUM_BODIES, QUEST_BODIES, SELECT_BODIES, STAFF_BODIES, STARTER_BODIES, type BodyTier } from "@tomb/protocol";
+import { ALLEY_BODIES, BOUTIQUE_BODIES, bodyTier, isAvatarBody, PREMIUM_BODIES, QUEST_BODIES, SELECT_BODIES, STAFF_BODIES, STARTER_BODIES, type BodyTier } from "@tomb/protocol";
 import { BASE_RESHAPE_PRICE } from "@/lib/dye/rules";
 
 // 11/30 가방 [외형]: 내가 가진 몸 목록 (순수 함수). 바꾸기 값·검증은 서버(lib/dye/service reshape — ownedOnly)가 한다.
@@ -38,7 +38,7 @@ export function bodyEntries(me: { body: string | null; bodies?: readonly string[
     tier: bodyTier(b.id),
   });
   return [
-    ...[...PREMIUM_BODIES, ...QUEST_BODIES, ...ALLEY_BODIES, ...SELECT_BODIES].filter((b) => has(b.id)).map((b) => entry(b, "owned", 0)),
+    ...[...PREMIUM_BODIES, ...QUEST_BODIES, ...ALLEY_BODIES, ...SELECT_BODIES, ...BOUTIQUE_BODIES].filter((b) => has(b.id)).map((b) => entry(b, "owned", 0)),
     ...STARTER_BODIES.map((b) => entry(b, "starter", BASE_RESHAPE_PRICE)),
     // 운영자 외형은 운영자 계정에만 (운영자가 아니면 지금 몸이어도 서버가 후드로 돌려 보낸다)
     ...(me.staff ? STAFF_BODIES.map((b) => entry(b, "staff", 0)) : []),

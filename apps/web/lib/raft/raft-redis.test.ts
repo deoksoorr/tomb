@@ -36,7 +36,7 @@ describe.skipIf(!conn)("좌대 입장권 저장소 (실제 Redis)", () => {
     expect(await store.buy(b, "x", ch, 4, now + 1)).toEqual({ ok: false, why: "POINTS" });
     expect(await store.board(ch)).toHaveLength(1);
     const m = await store.mine(a, ch, kstDay(now));
-    expect(m).toEqual({ own: { ch, n: 2, until: now + RAFT_TICKET_MS, renews: 0 }, coolUntil: now + RAFT_TICKET_MS, used: 120 });
+    expect(m).toEqual({ own: { ch, n: 2, until: now + RAFT_TICKET_MS, renews: 0 }, coolUntil: now + RAFT_TICKET_MS, used: 120, free: 0 });
     const st = await getTitleStats().get(a);
     expect([st.rafts, st.raftMin]).toEqual([1, 120]);
     // 사용 기록 (최근 포인트 사용)
@@ -136,5 +136,19 @@ describe.skipIf(!conn)("양식장 입장권 저장소 (실제 Redis)", () => {
     expect(res.filter((x) => !x.ok && x.why === "SOLD")).toHaveLength(5);
     const pts = await Promise.all(ids.map(async (id) => (await accounts.get(id, kstDay(now), now)).points));
     expect(pts.sort()).toEqual([1000, 1000, 1000, 1000, 1000, 730].sort());
+  });
+
+  it("12/12 선물 무료 입장권(양식장): 살 때 먼저 하나 쓰고 포인트는 그대로, 다 쓰면 다시 포인트로", async () => {
+    const a = await account(50);
+    const free = `farm:free:${a}`;
+    const { Redis } = await import("@upstash/redis");
+    const raw = new Redis({ ...conn!, automaticDeserialization: false });
+    await raw.set(free, "1");
+    expect((await farm.mine(a, ch + 2, kstDay(now))).free).toBe(1);
+    const r = await farm.buy(a, "무료", ch + 2, 5, now);
+    expect(r).toMatchObject({ ok: true, price: 0, points: 50, min: 120 });
+    expect((await accounts.get(a, kstDay(now), now)).points).toBe(50);
+    expect(Number((await raw.get(free)) ?? 0)).toBe(0);
+    await raw.del(free);
   });
 });

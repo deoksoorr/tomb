@@ -1,4 +1,5 @@
 import {
+  BOUTIQUE_BOOTHS,
   CAMP_BOARD_SPOT,
   CAMP_BUS_STOP,
   CAMP_FIRE,
@@ -175,7 +176,7 @@ export type CampLandmark = {
   x: number;
   y: number;
   /** area = 그림 없이 이름표만 그 자리 가운데에 얹는 구역 (폭포·저수지·좌대·카라반 자리처럼 지도 바탕에 이미 보이는 곳) */
-  kind: "bus" | "office" | "fire" | "stream" | "bbq" | "vending" | "board" | "dock" | "pier" | "housing" | "fishmonger" | "seat" | "fish" | "tramp" | "slide" | "cabin" | "area";
+  kind: "bus" | "office" | "fire" | "stream" | "bbq" | "vending" | "board" | "dock" | "pier" | "housing" | "fishmonger" | "seat" | "fish" | "tramp" | "slide" | "cabin" | "area" | "boutique";
 };
 const npc = (id: string) => CAMP_NPCS.find((n) => n.id === id)!;
 /**
@@ -209,12 +210,15 @@ export const CAMP_LANDMARKS: readonly CampLandmark[] = [
   { id: "fire", label: "캠프파이어 존", x: CAMP_FIRE.x, y: CAMP_FIRE.y, kind: "fire" },
   { id: "bbq", label: "바베큐", x: CAMP_BBQ.grill.x, y: CAMP_BBQ.grill.y - 8, kind: "bbq" },
   { id: "board", label: "의뢰판", x: CAMP_BOARD_SPOT.x, y: CAMP_BOARD_SPOT.y - 12, kind: "board" },
+  // 12/12 「트레일 부티크」 부스 (산들 실장 — protocol boutiqueBooth)
+  { id: "boutique", label: "아웃도어", x: BOUTIQUE_BOOTHS.camp.x, y: BOUTIQUE_BOOTHS.camp.y - 20, kind: "boutique" },
 ];
 /** 주요 장소 표시 색 (그림이 없는 장소) */
 export const CAMP_LANDMARK_COLOR: Record<CampLandmark["kind"], string> = {
   bus: "#ffd84a",
   office: "#ffb070",
   cabin: "#c8905a",
+  boutique: "#f0a050",
   fire: "#ff9a3a",
   stream: "#9ad8ff",
   bbq: "#ff8a40",

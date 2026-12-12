@@ -69,6 +69,8 @@ export const MAP_LABELS: Record<MapId, Readonly<Record<string, MapLabel>>> = {
     falls: { text: "아스라 폭포", group: "place", pri: 1 },
     fishing: { text: "윤슬 낚시터", group: "place", pri: 1 },
     trader: { text: "낚시터 사장님", group: "shop", pri: 1 },
+    // 12/12 하이엔드 코디 「트레일 부티크」 (산들 실장 — 부스 자리)
+    boutique: { text: "아웃도어", group: "shop", pri: 2 },
     fire: { text: "캠프파이어 존", group: "place", pri: 1 },
     keeper: { text: "언젠가 씨·카라반 분양", group: "shop", pri: 2 },
     pension: { text: "소슬댁·펜션 분양", group: "shop", pri: 2 },
@@ -106,6 +108,8 @@ export const MAP_LABELS: Record<MapId, Readonly<Record<string, MapLabel>>> = {
     // 12/10 운영자 「미니맵에도 마리나라고 표시해 줘야지」 → 작은 지도에도 「마리나」 (양식장도 「양식장」 — corner)
     marina: { text: "달물결 마리나", group: "place", pri: 2, corner: "마리나" },
     marinaShop: { text: "선박용품점", group: "shop", pri: 3 },
+    // 12/12 하이엔드 코디 「마리나 부티크」 (디자이너 마레 — 부스 자리)
+    boutique: { text: "서프숍", group: "shop", pri: 4 },
     // 12/10 바베큐 그릴 셋 (요리하는 곳 — seaMinimap SEA_LANDMARKS bbqW·bbqP·bbqK)
     bbqW: { text: "바베큐 그릴", group: "shop", pri: 4 },
     bbqP: { text: "바베큐 그릴", group: "shop", pri: 4 },

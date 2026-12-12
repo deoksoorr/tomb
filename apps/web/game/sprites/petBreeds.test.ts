@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { BOUTIQUE_PET_IDS } from "./boutiquePets";
 import { DIR, ITEMS, type DirId } from "@tomb/protocol";
 import { COSMETIC_FX, CosmeticFxSim, FX_ART, fxIconGrid, type FxCmd, type FxInput } from "./cosmeticFx";
 import { BREED_ART, BREED_DIRS, BREED_FRAMES, BREED_FX } from "./petBreeds";
@@ -111,6 +112,8 @@ describe("11/19 멍냥 분양소 품종 펫 연결", () => {
     SEASON_FOUR.push("ns_maltese");
     // 11/29 2차 진주 목걸이 페르시안도 네 방향
     SEASON_FOUR.push("ns_persian");
+    // 12/12 부티크 펫 18종도 네 방향 (boutiquePets — 같은 14장 시트·dirs)
+    SEASON_FOUR.push(...BOUTIQUE_PET_IDS);
     const old = Object.entries(COSMETIC_FX).filter(([id, s]) => s.kind === "pet" && !BREED_IDS.includes(id) && !SEASON_FOUR.includes(id));
     expect(old.length).toBeGreaterThan(20);
     /** 같은 입력을 두 sim에 넣는다: b는 매번 petFace를 -1(아직 안 걸음 = 예전 옆모습만)로 되돌린다 */

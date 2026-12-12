@@ -1,3 +1,4 @@
+import { isYachtSeatId, seaFarmOfSpot } from "@tomb/protocol";
 import { weekStartMs } from "../gameDay";
 import { isOpenSeaSpecies, type Species } from "./catalog";
 
@@ -18,10 +19,15 @@ export const FISH_RANK_OPEN_TEXT = "12월 14일(월)";
 export const fishRankOpen = (at: number): boolean => at >= FISH_RANK_OPEN_AT;
 /**
  * 12/10 운영자 「A+B로 가자」: 자동 낚시가 순위에 들어가는 같은 시각부터 자동 낚시 결과도 바뀐다 (lib/forage/auto autoSize10 · openSea rollOpenSeaCatch).
- *  - 크기는 대물 선 아래에서만 (양식장 빼고)
+ *  - 크기는 대물 선 아래에서만 (양식장·12/12 요트 갑판 빼고 — autoBigFree)
  *  - 먼바다 전설 4종·만타가오리는 조건 밖에서도 아주 드물게 (자동 합 1/5,000 · 직접은 자동의 2배 이상, 직접 낚시도 같은 시각부터 — lib/yacht/openSeaFish OPEN_SEA_AUTO_P). 순위·칭호 기록은 직접 낚은 것과 같이 들어간다
  * at = 그 시도가 걸린 시각. 자동 결과는 시드 + 번호로 결정적이라 그 전 시각의 시도는 예전 규칙 그대로 굴린다 (앞 세션 정산이 바뀌지 않게)
  */
 export const autoFishCapOn = (at: number): boolean => fishRankOpen(at);
+/**
+ * 12/12 운영자 「양식장 + 요트에서 대물 제한 풀어」: 대물 「크기」 제한이 없는 자동 낚시 자리 — 요트 갑판 자리(f_y칸_자리: 정박·연안·먼바다, 선장·손님 모두)·양식장 좌대.
+ * 크기만 푼다 (먼바다 전설·만타 자동 1/5,000 · 순위 포함 · 등급(대물·월척 값)은 직접 낚은 것만 — 그대로). 양식장은 원래 rollFarmCatch가 제한 없이 굴린다
+ */
+export const autoBigFree = (spot: string): boolean => isYachtSeatId(spot) || seaFarmOfSpot(spot) !== null;
 /** 「모든 물고기」 판에도 올리는지 — 스위치 전 먼바다 물고기는 물고기별 판에만 */
 export const fishRankAll = (sp: Pick<Species, "where"> | null | undefined, at: number): boolean => fishRankOpen(at) || !(sp && isOpenSeaSpecies(sp));

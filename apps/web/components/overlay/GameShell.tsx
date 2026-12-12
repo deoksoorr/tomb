@@ -186,6 +186,7 @@ import MarinaLayer from "../yacht/MarinaLayer";
 import YachtChip from "../yacht/YachtChip";
 import YachtInvite from "../yacht/YachtInvite";
 import YachtShopLayer from "../yacht/YachtShop";
+import BoutiqueLayer from "../boutique/BoutiqueDialog";
 import RaftRenew from "../camp/RaftRenew";
 import MegaphoneFeed from "./MegaphoneFeed";
 import { installViewKeyGuard } from "@/lib/viewKeyGuard";
@@ -1236,6 +1237,8 @@ export default function GameShell({
         {ready && <YachtInvite />}
         {/* 12/9 선박용품점 (창구 E) · 갑판 꾸미기 */}
         {ready && <YachtShopLayer />}
+        {/* 12/12 하이엔드 코디 부티크 (바닷가·캠핑장 부티크 상인에게 말 걸기 → boutique:open) */}
+        {ready && <BoutiqueLayer avatar={{ color: options.color, body: options.body }} />}
         {/* 4·32·51번 낚시·채집·판매·도감 (자기 창·HUD를 스스로 연다) */}
         {ready && <ForageLayer />}
         {ready && <ZooLayer />}

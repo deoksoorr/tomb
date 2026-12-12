@@ -137,7 +137,7 @@
 }
 
 .cart .countInput {
-  width: 56px;
+  width: 64px;
   text-align: center;
 }
 
@@ -208,5 +208,36 @@
 .chipX:hover,
 .chipX:focus-visible {
   background: var(--ad-surface-3);
+  color: var(--bone);
+}
+
+/* 12/12 「모든 아이템」: 위 줄 갈래 탭은 조금 굵게, 검색 결과 카드엔 어느 갈래인지 한 줄 */
+.tabs .catTab {
+  font-weight: 600;
+}
+
+.where {
+  grid-column: 2;
+  color: var(--ad-gold);
+  font-size: 11px;
+}
+
+/* 기간(날 수) 빠른 고르기 + 직접 적기 */
+.days {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.days .dayBtn {
+  min-width: 0;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.days .dayBtn[aria-pressed="true"] {
+  border-color: var(--ad-gold);
+  background: var(--ad-gold-soft);
   color: var(--bone);
 }

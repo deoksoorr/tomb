@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DIR, MAX_VALID_SPEED, SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0, SEA_JET_MIN_Y, SEA_JETSKI_SPEED, SEA_JETSKIS, SEA_KAYAK_SPEED, SEA_PIER, SEA_PIER_END, SEA_TUBE_SPEED, seaJetWater, tideLineY } from "@tomb/protocol";
+import { DIR, MAX_VALID_SPEED, SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0, SEA_JET_MIN_Y, SEA_JETSKI_SPEED, SEA_JETSKIS, SEA_KAYAK_SPEED, SEA_PIER, SEA_PIER_END, SEA_TUBE_SPEED, seaFarmSolid, seaJetWater, tideLineY } from "@tomb/protocol";
 import { ROW_SPEED } from "../logic/boat";
 import { kayakSeatOffset, rideFacing, seaRideKey, stepJet, stepKayak, stepTube, tubeReturnK, type RideMotion } from "./seaRideLogic";
 
@@ -140,11 +140,37 @@ describe("12/10 양식장은 놀거리로 못 들어간다", () => {
     const kayak = run((m) => stepKayak(m, { ax: 0, ay: -1 }, 50, 1, 0), at(cx, SEA_FARM_Y0 + SEA_FARM_H + 60));
     expect(kayak.y).toBeGreaterThan(SEA_FARM_Y0 + SEA_FARM_H);
   });
-  it("북쪽(사다리 쪽)에서 남쪽으로 달려도 양식장 그림 위에서 멈춘다", () => {
+  // 12/12 둥근 양식장: 북쪽은 입구 마루(폭 146)만 — 막히면 옆으로 미끄러져 마루 옆을 지나갈 수 있다. 양식장 몸 안으로는 안 들어간다
+  it("북쪽(사다리 쪽)에서 남쪽으로 달려도 양식장 몸 안으로 들어가지 않는다", () => {
     const jet = run((m) => stepJet(m, { ax: 0, ay: 1 }, 50), at(cx, SEA_FARM_Y0 - 50));
-    expect(jet.y).toBeLessThan(SEA_FARM_Y0);
+    expect(seaFarmSolid(jet.x, jet.y, 2)).toBe(false);
     const tube = run((m) => stepTube(m, { ax: 0, ay: 1 }, 50, 1, 0), at(cx, SEA_FARM_Y0 - 50));
-    expect(tube.y).toBeLessThan(SEA_FARM_Y0);
+    expect(seaFarmSolid(tube.x, tube.y, 2)).toBe(false);
+  });
+  // 12/12 운영자 「부딪히면 다 튕겨 나가야」: 둥근 둘레에 막히면 원 바깥 방향으로 튕긴다 (제트스키·카약 — Bounce.hit에 넘기는 면)
+  it("둥근 둘레에 정면·비스듬히 들이받으면 막힌 면이 원 바깥 방향 (제트스키·카약)", () => {
+    const C = { x: 1480, y: 1108 };
+    for (const deg of [180, 225, 135, 90, 200]) {
+      const a = (deg * Math.PI) / 180;
+      const ux = Math.cos(a);
+      const uy = Math.sin(a);
+      for (const kind of ["jet", "kayak"] as const) {
+        // 가운데 쪽(정면) · 30° 비껴서(비스듬히)
+        for (const skew of [0, 0.5]) {
+          const m = at(C.x + ux * 290, C.y + uy * 290);
+          const dx = -ux - uy * skew;
+          const dy = -uy + ux * skew;
+          const L = Math.hypot(dx, dy);
+          let hit: { nx: number; ny: number } | undefined;
+          for (let i = 0; i < 400 && !hit; i++) hit = (kind === "jet" ? stepJet(m, { ax: dx / L, ay: dy / L }, 50) : stepKayak(m, { ax: dx / L, ay: dy / L }, 50, 1, 0)).hit;
+          expect(hit, `${kind} ${deg}° ${skew}`).toBeDefined();
+          const d = Math.hypot(m.x - C.x, m.y - C.y);
+          expect(Math.abs(hit!.nx - (m.x - C.x) / d)).toBeLessThan(0.06);
+          expect(Math.abs(hit!.ny - (m.y - C.y) / d)).toBeLessThan(0.06);
+          expect(seaFarmSolid(m.x, m.y, 2)).toBe(false);
+        }
+      }
+    }
   });
   it("양식장 판 위면 E로 놀거리를 못 탄다 (안내 FARM_NO_RIDE)", () => {
     expect(seaRideKey({ near: true, onYacht: false, onFarm: true })).toBe("noRide");

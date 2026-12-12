@@ -9,7 +9,7 @@
 import type { GearM, GearView } from "./avatarGear";
 import { Grid, type Color } from "./pixel";
 import { bodyTier } from "@tomb/protocol";
-import { bigBody, FIT_X0, FIT_X1, FIT_Y1, iconOf, objectBody, safe, SAFE_TOP, type SsItem } from "./seasonSetKit";
+import { bigBody, FIT_X0, FIT_X1, FIT_Y1, iconOf, NB_NUDGES, bootX, nbArgs, nudgeM, objectBody, safe, SAFE_TOP, type SsItem } from "./seasonSetKit";
 
 type V = GearView;
 type FB = string;
@@ -64,15 +64,50 @@ function adapt<A extends unknown[]>(fn: (...a: A) => void, key = ""): (...a: A) 
     BIG = bigBody(a[3] as string);
     KING = a.includes("king");
     TIER = a.some((v) => typeof v === "string" && bodyTier(v) !== null) ? 1 : 0;
+    const s0 = CLIP.soft;
+    let ok = false;
     for (let s = STICKY.get(sk) ?? 0; s <= 10; s++) {
       g.px.set(snap);
       CLIP.drops.length = d0;
+      CLIP.soft = s0;
       const v0 = CLIP.viol;
       SH = s;
       fn(...a);
-      if (CLIP.viol === v0) break;
+      if (CLIP.viol === v0) {
+        ok = true;
+        break;
+      }
     }
     if (SH > (STICKY.get(sk) ?? 0)) STICKY.set(sk, SH);
+    // 12/12 하이엔드 외형: 줄여도 걸리거나 작은 장식 한 점이 칸 끝 빈칸이라 빠지면 그 프레임만 1px 옮겨 다시 (seasonSetKit NB_NUDGES).
+    //  옮겨도 안 되면 줄인 그림 그대로
+    if ((!ok || CLIP.soft > s0) && nbArgs(a)) {
+      const keep = { px: g.px.slice(), drops: CLIP.drops.slice(d0), soft: CLIP.soft, sh: SH, viol: CLIP.viol };
+      let hit = false;
+      for (const [dx, dy] of NB_NUDGES) {
+        if (hit) break;
+        const b = [...a] as unknown as A;
+        (b as unknown[])[2] = nudgeM(a[2] as GearM, dx, dy);
+        for (let s = 0; s <= 10 && !hit; s++) {
+          g.px.set(snap);
+          CLIP.drops.length = d0;
+          CLIP.soft = s0;
+          const v0 = CLIP.viol;
+          SH = s;
+          fn(...b);
+          hit = CLIP.viol === v0 && CLIP.soft === s0;
+        }
+      }
+      if (hit) CLIP.viol = keep.viol;
+      else if (ok) {
+        g.px.set(keep.px);
+        CLIP.drops.length = d0;
+        CLIP.drops.push(...keep.drops);
+        CLIP.soft = keep.soft;
+        SH = keep.sh;
+        CLIP.viol = keep.viol;
+      }
+    }
     SH = 0;
     BIG = false;
     KING = false;
@@ -853,8 +888,8 @@ function wadersBack(g0: Grid, v: V, m: GearM, fb: FB, layer: "back" | "front", _
     if (sheet) {
       // 밑단 물결 이빨(2칸) 둘을 장화로: 가운데에 가장 가까운 왼쪽·오른쪽 이빨 (걸을 때 물결이 밀리면 장화도 한 칸씩 — 발걸음처럼)
       const tooth = (x: number) => (x + _hem + 9) % 3 === 0;
-      const lx = [cx - 3, cx - 4, cx - 2].find(tooth)!;
-      const rx = [cx + 1, cx, cx + 2].find(tooth)!;
+      const lx = bootX(g0, [cx - 3, cx - 4, cx - 2], tooth, hemY - 2, hemY);
+      const rx = bootX(g0, [cx + 1, cx, cx + 2], tooth, hemY - 2, hemY);
       for (const x of [lx, rx])
         for (let y = hemY - 2; y <= hemY; y++) {
           const c = y === hemY - 2 ? BOOT_HI : y === hemY ? BOOT_LO : null;

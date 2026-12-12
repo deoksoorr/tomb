@@ -213,6 +213,8 @@ function dpHelmetHead(g0: Grid, v: V, m: GearM, fb: FB): void {
       let c = l > 0.5 ? B.hi : l > -0.15 ? B.c : l > -0.6 ? B.lo : B.deep;
       if (x === b || y === yBot) c = B.deep;
       if (wet && !g0.filled(x, y)) continue;
+      // 12/12 기운 칸 안쪽에 걸린 한 칸도 건너뛴다 (서핑 해달 유령 환호 — 줄 끝만 당겨서는 남던 칸)
+      if (!roomAt(g0, x, y)) continue;
       g.set(x, y, c);
     }
   }
@@ -526,6 +528,13 @@ export const DUO_PICK: Record<string, number> = {
   collector: 1,
   vendor: 1,
   boutique: 1,
+  // 12/12 하이엔드 외형 6종 (같은 방법으로 찾은 값)
+  otter: 19,
+  penguin: 1,
+  octo: 4,
+  bear: 1,
+  raccoon: 1,
+  deer: 1,
 }; // 시안 gear.ts 방식으로 실제 코드에서 다시 찾은 값 (12/5 — 이불 [8줄·8칸] · 컵·튜브 [7줄·8칸], 나머지는 시안 그대로). deepRaceGear.test가 확인한다
 export const DUO_TRY = { force: -1 };
 function dpDuoHead(
@@ -567,6 +576,8 @@ function dpDuoHead(
       const X = x0 + i,
         Y = y0 + j;
       if (!roomAt(g0, X, Y)) {
+        // 12/12 머리가 높은 큰 몸(문어 유령)은 손 흔들기·환호로 몸째 기울 때 왕관 양끝 한 줄만 칸 가장자리에 걸린다 — 그 끝 칸만 조용히 뺀다
+        if (body === "octo" && (i <= 1 || i >= r.length - 2)) return;
         DUO_SKIP.push(`${X},${Y},${ch}`);
         return;
       }

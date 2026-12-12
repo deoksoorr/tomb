@@ -259,11 +259,11 @@ describe("12/10 요트 출항 상태 기계", () => {
   });
   it("12/10 귀항: 연안에서 [귀항] → 자동 항해(nv — 순간이동 없이 보통 운전 속도로 칸까지, 거리만큼 시간) → 정박 (탄 사람은 칸 갑판 월드 좌표로)", async () => {
     const { s, a, b, t } = await atSea();
-    // 양식장 남쪽 넓은 물 (칸에서 먼 곳)
-    placeBoat(s.core, yid("a"), 1600, 1300);
+    // 양식장 아래 물길 (칸에서 먼 곳 — 12/12 둥근 양식장 남쪽)
+    placeBoat(s.core, yid("a"), 1500, 1424);
     s.core.message(a, send({ t: "yRet", s: 1 }), t + 100);
     const sl0 = last(b, "yachts")!.b[0].sl!;
-    expect(sl0).toMatchObject({ ph: "return", s: true, nv: true, x: 1600, y: 1300 });
+    expect(sl0).toMatchObject({ ph: "return", s: true, nv: true, x: 1500, y: 1424 });
     expect(sl0.q).toBeUndefined();
     // 예전 빠른 귀항(1.2초)이면 벌써 칸 — 지금은 아직 바다
     s.core.tick(t + 1300);
@@ -686,11 +686,11 @@ describe("12/10 4시간마다 자동 귀항 · 선장 [좀 더 머물기]", () =
 describe("12/10 연안 귀항 자동 항해 (그만두기 · 다른 배 · 막힘)", () => {
   it("[귀항 그만두기](yRet c) → 그 자리에서 운전 단계 · 주인이 다시 몬다 (4시간 자동 귀항이었으면 그때부터 다시 4시간)", async () => {
     const { s, a, b, t } = await atSea();
-    placeBoat(s.core, yid("a"), 1600, 1300);
+    placeBoat(s.core, yid("a"), 1500, 1424);
     s.core.message(a, send({ t: "yRet" }), t + 100);
     sailHome(s.core, yid("a"), t + 100, 3_000);
     const mid = s.core.yachtDecks.byYacht(yid("a"))!.sail!.pose;
-    expect(mid.x).toBeLessThan(1600);
+    expect(mid.x).toBeLessThan(1500);
     // 손님은 못 그만둔다
     s.core.message(b, send({ t: "yRet", c: 1 }), t + 3_200);
     expect(sl0(b).ph).toBe("return");
@@ -719,10 +719,11 @@ describe("12/10 연안 귀항 자동 항해 (그만두기 · 다른 배 · 막�
 
   it("양식장 너머·섬(바위) 뒤·먼 맵 끝 어디서 눌러도 금지 구역에 닿지 않고 칸까지 (칸마다 · 위아래로 갈 땐 앞·뒷모습)", async () => {
     for (const [x, y] of [
-      [1690, 1160], // 바위 섬 뒤 (양식장과 바위 사이 동쪽 끝)
-      [1650, 1300], // 바위 섬 아래 (맵 동쪽)
+      // 12/12 둥근 양식장·바위 이사
+      [1540, 1424], // 양식장 아래 물길 동쪽 끝 (바위 앞)
+      [1660, 820], // 입구 마루 동쪽 (등대 데크와 사이 — 작은 배)
       [1250, 830], // 양식장 서쪽 위 (수영 구역 바로 아래)
-      [1500, 1240], // 양식장 너머 남쪽
+      [1160, 1250], // 양식장 서쪽
     ] as const) {
       const { s, a, b, t } = await atSea();
       placeBoat(s.core, yid("a"), x, y, -1);
@@ -802,8 +803,8 @@ describe("12/10 연안 귀항 자동 항해 (그만두기 · 다른 배 · 막�
     s.core.message(a, send({ t: "ySail", m: "coast", s: 1 }), 2000);
     s.core.message(c, send({ t: "ySail", m: "coast", s: 1 }), 2000);
     s.core.tick(4000);
-    placeBoat(s.core, yid("a"), 1400, 1300);
-    placeBoat(s.core, yid("c"), 1400, 1200);
+    placeBoat(s.core, yid("a"), 1150, 1300);
+    placeBoat(s.core, yid("c"), 1150, 1200);
     s.core.message(a, send({ t: "yRet", s: 1 }), 4100);
     s.core.tick(4150);
     const pa = s.core.yachtDecks.byYacht(yid("a"))!.sail!.pose;

@@ -134,8 +134,7 @@ export const MARINA_PROPS: readonly MarinaProp[] = [
   // 광장: 사무소(서)·선박용품점(동) 앞은 비운다 (운영자 「두 건물 앞은 넓은 광장, 장애물 없이」) — 소품은 동쪽 끝·모서리에만
   { kind: "lamp", x: 124, y: 868 },
   { kind: "lamp", x: 436, y: 776 },
-  { kind: "planter", x: 362, y: 788 },
-  { kind: "tree", x: 404, y: 816 },
+  // 12/12 동쪽 끝 화분·야자는 뺐다 — 그 자리에 「마리나 부티크」 부스 (protocol boutiqueBooth)
   { kind: "bench", x: 368, y: 866, facing: "down" },
   { kind: "bench", x: 414, y: 866, facing: "down" },
   { kind: "planter", x: 132, y: 790 },

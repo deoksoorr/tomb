@@ -16,6 +16,15 @@ import { MemoryErrors, RedisErrors, type ErrorStore } from "./errors";
 import { MemoryGifts, RedisGifts, type GiftBagDeps, type GiftStore } from "./gifts";
 import { cookStore, type MemoryCookStore } from "../cooking/store";
 import { getForageStore, type MemoryForageStore } from "../forage/store";
+import { getRpgStore, type MemoryRpgStore } from "../rpg/store";
+import { getRaftStore, type MemoryRaft } from "../raft/store";
+import { getGullStore, type MemoryGullStore } from "../sea/gullStore";
+import { getYachtBagStore, type MemoryYachtBagStore } from "../yacht/bag";
+import { yachtOwnerKey } from "../yacht/ownerKey";
+import { MemoryQuestStore } from "../forage/quests/store";
+import type { SnackKind } from "../sea/gull";
+import { getStyleStore, type MemoryStyle } from "./style";
+import { getTitleMarks } from "./titleMarks";
 import { MemoryFriends, RedisFriends, type FriendStore } from "./friends";
 import { MemoryMegaphone, RedisMegaphone, type MegaphoneStore } from "./megaphone";
 import { MemoryNotices, RedisNotices, type NoticeStore } from "./notices";
@@ -192,6 +201,31 @@ function memGiftBags(): GiftBagDeps {
   return {
     bag: { have: (a, id) => forage.bagNow(a, id), total: (a) => forage.bagTotalNow(a), give: (a, id, n) => forage.giveNow(a, id, n), max: (a) => forage.bagMaxNow(a) },
     food: { have: (a, id) => cook.foodNow(a, id), total: (a) => cook.foodTotalNow(a), give: (a, id, n) => cook.giveFoodNow(a, id, n) },
+    pearl: (a, n) => (getRpgStore() as MemoryRpgStore).pendGiftPearlsNow(a, n),
+    // 12/12 「모든 아이템」 선물 (Redis는 GIFT_CLAIM_LUA가 같은 키에)
+    extra: {
+      body: (a, b) => (getStyleStore(getAccounts()) as MemoryStyle).giveBody(a, b),
+      title: (a, id) => void getTitleMarks().add(a, "announced", [id]),
+      yacht: {
+        have: (a, id) => (getYachtBagStore() as MemoryYachtBagStore).haveNow(yachtOwnerKey(a), id),
+        give: (a, id, n) => (getYachtBagStore() as MemoryYachtBagStore).giveNow(yachtOwnerKey(a), id, n),
+      },
+      stamp: (a, n, cap) => {
+        // 의뢰 저장소는 의뢰 모듈이 처음 열 때 만든다 (아직 없으면 그 모듈을 불러 만든 뒤 더한다 — 로컬 전용)
+        const q = (globalThis as { __tombQuests?: unknown }).__tombQuests;
+        if (q instanceof MemoryQuestStore) q.addStampsNow(a, n, cap);
+        else void import("../forage/quests/service").then((m) => (m.questStore() as MemoryQuestStore).addStampsNow(a, n, cap));
+      },
+      bagLv: { get: (a) => forage.bagLvNow(a), give: (a, n) => forage.giveBagLvNow(a, n) },
+      snack: {
+        have: (a, k) => (getGullStore() as MemoryGullStore).haveNow(a, k as SnackKind),
+        give: (a, k, n) => (getGullStore() as MemoryGullStore).giveNow(a, k as SnackKind, n),
+      },
+      ticket: {
+        have: (a, k) => (getRaftStore(k) as MemoryRaft).freeNow(a),
+        give: (a, k, n) => (getRaftStore(k) as MemoryRaft).giveFreeNow(a, n),
+      },
+    },
   };
 }
 

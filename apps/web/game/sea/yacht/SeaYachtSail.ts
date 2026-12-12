@@ -50,10 +50,12 @@ import {
   yachtBumpRect,
   yachtBuoyDepth,
   yachtFixedBump,
+  yachtFarmBump,
   yachtWetObstacleBox,
   openSeaXmasBuoyHit,
   OPEN_SEA_XMAS_BUOY_BOX,
   YACHT_BUMP_MIN_V,
+  YACHT_ASK_GAP_MS,
 } from "@tomb/protocol";
 import type { MapConcept } from "@/lib/mapConcept";
 import { OPEN_SEA_SPOT_TEXT, openSeaPassText } from "@/lib/yacht/openSeaGuide";
@@ -114,6 +116,8 @@ export type SeaYachtSailDeps = {
   recenter?: () => void;
   chip?: () => YachtChipState | null;
   fishingOpen?: () => boolean;
+  /** 12/12 손님 E가 다른 데 쓰이는지 (앉아 있음·갑판 낚시 자리·갑판 가구 앞) — 그때 손님 [내리기]·[내려 달라고 하기]는 단축키 없이 버튼으로만 */
+  eBusy?: () => boolean;
   /** 내 배 낚시 자리에 앉은 사람 수 (닻 올리기 확인) */
   fishers: (berth: number) => number;
   /** 소리 거리 감쇠 기준 (내 자리) */
@@ -160,8 +164,6 @@ type Boat = {
   vf: 1 | -1;
   flipAt: number;
   fast: boolean;
-  /** 12/11 그리는 모형 쪽 (1 원래 · −1 거울 — yachtTurnStep yachtSeenView: 돌기 동안은 출발한 옆모습 쪽 그대로) */
-  ch?: 1 | -1;
   /** 12/10 같은 바다: 다른 배와 부딪혀 미끄러지는 중 (from → to, t0 = 장면 시각 ms) */
   bump?: { from: YachtPose; hit: YachtPose; to: YachtPose; t0: number; ms: number; /** 12/11 내 화면이 정한 튕김 (고정물 — 튕기는 동안 자리를 서버에 보낸다) */ local?: true };
 };
@@ -172,7 +174,7 @@ export function yachtHullBox(r: { x: number; y: number; w: number; h: number }):
 }
 
 /** 12/10 보이는 방향으로 (좌우 돌기 중엔 운전 방향 pose.f 대신 그림 방향 vf — 그림·갑판 사람·낚시 자리가 같은 방향으로) */
-// 12/11 그림 뒤집힘은 그리는 모형 쪽(yachtSeenView f — 돌기 동안은 출발한 옆모습 쪽 그대로, 반대 옆에 닿을 때만 바뀜)
+// 12/12 뒤집힘(f −1)은 실제로 180° 돌린 배 — 보이는 뱃머리 vf 그대로 (yachtTurnStep yachtSeenView)
 const seenPose = (b: Boat, p: YachtPose): YachtPose => {
   const f = yachtSeenView(b).f;
   return p.f === f ? p : { ...p, f };
@@ -275,6 +277,8 @@ export class SeaYachtSail {
   private actsSig = "";
   private acts: YachtAct[] = [];
   private offAsk = 0;
+  /** 12/12 손님 [내려 달라고 하기]를 선장에게 전한 때 (그 항해 동안 「요청함」 — 정박하거나 내리면 지운다) */
+  private askedAt = -Infinity;
   private autoSpot: string | null = null;
   private helmAutoOff: { spot: string; at: number } | null = null;
   /** 12/10 [귀항 그만두기]를 보낸 배·단계 시각 (한 번만 — 서버 표가 운전으로 바뀔 때까지) */
@@ -309,7 +313,13 @@ export class SeaYachtSail {
         this.d.net().yAsk();
         this.log("yachtAskOff");
       }),
-      bridge.on("yacht:askR", ({ ok }) => this.d.toast(ok ? "선장님께 내려 달라고 했어요." : "방금 말했어요. 잠시 뒤 다시 해 주세요.")),
+      bridge.on("yacht:askR", ({ ok }) => {
+        if (ok) {
+          this.askedAt = this.d.scene.time.now;
+          this.actsSig = "";
+        }
+        this.d.toast(ok ? "선장님께 내려 달라고 했어요." : "방금 말했어요. 잠시 뒤 다시 해 주세요.");
+      }),
       bridge.on("yacht:sailNo", ({ why }) => this.onSailNo(why)),
       bridge.on("yacht:stay", () => this.stay()),
       bridge.on("yacht:act", ({ id }) => this.act(id)),
@@ -510,11 +520,13 @@ export class SeaYachtSail {
       this.helm = !!docked?.helm && this.d.aboard()?.own === true;
       this.reSail = this.helm ? id : null;
       this.motion = null;
-      if (this.holdId !== id && b.e.sl?.ph === "sail") this.d.toast("칸에 댔어요 · 트랩 앞에서 [내리기]로 내릴 수 있어요");
+      // 12/12 손님 [내리기]는 갑판 어디서든 아래 가운데(폰 [상호작용]) — 트랩 안내는 선장만
+      const guest = this.d.aboard()?.own === false;
+      if (this.holdId !== id && b.e.sl?.ph === "sail") this.d.toast(guest ? "칸에 댔어요 · [내리기]로 내릴 수 있어요" : "칸에 댔어요 · 트랩 앞에서 [내리기]로 내릴 수 있어요");
       if (docked) this.log("yachtDockBerth");
       // 12/10 귀항해 칸에 닿았다: 선장·손님 모두 한 번 (선장이 떠나 돌아온 때는 연출이 따로 알린다)
       // 12/10 선장 [귀항]이면 모두 부잔교로 내린다 (yOut home — 그쪽 알림) → 4시간 자동 귀항만 갑판에 그대로라 이 알림
-      if (this.holdId !== id && b.e.sl?.ph === "return" && !b.e.sl.cg && b.e.sl.au) this.d.toast(isTouchUi() ? "정박했어요 · 트랩 앞에서 내려요" : "정박했어요 · 트랩 앞에서 [내리기]로 내려요");
+      if (this.holdId !== id && b.e.sl?.ph === "return" && !b.e.sl.cg && b.e.sl.au) this.d.toast(guest ? "정박했어요 · [내리기]로 내려요" : isTouchUi() ? "정박했어요 · 트랩 앞에서 내려요" : "정박했어요 · 트랩 앞에서 [내리기]로 내려요");
       // 12/10 4시간 자동 귀항: 켜 두었던 자동 낚시를 정박한 갑판 같은 자리에서 다시 (자리 표·서버 위치가 정박으로 바뀐 뒤 — 못 앉았으면 잠시 뒤 몇 번 더)
       const r = this.backResume;
       if (r && r.id === id) {
@@ -707,8 +719,25 @@ export class SeaYachtSail {
    */
   private computeActs(now: number): { acts: YachtAct[]; note?: string } {
     const a = this.d.aboard();
+    const sl0 = a ? (this.boats.get(a.id)?.e.sl ?? null) : null;
+    // 「요청함」은 그 항해 동안만 (정박·내림이면 지운다)
+    if (!a || a.own || !sl0) this.askedAt = -Infinity;
     if (!a || this.d.fishingOpen?.()) return { acts: [] };
-    const sl = this.boats.get(a.id)?.e.sl ?? null;
+    const sl = sl0;
+    // 12/12 운영자 「손님은 배에서 버튼 안내를 기존에 가운데 뜨는 걸로」: 손님은 갑판 어디서든 아래 가운데에 늘 —
+    //  정박 [내리기 E](트랩까지 안 걸어가도 바로 부잔교 — 칩 [내리기]와 같은 길) · 항해 [내려 달라고 하기 E](보냈으면 「요청함」).
+    //  E가 다른 데 쓰이는 자리(앉음·갑판 낚시 자리·가구 앞 — eBusy)면 E는 그쪽, 이 버튼은 눌러서만 (트랩 앞은 늘 E)
+    if (!a.own) {
+      const eKey: Pick<YachtAct, "key"> = this.nearTrap() || !this.d.eBusy?.() ? { key: "E" } : {};
+      const off: YachtAct = { id: "off", label: "내리기", ...eKey };
+      if (!sl) return { acts: [off] };
+      // (옛 저장의 출항 안내 warn — 12/10부터는 누르는 즉시 출항이라 거의 없다)
+      if (sl.ph === "warn") return { acts: [off], note: "곧 출항해요" };
+      const seaNote0 = sl.ph === "sail" && sl.m === "open" ? this.openSeaNote(a.id) : undefined;
+      const asked = this.askedAt > -Infinity;
+      const ask: YachtAct = { id: "askOff", label: asked ? "요청함" : "내려 달라고 하기", ...eKey, ...(asked ? { dim: true } : {}) };
+      return seaNote0 ? { acts: [ask], note: seaNote0 } : { acts: [ask] };
+    }
     if (!sl) {
       // 12/10 키를 잡은 채 칸에 댔다: [연안 출항]·[먼바다 출항]·[키 놓기] (방향키를 누르면 바로 연안 출항)
       if (a.own && this.helm && this.reSail === a.id)
@@ -804,6 +833,15 @@ export class SeaYachtSail {
           return;
         }
         bridge.emit("yacht:helmFish");
+        return;
+      }
+      case "askOff": {
+        // 「요청함」을 또 누르면: 잠깐 사이면 안내만, 지났으면 한 번 더 (서버가 15초 간격·선장 5분 비움 규칙을 그대로 본다)
+        if (now - this.askedAt < YACHT_ASK_GAP_MS) {
+          this.d.toast("선장님께 말했어요. 조금만 기다려 주세요.");
+          return;
+        }
+        bridge.emit("yacht:askOff");
         return;
       }
       case "off": {
@@ -1030,7 +1068,9 @@ export class SeaYachtSail {
     if (r.blocked && Math.hypot(v0.x, v0.y) >= YACHT_BUMP_MIN_V) {
       const ahead: YachtPose = { ...p0, x: p0.x + v0.x * 0.06, y: p0.y + v0.y * 0.06 };
       const obs = hitBoat(ahead) ? null : fixedAt(ahead);
-      const hit = obs ? yachtFixedBump(g, p0, v0, yachtBumpRect(g, ahead), obs, (_g, q) => free(q)) : null;
+      // 12/12 둥근 양식장 둘레·입구 마루·관리선도 같은 튕김 (운영자 「부딪히면 다 튕겨 나가야」 — 원은 바깥 방향으로, 판정은 운전 판정과 같은 물 닿는 선체)
+      const farm = !obs && !open && !hitBoat(ahead) && yachtNoGoAt(g, ahead, b.e.b) === "farm";
+      const hit = obs ? yachtFixedBump(g, p0, v0, yachtBumpRect(g, ahead), obs, (_g, q) => free(q)) : farm ? yachtFarmBump(g, p0, v0, yachtWetRect(g, ahead), (_g, q) => free(q)) : null;
       if (hit) {
         const now = this.d.scene.time.now;
         b.bump = { from: { ...p0 }, hit: { ...p0 }, to: hit.to, t0: now, ms: hit.ms, local: true };

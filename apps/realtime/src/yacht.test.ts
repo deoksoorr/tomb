@@ -21,6 +21,7 @@ import {
 } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
 import { ChannelCore, type ChannelHost, type JoinTicket } from "./channel";
+import { personOf } from "./people";
 import { YachtDecks } from "./yachts";
 
 // 12/9 달물결 마리나 요트 1차: 주인 타기 · 친구 초대 · 인원 · 내리기 · 주인 끊김 귀환 · 친구 위치는 부잔교 · 갑판 낚시 자리
@@ -323,6 +324,22 @@ describe("12/9 요트 내리기", () => {
     const { s, b } = await two();
     s.core.message(b, send({ t: "map", m: "village", x: 500, y: 500 }), 3000);
     expect(s.core.yachtDecks.deckOf("b")).toBeUndefined();
+  });
+});
+
+describe("12/12 요트에 탄 사람한테 운영자 순간이동 막기", () => {
+  it("정박 중 갑판이어도 tpNo yacht · 운영자 자리 그대로 · 명단 줄에 yacht", async () => {
+    const s = setup();
+    await ownerAboard(s);
+    const opAt = { x: front(B).x - 120, y: front(B).y };
+    const op: Conn = { id: "op", out: [] };
+    s.core.join(op, { visitorId: "op", name: "운영자", color: AVATAR_COLORS[0], channel: 1, spawn: opAt, look: [], body: "hood", sea: true, map: "sea", known: "sea", staff: true }, 1600);
+    const a = s.core.roster().find((r) => r.visitorId === "a")!;
+    const was = s.core.roster().find((r) => r.visitorId === "op")!;
+    expect(personOf("a", { ch: 1, ...a })).toMatchObject({ yacht: true });
+    s.core.message(op, send({ t: "tp", sid: a.sid, m: "sea", x: front(B).x + 16, y: front(B).y }), 3000);
+    expect(events(op).filter((e) => e.t === "tpNo")).toEqual([{ t: "tpNo", why: "yacht" }]);
+    expect(s.core.roster().find((r) => r.visitorId === "op")).toMatchObject({ x: was.x, y: was.y });
   });
 });
 

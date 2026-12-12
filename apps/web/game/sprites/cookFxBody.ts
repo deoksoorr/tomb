@@ -163,7 +163,7 @@ function padSheet(g: Grid, pad: { x: number; top: number }): Grid {
 const BIGHEAD_MAX = 1.5;
 
 /** 몸마다 서 있는 프레임의 목 줄 (이 줄 위 = 머리. 머리 부위 천 맨 아래 + 1, 몸통이 그보다 높으면 몸통 위) */
-const BIGHEAD_NECK: Partial<Record<string, number>> = { round: 20, cup: 19, tube: 20, boutique: 20, sheet: 17, box: 18 };
+const BIGHEAD_NECK: Partial<Record<string, number>> = { round: 20, cup: 19, tube: 20, boutique: 20, sheet: 17, box: 18, otter: 20 }; // 12/12 서핑 해달 유령은 동글이 뼈대 (몸 전체가 머리 색)
 
 const neckCache = new Map<string, Int8Array>();
 /**

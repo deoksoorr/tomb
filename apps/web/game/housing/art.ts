@@ -13,6 +13,7 @@ import { isOfficeArt, OFFICE_AFTER_EDGE, OFFICE_DRAW, OFFICE_EDGE, OFFICE_EDGE_A
 import { CX_ACT, CX_NO_SHADOW } from "@/lib/housing/campExclusive";
 import { CX_WINDOW_OVER } from "./campExclusive";
 import { CX_DRAW, CX_EDGE, CX_FLOORS, CX_PAPERS, CX_SPIN, CX_UP, CX_WALL_CAP, isCxArt } from "./campExclusive";
+import { APT_FLOORS, APT_PAPERS, APT_WALL_CAP, APT_WALL_TRIM, wallTrimBase, wallTrimTop, type WallTrim } from "./aptSkinArt";
 import { CAMP_DRAW, CAMP_EDGE, CAMP_EDGE_A, CAMP_FLOORS, CAMP_PAPERS, CAMP_SPIN, CAMP_UP, CAMP_WALL_CAP, campWindowGrid, isCampArt, isCampWindowStyle } from "./campFurnitureArt";
 
 // 하우징 물건·바닥·담장 픽셀아트 (캔버스만 쓴다: 게임 텍스처와 UI 아이콘이 같은 그림).
@@ -1414,6 +1415,8 @@ const FLOOR: Record<string, Tile> = {
   ...CAMP_FLOORS,
   // 11/27 캠핑장 전용 바닥
   ...CX_FLOORS,
+  // 12/12 「요즘 아파트 인테리어」 바닥 15 (aptSkinArt)
+  ...APT_FLOORS,
 };
 
 export function floorGrid(id: string, variant: number): Grid {
@@ -1502,26 +1505,38 @@ const PAPER: Record<string, Tile> = {
   ...CAMP_PAPERS,
   // 11/27 캠핑장 전용 벽지
   ...CX_PAPERS,
+  // 12/12 「요즘 아파트 인테리어」 벽지 15 (aptSkinArt)
+  ...APT_PAPERS,
 };
+
+/** 12/12 벽지마다 천장 테·몰딩·걸레받이 색 (없으면 기본: 어두운 들보 + 갈색 걸레받이) */
+const WALL_TRIM: Record<string, WallTrim> = { ...APT_WALL_TRIM };
 
 export function wallGrid(id: string, variant: number): Grid {
   const g = new Grid(16, WALL_H);
+  const trim = WALL_TRIM[id];
   // 천장 테 (어두운 들보) + 몰딩
-  g.rect(0, 0, 16, 4, 0x2a2018);
-  g.hline(0, 15, 0, 0x4a3828);
-  g.hline(0, 15, 4, 0xe8dcc8);
-  g.hline(0, 15, 5, 0xb8a890);
+  if (trim) wallTrimTop(g, trim);
+  else {
+    g.rect(0, 0, 16, 4, 0x2a2018);
+    g.hline(0, 15, 0, 0x4a3828);
+    g.hline(0, 15, 4, 0xe8dcc8);
+    g.hline(0, 15, 5, 0xb8a890);
+  }
   (PAPER[id] ?? PAPER[DEFAULT_WALL])(g, variant % 4);
   // 걸레받이
-  g.rect(0, WALL_H - 5, 16, 5, 0x5a3a22);
-  g.hline(0, 15, WALL_H - 5, 0x8a6040);
-  g.hline(0, 15, WALL_H - 1, 0x3a2416);
+  if (trim) wallTrimBase(g, trim);
+  else {
+    g.rect(0, WALL_H - 5, 16, 5, 0x5a3a22);
+    g.hline(0, 15, WALL_H - 5, 0x8a6040);
+    g.hline(0, 15, WALL_H - 1, 0x3a2416);
+  }
   return g;
 }
 
 /** 옆벽·칸막이 벽 윗면 색 (벽 종류에 맞춘 어두운 테) */
 export function wallCapColor(id: string): Color {
-  return SEA_WALL_CAP[id] ?? CAMP_WALL_CAP[id] ?? CX_WALL_CAP[id] ?? (id === "wall_stone" ? 0x4a4842 : id === "wall_iron" ? 0x1e2438 : 0x3a2a1e);
+  return SEA_WALL_CAP[id] ?? CAMP_WALL_CAP[id] ?? CX_WALL_CAP[id] ?? APT_WALL_CAP[id] ?? (id === "wall_stone" ? 0x4a4842 : id === "wall_iron" ? 0x1e2438 : 0x3a2a1e);
 }
 
 /** 칸막이 벽 끝면(앞에서 보이는 면) 색 = 벽지 바탕 */

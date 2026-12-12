@@ -49,10 +49,10 @@ describe.skipIf(!conn)("캠핑장 전용 가구 (실제 Redis)", () => {
 
     let p = await points(a);
     const r1 = await buyCampShop(a, "caravan", "cx_cv_camp_chair");
-    expect(p - (p = await points(a))).toBe(600);
+    expect(p - (p = await points(a))).toBe(1_200); // 12/12 전용 가구 값 ×2
     expect(r1.furn.find((f) => f.id === "cx_cv_camp_chair")?.have).toBe(1);
     await buyCampShop(a, "caravan", "cx_cv_floor_check");
-    expect(p - (p = await points(a))).toBe(1_400);
+    expect(p - (p = await points(a))).toBe(2_800);
     // 공용 가방: 마을 집에서 봐도 있다
     expect((await myHouse(store, a)).inventory.cx_cv_camp_chair).toBe(1);
 
@@ -76,7 +76,7 @@ describe.skipIf(!conn)("캠핑장 전용 가구 (실제 Redis)", () => {
       code: "CAMP_ONLY",
     });
     const sold = await sellFurniture(store, a, "cx_cv_camp_chair");
-    expect(sold.refunded).toBe(300);
-    expect((await sellFurniture(store, a, "cx_cv_floor_check")).refunded).toBe(700);
+    expect(sold.refunded).toBe(600);
+    expect((await sellFurniture(store, a, "cx_cv_floor_check")).refunded).toBe(1_400);
   });
 });

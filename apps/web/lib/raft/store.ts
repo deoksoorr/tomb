@@ -30,6 +30,8 @@ const keysOf = (kind: TicketKind) => ({
   own: (acct: string) => `${kind}:own:${acct}`,
   cool: (ch: number, acct: string) => `${kind}:cool:${ch}:${acct}`,
   day: (day: string, acct: string) => `${kind}:day:${day}:${acct}`,
+  /** 12/12 관리자 선물로 받은 무료 입장권 수 (STRING — 살 때 먼저 하나 쓴다. 받기 lib/store/gifts.ts GIFT_CLAIM_LUA) */
+  free: (acct: string) => `${kind}:free:${acct}`,
 });
 const keys = keysOf("raft");
 export const raftKeys = keys;
@@ -45,8 +47,8 @@ export type RaftDeal = { ok: true; until: number; min: number; price: number; po
 export interface RaftStore {
   /** 그 채널 좌대 (끝난 것 포함일 수 있다 — 부르는 쪽이 시각으로 거른다) */
   board(ch: number): Promise<RaftHold[]>;
-  /** 내 입장권 + 그 채널 다시 사기 막힘 끝 + 오늘 쓴 분 (한 번에) */
-  mine(acct: string, ch: number, day: string): Promise<{ own: RaftOwn | null; coolUntil: number; used: number }>;
+  /** 내 입장권 + 그 채널 다시 사기 막힘 끝 + 오늘 쓴 분 + 12/12 선물로 받은 무료 입장권 수 (한 번에) */
+  mine(acct: string, ch: number, day: string): Promise<{ own: RaftOwn | null; coolUntil: number; used: number; free: number }>;
   buy(acct: string, name: string, ch: number, n: number, now: number): Promise<RaftDeal>;
   renew(acct: string, now: number): Promise<RaftDeal>;
   /** 개발 전용: 내 입장권 끝을 지금 + leftMs로 (연장 창·끝남 확인용) */
@@ -78,6 +80,16 @@ export class MemoryRaft implements RaftStore {
   private owns = new Map<string, RaftOwn>();
   private cools = new Map<string, number>();
   private days = new Map<string, number>();
+  /** 12/12 관리자 선물 무료 입장권 (Redis {kind}:free:{계정}) */
+  private frees = new Map<string, number>();
+
+  /** 12/12 선물 받기(MemoryGifts)가 부른다 — 기다림 없이 바로 */
+  freeNow(acct: string): number {
+    return this.frees.get(acct) ?? 0;
+  }
+  giveFreeNow(acct: string, n: number): void {
+    if (n > 0) this.frees.set(acct, (this.frees.get(acct) ?? 0) + Math.floor(n));
+  }
 
   private bd(ch: number) {
     let b = this.boards.get(ch);
@@ -89,7 +101,7 @@ export class MemoryRaft implements RaftStore {
   }
   async mine(acct: string, ch: number, day: string) {
     const own = this.owns.get(acct);
-    return { own: own ? { ...own } : null, coolUntil: this.cools.get(`${ch}:${acct}`) ?? 0, used: this.days.get(`${day}:${acct}`) ?? 0 };
+    return { own: own ? { ...own } : null, coolUntil: this.cools.get(`${ch}:${acct}`) ?? 0, used: this.days.get(`${day}:${acct}`) ?? 0, free: this.frees?.get(acct) ?? 0 };
   }
   private stats(acct: string, min: number) {
     // 개발 서버가 옛 모듈의 메모리 저장소를 들고 있을 수 있어 메서드가 있을 때만 (칭호 기록이 사기를 막지 않게)
@@ -125,9 +137,13 @@ export class MemoryRaft implements RaftStore {
     if (cur && cur.until > now) return { ok: false, why: "SOLD", until: cur.until };
     const min = raftGrantMin(dailyMinOf(this.kind) - (this.days.get(`${day}:${acct}`) ?? 0));
     if (min < 1) return { ok: false, why: "DAY" };
-    const price = raftPriceFor(min);
-    const points = await this.charge(acct, price, reasonOf(this.kind, ch, n, false), now);
+    // 12/12 선물로 받은 무료 입장권이 있으면 그것부터 (포인트는 그대로 — 하루 시간·다시 사기 규칙은 같다)
+    this.frees ??= new Map();
+    const free = (this.frees.get(acct) ?? 0) > 0;
+    const price = free ? 0 : raftPriceFor(min);
+    const points = free ? ((await getAccounts().summaries([acct]))[0]?.points ?? 0) : await this.charge(acct, price, reasonOf(this.kind, ch, n, false), now);
     if (points === null) return { ok: false, why: "POINTS" };
+    if (free) this.frees.set(acct, (this.frees.get(acct) ?? 1) - 1);
     for (const [k, h] of b) if (h.until <= now) b.delete(k);
     const until = now + min * 60_000;
     b.set(n, { n, acct, until, renews: 0, start: now, name: cleanName(name) });
@@ -203,7 +219,7 @@ const TITLE_LUA_OF = (kind: TicketKind) => `redis.call('HINCRBY', KEYS[8], '${ki
 redis.call('HINCRBY', KEYS[8], '${kind === "farm" ? "farmMin" : "raftMin"}', m)
 `;
 
-// KEYS: board, own, cool, day, acct, ledger, econ, titleStats
+// KEYS: board, own, cool, day, acct, ledger, econ, titleStats, 12/12 free(무료 입장권)
 // ARGV: 계정, 번호, now, 이름, 채널, 사용 사유
 // → {1, 끝, 분, 값, 남은 포인트} | {-1 HAVE, 번호, 채널, 끝} | {-2 WAIT, 풀리는 시각} | {-3 SOLD, 끝} | {-4 DAY} | {-5 POINTS}
 const BUY_LUA_OF = (kind: TicketKind) => `${PRICE_FN(kind)}
@@ -224,7 +240,15 @@ local used = tonumber(redis.call('GET', KEYS[4]) or '0')
 local m = math.min(${RAFT_TICKET_MIN}, ${dailyMinOf(kind)} - used)
 if m < 1 then return {-4} end
 local p = price(m)
-local left = charge(KEYS[5], KEYS[6], KEYS[7], p, now, ARGV[6])
+local left
+-- 12/12 선물로 받은 무료 입장권(KEYS[9])이 있으면 그것부터 쓴다 (값 0 · 포인트 그대로)
+if tonumber(redis.call('GET', KEYS[9]) or '0') > 0 then
+  p = 0
+  redis.call('DECR', KEYS[9])
+  left = tonumber(redis.call('HGET', KEYS[5], 'points') or '0')
+else
+  left = charge(KEYS[5], KEYS[6], KEYS[7], p, now, ARGV[6])
+end
 if not left then return {-5, p} end
 prune(KEYS[1], now)
 local u = now + m * 60000
@@ -314,8 +338,8 @@ export class RedisRaft implements RaftStore {
       .filter((h): h is RaftHold => !!h);
   }
   async mine(acct: string, ch: number, day: string) {
-    const r = (await this.redis.mget<(string | number | null)[]>(this.keys.own(acct), this.keys.cool(ch, acct), this.keys.day(day, acct))) ?? [];
-    return { own: parseOwn(r[0] === null || r[0] === undefined ? null : String(r[0])), coolUntil: Number(r[1]) || 0, used: Number(r[2]) || 0 };
+    const r = (await this.redis.mget<(string | number | null)[]>(this.keys.own(acct), this.keys.cool(ch, acct), this.keys.day(day, acct), this.keys.free(acct))) ?? [];
+    return { own: parseOwn(r[0] === null || r[0] === undefined ? null : String(r[0])), coolUntil: Number(r[1]) || 0, used: Number(r[2]) || 0, free: Math.max(0, Number(r[3]) || 0) };
   }
   async usedToday(accts: readonly string[], day: string): Promise<number[]> {
     const out: number[] = [];
@@ -328,7 +352,7 @@ export class RedisRaft implements RaftStore {
   }
   private async keysFor(acct: string, ch: number, now: number) {
     const day = kstDay(now);
-    return [this.keys.board(ch), this.keys.own(acct), this.keys.cool(ch, acct), this.keys.day(day, acct), K.acct(acct), K.ledger(acct), await econKeyFor(acct, day), titleStatsKey(acct)];
+    return [this.keys.board(ch), this.keys.own(acct), this.keys.cool(ch, acct), this.keys.day(day, acct), K.acct(acct), K.ledger(acct), await econKeyFor(acct, day), titleStatsKey(acct), this.keys.free(acct)];
   }
   private deal(r: unknown, renew: boolean): RaftDeal {
     const a = (Array.isArray(r) ? r : []).map(Number);

@@ -120,6 +120,12 @@ type Boat = {
   step: number;
   turn: YachtTurnView | null;
   turnOn: boolean;
+  /** 12/12 서쪽 그림 가림 조각의 밤 불빛 (lit와 같이 어둠만큼) */
+  occLit: Phaser.GameObjects.Image[];
+  /**
+   * 12/12 반대편 옆모습 한 벌 (서쪽은 거울이 아니라 실제로 180° 돌린 그림이라 층을 따로 만든다 — 처음 뒤집을 때 만들고, 다음부터는 보이기만 바꾼다)
+   */
+  alt?: Boat;
 };
 /** 엔진 물살 깊이: 데크 층에서 이만큼 아래 (부잔교·데크·양식장 바닥 deck−2보다 아래 · 낮밤 색조가 다시 켜지는 deck−10보다 위 — SeaMap) */
 const WAKE_UNDER_DECK = 9;
@@ -243,6 +249,10 @@ export class SeaMarina {
   /** 12/9 갑판 가구 서서 쓰기 (켜기·끄기는 내 화면 그림만 바꾼다). 안내 한마디 */
   furnUse(q: FurnSpot): string | null {
     const b = this.boats.find((x) => x.spots.includes(q) || x.spots.some((y) => y.id === q.id));
+    return this.furnUseOn(b, q);
+  }
+
+  private furnUseOn(b: Boat | undefined, q: FurnSpot): string | null {
     const f = b?.dress?.furn.find((x) => x.u === q.u);
     const img = b?.furn.get(q.u);
     const v = FURN_TOGGLE_V[q.itemId];
@@ -398,8 +408,10 @@ export class SeaMarina {
   // ── 정박한 요트 ──
   private buildBoats(): void {
     for (const b of this.boats) {
-      for (const o of b.objs) o.destroy();
-      for (const g of b.glows) g.img.destroy();
+      for (const x of b.alt ? [b, b.alt] : [b]) {
+        for (const o of x.objs) o.destroy();
+        for (const g of x.glows) g.img.destroy();
+      }
       b.turn?.destroy();
     }
     this.boats = [];
@@ -593,7 +605,7 @@ export class SeaMarina {
     for (const n of lower ? [b.n, lower.n] : [b.n]) {
       const boat = this.boats.find((x) => x.cfg.n === n);
       if (boat && boat.place.ox === boat.home.ox && boat.place.oy === boat.home.oy)
-        for (const o of boat.objs) if (o instanceof Phaser.GameObjects.Image && o !== boat.lit && o !== boat.cue && o !== boat.wake && !o.texture.key.endsWith("-water")) imgs.push(o);
+        for (const o of boat.objs) if (o instanceof Phaser.GameObjects.Image && o !== boat.lit && o !== boat.cue && o !== boat.wake && !boat.occLit.includes(o) && !o.texture.key.endsWith("-water")) imgs.push(o);
     }
     const px = new Uint8Array(w * h);
     let any = false;
@@ -627,13 +639,15 @@ export class SeaMarina {
 
   private placeBoat(b: MarinaBerth, cfg: MarinaBoat, at?: { ox: number; oy: number; flip: boolean }): Boat {
     const s = this.s;
+    // 12/12 서쪽(뱃머리 왼쪽)은 거울이 아니라 배를 실제로 180° 돌린 그림 (yachtArt west — L틀, 아래에서 좌우 뒤집어 놓는다)
+    const west = at ? at.flip : b.side === "W";
     // 12/9 선박용품(가구·깃발·무늬·이름판·조명)이 있으면 입힌 그림 (조명 테마로 바꾼 lit·lights) — game/sea/yacht/yachtDress
     const hex = (c: number | undefined) => (c === undefined ? null : `#${c.toString(16).padStart(6, "0")}`);
-    const dress = cfg.deck?.length || (cfg.gear && Object.keys(cfg.gear).length) ? dressYacht({ tier: cfg.tier, design: cfg.design ?? "modern", hull: hex(cfg.hull), accent: hex(cfg.sail), deck: cfg.deck, gear: cfg.gear }, { concept: this.concept }) : null;
+    const dress = cfg.deck?.length || (cfg.gear && Object.keys(cfg.gear).length) ? dressYacht({ tier: cfg.tier, design: cfg.design ?? "modern", hull: hex(cfg.hull), accent: hex(cfg.sail), deck: cfg.deck, gear: cfg.gear }, { concept: this.concept, west }) : null;
     const art: YachtArt = dress
       ? { ...dress.art, lit: dress.lit, lights: dress.lights }
-      : yachtArt(cfg.tier, { concept: this.concept, sails: "furled", ...(cfg.design ? { design: cfg.design } : {}), ...(cfg.hull !== undefined ? { hull: cfg.hull } : {}), ...(cfg.sail !== undefined ? { sail: cfg.sail } : {}) });
-    const key = `marina-yacht-${this.concept}-${cfg.design ?? "d"}-${cfg.tier}-${(cfg.hull ?? -1).toString(16)}-${(cfg.sail ?? -1).toString(16)}${dress ? `-g${strHash(dressKey(cfg.deck, cfg.gear))}` : ""}`;
+      : yachtArt(cfg.tier, { concept: this.concept, sails: "furled", west, ...(cfg.design ? { design: cfg.design } : {}), ...(cfg.hull !== undefined ? { hull: cfg.hull } : {}), ...(cfg.sail !== undefined ? { sail: cfg.sail } : {}) });
+    const key = `marina-yacht-${this.concept}-${cfg.design ?? "d"}-${cfg.tier}-${(cfg.hull ?? -1).toString(16)}-${(cfg.sail ?? -1).toString(16)}${dress ? `-g${strHash(dressKey(cfg.deck, cfg.gear))}` : ""}${art.west ? "-w" : ""}`;
     const T = s.textures;
     for (const k of ["water", "hull", "rig", "front", "lit"] as const) if (!T.exists(`${key}-${k}`)) T.addCanvas(`${key}-${k}`, art[k].toCanvas());
     const home = marinaBoatOrigin(b, art);
@@ -647,6 +661,28 @@ export class SeaMarina {
     const cue = img("cue", oy + art.rigBase + 0.03).setAlpha(0);
     const water = img("water", this.d.deckDepth - 1.5);
     const objs: Phaser.GameObjects.GameObject[] = [water, img("hull", this.d.deckDepth - 1), lit, img("rig", oy + art.rigBase), img("front", waterY + 1), cue];
+    // 12/12 서쪽 그림 가림 조각: 가까운 뱃전으로 온 높은 구조물(선실·천막·조타실)을 갑판 깊이 띠마다 사람과 y 정렬 (그 뒤에 선 사람은 가려진다).
+    // 선체 층에도 같은 칸이 남아 있다 (띠 경계가 정수 아닌 줌에서 비어도 아래가 메운다) — 밤 불빛도 띠마다 (lit와 같이 어둠만큼)
+    const occLit: Phaser.GameObjects.Image[] = [];
+    if (art.occl && art.occl.strips.length) {
+      const oc = art.occl;
+      const ok = `${key}-occ`;
+      if (!T.exists(ok)) {
+        const t = T.addCanvas(ok, oc.g.toCanvas());
+        oc.strips.forEach((st, i) => {
+          t?.add(`b${i}`, 0, 0, st.sy, st.w, st.h);
+          t?.add(`l${i}`, 0, 0, oc.litY + st.sy, st.w, st.h);
+        });
+      }
+      oc.strips.forEach((st, i) => {
+        const x = flip ? ox + (art.w - st.x - st.w) : ox + st.x;
+        const dz = oy + st.d + 0.5;
+        objs.push(s.add.image(x, oy + st.y, ok, `b${i}`).setOrigin(0, 0).setFlipX(flip).setDepth(dz));
+        const l = s.add.image(x, oy + st.y, ok, `l${i}`).setOrigin(0, 0).setFlipX(flip).setDepth(dz + 0.001).setAlpha(0);
+        objs.push(l);
+        occLit.push(l);
+      });
+    }
     const glows: Glow[] = [];
     const lights: Light[] = [];
     for (const l of art.lights) {
@@ -726,6 +762,7 @@ export class SeaMarina {
       step: 0,
       turn: null,
       turnOn: false,
+      occLit,
     };
     return boat;
   }
@@ -835,7 +872,7 @@ export class SeaMarina {
     if (!b) return null;
     if (b.turnOn && b.turn) return artTopOf(b.turn.images());
     const imgs: Phaser.GameObjects.Image[] = [];
-    for (const o of b.objs) if (o instanceof Phaser.GameObjects.Image && o !== b.lit && o !== b.cue && o !== b.wake && !o.texture.key.endsWith("-water")) imgs.push(o);
+    for (const o of b.objs) if (o instanceof Phaser.GameObjects.Image && o !== b.lit && o !== b.cue && o !== b.wake && !b.occLit.includes(o) && !o.texture.key.endsWith("-water")) imgs.push(o);
     return artTopOf(imgs);
   }
 
@@ -865,10 +902,12 @@ export class SeaMarina {
     const b = this.boats[i];
     const to = at ? { ox: at.ox, oy: at.oy, flip: at.flip } : b.home;
     if (to.flip !== b.place.flip) {
-      // 12/10 뱃머리를 돌리면 그 자리에서 좌우만 거울로 (예전엔 배 그림을 통째로 지우고 다시 만들어 PC 6ms — 폰은 한두 프레임 끊겼다).
+      // 12/12 뱃머리를 돌리면 반대편 옆모습 한 벌로 바꾼다 (서쪽은 실제로 180° 돌린 그림 — 처음 한 번만 만들고 다음부터는 보이기만 바꾼다).
       // 출렁임·켠 가구·앞뒤 그림·숨김 상태는 그대로 이어진다
-      this.mirrorBoat(b, to.flip);
+      this.boats[i] = this.swapSide(b, to.flip);
       this.setItems();
+      this.setSail(berth, at, o);
+      return;
     }
     // 12/10 위·아래 방향: 보이는 장 (각 22.5°마다 한 장 — 0이면 옆모습)
     b.step = Math.round((at?.ph ?? 0) / 22.5);
@@ -911,7 +950,7 @@ export class SeaMarina {
     if (a === null) delete b.far;
     else b.far = a;
     const k = a ?? 1;
-    for (const o of b.objs) if (o !== b.lit && o !== b.cue && o !== b.wake) (o as Phaser.GameObjects.Image).setAlpha(k);
+    for (const o of b.objs) if (o !== b.lit && o !== b.cue && o !== b.wake && !b.occLit.includes(o as Phaser.GameObjects.Image)) (o as Phaser.GameObjects.Image).setAlpha(k);
     b.turn?.setAlpha(k);
   }
 
@@ -948,28 +987,66 @@ export class SeaMarina {
   }
 
   /**
-   * 12/10 배 그림을 좌우 거울로 (같은 그림 상자 안 — 자리는 그대로, 옮기는 것은 setSail·drawBoat가 이어서). 모든 층이
-   * 「뒤집으면 x' = 왼쪽 + 그림 폭 − (x − 왼쪽) − 제 폭」 규칙으로 놓였다 (placeBoat·placeDress·트랩·불빛). 이름판 글자는 뒤집지 않고 자리만
+   * 12/12 반대편 옆모습 한 벌로 (동쪽 ↔ 서쪽 — 서쪽은 배를 실제로 180° 돌린 그림). 처음이면 지금 자리에 만들고, 있으면 지금 자리로 옮겨 보인다.
+   * 지금 상태(켠 가구·출렁임·멀리 흐림·앞뒤 그림)는 넘겨준다
    */
-  private mirrorBoat(b: Boat, flip: boolean): void {
-    const W = b.art.w;
-    const O = b.drawn.ox;
-    const mirror = (o: Phaser.GameObjects.Image | Phaser.GameObjects.Text, flipTex: boolean) => {
-      const w = o.displayWidth;
-      const left = o.x - o.originX * w;
-      o.x = O + W - (left - O) - w + o.originX * w;
-      if (flipTex) o.setFlipX(flip);
-    };
-    for (const ob of b.objs) {
-      if (ob instanceof Phaser.GameObjects.Text) mirror(ob, false);
-      else if (ob instanceof Phaser.GameObjects.Image) mirror(ob, true);
+  private swapSide(b: Boat, flip: boolean): Boat {
+    let nb = b.alt;
+    if (!nb) nb = this.placeBoat(MARINA_BERTHS[b.cfg.n - 1], b.cfg, { ox: b.place.ox, oy: b.place.oy, flip });
+    else {
+      // 떠나 있던 자리에서 지금 자리로 (불빛·가구 자리는 여기서, 그림은 drawBoat가 drawn 차이만큼)
+      const dx = b.place.ox - nb.place.ox;
+      const dy = b.place.oy - nb.place.oy;
+      for (const l of nb.lights) {
+        l.x += dx;
+        l.y += dy;
+      }
+      for (const q of nb.spots) {
+        q.x += dx;
+        q.y += dy;
+      }
+      nb.place = { ox: b.place.ox, oy: b.place.oy, flip };
+      for (const o of nb.objs) if (o !== nb.wake) (o as Phaser.GameObjects.Image).setVisible(true);
+      for (const g of nb.glows) g.img.setVisible(true);
     }
-    for (const g of b.glows) mirror(g.img, false);
-    const P = b.place.ox;
-    for (const l of b.lights) l.x = P + W - 1 - (l.x - P);
-    b.place = { ...b.place, flip };
-    if (b.dress) b.spots = furnSpots(b.cfg.n, b.dress, b.place);
-    b.zKey = "";
+    for (const o of b.objs) (o as Phaser.GameObjects.Image).setVisible(false);
+    for (const g of b.glows) g.img.setVisible(false);
+    b.wake?.setVisible(false);
+    // 상태 넘기기
+    nb.lump = b.lump;
+    nb.sea = b.sea;
+    nb.ph = b.ph;
+    nb.amp = b.amp;
+    nb.bob = b.bob;
+    nb.step = b.step;
+    nb.turn = b.turn;
+    nb.turnOn = b.turnOn;
+    b.turn = null;
+    b.turnOn = false;
+    nb.zKey = "";
+    if (nb.turnOn) for (const o of nb.objs) (o as Phaser.GameObjects.Image).setVisible(false);
+    if (nb.turnOn) for (const g of nb.glows) g.img.setVisible(false);
+    if (b.far !== undefined) nb.far = b.far;
+    else delete nb.far;
+    const k = nb.far ?? 1;
+    for (const o of nb.objs) if (o !== nb.lit && o !== nb.cue && o !== nb.wake && !nb.occLit.includes(o as Phaser.GameObjects.Image)) (o as Phaser.GameObjects.Image).setAlpha(k);
+    // 켠 가구 (그림 변형)
+    for (const u of nb.on) if (!b.on.has(u)) this.toggleFurn(nb, u);
+    for (const u of b.on) if (!nb.on.has(u)) this.toggleFurn(nb, u);
+    nb.alt = b;
+    b.alt = undefined;
+    return nb;
+  }
+
+  /** 켠 가구 그림 바꾸기 (furnUse와 같은 그림 — 한쪽 옆모습 한 벌 안에서) */
+  private toggleFurn(b: Boat, u: string): void {
+    const q = b.spots.find((x) => x.u === u);
+    if (q) {
+      this.furnUseOn(b, q);
+      return;
+    }
+    if (b.on.has(u)) b.on.delete(u);
+    else b.on.add(u);
   }
 
   // ── 매 프레임 ──
@@ -1012,6 +1089,7 @@ export class SeaMarina {
     for (const l of this.lit) l.setAlpha(la);
     for (const b of this.boats) {
       b.lit.setAlpha(Math.min(1, dark * 1.4) * (b.far ?? 1));
+      for (const l of b.occLit) l.setAlpha(Math.min(1, dark * 1.4) * (b.far ?? 1));
       if (b.turnOn) b.turn?.night(dark);
     }
     let bi = 0;
@@ -1034,8 +1112,10 @@ export class SeaMarina {
   destroy(): void {
     this.d.setItems([]);
     for (const b of this.boats) {
-      for (const o of b.objs) o.destroy();
-      for (const g of b.glows) g.img.destroy();
+      for (const x of b.alt ? [b, b.alt] : [b]) {
+        for (const o of x.objs) o.destroy();
+        for (const g of x.glows) g.img.destroy();
+      }
       b.turn?.destroy();
     }
     for (const t of this.tags) t.text.destroy();

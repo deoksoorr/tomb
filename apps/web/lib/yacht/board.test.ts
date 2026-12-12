@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { verifyGrant } from "@tomb/protocol";
-import { whereText } from "@/components/account/FriendsDialog";
+import { FRIEND_ON_YACHT_MSG, FRIEND_ON_YACHT_SHORT } from "@tomb/protocol";
+import { cannotGo, whereText } from "@/components/account/FriendsDialog";
 import { env } from "../env";
 import { toFriendWhere } from "../friends";
 import { HttpError } from "../http";
@@ -53,5 +54,24 @@ describe("12/9 친구 창: 배 위 친구", () => {
     expect(whereText(w, 3, "sea")).toBe("3채널 먼바다 · 달물결호");
     const c = toFriendWhere({ ch: 3, sid: 5, x: 260, y: 988, map: "sea", yacht: { b: 4, nm: "달물결호", n: 2, sea: true } }, true);
     expect(whereText(c, 3, "sea")).toBe("3채널 앞바다 · 달물결호");
+  });
+});
+
+describe("12/12 요트에 탄 친구한테 가기 막기", () => {
+  const at = { ch: 3, sid: 5, x: 260, y: 988, map: "sea" as const };
+  it("정박 중 갑판·연안·먼바다 모두 「친구가 요트에 타 있어서 갈 수 없어요.」", () => {
+    for (const y of [{ b: 4, nm: "달물결호", n: 1 }, { b: 4, nm: "달물결호", n: 1, sea: true as const }, { b: 4, nm: "달물결호", n: 1, sea: true as const, os: 0 as const }]) {
+      expect(cannotGo("선장", toFriendWhere({ ...at, yacht: y }, true))).toBe(FRIEND_ON_YACHT_MSG);
+    }
+    expect(FRIEND_ON_YACHT_MSG).toBe("친구가 요트에 타 있어서 갈 수 없어요.");
+    // 폰(터치)은 짧게
+    expect(cannotGo("선장", toFriendWhere({ ...at, yacht: { b: 4, nm: "달물결호", n: 1 } }, true), true)).toBe(FRIEND_ON_YACHT_SHORT);
+  });
+  it("요트를 안 탔으면 그대로 간다", () => {
+    expect(cannotGo("선장", toFriendWhere(at, true))).toBeNull();
+  });
+  it("맵 밖 좌표(먼바다 OPEN_SEA)는 친구 위치로 넘기지 않는다 (맵 끝으로 잘려 가지 않게)", () => {
+    expect(toFriendWhere({ ...at, x: 6000, y: 2000 }, true)).toEqual({ at: "unknown" });
+    expect(toFriendWhere({ ...at, x: 6000, y: 2000, yacht: { b: 4, nm: "달물결호", n: 1, sea: true, os: 0 } }, true)).toEqual({ at: "unknown" });
   });
 });

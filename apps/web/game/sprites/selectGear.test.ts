@@ -25,6 +25,7 @@ const VIEWS = [
   ["right", "side", false],
   ["up", "up", false],
 ] as const;
+// 12/12 하이엔드 외형 6종(BOUTIQUE_BODIES)까지 모든 몸 (운영자 규칙: 코디는 모든 몸 × 방향 × 프레임 잘림 0)
 const BODIES = AVATAR_BODIES.map((b) => b.id);
 // 11/29 2차(SELECT_WAVE2_IDS)는 selectGear2.test.ts가 칸 둘레 지킴을 끈 채로 따로 검사한다
 const SHEET = Object.keys(SELECT_ITEMS).filter((id) => !SELECT_WAVE2_IDS.includes(id));

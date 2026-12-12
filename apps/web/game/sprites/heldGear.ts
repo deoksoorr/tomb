@@ -314,6 +314,97 @@ export const HELD_ART: Readonly<Record<string, Art>> = {
     grip: [3, 8],
     glow: [[[4, 4, 0xfff2c8]], [[2, 3, 0xffb0a0]]],
   },
+  // ── 12/12 하이엔드 코디 손 칸 (마리나 부티크 hs_* · 트레일 부티크 hc_* — 시안 그림을 이 파일 크기로 키웠다. 손 칸은 염색 없음) ──
+  hs_pvctote: {
+    // 투명 PVC 토트: 가죽 손잡이 + 비치는 몸통 안에 탄 파우치·파란 소품
+    rows: ["..hhh..", ".h...h.", "cCCCCCc", "cCTTbCc", "cCTTbbc", "cCCbbCc", "ccccccc"],
+    pal: { h: 0x5a4a3a, c: 0x8aaab2, C: 0xb4ccd2, T: 0xc8b088, b: 0x6a98b0 },
+    alpha: { C: 200 },
+    grip: [3, 1],
+  },
+  hs_actioncam: {
+    // 액션캠 셀카봉: 짧은 봉 끝에 작은 검정 캠 (푸른 렌즈)
+    rows: ["kKKk", "kLlk", "kkkk", ".pp.", ".pp.", ".pp.", ".GG.", ".GG."],
+    pal: { k: 0x2a2c32, K: 0x4a4e56, L: 0x6a9ab0, l: 0xbfe4f4, p: 0x5a5e66, G: 0x3a3d44 },
+    grip: [1, 6],
+    glow: [[[2, 1, 0xe8f8ff, 200]], []],
+  },
+  hs_spritz: {
+    // 선셋 하이볼: 노랑 → 분홍으로 물든 잔 + 얼음 + 종이 우산
+    rows: ["...uU", "..uUU", "gIsIg", "gYYYg", "gOOOg", "gOPOg", "gPPPg", ".ggg."],
+    pal: { u: 0xd88aa0, U: 0xf0b0c4, s: 0x8a5a34, g: 0xb8ccd2, I: 0xe8f6fc, Y: 0xe0c070, O: 0xe0a070, P: 0xd88a8a },
+    grip: [2, 5],
+  },
+  hs_cruiser: {
+    // 크루저 보드: 코발트 데크(가운데 밝은 줄) + 오렌지 바퀴
+    rows: [".DDD.", "wDdDw", ".DdD.", ".DdD.", ".DdD.", ".DdD.", "wDdDw", ".DDD."],
+    pal: { D: 0x305ce2, d: 0x6c8ef6, w: 0xf47a24 },
+    grip: [1, 4],
+  },
+  hs_bottle: {
+    // 인퓨저 보틀: 검정 뚜껑 + 투명 병에 레몬·민트 잎
+    rows: [".kkk.", ".kKk.", "cwwwc", "cwLwc", "cMwwc", "cwLMc", "cwwwc", ".ccc."],
+    pal: { k: 0x3a3d44, K: 0x5a5e66, c: 0x9ab8c0, w: 0xc8dade, L: 0xe8d870, M: 0x7aaa88 },
+    grip: [2, 5],
+  },
+  hs_fins: {
+    // 롱 블레이드 핀 두 짝: 긴 틸 날 + 검정 발 주머니
+    rows: ["tTtT", "tTtT", "tTtT", "tTtT", "tTtT", "kkkk", ".kk."],
+    pal: { t: 0x0a8a96, T: 0x4ad0d8, k: 0x2a2c32 },
+    grip: [1, 6],
+  },
+  hs_cooler: {
+    // 미니 하드 쿨러: 흰 뚜껑 + 코랄 몸통 + 은 잠금 + 손잡이
+    rows: [".hhhh.", ".h..h.", "wwwwww", "WWWWWW", "cccckc", "cccccc", "CCCCCC"],
+    pal: { h: 0x4a4e56, w: 0xf4f6f8, W: 0xd8dadc, c: 0xd08a74, C: 0xa86a58, k: 0x8a8e96 },
+    grip: [2, 1],
+  },
+  hc_tmug: {
+    // 티타늄 머그: 보랏빛 도는 티타늄 결 + 고리 손잡이
+    rows: ["hHHHh..", "abbbcHH", "abbbc.H", "abbbcHH", "abbbc..", ".dddd.."],
+    pal: { a: 0xb4b0cc, b: 0x8c88aa, c: 0x6a6888, d: 0x4c4a66, h: 0xc8ccd4, H: 0x8a909c },
+    grip: [6, 2],
+    glow: steam(2, 0),
+  },
+  hc_poles: {
+    // 카본 트레킹 폴 두 자루: 블루 손목 끈
+    rows: ["KbKb", "kbkb", "k.k.", "c.c.", "c.c.", "c.c.", "c.c.", "c.c.", "s.s."],
+    pal: { K: 0x4a4e58, k: 0x2a2c32, b: 0x3a8cff, c: 0x3a3d44, s: 0x6a7080 },
+    grip: [0, 1],
+  },
+  hc_lantern: {
+    // LED 원통 랜턴: 올리브 틀 + 따뜻한 빛 + 고리 손잡이
+    rows: ["..h..", ".h.h.", "kKKKk", "kWWWk", "kWwWk", "kWWWk", "kKKKk", ".kkk."],
+    pal: { h: 0x2a2c32, k: 0x3a4424, K: 0x52602e, W: 0xf4d488, w: 0xfff4c8 },
+    grip: [2, 0],
+    glow: [[[2, 4, 0xfffbe8]], [[2, 4, 0xffe9a8]]],
+  },
+  hc_tumbler: {
+    // 빅 텀블러: 은빛 뚜껑 + 세이지 몸통
+    rows: [".sSS.", "sSSSS", "gGGGd", "gGGGd", "gGgGd", "gGGGd", "gGGGd", ".ddd."],
+    pal: { s: 0xb8bcc4, S: 0x8a909c, g: 0x8aa08a, G: 0x6a806a, d: 0x4c604c },
+    grip: [2, 4],
+  },
+  hc_orb: {
+    // 오로라 구슬 랜턴: 유리구슬 안 민트·분홍·하늘빛 + 받침
+    rows: ["..h..", ".aBc.", "aBBcc", "bBcCd", "bccdd", ".bdd.", "..s..", ".sss."],
+    pal: { h: 0x2a2c34, a: 0xb4a8d8, B: 0xd4e4ee, b: 0x9ab8d0, c: 0xa4d0c4, C: 0xe8fff4, d: 0x7a68a8, s: 0x6a7080 },
+    grip: [2, 7],
+    glow: [[[2, 3, 0xe8fff4]], [[3, 3, 0xffe0f4]], [[2, 2, 0xd8f0ff]]],
+  },
+  hc_kettle: {
+    // 구스넥 드립 주전자: 크림 무광 몸통 + 나무 손잡이 + 가늘게 휜 주둥이
+    rows: ["..cc..s", ".cCCc.s", "wcCCcs.", "wcCCc..", "wcCCc..", ".dddd.."],
+    pal: { c: 0xd8d0c0, C: 0xbab0a0, d: 0x948a78, w: 0x7a5a40, s: 0x8a909c },
+    grip: [0, 3],
+  },
+  hc_radio: {
+    // 포터블 라디오: 뽑은 안테나 + 스피커 망 + 오렌지 다이얼
+    rows: ["s.....", ".s....", "kkkkkk", "kgggak", "kgggAk", "kkkkkk"],
+    pal: { s: 0x8a909c, k: 0x4a4e56, g: 0x8a8e96, a: 0xd8884a, A: 0xf2a860 },
+    grip: [3, 2],
+    glow: [[[4, 4, 0xffd8a0, 200]], []],
+  },
 };
 
 /** 이 파일이 그리는 손 꾸미기인지 */

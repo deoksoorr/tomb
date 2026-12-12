@@ -6,8 +6,19 @@ import { FOOD_STACK_MAX, FOOD_TOTAL_MAX } from "../cooking/catalog";
 import { ck } from "../cooking/store";
 import { BAG_MAX, bagMaxOf, STACK_MAX } from "../forage/catalog";
 import { lk as forageKeys } from "../forage/store";
-import { giftBagNeeds, giftKindOf, giftRoomOk } from "../giftKinds";
-import { GIFT_TERMS, type GiftEntry, type GiftItem, type GiftTerm } from "../types";
+import { giftBagNeeds, giftCountMax, giftKindOf, giftNeedsOf, giftPearls, giftRoomOk, GIFT_TICKET_HOLD_MAX, isTicketGiftKind, type TicketGiftKind } from "../giftKinds";
+import { giftTermMs, type GiftEntry, type GiftItem, type GiftTerm } from "../types";
+import { BAG_LEVEL_MAX } from "../forage/catalog";
+import { STAMP_CAP } from "../forage/quests/catalog";
+import { SNACK_HOLD_MAX } from "../sea/gull";
+import { snackKey } from "../sea/gullStore";
+import { questKey } from "../forage/quests/store";
+import { raftKeys, farmKeys } from "../raft/store";
+import { yachtBagKey } from "../yacht/bag";
+import { yachtOwnerKey } from "../yacht/ownerKey";
+import { styleKey } from "./style";
+import { HOLDERS_KEY, titleAnnKey } from "./titleMarks";
+import { memQueueAdd } from "./giftQueue";
 import { econKeyFor, kstDay } from "./accounts";
 import type { MemoryAccounts } from "./accounts-memory";
 import { K } from "./keys";
@@ -33,7 +44,7 @@ export const GIFT_LOG_KEEP = 200;
  * had = 지금 가진 그 꾸미기의 만료 시각 (없으면 0). 이미 영구면 그대로
  */
 export function giftTermUntil(term: GiftTerm, had: number, now: number): number {
-  const ms = GIFT_TERMS[term].ms;
+  const ms = giftTermMs(term);
   if (ms === null) return PERMANENT_UNTIL;
   return Math.min(PERMANENT_UNTIL, Math.max(had, now) + ms);
 }
@@ -58,8 +69,12 @@ export type GiftRecord = {
 /** 관리자 발송 기록 한 줄: 받은 계정 수 포함 */
 export type GiftLogEntry = GiftRecord & { claims: number };
 
-/** bag·food = 12/2 채집 가방·요리 칸에 자리가 모자라 받지 않았다 (선물은 그대로 남는다) */
-export type GiftClaimResult = { ok: true; gift: GiftRecord; points: number } | { ok: false; reason: "gone" | "done" | "bag" | "food" };
+/**
+ * bag·food = 12/2 채집 가방·요리 칸에 자리가 모자라 받지 않았다 (선물은 그대로 남는다).
+ * 12/12 yacht = 요트 보관함 한 종류 상한 · baglv = 채집 가방이 이미 가장 넓다 · snack = 과자를 더 들 수 없다 · ticket = 무료 입장권을 더 들 수 없다
+ */
+export type GiftClaimFail = "gone" | "done" | "bag" | "food" | "yacht" | "baglv" | "snack" | "ticket";
+export type GiftClaimResult = { ok: true; gift: GiftRecord; points: number } | { ok: false; reason: GiftClaimFail };
 
 /** 12/2 메모리 구현이 재료·요리를 넣을 칸 (lib/store/index가 채집·요리 메모리 저장소로 잇는다 — 순환 import를 피하려고) */
 export type GiftBagSide = {
@@ -69,7 +84,24 @@ export type GiftBagSide = {
   /** 12/10 이 계정의 전체 한도 (채집 가방 — 상점 가방 확장. 없으면 기본 한도) */
   max?(acct: string): number;
 };
-export type GiftBagDeps = { bag: GiftBagSide; food: GiftBagSide };
+/**
+ * 12/12 메모리 구현이 「모든 아이템」 선물을 넣을 곳 (lib/store/index memGiftBags가 각 메모리 저장소로 잇는다 — Redis는 GIFT_CLAIM_LUA가 같은 키에).
+ * 집 가구·사냥 물건은 대기 칸(lib/store/giftQueue)에 넣고 라우트가 곧바로 옮긴다
+ */
+export type GiftExtraDeps = {
+  body(acct: string, body: string): void;
+  title(acct: string, id: string): void;
+  yacht: { have(acct: string, id: string): number; give(acct: string, id: string, n: number): void };
+  stamp(acct: string, n: number, cap: number): void;
+  bagLv: { get(acct: string): number; give(acct: string, n: number): void };
+  snack: { have(acct: string, kind: string): number; give(acct: string, kind: string, n: number): void };
+  ticket: { have(acct: string, kind: TicketGiftKind): number; give(acct: string, kind: TicketGiftKind, n: number): void };
+};
+/** pearl = 12/12 심해 진주 선물을 쌓아 둘 곳 (lib/rpg/store MemoryRpgStore.pendGiftPearlsNow — 받은 뒤 takeGiftPearls가 캐릭터로 옮긴다) */
+export type GiftBagDeps = { bag: GiftBagSide; food: GiftBagSide; pearl?: (accountId: string, n: number) => void; extra?: GiftExtraDeps };
+
+/** 12/12 무료 입장권 키 (좌대·양식장 — lib/raft/store가 살 때 먼저 쓴다) */
+export const ticketFreeKey = (kind: TicketGiftKind, acct: string) => (kind === "farm" ? farmKeys : raftKeys).free(acct);
 
 export interface GiftStore {
   /** 보내기 (전체·한 계정·여러 계정) + 발송 기록 */
@@ -78,6 +110,8 @@ export interface GiftStore {
   inbox(accountId: string, acctCreatedAt: number, now: number): Promise<GiftEntry[]>;
   /** 받기 (한 번만, 포인트·아이템을 계정에 바로 넣는다). 없거나 만료·대상 아님이면 gone, 이미 받았거나 지웠으면 done */
   claim(accountId: string, giftId: string, acctCreatedAt: number, now: number): Promise<GiftClaimResult>;
+  /** 12/12 받기 전에 그 선물 내용 보기 (내 것이고 보관 기간 안이면 — 받았는지는 보지 않는다. 받기 전 자리 확인용) */
+  peek(accountId: string, giftId: string, acctCreatedAt: number, now: number): Promise<GiftRecord | null>;
   /** 지우기 (안 받은 선물이면 버려진다). 내 선물함에 없는 것이면 false */
   remove(accountId: string, giftId: string, acctCreatedAt: number, now: number): Promise<boolean>;
   /** 관리자 발송 기록 (최신 먼저) */
@@ -188,6 +222,25 @@ const toEntry = (g: GiftRecord, state: string | undefined): GiftEntry => ({
 });
 const newestFirst = (a: GiftEntry, b: GiftEntry) => b.createdAt - a.createdAt || a.id.localeCompare(b.id);
 
+/** 12/12 「모든 아이템」 갈래별 묶음 (메모리 받기 · 라우트 자리 확인 공용) */
+export function extraNeeds(items: readonly GiftItem[]) {
+  const sum = (m: Map<string, number>) => [...m.values()].reduce((a, n) => a + n, 0);
+  const ticket = new Map<TicketGiftKind, number>();
+  for (const [k, n] of giftNeedsOf(items, "ticket")) if (isTicketGiftKind(k)) ticket.set(k, n);
+  const out = {
+    body: [...giftNeedsOf(items, "body").keys()],
+    title: [...giftNeedsOf(items, "title").keys()],
+    yacht: giftNeedsOf(items, "yacht"),
+    stamp: sum(giftNeedsOf(items, "stamp")),
+    baglv: sum(giftNeedsOf(items, "baglv")),
+    snack: giftNeedsOf(items, "snack"),
+    ticket,
+    house: giftNeedsOf(items, "house"),
+    rpg: giftNeedsOf(items, "rpg"),
+  };
+  return { ...out, any: !!(out.body.length || out.title.length || out.yacht.size || out.stamp || out.baglv || out.snack.size || ticket.size) };
+}
+
 // ── 메모리 (로컬) ──
 
 export class MemoryGifts implements GiftStore {
@@ -207,6 +260,10 @@ export class MemoryGifts implements GiftStore {
   private find(accountId: string, giftId: string, created: number, now: number): GiftRecord | null {
     const g = this.all.get(giftId) ?? this.to.get(accountId)?.get(giftId);
     return g && giftFor(g, accountId, created, now) ? g : null;
+  }
+
+  async peek(accountId: string, giftId: string, created: number, now: number): Promise<GiftRecord | null> {
+    return this.find(accountId, giftId, created, now);
   }
 
   async send(gift: GiftRecord): Promise<void> {
@@ -234,18 +291,46 @@ export class MemoryGifts implements GiftStore {
     let st = this.state.get(accountId);
     if (!st) this.state.set(accountId, (st = new Map()));
     if (st.has(giftId)) return { ok: false, reason: "done" };
+    // 12/12 심해 진주: 받음 표시와 같은 차례에 쌓아 두고, 라우트가 바로 캐릭터로 옮긴다 (GIFT_CLAIM_LUA와 같은 규칙)
+    const pearls = giftPearls(g.items);
+    const pend = pearls > 0 ? this.bags?.().pearl : undefined;
+    if (pearls > 0 && !pend) throw new Error("[gifts] 진주 선물을 넣을 곳이 없어요.");
     // 12/2 재료·요리: 자리가 모자라면 아무것도 바꾸지 않고 거절 (GIFT_CLAIM_LUA와 같은 차례 — 받음 판정 다음, 반영 전)
     const need = giftBagNeeds(g.items);
+    const b = this.bags?.();
     if (need.mat.size || need.food.size) {
-      const b = this.bags?.();
       if (!b) return { ok: false, reason: need.mat.size ? "bag" : "food" };
       if (!giftRoomOk(need.mat, (id) => b.bag.have(accountId, id), b.bag.total(accountId), STACK_MAX, b.bag.max?.(accountId) ?? BAG_MAX)) return { ok: false, reason: "bag" };
       if (!giftRoomOk(need.food, (id) => b.food.have(accountId, id), b.food.total(accountId), FOOD_STACK_MAX, FOOD_TOTAL_MAX)) return { ok: false, reason: "food" };
+    }
+    // 12/12 「모든 아이템」: 요트 보관함·가방 단계·과자·무료 입장권 자리도 같은 차례에 (GIFT_CLAIM_LUA와 같은 규칙)
+    const more = extraNeeds(g.items);
+    const x = b?.extra;
+    if (more.any && !x) throw new Error("[gifts] 이 선물을 넣을 곳이 없어요.");
+    if (x) {
+      for (const [id, n] of more.yacht) if (x.yacht.have(accountId, id) + n > giftCountMax(`yacht:${id}`, 1)) return { ok: false, reason: "yacht" };
+      if (more.baglv > 0 && x.bagLv.get(accountId) + more.baglv > BAG_LEVEL_MAX) return { ok: false, reason: "baglv" };
+      for (const [k, n] of more.snack) if (x.snack.have(accountId, k) + n > SNACK_HOLD_MAX) return { ok: false, reason: "snack" };
+      for (const [k, n] of more.ticket) if (x.ticket.have(accountId, k) + n > GIFT_TICKET_HOLD_MAX) return { ok: false, reason: "ticket" };
+    }
+    if (b) {
       for (const [id, n] of need.mat) b.bag.give(accountId, id, n);
       for (const [id, n] of need.food) b.food.give(accountId, id, n);
     }
+    if (x) {
+      for (const id of more.body) x.body(accountId, id);
+      for (const id of more.title) x.title(accountId, id);
+      for (const [id, n] of more.yacht) x.yacht.give(accountId, id, n);
+      if (more.stamp > 0) x.stamp(accountId, more.stamp, STAMP_CAP);
+      if (more.baglv > 0) x.bagLv.give(accountId, more.baglv);
+      for (const [k, n] of more.snack) x.snack.give(accountId, k, n);
+      for (const [k, n] of more.ticket) x.ticket.give(accountId, k, n);
+    }
+    for (const [id, n] of more.house) memQueueAdd(K.giftHouseQ(accountId), id, n);
+    for (const [id, n] of more.rpg) memQueueAdd(K.giftRpgQ(accountId), id, n);
     st.set(giftId, `c:${now}`);
     this.claims.set(giftId, (this.claims.get(giftId) ?? 0) + 1);
+    if (pend) pend(accountId, pearls);
     const points = this.accounts().deposit(accountId, g.points, g.items, now);
     st.set(walletField(giftId), String(points));
     return { ok: true, gift: g, points };
@@ -279,6 +364,11 @@ export class MemoryGifts implements GiftStore {
 
 // ── Redis (운영) ──
 
+/** 12/12 받기 Lua 넷째 칸에 넘기는 상한 (갈래 전체 — 요트는 물건마다 giftCountMax) */
+const CLAIM_CAP: Partial<Record<string, number>> = { stamp: STAMP_CAP, baglv: BAG_LEVEL_MAX, snack: SNACK_HOLD_MAX };
+/** 갈매기 과자 보관 (lib/sea/gullStore HOLD_TTL_SEC와 같다) */
+const SNACK_TTL_SEC = 30 * 86_400;
+
 // 받기: 상태 필드가 없을 때만 "받음"으로 바꾸고 포인트(지갑 상한, 지갑에만 — 모은 포인트·포인트 랭킹엔 넣지 않는다, 경제 통계 earn:gift)와 아이템을 넣는다.
 // 지갑에 들어간 양은 상태 해시 w:{선물 id}에 남긴다 (지갑 전용으로 받은 표시 — 랭킹 정리 때 이전 받기와 구분).
 // MemoryGifts.claim + MemoryAccounts.deposit과 같은 규칙. 이미 받았거나 지웠으면 -1, 아니면 실제로 들어간 포인트
@@ -286,8 +376,18 @@ export class MemoryGifts implements GiftStore {
 // 만료 시각을 giftTermUntil 규칙으로 늘린다 (MemoryAccounts.deposit과 같은 규칙)
 // 12/2 재료(기간 칸 'mat' → 채집 가방 KEYS[8])·요리('food' → 요리 칸 KEYS[9]): 받음 판정 다음에 자리부터 본다.
 // 한 칸 상한·전체 상한을 넘으면 아무것도 바꾸지 않고 -2(가방)·-3(요리). 넣은 수는 경제 통계 gift:mat·gift:food에 (관리자가 준 재료·요리 구분용)
-// KEYS: state, acct, inv, econ, claims, look, stash, forageBag, cookFood
-// ARGV: giftId, now, points, balanceCap, accountId, stateTtl, 아이템 수 n, 영구 만료 ms, (itemId, count, 기간 ms|'0' 기본|'perm'|'mat'|'food', 부위) × n,
+// 12/12 심해 진주('pearl'): 쌓아 두는 칸 KEYS[10]에 더한다 (받은 뒤 lib/rpg/store takeGiftPearls가 캐릭터 dp.pr로 옮김 — 받기는 여기서 한 번만)
+// 12/12 「모든 아이템」: 아래 갈래도 같은 Lua에서 (받음 판정 다음 자리부터 보고, 모자라면 아무것도 바꾸지 않고 음수):
+//  'body'  → KEYS[11] style 해시 bodies(쉼표 목록)에 없으면 더한다 (입은 외형은 그대로)
+//  'title' → KEYS[12] 칭호 알림 기록 SADD, 처음 들어갔으면 KEYS[13] 가진 사람 수 +1 (lib/store/titleMarks ANNOUNCE_LUA와 같은 규칙 — 처음 확인 표시 "_"는 건드리지 않는다)
+//  'yacht' → KEYS[14] 요트 보관함 (부위 칸 = 한 종류 상한, 넘으면 -4)
+//  'stamp' → KEYS[15] 의뢰 해시 st (부위 칸 = 상한, 넘는 만큼은 버린다 — 포인트 지갑 상한과 같다)
+//  'baglv' → KEYS[16] 채집 가방 단계 (부위 칸 = 최고 단계, 넘으면 -5)
+//  'snack' → KEYS[17] 갈매기 과자 해시 (부위 칸 = 들고 있는 상한, 넘으면 -6 · 보관 30일)
+//  'raft'·'farm' → KEYS[18]·KEYS[19] 무료 입장권 수 (부위 칸 = 상한, 넘으면 -7)
+//  'house' → KEYS[20] 집 가구 대기 칸 · 'rpg' → KEYS[21] 사냥 대기 칸 (라우트가 곧바로 각 저장소로 옮긴다 — lib/store/giftQueue)
+// KEYS: state, acct, inv, econ, claims, look, stash, forageBag, cookFood, giftPearls, style, titleAnn, titleHolders, yachtBag, quest, bagLv, snack, raftFree, farmFree, houseQ, rpgQ
+// ARGV: giftId, now, points, balanceCap, accountId, stateTtl, 아이템 수 n, 영구 만료 ms, (itemId, count, 기간 ms|'0' 기본|'perm'|'mat'|'food'|'pearl'|…, 부위·상한) × n,
 //       가방 한 칸, 가방 전체, 요리 한 종류, 요리 전체
 const GIFT_CLAIM_LUA = `
 if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 1 then return -1 end
@@ -309,6 +409,14 @@ local function room(key, kind, perKind, totalMax)
 end
 if not room(KEYS[8], 'mat', tonumber(ARGV[lim]), tonumber(ARGV[lim + 1])) then return -2 end
 if not room(KEYS[9], 'food', tonumber(ARGV[lim + 2]), tonumber(ARGV[lim + 3])) then return -3 end
+for i = 0, n0 - 1 do
+  local id, c, t, cap = ARGV[9 + i * 4], tonumber(ARGV[10 + i * 4]), ARGV[11 + i * 4], tonumber(ARGV[12 + i * 4])
+  if t == 'yacht' and tonumber(redis.call('HGET', KEYS[14], id) or '0') + c > cap then return -4 end
+  if t == 'baglv' and tonumber(redis.call('GET', KEYS[16]) or '0') + c > cap then return -5 end
+  if t == 'snack' and tonumber(redis.call('HGET', KEYS[17], id) or '0') + c > cap then return -6 end
+  if t == 'raft' and tonumber(redis.call('GET', KEYS[18]) or '0') + c > cap then return -7 end
+  if t == 'farm' and tonumber(redis.call('GET', KEYS[19]) or '0') + c > cap then return -7 end
+end
 redis.call('HSET', KEYS[1], ARGV[1], 'c:' .. ARGV[2])
 redis.call('EXPIRE', KEYS[1], ARGV[6])
 local got = 0
@@ -328,16 +436,52 @@ end
 redis.call('HSET', KEYS[1], 'w:' .. ARGV[1], got)
 local n = tonumber(ARGV[7])
 local now, perm = tonumber(ARGV[2]), tonumber(ARGV[8])
+local function stat(t, c)
+  redis.call('HINCRBY', KEYS[4], 'gift:' .. t, c)
+  redis.call('EXPIRE', KEYS[4], ${ECON_TTL_SEC})
+end
+local function has(list, id) return string.find(',' .. list .. ',', ',' .. id .. ',', 1, true) ~= nil end
 for i = 0, n - 1 do
   local id, c, t, slot = ARGV[9 + i * 4], tonumber(ARGV[10 + i * 4]), ARGV[11 + i * 4], ARGV[12 + i * 4]
   if t == '0' then
     if c and c > 0 then redis.call('HINCRBY', KEYS[3], id, c) end
+  elseif t == 'pearl' then
+    if c and c > 0 then
+      redis.call('INCRBY', KEYS[10], c)
+      stat('pearl', c)
+    end
   elseif t == 'mat' or t == 'food' then
     if c and c > 0 then
       redis.call('HINCRBY', t == 'mat' and KEYS[8] or KEYS[9], id, c)
-      redis.call('HINCRBY', KEYS[4], 'gift:' .. t, c)
-      redis.call('EXPIRE', KEYS[4], ${ECON_TTL_SEC})
+      stat(t, c)
     end
+  elseif t == 'body' then
+    local owned = redis.call('HGET', KEYS[11], 'bodies') or ''
+    if not has(owned, id) then redis.call('HSET', KEYS[11], 'bodies', owned == '' and id or (owned .. ',' .. id)) end
+    stat('body', 1)
+  elseif t == 'title' then
+    if redis.call('SADD', KEYS[12], id) == 1 then redis.call('HINCRBY', KEYS[13], id, 1) end
+    stat('title', 1)
+  elseif t == 'yacht' then
+    redis.call('HINCRBY', KEYS[14], id, c)
+    stat('yacht', c)
+  elseif t == 'stamp' then
+    local st = math.min(tonumber(slot), tonumber(redis.call('HGET', KEYS[15], 'st') or '0') + c)
+    redis.call('HSET', KEYS[15], 'st', st)
+    stat('stamp', c)
+  elseif t == 'baglv' then
+    redis.call('INCRBY', KEYS[16], c)
+    stat('baglv', c)
+  elseif t == 'snack' then
+    redis.call('HINCRBY', KEYS[17], id, c)
+    redis.call('EXPIRE', KEYS[17], ${SNACK_TTL_SEC})
+    stat('snack', c)
+  elseif t == 'raft' or t == 'farm' then
+    redis.call('INCRBY', t == 'raft' and KEYS[18] or KEYS[19], c)
+    stat('ticket', c)
+  elseif t == 'house' or t == 'rpg' then
+    redis.call('HINCRBY', t == 'house' and KEYS[20] or KEYS[21], id, c)
+    stat(t, c)
   else
     local cur = redis.call('HGET', KEYS[6], slot)
     local curItem, curUntil = nil, 0
@@ -433,12 +577,18 @@ export class RedisGifts implements GiftStore {
     return g && giftFor(g, accountId, created, now) ? g : null;
   }
 
+  async peek(accountId: string, giftId: string, created: number, now: number): Promise<GiftRecord | null> {
+    return this.find(accountId, giftId, created, now);
+  }
+
   async claim(accountId: string, giftId: string, created: number, now: number): Promise<GiftClaimResult> {
     // 선물 내용은 보낸 뒤 바뀌지 않으므로 먼저 읽고, 한 번만 받는 판정과 반영은 Lua 한 번에 한다
     const g = await this.find(accountId, giftId, created, now);
     if (!g) return { ok: false, reason: "gone" };
     // 12/10 재료가 든 선물만 이 계정의 가방 한도(상점 가방 확장 단계)를 읽는다
     const bagMax = g.items.some((i) => giftKindOf(i.itemId).kind === "mat") ? bagMaxOf(await this.redis.get(forageKeys.bagLv(accountId))) : BAG_MAX;
+    // 12/12 요트 보관함 키는 계정 id의 HMAC (lib/yacht/ownerKey). 요트 물건이 없으면 쓰지 않는 자리 키 (HMAC도 안 한다)
+    const yachtBag = g.items.some((i) => giftKindOf(i.itemId).kind === "yacht") ? yachtBagKey(yachtOwnerKey(accountId)) : yachtBagKey(`none:${accountId}`);
     const r = Number(
       await this.redis.eval<string[], number>(
         GIFT_CLAIM_LUA,
@@ -452,6 +602,18 @@ export class RedisGifts implements GiftStore {
           K.stash(accountId),
           forageKeys.bag(accountId),
           ck.food(accountId),
+          K.giftPearls(accountId),
+          styleKey(accountId),
+          titleAnnKey(accountId),
+          HOLDERS_KEY,
+          yachtBag,
+          questKey(accountId),
+          forageKeys.bagLv(accountId),
+          snackKey(accountId),
+          ticketFreeKey("raft", accountId),
+          ticketFreeKey("farm", accountId),
+          K.giftHouseQ(accountId),
+          K.giftRpgQ(accountId),
         ],
         [
           g.id,
@@ -463,12 +625,14 @@ export class RedisGifts implements GiftStore {
           String(g.items.length),
           String(PERMANENT_UNTIL),
           ...g.items.flatMap((i) => {
-            // 12/2 재료·요리는 앞머리를 뗀 id로 가방·요리 칸에
+            // 12/2 재료·요리는 앞머리를 뗀 id로 가방·요리 칸에 (12/12 진주는 'pearl' — 쌓아 두는 칸에)
+            // 12/12 「모든 아이템」 갈래는 넷째 칸에 그 칸 상한 (요트 한 종류·도장·가방 단계·과자·입장권 — 위 Lua 주석)
             const k = giftKindOf(i.itemId);
-            if (k.kind !== "item") return [k.id, String(i.count), k.kind, ""];
+            if (k.kind === "ticket") return [k.id, String(i.count), k.id, String(GIFT_TICKET_HOLD_MAX)];
+            if (k.kind !== "item") return [k.id, String(i.count), k.kind, String(CLAIM_CAP[k.kind] ?? giftCountMax(i.itemId, 1))];
             const slot = i.term ? itemById(i.itemId)?.slot : undefined;
             // 기간이 있어도 부위가 없으면(카탈로그에서 바뀐 경우) 가방 이용권으로
-            const t = !slot || !i.term ? "0" : i.term === "perm" ? "perm" : String(GIFT_TERMS[i.term].ms);
+            const t = !slot || !i.term ? "0" : i.term === "perm" ? "perm" : String(giftTermMs(i.term));
             return [i.itemId, String(i.count), t, slot ?? ""];
           }),
           String(STACK_MAX),
@@ -480,6 +644,10 @@ export class RedisGifts implements GiftStore {
     );
     if (r === -2) return { ok: false, reason: "bag" };
     if (r === -3) return { ok: false, reason: "food" };
+    if (r === -4) return { ok: false, reason: "yacht" };
+    if (r === -5) return { ok: false, reason: "baglv" };
+    if (r === -6) return { ok: false, reason: "snack" };
+    if (r === -7) return { ok: false, reason: "ticket" };
     return r < 0 ? { ok: false, reason: "done" } : { ok: true, gift: g, points: r };
   }
 

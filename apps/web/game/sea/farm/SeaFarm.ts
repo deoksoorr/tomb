@@ -2,26 +2,28 @@ import * as Phaser from "phaser";
 import {
   RAFT_RENEW_WINDOW_MS,
   SEA_FARM_BOAT,
+  SEA_FARM_C,
   SEA_FARM_COUNTER,
   SEA_FARM_COUNTER_R,
   SEA_FARM_HUT,
   SEA_FARM_LADDERS,
-  SEA_FARM_PENS,
-  SEA_FARM_WALK,
-  SEA_FARM_X0 as X0,
-  SEA_FARM_Y0 as Y0,
+  SEA_FARM_LAND,
+  SEA_FARM_PADS,
+  SEA_FARM_RI,
+  SEA_FARM_RP,
   farmOutText,
+  inSeaFarmPool,
   raftEndsIn,
   raftGrantMin,
   raftPriceFor,
-  seaFarmDeckRect,
+  seaFarmDeckAt,
   seaFarmOfSpot,
   seaFarmPenAt,
-  seaFarmPenDeck,
   seaFarmSpot,
   type RaftBoardEntry,
   type RaftOutWhy,
   type SeaFarmLadder,
+  type SeaFarmPad,
   type Sid,
 } from "@tomb/protocol";
 import type { MapConcept } from "@/lib/mapConcept";
@@ -35,23 +37,26 @@ import type { RealtimeClient } from "../../net/RealtimeClient";
 import { seaConceptNow } from "../SeaConceptDecor";
 import type { SeaInteractable } from "../seaTypes";
 import { lampArt } from "../../camp/raftBoothArt";
-import { BOT, FARM_CORNER, FARM_H, FARM_POST, FARM_W, farmArt, G, MID, PENS, PLAT, penDeck, ROD_ENDS, WALK, type FarmArt } from "./seaFarmArt";
+import { FARM_ART_H, FARM_ART_W, FARM_ART_X0, FARM_ART_Y0, farmArt, farmFeederArt, farmJumpFishArt, G, type FarmArt, type FarmGlowKind } from "./seaFarmArt";
 
-// 12/9 바닷가 「달물결 양식장」 (등대 동쪽 앞바다). 규칙·숫자는 protocol seaFarm.ts(자리)·raft.ts(입장권 — 캠핑장 좌대와 같은 규칙), 판매는 웹 /api/sea/farm,
-// 발판 막기·내려보내기는 실시간 서버(farmOut). 캠핑장 좌대(game/camp/CampRafts)와 같은 틀:
-//  - 헤엄쳐 와서 부잔교 북쪽 사다리 둘로만 오른다 (둘레 막이에 사다리 칸만 비움 — 물속 사다리 밑에서 위로·E면 짧게 오르는 연출). 판자 위는 걷는다 (헤엄 자세 아님)
-//  - 가두리 물칸·관리 오두막·관리선은 막는다. 오두막 앞 창구에서 E → 양식장 창구 창 (components/camp/RaftBooth kind farm)
-//  - 내 칸이 아니면 좌대 발판을 막고(부드럽게 보이게 화면도 — 서버가 최종 판정), 발판 의자(낚시 자리)는 자동 낚시만
-//  - 쓰는 칸 번호 말뚝 위에 주인 이름표 · 주인이 의자에 앉아 있으면 받침에서 그물 쪽으로 낚싯대 넷과 찌 넷 (밤엔 전자찌 불빛)
-//  - 끝나기 10분 전부터 내 발판 위에 있으면 연장 칸 (RaftRenew kind farm) · 남은 시간은 [냄비] 칩 (sea:farm:ticket)
-//  - 가두리 안 물고기 그림자가 돌고 가끔 물 튀김 · 밤엔 등불·창·부표 신호등·전구 (일반·겨울·크리스마스 판)
-//  - 현황등 (캠핑장 좌대 매표소와 같은 lampArt — 빈 칸 초록 · 입장 중 빨강, 실시간 주인 표 그대로, 밤엔 빛): 오두막 창구 옆 현황판 여섯 + 칸 번호 말뚝 위 작은 등
+// 12/9 바닷가 「달물결 양식장」 · 12/12 둥근 양식장 (시안 4차 확정). 규칙·숫자는 protocol seaFarm.ts(모양·자리)·raft.ts(입장권 — 캠핑장 좌대와 같은 규칙),
+// 판매는 웹 /api/sea/farm, 좌대 판 막기·내려보내기는 실시간 서버(farmOut). 캠핑장 좌대(game/camp/CampRafts)와 같은 틀:
+//  - 헤엄쳐 와서 입구 마루 사다리 하나로만 오른다 (둘레 막이에 사다리 칸만 비움 — 물속 사다리 밑에서 위로·E면 짧게 오르는 연출). 판은 걷는다 (헤엄 자세 아님)
+//  - 둘레 통로·입구 마루는 누구나 (둘레 일반 낚시 9곳 — protocol SEA_FARM_RIM_SPOTS, 바닷가 낚시 자리). 오두막 창구 E → 양식장 창구 창 (components/camp/RaftBooth kind farm)
+//  - 좌대 판(통로 안쪽으로 튀어나온 둥근 판)은 목 게이트 — 내 자리가 아니면 막는다(부드럽게 보이게 화면도 — 서버가 최종 판정). 의자(낚시 자리)는 자동 낚시만
+//  - 막이는 그림 모양 그대로: 판 둘레 한 칸(4px) 바깥을 모두 막는다 (바다 쪽·가두리 쪽 모두 — 헤엄·사람·펫이 같이 부딪힌다). 오두막·관리선도
+//  - 쓰는 좌대 판 위에 주인 이름표 · 주인이 의자에 앉아 있으면 받침에서 가두리 쪽으로 낚싯대 넷과 찌 넷 (밤엔 전자찌 불빛)
+//  - 끝나기 10분 전부터 내 판 위에 있으면 연장 칸 (RaftRenew kind farm) · 남은 시간은 [냄비] 칩 (sea:farm:ticket)
+//  - 가두리 물: 물고기 그림자가 돌고 수시로 고기가 튀어 오른다(첨벙·물보라·고리) · 가운데 먹이 부표가 가끔 먹이를 뿌린다 · 낮엔 햇빛 반짝 — 움직임 줄이기면 끈다
+//  - 현황등 (캠핑장 좌대 매표소와 같은 lampArt — 빈 칸 초록 · 입장 중 빨강): 오두막 창구 옆 현황판 여섯 + 좌대 목 게이트 개찰 상자 위 작은 등
 
 const GLOW = "seafarm-glow";
 const FISH = "seafarm-fish2";
 const FISH_S = "seafarm-fish-s";
 const BOB = "seafarm-bob";
-const tex = (c: MapConcept, k: string) => `seafarm-${c}-${k}`;
+const JUMP = (i: number) => `seafarm-jump${i}`;
+const FEEDER = "seafarm-feeder";
+const tex = (c: MapConcept, k: string) => `seafarm2-${c}-${k}`;
 /** 현황등 2×2 (캠핑장 좌대 매표소 lampArt 그대로 — free = 빈 칸, lit = 밤) */
 const LAMP_TEX = (free: boolean, lit: boolean) => `seafarm-lamp-${free ? 1 : 0}${lit ? 1 : 0}`;
 /** 이만큼 어두우면 현황등을 밤 그림(더 밝은 색)으로 */
@@ -74,14 +79,18 @@ const toCanvas = (g: G): HTMLCanvasElement => {
 };
 const LABEL_TINT = "#ffe8b0";
 const MINE_TINT = "#b8f0c8";
-/** 사다리 밑(물속)에서 이만큼 안이면 오를 수 있다 (12/10 「사다리 찾기 어렵다」 → 14 → 26: 근처까지 헤엄쳐 오면 「E 사다리 오르기」가 뜬다) */
+/** 사다리 밑(물속)에서 이만큼 안이면 오를 수 있다 (12/10 「사다리 찾기 어렵다」 → 26) */
 const LADDER_REACH = 26;
+/** 막이 칸 크기 (판 둘레 한 칸 바깥을 막는다) */
+const CELL = 4;
+/** 고기 그림자가 도는 가장 바깥 반지름 (좌대 판 안쪽 끝 · 찌보다 안) */
+const FISH_R = SEA_FARM_RI - 26 - SEA_FARM_RP - 8;
 
-type Glow = { img: Phaser.GameObjects.Image; day: number; night: number; kind: "lamp" | "win" | "beacon" | "bulb" };
-type Fish = { img: Phaser.GameObjects.Image; pen: (typeof PENS)[number]; cx: number; cy: number; rx: number; ry: number; sp: number; ph: number };
-/** 현황등 하나 (n번 칸 — 오두막 현황판·칸 번호 말뚝) */
+type Glow = { img: Phaser.GameObjects.Image; day: number; night: number; kind: FarmGlowKind };
+type Fish = { img: Phaser.GameObjects.Image; r: number; ry: number; sp: number; ph: number; dir: 1 | -1 };
 type Lamp = { n: number; img: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image; big: boolean };
-type Ring = { x: number; y: number; t: number };
+type Ring = { x: number; y: number; t: number; big?: boolean };
+type Jump = { img: Phaser.GameObjects.Image; x: number; y: number; h: number; dx: number; t0: number; dur: number; out: boolean };
 type Rig = { n: number; rods: Phaser.GameObjects.Image; bobs: Phaser.GameObjects.Image[]; leds: Phaser.GameObjects.Image[]; y0: number[]; mine: boolean };
 
 export type SeaFarmDeps = {
@@ -104,31 +113,39 @@ export type SeaFarmDeps = {
   labelScale: () => number;
 };
 
+const padOf = (n: number): SeaFarmPad | undefined => SEA_FARM_PADS.find((p) => p.n === n);
+
 export class SeaFarm {
   private concept: MapConcept;
   private art!: FarmArt;
-  private readonly imgs: Record<"floor" | "hut" | "lit" | "postsN" | "postsM" | "postsS" | "boat" | "decoN" | "decoS", Phaser.GameObjects.Image>;
+  /** 그림 (판마다 다시 만든다) */
+  private artImgs: Phaser.GameObjects.Image[] = [];
+  private lit: Phaser.GameObjects.Image[] = [];
+  private spark: Phaser.GameObjects.Image | null = null;
   private readonly lamps: Lamp[] = [];
-  /** 현황등을 밤 그림으로 그리는지 */
   private lampLit = false;
   private readonly sign: Phaser.GameObjects.Text;
   private glows: Glow[] = [];
   private readonly fish: Fish[] = [];
   private readonly rings: Ring[] = [];
+  private readonly jumps: Jump[] = [];
+  private nextJump = 0;
+  private nextFeed = 0;
+  private feedUntil = 0;
+  private nextFeedRing = 0;
   private nextLadderRing = 0;
-  private ladderRingI = 0;
   private readonly fx: Phaser.GameObjects.Graphics;
-  private nextRing = 0;
   private dark = 0;
   // ── 입장권 (CampRafts와 같은 판단) ──
-  /** 양식장 입장권을 파는 서버인지 (상태·주인 표를 한 번이라도 받았으면) — 아니면 발판을 막지 않는다 */
+  /** 양식장 입장권을 파는 서버인지 (상태·주인 표를 한 번이라도 받았으면) — 아니면 판을 막지 않는다 */
   private enabled = false;
   private mine: RaftMine | null = null;
   private mineKnown = false;
   private dayLeftMin = 0;
   private offset = 0;
   private board: RaftBoardEntry[] = [];
-  private readonly zones = new Map<number, Phaser.GameObjects.Zone>();
+  private readonly zones = new Map<number, Phaser.GameObjects.Zone[]>();
+  private readonly walls: Phaser.GameObjects.Zone[] = [];
   private readonly labels = new Map<number, Phaser.GameObjects.Text>();
   private readonly rigs = new Map<number, Rig>();
   private promptKey = "";
@@ -144,65 +161,28 @@ export class SeaFarm {
   constructor(private readonly d: SeaFarmDeps) {
     const s = d.scene;
     this.concept = seaConceptNow();
-    this.bake(this.concept);
     this.makeShared();
-    const img = (k: string, depth: number) => s.add.image(X0, Y0, tex(this.concept, k)).setOrigin(0, 0).setDepth(depth);
-    const A = this.art;
-    this.imgs = {
-      floor: img("floor", d.deckDepth - 2),
-      hut: img("hut", Y0 + A.hutBase),
-      lit: img("lit", Y0 + A.hutBase + 0.1).setAlpha(0),
-      // 등불 말뚝: 북쪽(부잔교·관리 마루)과 남쪽(아래 판)을 깊이가 다르게 (사람이 말뚝 앞·뒤로 지나간다)
-      postsN: img("posts", Y0 + WALK.y0 + 4).setCrop(0, 0, FARM_W, A.postsSplit),
-      postsM: img("posts", Y0 + MID.y1).setCrop(0, A.postsSplit, FARM_W, A.postsSplit2 - A.postsSplit),
-      postsS: img("posts", Y0 + BOT.y0 + 4).setCrop(0, A.postsSplit2, FARM_W, FARM_H - A.postsSplit2),
-      boat: img("boat", Y0 + A.boatBase),
-      // 장식: 부잔교 북쪽 전구 줄은 부잔교 깊이(사람 뒤), 나머지는 마루 남동쪽 모서리 깊이
-      decoN: img("deco", Y0 + WALK.y0).setCrop(0, 0, FARM_W, A.decoSplit),
-      decoS: img("deco", Y0 + A.decoBase).setCrop(0, A.decoSplit, FARM_W, FARM_H - A.decoSplit),
-    };
+    this.buildArt(this.concept);
     this.sign = s.add
-      .text(X0 + (PLAT.x0 + PLAT.x1) / 2 - 4, Y0 + PLAT.y0 + 5, "달물결 양식장", { fontFamily: '"Galmuri11", "Galmuri9", monospace', fontSize: "13px", color: "#bfe8ff", stroke: "#14101a", strokeThickness: 3, resolution: 3 })
+      .text(SEA_FARM_HUT.x + 33, SEA_FARM_HUT.y - 2, "달물결 양식장", { fontFamily: '"Galmuri11", "Galmuri9", monospace', fontSize: "13px", color: "#bfe8ff", stroke: "#14101a", strokeThickness: 3, resolution: 3 })
       .setOrigin(0.5, 1)
       .setDepth(109_500);
-    this.fx = s.add.graphics().setDepth(d.deckDepth - 1);
-    // 가두리마다 물고기 그림자 넷 (큰 셋 + 작은 하나)
-    for (const p of PENS) {
-      const deck = penDeck(p);
-      const top = deck.y1 + 4;
-      for (let i = 0; i < 4; i++) {
-        const cx = X0 + (p.x0 + p.x1) / 2 + (i - 1.5) * 5;
-        const cy = Y0 + (top + p.y1) / 2;
-        this.fish.push({
-          img: s.add.image(cx, cy, i === 3 ? FISH_S : FISH).setDepth(d.deckDepth - 1).setAlpha(i === 3 ? 0.45 : 0.55),
-          pen: p,
-          cx,
-          cy,
-          rx: (p.x1 - p.x0) / 2 - 9 - i * 4,
-          ry: Math.max(3, (p.y1 - top) / 2 - 4 - i),
-          sp: 0.3 + 0.13 * i + p.n * 0.03,
-          ph: i * 1.7 + p.n,
-        });
-      }
-    }
-    // 현황등: 오두막 현황판 여섯(창구 옆) + 칸 번호 말뚝 위 작은 등 여섯 — 캠핑장 매표소와 같은 lampArt, 주인 표로 초록·빨강
-    this.lampLit = d.dark() >= LAMP_LIT_AT;
-    const addLamp = (n: number, x: number, y: number, depth: number, big: boolean) =>
-      this.lamps.push({
-        n,
-        big,
-        img: s.add.image(X0 + x, Y0 + y, LAMP_TEX(true, this.lampLit)).setOrigin(0, 0).setDepth(depth),
-        glow: s.add
-          .image(X0 + x + 1, Y0 + y + 1, GLOW)
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setScale(big ? 0.2 : 0.17)
-          .setDepth(100_100)
-          .setAlpha(0),
+    this.fx = s.add.graphics().setDepth(d.deckDepth - 0.4);
+    // 가두리 물고기 그림자 (원을 따라 도는 무리 — 좌대 판 안쪽)
+    for (let i = 0; i < 22; i++) {
+      const small = i % 4 === 3;
+      this.fish.push({
+        img: s.add.image(SEA_FARM_C.x, SEA_FARM_C.y, small ? FISH_S : FISH).setDepth(d.deckDepth - 1).setAlpha(small ? 0.45 : 0.55),
+        r: 26 + ((i * 37) % (FISH_R - 26)),
+        ry: 0.9 + (i % 3) * 0.04,
+        sp: 0.12 + ((i * 7) % 5) * 0.03,
+        ph: i * 1.31,
+        dir: i % 2 ? 1 : -1,
       });
-    A.boardLamps.forEach((l, i) => addLamp(i + 1, l.x, l.y, Y0 + A.hutBase + 0.3, true));
-    for (const l of A.penLamps) addLamp(l.n, l.x, l.y, d.deckDepth - 1.5, false);
-    this.syncLamps();
-    this.makeGlows();
+    }
+    // 먹이 부표 둘레 작은 떼
+    for (let i = 0; i < 8; i++)
+      this.fish.push({ img: s.add.image(SEA_FARM_C.x, SEA_FARM_C.y, FISH_S).setDepth(d.deckDepth - 1).setAlpha(0.6), r: 12 + (i % 3) * 3, ry: 0.8, sp: 0.6 + i * 0.05, ph: i * 0.8, dir: i % 2 ? 1 : -1 });
     this.buildColliders();
     d.setItems([{ id: "farm:counter", kind: "farm", x: SEA_FARM_COUNTER.x, y: SEA_FARM_COUNTER.y, r: SEA_FARM_COUNTER_R, label: "양식장 입장권 창구" }]);
     this.offs.push(
@@ -218,20 +198,63 @@ export class SeaFarm {
 
   // ── 그림 ──
 
-  private bake(c: MapConcept): void {
-    const t = this.d.scene.textures;
-    this.art = farmArt(c);
-    const parts: [string, G][] = [
-      ["floor", this.art.floor],
-      ["hut", this.art.hut],
-      ["posts", this.art.posts],
-      ["boat", this.art.boat],
-      ["deco", this.art.deco],
-      ["rods", this.art.rods],
-      ["lit", this.art.lit],
-    ];
-    for (const [k, g] of parts) if (!t.exists(tex(c, k))) t.addCanvas(tex(c, k), toCanvas(g));
-    for (const free of [false, true]) for (const lit of [false, true]) if (!t.exists(LAMP_TEX(free, lit))) t.addCanvas(LAMP_TEX(free, lit), lampArt(free, lit).toCanvas());
+  private buildArt(c: MapConcept): void {
+    const s = this.d.scene;
+    const t = s.textures;
+    const A = (this.art = farmArt(c));
+    const add = (k: string, g: G) => {
+      const key = tex(c, k);
+      if (!t.exists(key)) t.addCanvas(key, toCanvas(g));
+      return key;
+    };
+    for (const i of this.artImgs) i.destroy();
+    this.artImgs = [];
+    this.lit = [];
+    this.artImgs.push(s.add.image(FARM_ART_X0, FARM_ART_Y0, add("floor", A.floor)).setOrigin(0, 0).setDepth(this.d.deckDepth - 2));
+    this.spark = s.add.image(FARM_ART_X0, FARM_ART_Y0, add("spark", A.spark)).setOrigin(0, 0).setDepth(this.d.deckDepth - 1);
+    this.artImgs.push(this.spark);
+    A.objs.forEach((o, i) => {
+      const img = s.add.image(o.x, o.y, add(`o${i}-${o.key}`, o.g)).setOrigin(0, 0).setDepth(o.depth);
+      if (o.lit) {
+        img.setAlpha(0);
+        this.lit.push(img);
+      }
+      this.artImgs.push(img);
+    });
+    this.artImgs.push(s.add.image(SEA_FARM_C.x, SEA_FARM_C.y + 4, FEEDER).setOrigin(0.5, 1).setDepth(this.d.deckDepth - 0.5));
+    // 현황등: 오두막 현황판 여섯 + 좌대 목 게이트 개찰 상자 위 (캠핑장 매표소와 같은 lampArt, 주인 표로 초록·빨강)
+    for (const l of this.lamps) for (const o of [l.img, l.glow]) o.destroy();
+    this.lamps.length = 0;
+    this.lampLit = this.d.dark() >= LAMP_LIT_AT;
+    const addLamp = (n: number, x: number, y: number, depth: number, big: boolean) =>
+      this.lamps.push({
+        n,
+        big,
+        img: s.add.image(x, y, LAMP_TEX(true, this.lampLit)).setOrigin(0, 0).setDepth(depth),
+        glow: s.add
+          .image(x + 1, y + 1, GLOW)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScale(big ? 0.2 : 0.17)
+          .setDepth(100_100)
+          .setAlpha(0),
+      });
+    for (const l of A.boardLamps) addLamp(l.n, l.x, l.y, SEA_FARM_HUT.base + 0.3, true);
+    for (const l of A.gateLamps) addLamp(l.n, l.x, l.y, l.y + 30, false);
+    this.syncLamps();
+    for (const g of this.glows) g.img.destroy();
+    this.glows = A.glows.map((g) => {
+      const img = s.add
+        .image(g.x, g.y, GLOW)
+        .setDepth(g.kind === "low" ? this.d.deckDepth - 1 : 100_100)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(g.tint)
+        .setAlpha(g.day);
+      if (typeof g.sc === "number") img.setScale(g.sc);
+      else img.setScale(g.sc[0], g.sc[1]);
+      return { img, day: g.day, night: g.night, kind: g.kind };
+    });
+    for (const r of this.rigs.values()) for (const o of [r.rods, ...r.bobs, ...r.leds]) o.destroy();
+    this.rigs.clear();
   }
 
   private makeShared(): void {
@@ -290,46 +313,11 @@ export class SeaFarm {
       g.set(1, 4, 0x9ad8e0, 160);
       t.addCanvas(BOB, toCanvas(g));
     }
-  }
-
-  private makeGlows(): void {
-    for (const g of this.glows) g.img.destroy();
-    this.glows = [];
-    const s = this.d.scene;
-    const A = this.art;
-    const add = (x: number, y: number, sc: number, tint: number, day: number, night: number, kind: Glow["kind"]) => {
-      const img = s.add.image(x, y, GLOW).setDepth(100_100).setBlendMode(Phaser.BlendModes.ADD).setScale(sc).setTint(tint).setAlpha(day);
-      this.glows.push({ img, day, night, kind });
-    };
-    for (const [lx, ly] of A.lamps) {
-      add(X0 + lx, Y0 + ly, 0.85, 0xffc878, 0.1, 0.8, "lamp");
-      add(X0 + lx, Y0 + ly, 0.2, 0xfff0c8, 0.2, 0.9, "lamp");
-      // 물에 비친 등불 (판 아래로 길게)
-      const r = s.add.image(X0 + lx, Y0 + ly + 16, GLOW).setDepth(this.d.deckDepth - 1).setBlendMode(Phaser.BlendModes.ADD).setScale(0.22, 0.6).setTint(0xffb860).setAlpha(0);
-      this.glows.push({ img: r, day: 0, night: 0.45, kind: "lamp" });
-    }
-    for (const [wx, wy] of A.windows) add(X0 + wx, Y0 + wy, 0.7, 0xffd890, 0.0, 0.85, "win");
-    for (const [bx, by, c] of A.beacons) add(X0 + bx, Y0 + by, 0.3, c, 0.15, 0.95, "beacon");
-    for (const [bx, by, c] of A.bulbs) add(X0 + bx, Y0 + by, 0.1, c, 0.35, 0.95, "bulb");
-    // 12/10 사다리 기둥 꼭대기 주황 등 (낮에도 살짝 — 헤엄쳐 오는 사람이 사다리를 찾게)
-    for (const [lx, ly] of A.ladderLamps) add(X0 + lx, Y0 + ly, 0.22, 0xffa040, 0.25, 0.95, "lamp");
-  }
-
-  private setConcept(c: MapConcept): void {
-    this.concept = c;
-    this.bake(c);
-    this.imgs.floor.setTexture(tex(c, "floor"));
-    this.imgs.hut.setTexture(tex(c, "hut"));
-    this.imgs.lit.setTexture(tex(c, "lit"));
-    const A = this.art;
-    this.imgs.postsN.setTexture(tex(c, "posts")).setCrop(0, 0, FARM_W, A.postsSplit);
-    this.imgs.postsM.setTexture(tex(c, "posts")).setCrop(0, A.postsSplit, FARM_W, A.postsSplit2 - A.postsSplit);
-    this.imgs.postsS.setTexture(tex(c, "posts")).setCrop(0, A.postsSplit2, FARM_W, FARM_H - A.postsSplit2);
-    this.imgs.boat.setTexture(tex(c, "boat"));
-    this.imgs.decoN.setTexture(tex(c, "deco")).setCrop(0, 0, FARM_W, A.decoSplit);
-    this.imgs.decoS.setTexture(tex(c, "deco")).setCrop(0, A.decoSplit, FARM_W, FARM_H - A.decoSplit);
-    for (const r of this.rigs.values()) r.rods.setTexture(tex(c, "rods"));
-    this.makeGlows();
+    farmJumpFishArt().forEach((g, i) => {
+      if (!t.exists(JUMP(i))) t.addCanvas(JUMP(i), toCanvas(g));
+    });
+    if (!t.exists(FEEDER)) t.addCanvas(FEEDER, toCanvas(farmFeederArt()));
+    for (const free of [false, true]) for (const lit of [false, true]) if (!t.exists(LAMP_TEX(free, lit))) t.addCanvas(LAMP_TEX(free, lit), lampArt(free, lit).toCanvas());
   }
 
   // ── 막기 ──
@@ -341,56 +329,62 @@ export class SeaFarm {
     return z;
   }
 
-  /** 늘 막는 곳 (그림 좌표 → 월드): 둘레 물(사다리 칸만 비움) · 가두리 물칸 · 오두막 · 관리선 · 마루 위 짐 */
+  /**
+   * 늘 막는 곳: 판(통로·좌대 판·입구 마루·다리) 둘레 한 칸 바깥 전부 — 바다 쪽(헤엄·펫이 못 들어온다)·가두리 쪽(판에서 못 떨어진다) 같이.
+   * 사다리 칸만 비운다 · 오두막 · 관리선
+   */
   private buildColliders(): void {
-    const Z = (x0: number, y0: number, x1: number, y1: number) => this.zone(X0 + x0, Y0 + y0, x1 - x0 + 1, y1 - y0 + 1);
-    const R = 4;
-    // 북쪽 부잔교 둘레 (사다리 칸 둘만 연다)
-    let x = WALK.x0 - R;
-    for (const l of SEA_FARM_LADDERS) {
-      const gx0 = l.gap.x - X0;
-      Z(x, WALK.y0 - R, gx0 - 1, WALK.y0 - 1);
-      x = gx0 + l.gap.w;
+    const X0 = FARM_ART_X0;
+    const Y0 = FARM_ART_Y0;
+    const GW = Math.ceil(FARM_ART_W / CELL);
+    const GH = Math.ceil(FARM_ART_H / CELL);
+    const deck = new Uint8Array(GW * GH);
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) deck[j * GW + i] = seaFarmDeckAt(X0 + i * CELL + CELL / 2, Y0 + j * CELL + CELL / 2) ? 1 : 0;
+    const isDeck = (i: number, j: number) => i >= 0 && j >= 0 && i < GW && j < GH && deck[j * GW + i] === 1;
+    const lad = SEA_FARM_LADDERS;
+    const gap = (x: number, y: number) => lad.some((l) => Math.abs(x - l.x) <= 8 && y >= l.gap.y - CELL && y <= l.gap.y + l.gap.h + CELL);
+    for (let j = 0; j < GH; j++) {
+      let run = -1;
+      for (let i = 0; i <= GW; i++) {
+        let wall = false;
+        if (i < GW && !isDeck(i, j)) {
+          const x = X0 + i * CELL + CELL / 2;
+          const y = Y0 + j * CELL + CELL / 2;
+          for (let dj = -1; dj <= 1 && !wall; dj++) for (let di = -1; di <= 1 && !wall; di++) if (isDeck(i + di, j + dj)) wall = true;
+          if (wall && gap(x, y)) wall = false;
+        }
+        if (wall && run < 0) run = i;
+        if (!wall && run >= 0) {
+          this.walls.push(this.zone(X0 + run * CELL, Y0 + j * CELL, (i - run) * CELL, CELL));
+          run = -1;
+        }
+      }
     }
-    Z(x, WALK.y0 - R, WALK.x1, WALK.y0 - 1);
-    // 관리 마루 북쪽·동쪽·남쪽, 부잔교와 마루 사이 서쪽 모서리
-    Z(PLAT.x0 - R, PLAT.y0 - R, PLAT.x1 + R, PLAT.y0 - 1);
-    Z(PLAT.x0 - R, PLAT.y0, PLAT.x0 - 1, WALK.y0 - 1);
-    Z(PLAT.x1 + 1, PLAT.y0, PLAT.x1 + R, PLAT.y1 + R);
-    Z(PLAT.x0, PLAT.y1 + 1, PLAT.x1, PLAT.y1 + R);
-    // 아래 판 남쪽·동쪽(마루 남쪽 물), 서쪽
-    Z(WALK.x0 - R, BOT.y1 + 1, WALK.x1 + R, BOT.y1 + R);
-    Z(WALK.x1 + 1, MID.y1 + 1, WALK.x1 + R, BOT.y1);
-    Z(WALK.x0 - R, WALK.y0, WALK.x0 - 1, BOT.y1);
-    // 가두리 물칸 (발판 빼고 — 세로 테 쪽은 1px씩 안으로: 몸 폭 8이 테 폭 8 사이를 지나가게)
-    for (const p of PENS) {
-      const dk = penDeck(p);
-      Z(p.x0 + 1, p.y0, dk.x0 - 1, p.y1);
-      Z(dk.x1 + 1, p.y0, p.x1 - 1, p.y1);
-      Z(dk.x0, dk.y1 + 1, dk.x1, p.y1);
-    }
-    // 관리 오두막 (마루 북쪽 전부 — 벽·지붕 뒤와 옆 틈. 문·창구 앞 마루까지는 걷는다)
-    Z(PLAT.x0, PLAT.y0, PLAT.x1, SEA_FARM_HUT.base);
+    // 관리 오두막 (벽·지붕 뒤와 옆 틈 — 문·창구 앞 마루까지는 걷는다)
+    this.walls.push(this.zone(SEA_FARM_HUT.x0, SEA_FARM_LAND.y0, SEA_FARM_HUT.x1 - SEA_FARM_HUT.x0 + 1, SEA_FARM_HUT.base - SEA_FARM_LAND.y0 + 1));
     // 관리선 (물 위 — 헤엄쳐도 못 지나간다. 서쪽 선외기까지)
-    Z(SEA_FARM_BOAT.x0 - 5, SEA_FARM_BOAT.y0, SEA_FARM_BOAT.x1 + 2, SEA_FARM_BOAT.y1);
-    // 마루 위: 동쪽 끝 등불 말뚝 · 남동쪽 바깥 모서리 짐(트리·눈사람) 하나 — 창구 앞 마루는 비워 둔다 (seaFarmArt와 같은 칸)
-    Z(FARM_POST.x0, FARM_POST.y0, FARM_POST.x1, FARM_POST.y1);
-    Z(FARM_CORNER.x0, FARM_CORNER.y0 + 3, FARM_CORNER.x1, FARM_CORNER.y1);
+    this.walls.push(this.zone(SEA_FARM_BOAT.x0 - 3, SEA_FARM_BOAT.y0, SEA_FARM_BOAT.x1 - SEA_FARM_BOAT.x0 + 5, SEA_FARM_BOAT.y1 - SEA_FARM_BOAT.y0 + 1));
   }
 
-  /** 내 칸이 아닌 좌대 발판을 막는다. 지금 서 있는 발판은 내려갈 때까지 둔다 (서버 판정을 기다린다) */
+  /** 내 자리가 아닌 좌대 목 게이트를 막는다 (게이트 줄 바로 안쪽 — 서버 seaFarmPenAt보다 바깥). 지금 서 있는 판은 내려갈 때까지 둔다 */
   private syncZones(): void {
     const pl = this.d.player();
     const on = seaFarmPenAt(pl.x, pl.y);
-    for (const p of SEA_FARM_PENS) {
+    for (const p of SEA_FARM_PADS) {
       const block = this.enabled && !this.canEnter(p.n) && on !== p.n;
       const z = this.zones.get(p.n);
       if (block && !z) {
-        const r = seaFarmDeckRect(p.n)!;
-        // 발판 위 첫 줄은 부잔교와 맞닿은 판 (서버 seaFarmPenAt과 같이 한 줄 아래부터)
-        this.zones.set(p.n, this.zone(r.x, r.y + 2, r.w, r.h - 2));
+        const zs: Phaser.GameObjects.Zone[] = [];
+        const [a, b] = p.gate;
+        const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 3);
+        for (let k = 0; k <= n; k++) {
+          const x = a.x + ((b.x - a.x) * k) / n - p.ux * 1.5;
+          const y = a.y + ((b.y - a.y) * k) / n - p.uy * 1.5;
+          zs.push(this.zone(Math.round(x - 3), Math.round(y - 3), 6, 6));
+        }
+        this.zones.set(p.n, zs);
       } else if (!block && z) {
-        this.d.colliders.remove(z, true, true);
+        for (const q of z) this.d.colliders.remove(q, true, true);
         this.zones.delete(p.n);
       }
     }
@@ -473,7 +467,7 @@ export class SeaFarm {
     return n !== null && this.rigs.has(n);
   }
 
-  /** 서버가 발판에서 내려보냈다 */
+  /** 서버가 좌대 판에서 내려보냈다 */
   onOut(n: number, x: number, y: number, why: RaftOutWhy): void {
     this.d.warp(x, y);
     const t = Date.now();
@@ -494,7 +488,7 @@ export class SeaFarm {
   private syncLabels(): void {
     const live = new Map(this.board.map((e) => [e.n, e]));
     const s = this.d.scene;
-    for (const p of SEA_FARM_PENS) {
+    for (const p of SEA_FARM_PADS) {
       const e = live.get(p.n);
       let t = this.labels.get(p.n);
       if (!e) {
@@ -503,11 +497,10 @@ export class SeaFarm {
         continue;
       }
       const text = `${p.n}번 · ${e.name}`;
-      const dk = seaFarmPenDeck(p);
       if (!t) {
-        // 그물 칸 가운데 물 위 (판자 길은 지나가는 사람 이름표와 겹친다). 주인이 의자에 앉아 있으면 숨긴다 (앉은 사람 이름표가 대신 — syncRigs)
+        // 좌대 판 가운데 위 (주인이 의자에 앉아 있으면 숨긴다 — 앉은 사람 이름표가 대신 · syncRigs)
         t = s.add
-          .text(X0 + (dk.x0 + dk.x1 + 1) / 2, Y0 + Math.round((dk.y1 + p.y1) / 2) + 5, text, { fontFamily: '"Galmuri11", "Galmuri9", monospace', fontSize: "11px", color: LABEL_TINT, stroke: "#14101a", strokeThickness: 3, resolution: 3 })
+          .text(Math.round(p.pc.x), Math.round(p.pc.y) - 4, text, { fontFamily: '"Galmuri11", "Galmuri9", monospace', fontSize: "11px", color: LABEL_TINT, stroke: "#14101a", strokeThickness: 3, resolution: 3 })
           .setOrigin(0.5, 1)
           .setDepth(109_400)
           .setAlpha(0.92);
@@ -518,7 +511,7 @@ export class SeaFarm {
     }
   }
 
-  /** 주인이 자기 칸 의자에 앉아 있으면 낚싯대 넷 (내 화면·남 화면 같은 점유표) */
+  /** 주인이 자기 좌대 의자에 앉아 있으면 낚싯대 넷 (내 화면·남 화면 같은 점유표) */
   private syncRigs(): void {
     const seats = this.d.seats();
     const mySeat = this.d.player().seat?.id ?? null;
@@ -538,32 +531,31 @@ export class SeaFarm {
       this.rigs.delete(n);
     }
     const s = this.d.scene;
+    const t = s.textures;
     for (const [n, mine] of want) {
       if (this.rigs.has(n)) continue;
-      const p = PENS.find((q) => q.n === n);
-      if (!p) continue;
-      const dk = penDeck(p);
-      const x = X0 + (dk.x0 + dk.x1 + 1) / 2;
-      const top = Y0 + dk.y1 - 4;
-      const rods = s.add.image(x - 32, top, tex(this.concept, "rods")).setOrigin(0, 0).setDepth(Y0 + dk.y0 + 12);
+      const a = this.art.rigs.find((q) => q.n === n);
+      if (!a) continue;
+      const key = tex(this.concept, `rig${n}`);
+      if (!t.exists(key)) t.addCanvas(key, toCanvas(a.g));
+      const rods = s.add.image(a.x, a.y, key).setOrigin(0, 0).setDepth(a.depth);
       const y0: number[] = [];
-      const bobs = ROD_ENDS.map(([ex, ey]) => {
-        const by = top + 2 + ey;
-        y0.push(by);
-        return s.add.image(x + ex, by, BOB).setOrigin(0.5, 1).setDepth(this.d.deckDepth - 0.5);
+      const bobs = a.bobs.map((b) => {
+        y0.push(b.y);
+        return s.add.image(b.x, b.y, BOB).setOrigin(0.5, 1).setDepth(this.d.deckDepth - 0.5);
       });
-      const leds = ROD_ENDS.map(([ex, ey], i) =>
+      const leds = a.bobs.map((b) =>
         s.add
-          .image(x + ex, top + ey, GLOW)
+          .image(b.x, b.y - 4, GLOW)
           .setDepth(100_100)
           .setBlendMode(Phaser.BlendModes.ADD)
           .setScale(0.16)
-          .setTint(i % 2 ? 0x5aff8a : 0xff5a5a)
+          .setTint(b.c)
           .setAlpha(0),
       );
       this.rigs.set(n, { n, rods, bobs, leds, y0, mine });
     }
-    for (const [n, t] of this.labels) t.setVisible(!this.rigs.has(n));
+    for (const [n, l] of this.labels) l.setVisible(!this.rigs.has(n));
   }
 
   private onMyPen(): boolean {
@@ -574,7 +566,7 @@ export class SeaFarm {
     return seaFarmPenAt(pl.x, pl.y) === m.n || (seat !== null && seaFarmOfSpot(seat) === m.n);
   }
 
-  /** 끝나기 10분 전부터 · 내 발판 위 · 연장 남음 · 오늘 양식장 시간 남음 → 연장 칸 (입장권마다 처음 뜰 때 알림음) */
+  /** 끝나기 10분 전부터 · 내 판 위 · 연장 남음 · 오늘 양식장 시간 남음 → 연장 칸 (입장권마다 처음 뜰 때 알림음) */
   private syncPrompt(): void {
     const m = this.mine;
     const left = m ? m.until - this.now() : Infinity;
@@ -594,12 +586,12 @@ export class SeaFarm {
     bridge.emit("sea:farm:prompt", p);
   }
 
-  // ── 사다리 (헤엄 ↔ 부잔교) ──
+  // ── 사다리 (헤엄 ↔ 입구 마루) ──
 
-  /** (x,y) 가까운 사다리 — water = 물속 사다리 밑, 아니면 부잔교 위 사다리 앞 */
+  /** (x,y) 가까운 사다리 — water = 물속 사다리 밑, 아니면 입구 마루 위 사다리 앞 */
   private ladderAt(x: number, y: number, water: boolean): SeaFarmLadder | null {
     for (const l of SEA_FARM_LADDERS) {
-      if (water ? Math.hypot(l.foot.x - x, l.foot.y - y) <= LADDER_REACH : Math.abs(x - l.x) <= 6 && y >= Y0 + SEA_FARM_WALK.y0 && y <= l.top.y) return l;
+      if (water ? Math.hypot(l.foot.x - x, l.foot.y - y) <= LADDER_REACH : Math.abs(x - l.x) <= 6 && y >= SEA_FARM_LAND.y0 && y <= l.top.y) return l;
     }
     return null;
   }
@@ -619,7 +611,7 @@ export class SeaFarm {
     return true;
   }
 
-  /** 머리 위 안내: 물속 사다리 밑 「E 사다리로 올라가기」 · 부잔교 위 사다리 앞 「위로 가면 사다리로 내려가요」 */
+  /** 머리 위 안내: 물속 사다리 밑 「E 사다리 오르기」 · 입구 마루 위 사다리 앞 「위로 가면 사다리로 내려가요」 */
   hint(prefix: string): { x: number; y: number; text: string } | null {
     const pl = this.d.player();
     if (pl.sitting) return null;
@@ -634,7 +626,7 @@ export class SeaFarm {
 
   /**
    * 매 프레임 (플레이어 이동 전에): 사다리를 타는 동안 입력을 사다리 쪽으로 대신 넣는다.
-   * 사다리는 부잔교 북쪽 가장자리라 오르기 = 남쪽(판 쪽)으로, 내려가기 = 북쪽(물 쪽)으로 (캠핑장 좌대 사다리와 방향이 반대).
+   * 사다리는 입구 마루 북쪽 가장자리라 오르기 = 남쪽(판 쪽)으로, 내려가기 = 북쪽(물 쪽)으로.
    * 물속 사다리 밑에서 판 쪽으로 헤엄치거나, 판 위 사다리 앞에서 물 쪽으로 걸어도 시작
    */
   steer(m: MoveInput, now: number, locked: boolean): void {
@@ -652,7 +644,6 @@ export class SeaFarm {
     }
     const c = this.climb;
     const done = c.up ? !pl.inWater && pl.y >= c.lad.top.y : pl.inWater && pl.y <= c.lad.foot.y + 2;
-    // 12/10 사다리 밑 반경을 넓혀(26) 옆에서 시작해도 끝까지 오르게 2.6초
     if (done || now - c.t0 > 2600) {
       if (!c.up) this.d.splash(pl.x, pl.y);
       this.climb = null;
@@ -663,43 +654,72 @@ export class SeaFarm {
     m.run = false;
   }
 
-  // ── 매 프레임 ──
+  // ── 가두리 연출 ──
 
-  update(now: number): void {
-    const c = seaConceptNow();
-    if (c !== this.concept) this.setConcept(c);
-    const t = now / 1000;
-    const darkness = this.d.dark();
-    this.dark = darkness;
-    const reduced = this.d.reduced;
-    this.imgs.lit.setAlpha(Math.min(1, darkness * 1.6));
-    // 현황등: 밤이면 밝은 그림 + 둘레 빛
-    const lampLit = darkness >= LAMP_LIT_AT;
-    if (lampLit !== this.lampLit) {
-      this.lampLit = lampLit;
-      this.syncLamps();
+  /** 고기가 튀어 오를 자리 (가두리 물 — 좌대 판·찌 부채꼴에서 떨어진 곳) */
+  private jumpSpot(): { x: number; y: number } | null {
+    for (let k = 0; k < 8; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 20 + Math.random() * (FISH_R + 10);
+      const x = SEA_FARM_C.x + Math.cos(a) * r;
+      const y = SEA_FARM_C.y + Math.sin(a) * r;
+      if (!inSeaFarmPool(x, y)) continue;
+      if (SEA_FARM_PADS.some((p) => Math.hypot(x - p.rack.x, y - p.rack.y) < 52)) continue;
+      return { x: Math.round(x), y: Math.round(y) };
     }
-    for (const l of this.lamps) l.glow.setAlpha(darkness * (l.big ? 0.8 : 0.7));
-    this.imgs.boat.setY(Y0 + (reduced ? 0 : Math.round(Math.sin(t * 1.1) * 0.8)));
+    return null;
+  }
+
+  private stepPool(now: number, t: number, reduced: boolean): void {
     for (const f of this.fish) {
-      const a = f.ph + t * f.sp * (f.pen.n % 2 ? 1 : -1);
-      const x = f.cx + Math.cos(a) * f.rx;
-      const y = f.cy + Math.sin(a * 1.3) * f.ry;
-      const dx = -Math.sin(a) * f.rx * (f.pen.n % 2 ? 1 : -1);
-      f.img.setPosition(Math.round(x), Math.round(y)).setFlipX(dx > 0);
+      const a = f.ph + t * f.sp * f.dir;
+      const x = SEA_FARM_C.x + Math.cos(a) * f.r;
+      const y = SEA_FARM_C.y + 4 + Math.sin(a) * f.r * f.ry;
+      f.img.setPosition(Math.round(x), Math.round(y)).setRotation(a + (f.dir > 0 ? Math.PI / 2 : -Math.PI / 2) + Math.PI);
     }
-    if (!reduced && now > this.nextRing) {
-      const p = PENS[Math.floor(Math.random() * PENS.length)];
-      const dk = penDeck(p);
-      this.rings.push({ x: X0 + p.x0 + 8 + Math.random() * (p.x1 - p.x0 - 16), y: Y0 + dk.y1 + 6 + Math.random() * (p.y1 - dk.y1 - 10), t: now });
-      this.nextRing = now + 700 + Math.random() * 1400;
+    if (reduced) return;
+    // 고기 튀어 오르기 (1~3초마다 하나 — 첨벙·물보라·고리)
+    if (now > this.nextJump) {
+      this.nextJump = now + 900 + Math.random() * 2100;
+      const at = this.jumpSpot();
+      if (at) {
+        const dx = (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 8);
+        const img = this.d.scene.add.image(at.x, at.y, JUMP(0)).setOrigin(0.5, 1).setDepth(this.d.deckDepth - 0.3).setFlipX(dx < 0);
+        this.jumps.push({ img, x: at.x, y: at.y, h: 10 + Math.random() * 8, dx, t0: now, dur: 720 + Math.random() * 260, out: false });
+        this.rings.push({ x: at.x, y: at.y, t: now, big: true });
+      }
     }
-    // 12/10 사다리 밑 물결 (헤엄쳐 오는 사람이 사다리 자리를 찾게 — 1.6초마다 두 사다리 번갈아)
-    if (!reduced && now > this.nextLadderRing) {
-      const l = SEA_FARM_LADDERS[this.ladderRingI++ % SEA_FARM_LADDERS.length];
+    for (let i = this.jumps.length - 1; i >= 0; i--) {
+      const j = this.jumps[i];
+      const k = (now - j.t0) / j.dur;
+      if (k >= 1) {
+        this.rings.push({ x: j.x + j.dx, y: j.y, t: now, big: true });
+        j.img.destroy();
+        this.jumps.splice(i, 1);
+        continue;
+      }
+      j.img.setTexture(JUMP(k < 0.38 ? 0 : k < 0.62 ? 1 : 2));
+      j.img.setPosition(Math.round(j.x + j.dx * k), Math.round(j.y - Math.sin(k * Math.PI) * j.h + 4));
+    }
+    // 먹이 부표: 가끔 먹이를 뿌린다 (몇 초 동안 알갱이·물 끓는 고리)
+    if (now > this.nextFeed) {
+      this.nextFeed = now + 9000 + Math.random() * 7000;
+      this.feedUntil = now + 2600;
+    }
+    if (now < this.feedUntil && now > this.nextFeedRing) {
+      this.nextFeedRing = now + 180 + Math.random() * 160;
+      const a = Math.random() * Math.PI * 2;
+      const r = 8 + Math.random() * 22;
+      this.rings.push({ x: SEA_FARM_C.x + Math.cos(a) * r, y: SEA_FARM_C.y + 4 + Math.sin(a) * r * 0.6, t: now });
+    }
+    if (now > this.nextLadderRing) {
+      const l = SEA_FARM_LADDERS[0];
       this.rings.push({ x: l.foot.x - 0.5, y: l.foot.y - 2, t: now });
-      this.nextLadderRing = now + 800;
+      this.nextLadderRing = now + 1600;
     }
+  }
+
+  private drawFx(now: number): void {
     const g = this.fx.clear();
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];
@@ -708,15 +728,55 @@ export class SeaFarm {
         this.rings.splice(i, 1);
         continue;
       }
-      g.lineStyle(1, 0xd8f4f8, 0.7 * (1 - k));
-      g.strokeEllipse(r.x, r.y, 4 + k * 12, 2 + k * 5);
-      if (k < 0.25) {
-        g.fillStyle(0xf0fcff, 0.9 * (1 - k * 4));
-        g.fillRect(Math.round(r.x), Math.round(r.y - 2 - k * 8), 1, 1);
-        g.fillRect(Math.round(r.x - 2), Math.round(r.y - 1 - k * 5), 1, 1);
-        g.fillRect(Math.round(r.x + 2), Math.round(r.y - 1 - k * 5), 1, 1);
+      const s = r.big ? 1.4 : 1;
+      g.lineStyle(1, 0xd8f4f8, 0.75 * (1 - k));
+      g.strokeEllipse(r.x, r.y, (4 + k * 12) * s, (2 + k * 5) * s);
+      if (k < 0.3) {
+        g.fillStyle(0xf0fcff, 0.95 * (1 - k * 3.3));
+        const up = r.big ? 12 : 8;
+        g.fillRect(Math.round(r.x), Math.round(r.y - 2 - k * up), 1, 1);
+        g.fillRect(Math.round(r.x - 3), Math.round(r.y - 1 - k * up * 0.6), 1, 1);
+        g.fillRect(Math.round(r.x + 3), Math.round(r.y - 1 - k * up * 0.6), 1, 1);
+        if (r.big) {
+          g.fillRect(Math.round(r.x - 5), Math.round(r.y - k * up * 0.4), 1, 1);
+          g.fillRect(Math.round(r.x + 5), Math.round(r.y - k * up * 0.4), 1, 1);
+        }
       }
     }
+    // 먹이 알갱이 (부표 오른쪽으로 포물선)
+    if (now < this.feedUntil) {
+      g.fillStyle(0x8a5a2a, 0.95);
+      for (let i = 0; i < 10; i++) {
+        const u = (((now / 700 + i / 10) % 1) + 1) % 1;
+        const x = SEA_FARM_C.x + 6 + u * 26 + ((i * 37) % 7);
+        const y = SEA_FARM_C.y - 10 - Math.sin(u * Math.PI) * 9 + u * 10 + ((i * 13) % 4);
+        g.fillRect(Math.round(x), Math.round(y), 1, 1);
+      }
+    }
+  }
+
+  // ── 매 프레임 ──
+
+  update(now: number): void {
+    const c = seaConceptNow();
+    if (c !== this.concept) {
+      this.concept = c;
+      this.buildArt(c);
+    }
+    const t = now / 1000;
+    const darkness = this.d.dark();
+    this.dark = darkness;
+    const reduced = this.d.reduced;
+    for (const l of this.lit) l.setAlpha(Math.min(1, darkness * 1.6));
+    this.spark?.setAlpha(Math.max(0, 1 - darkness * 1.3) * (reduced ? 0.8 : 0.75 + 0.25 * Math.sin(t * 1.7)));
+    const lampLit = darkness >= LAMP_LIT_AT;
+    if (lampLit !== this.lampLit) {
+      this.lampLit = lampLit;
+      this.syncLamps();
+    }
+    for (const l of this.lamps) l.glow.setAlpha(darkness * (l.big ? 0.8 : 0.7));
+    this.stepPool(now, t, reduced);
+    this.drawFx(now);
     // 찌 까딱 · 밤 전자찌
     for (const r of this.rigs.values())
       r.bobs.forEach((b, i) => {
@@ -747,17 +807,12 @@ export class SeaFarm {
   /** 밤 어둠 구멍 */
   addLights(lit: { add(x: number, y: number, r: number, a: number): void }): void {
     if (this.dark <= 0.01) return;
-    const A = this.art;
-    for (const [lx, ly] of A.lamps) lit.add(X0 + lx, Y0 + ly + 6, 30, 0.75);
-    for (const [wx, wy] of A.windows) lit.add(X0 + wx, Y0 + wy + 6, 22, 0.6);
-    for (const [bx, by] of A.beacons) lit.add(X0 + bx, Y0 + by + 4, 14, 0.5);
-    for (const [lx, ly] of A.ladderLamps) lit.add(X0 + lx, Y0 + ly + 3, 12, 0.5);
+    for (const [x, y, r, a] of this.art.lights) lit.add(x, y, r, a);
     lit.add(SEA_FARM_COUNTER.x, SEA_FARM_COUNTER.y + 4, 40, 0.6);
     for (const l of this.lamps) if (l.big) lit.add(l.img.x + 1, l.img.y + 1, 7, 0.35);
     for (const r of this.rigs.values()) {
-      const p = PENS.find((q) => q.n === r.n)!;
-      const dk = penDeck(p);
-      lit.add(X0 + (p.x0 + p.x1) / 2, Y0 + dk.y1 + 18, 30, 0.5);
+      const p = padOf(r.n);
+      if (p) lit.add(Math.round(p.rack.x), Math.round(p.rack.y), 30, 0.5);
     }
   }
 
@@ -767,21 +822,27 @@ export class SeaFarm {
     bridge.emit("sea:farm:prompt", null);
     bridge.emit("sea:farm:ticket", null);
     this.d.setItems([]);
-    for (const z of this.zones.values()) {
+    const drop = (z: Phaser.GameObjects.Zone) => {
       try {
         this.d.colliders.remove(z, true, true);
       } catch {
         z.destroy();
       }
-    }
+    };
+    for (const zs of this.zones.values()) for (const z of zs) drop(z);
     this.zones.clear();
-    for (const i of Object.values(this.imgs)) i.destroy();
+    for (const z of this.walls) drop(z);
+    this.walls.length = 0;
+    for (const i of this.artImgs) i.destroy();
+    this.artImgs = [];
     this.sign.destroy();
     for (const l of this.labels.values()) l.destroy();
     for (const g of this.glows) g.img.destroy();
     for (const l of this.lamps) for (const o of [l.img, l.glow]) o.destroy();
     this.lamps.length = 0;
     for (const f of this.fish) f.img.destroy();
+    for (const j of this.jumps) j.img.destroy();
+    this.jumps.length = 0;
     for (const r of this.rigs.values()) for (const o of [r.rods, ...r.bobs, ...r.leds]) o.destroy();
     this.rigs.clear();
     this.fx.destroy();

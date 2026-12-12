@@ -1,26 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { YACHT_DECK_DESIGNS, clampYachtDeck, onYachtDeck, yachtDock, yachtGeom, yachtToArt, yachtToWorld } from "./yachtDeck";
 import { stepYacht, yachtAcceptPose, yachtDockAt, yachtHullRect, yachtWantFace, yachtWetRect, type YachtMotion, type YachtPose } from "./yachtSail";
-import { yachtFaceRect, yachtViewToArt, yachtViewToWorld } from "./yachtView";
+import { yachtFaceRect, yachtFlipY, yachtViewToArt, yachtViewToWorld } from "./yachtView";
 
 // 12/10 요트 위·아래 방향: 옆모습 그림 좌표 ↔ 돌린 화면 자리, 방향에 맞는 선체 상자, 운전 방향 (움직일 때만 4방향 · 돌다 끼이지 않게).
 
 const DOCKS = YACHT_DECK_DESIGNS.flatMap((d) => [1, 2, 3].map((t) => yachtDock(t === 2 ? 4 : 1, d, t)!));
 
 describe("옆모습 그림 좌표 ↔ 돌린 자리", () => {
-  it("각 0은 옛 옆모습 식과 같다 (뒤집힌 배 포함)", () => {
+  it("각 0은 옛 옆모습 식과 같다 (12/12 뒤집힌 배는 좌우 + 갑판 가로를 뒤집은 실제 180° 회전 — yachtFlipY)", () => {
     for (const d of DOCKS)
       for (const flip of [false, true]) {
         const dk = { ...d, flip };
         for (const [x, y] of [[dk.g.board.x, dk.g.board.y], [dk.g.helm.x, dk.g.helm.y], ...dk.g.seats.map((s) => [s.x, s.y])]) {
           const a = yachtViewToWorld(dk, 0, x, y);
           expect(a.x).toBeCloseTo(flip ? dk.ox + (dk.g.w - 1 - x) : dk.ox + x, 6);
-          expect(a.y).toBeCloseTo(dk.oy + y, 6);
+          expect(a.y).toBeCloseTo(dk.oy + (flip ? yachtFlipY(dk.g, x, y) : y), 6);
         }
       }
   });
 
-  it("앞·뒷모습·돌기 각에서 갑판 자리 → 월드 → 그림 좌표가 제자리로 (갑판 휨 계단에선 화면 한 점이 두 자리라 1/C px 안)", () => {
+  it("앞·뒷모습·돌기 각에서 갑판 자리 → 월드 → 그림 좌표가 제자리로 (갑판 휨 계단에선 화면 한 점이 두 자리라 1/C px 안 — 뒤집힌 배는 휨이 두 번 들어가 2/C·cos 안, 되돌린 자리는 같은 화면 점)", () => {
     for (const d of DOCKS)
       for (const ph of [90, -90, 22.5, 45, -67.5])
         for (const flip of [false, true]) {
@@ -28,8 +28,11 @@ describe("옆모습 그림 좌표 ↔ 돌린 자리", () => {
           for (const s of [...dk.g.seats, dk.g.helm, dk.g.board]) {
             const w = yachtToWorld(dk, s.x, s.y);
             const a = yachtToArt(dk, w.x, w.y);
-            expect(Math.abs(a.x - s.x), `${dk.g.key} ${ph}`).toBeLessThan(1.5);
-            expect(Math.abs(a.y - s.y), `${dk.g.key} ${ph}`).toBeLessThan(1.5);
+            const tol = flip ? 2.2 : 1.5;
+            expect(Math.abs(a.x - s.x), `${dk.g.key} ${ph}`).toBeLessThan(tol);
+            expect(Math.abs(a.y - s.y), `${dk.g.key} ${ph}`).toBeLessThan(tol);
+            const back = yachtToWorld(dk, a.x, a.y);
+            expect(Math.hypot(back.x - w.x, back.y - w.y), `${dk.g.key} ${ph} 되돌림`).toBeLessThan(0.01);
           }
         }
   });

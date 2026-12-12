@@ -1,5 +1,5 @@
 import { SEA_CHANNEL_BUOYS, SEA_DECKS, SEA_FISHING_LEDGES, SEA_GHOST_BERTH, SEA_HEIGHT, SEA_JETSKIS, SEA_KAYAKS, SEA_PIER, SEA_ROCKS, SEA_WIDTH, TIDE_LOW_Y, SEA_BUOY_BOXES, seaBuoyHit } from "./sea";
-import { SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0 } from "./seaFarm";
+import { SEA_FARM_BOAT, SEA_FARM_C, SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0, seaFarmRectHit } from "./seaFarm";
 import { MARINA_AREA, MARINA_BERTHS, MARINA_POST_BOXES, MARINA_SLOT_LEN, MARINA_SPINE, marinaBerth } from "./seaMarina";
 import { OPEN_SEA_XMAS_BUOY_BOX, openSeaStart } from "./openSea";
 import { YACHT_GEOM_RAW, yachtToArt, yachtToWorld, type YachtDock, type YachtDeckTier, type YachtGeom } from "./yachtDeck";
@@ -255,7 +255,8 @@ export function yachtCoastBoxNoGo(r: Rect, berthN?: number, strict = false, allo
   const own = berthN !== undefined && marinaBerth(berthN) ? berthN : 0;
   for (const z of YACHT_NO_GO) {
     if (own && z.id === "marina") continue;
-    if (hit(r, z.r)) return z.id;
+    // 12/12 둥근 양식장은 그림 모양 그대로 (바깥 원 · 입구 마루·다리 · 관리선 + 여유) — 상자 z.r은 겉 둘레(길찾기·안내용)
+    if (z.id === "farm" ? seaFarmRectHit(r, YACHT_FARM_PAD) : hit(r, z.r)) return z.id;
   }
   if (own) {
     if (strict) {
@@ -273,7 +274,9 @@ export function yachtCoastBoxNoGo(r: Rect, berthN?: number, strict = false, allo
 /** 그 배 자리에서 선체가 닿는 금지 구역·고정물 (맵 밖이면 "edge", 괜찮으면 null). berthN = 내 칸 (있으면 마리나 안 물도 다닌다 — 연안 운전) */
 export function yachtNoGoAt(g: YachtGeom, p: YachtPose, berthN?: number): YachtNoGo["id"] | YachtObstacle | YachtMarinaBlock | "edge" | null {
   // 12/11 부표·매어 둔 놀거리는 물에 닿는 선체 그림 상자(뱃머리 난간·고물 발판까지)로 — 선체 상자만 보면 뱃머리가 부표를 넘어갔다
-  return yachtCoastBoxNoGo(yachtHullRect(g, p), berthN) ?? yachtWetObstacleAt(yachtWetRect(g, p));
+  // 12/12 둥근 양식장도 물에 닿는 선체 그림 상자로 (선체 상자만 보면 비스듬히 들이받을 때 뱃머리 난간이 둘레를 10px쯤 넘었다 — 실제 플레이)
+  const w = yachtWetRect(g, p);
+  return yachtCoastBoxNoGo(yachtHullRect(g, p), berthN) ?? yachtWetObstacleAt(w) ?? (seaFarmRectHit(w) ? "farm" : null);
 }
 export const yachtCoastOk = (g: YachtGeom, p: YachtPose, berthN?: number): boolean => yachtNoGoAt(g, p, berthN) === null;
 /** 12/10 n번 칸 배의 연안 운전 판정 (칸에서 바로 몰고 나간다 — 마리나 안 물도 다닌다) */
@@ -291,11 +294,13 @@ export const YACHT_CHANNEL_BUOYS = SEA_CHANNEL_BUOYS;
  * 12/10 운영자 「바로 출발」·「갇힌 느낌 없게」: 1~3번은 마리나 아래 물길(YACHT_QUICK_LANE_Y)을 1.2초 안쪽으로 미끄러져, 마리나 남동쪽 넓은 물 한 줄
  * (x 1110·1296·1484, 물높이 1346)에서 운전 시작 — 가장 큰 배도 사방으로 배 높이(82) 넘게 몰 수 있다(마리나·양식장·바위·큰 배 길과 안 겹침).
  * 어느 배의 물길도 다른 칸의 시작 자리를 지나지 않는다 (시험 yachtMarinaRoutes.test — 6칸 × 15척, 가장 큰 선체 184×82 기준)
+ * 12/12 둥근 양식장(가운데 1480,1108 · 반지름 222)이 남쪽으로 커져 2·3번 자리(물높이 1346)에 걸린다 → 양식장 아래 물길(물높이 1424 — 큰 배 길 바로 위)로.
+ * 2·3번은 위(양식장)·아래(큰 배 길)가 막혀 옆으로만 넓다 (3번 동쪽은 바위) · 3번 빠른 출항 물길은 2번 시작 자리를 지난다 (양식장 아래 한 줄뿐 — 시험이 이 둘만 봐준다)
  */
 export const YACHT_COAST_STARTS: readonly YachtPose[] = [
   { x: 1110, y: 1346, f: 1 },
-  { x: 1296, y: 1346, f: 1 },
-  { x: 1484, y: 1346, f: 1 },
+  { x: 1300, y: 1424, f: 1 },
+  { x: 1496, y: 1424, f: 1 },
   { x: 1090, y: 1018, f: 1 },
   { x: 1090, y: 1148, f: 1 },
   { x: 1090, y: 1262, f: 1 },
@@ -472,7 +477,20 @@ function alongLegs(base: YachtPose, legs: { dx: number; dy: number; len: number 
 export function yachtDepartPose(base: YachtPose, berthN: number, short: boolean, t: number, open = false, start?: YachtPose | null): YachtPose {
   const T = short ? YACHT_DEPART_T.short : YACHT_DEPART_T.full;
   if (t >= T.cover) return open ? (start ?? openSeaStart(berthN)) : yachtCoastStart(berthN);
-  const p = alongLegs(base, departLegs(base, berthN), yachtDepartDist(short, t));
+  const legs = departLegs(base, berthN);
+  const d = yachtDepartDist(short, t);
+  let p = alongLegs(base, legs, d);
+  // 12/12 둥근 양식장이 4~6번 물길 앞까지 커져 — 물보라가 덮기 전 양식장 앞에서 멈춘다 (가장 큰 선체 기준)
+  if (farmHullHit(p)) {
+    let lo = 0;
+    let hi = d;
+    for (let i = 0; i < 16; i++) {
+      const m = (lo + hi) / 2;
+      if (farmHullHit(alongLegs(base, legs, m))) hi = m;
+      else lo = m;
+    }
+    p = alongLegs(base, legs, lo);
+  }
   return { x: p.x, y: p.y, f: base.f };
 }
 
@@ -580,16 +598,48 @@ function segHitsBox(a: { x: number; y: number }, b: { x: number; y: number }, r:
   return true;
 }
 /**
- * 지금 자리 → 연안 시작 자리 곧은 길이 양식장 둘레를 지나면 서쪽으로 돌아간다: 같은 높이로 둘레 서쪽 밖까지 → (시작 자리가 동쪽이면) 둘레 남쪽 밖까지 내려가 → 시작 자리.
- * 같은 높이로 옆으로만 가는 동안은 지금 자리(금지 구역 밖)와 같은 줄이라 양식장에 닿지 않는다 (양식장 동쪽은 맵 끝이라 서쪽으로만 돈다)
+ * 12/12 배 자리 p에 선 가장 큰 선체(+ 옆 여유 14 · 위아래 6)가 둥근 양식장 몸(+ 3)에 닿는지 — 저절로 가는 길 판정 (배마다 선체가 달라도 같은 길).
+ * 옆 여유 14 = 뱃머리 난간·고물 발판까지 (물 닿는 선체 그림이 선체 상자보다 앞뒤로 최대 12 — 실제 플레이에서 뱃머리가 둘레에 걸쳐 보였다)
+ */
+const farmHullHit = (p: { x: number; y: number }): boolean => seaFarmRectHit({ x: p.x - HULL_MAX.hw - 14, y: p.y - HULL_MAX.h - 6, w: HULL_MAX.hw * 2 + 28, h: HULL_MAX.h + 12 }, FARM_PAD);
+/** 곧은 길 a→b가 양식장 몸에 닿는지 (4px마다) */
+function segHitsFarm(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+  for (let i = 0; i <= n; i++) if (farmHullHit({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n })) return true;
+  return false;
+}
+/**
+ * 지금 자리 → 연안 시작 자리 곧은 길이 양식장에 닿으면 서쪽으로 돌아간다: 같은 높이로 둘레 서쪽 밖까지 → (시작 자리가 동쪽이면) 둘레 남쪽 밖(양식장 아래 물길)까지 내려가 → 시작 자리.
+ * 같은 높이로 옆으로만 가는 동안은 지금 자리(금지 구역 밖)와 같은 줄이라 양식장에 닿지 않는다.
+ * 12/12 둥근 양식장: 닿는지는 모양 그대로 (상자는 돌아갈 자리만) · 입구 마루 동쪽 물(등대 데크와 사이)에 있으면 먼저 입구 마루 위 끝 위로 올라가 서쪽으로
  */
 export function yachtFarmDetour(from: YachtPose, to: YachtPose): YachtPose[] {
+  if (!segHitsFarm(from, to)) return [];
   const B = YACHT_FARM_ROUTE_BOX;
-  if (!segHitsBox(from, to, B)) return [];
-  const xw = Math.min(from.x, B.x0 - 2);
-  const w: YachtPose = { x: xw, y: from.y, f: xw < from.x ? -1 : from.f };
-  if (to.x <= xw) return [w];
-  return [w, { x: xw, y: Math.max(from.y, B.y1 + 2), f: w.f }];
+  const out: YachtPose[] = [];
+  let cur: YachtPose = from;
+  const northY = SEA_FARM_Y0 - FARM_PAD - 1;
+  if (cur.x > B.x0 && cur.y > northY && cur.y < SEA_FARM_C.y && segHitsFarm(cur, { ...cur, x: B.x0 - 2 })) {
+    // 관리선 동쪽 좁은 물(작은 배만)에서는 관리선 동쪽으로 비켜 올라간다 (12/12 74 = 작은 배 물 닿는 선체 반 폭 65 + 여유 — 뱃머리 난간이 관리선에 걸치지 않게)
+    const bx = SEA_FARM_BOAT.x1 + FARM_PAD + 74;
+    if (cur.y > SEA_FARM_BOAT.y0 && cur.x > SEA_FARM_BOAT.x0 - 60 && cur.x < bx) {
+      cur = { x: bx, y: cur.y, f: 1 };
+      out.push(cur);
+    }
+    cur = { x: cur.x, y: northY, f: cur.f };
+    out.push(cur);
+  }
+  // 양식장 남동쪽(아래 물길 위)에서는 먼저 아래 물길 높이로 내려가 서쪽으로
+  if (cur.x > B.x0 && cur.y >= SEA_FARM_C.y && cur.y < B.y1 + 2 && segHitsFarm(cur, { ...cur, x: B.x0 - 2 })) {
+    cur = { x: cur.x, y: B.y1 + 2, f: cur.f };
+    out.push(cur);
+  }
+  const xw = Math.min(cur.x, B.x0 - 2);
+  const w: YachtPose = { x: xw, y: cur.y, f: xw < cur.x ? -1 : cur.f };
+  out.push(w);
+  if (to.x <= xw && !segHitsFarm(w, to)) return out;
+  out.push({ x: xw, y: Math.max(cur.y, B.y1 + 2), f: w.f });
+  return out;
 }
 /** 빠른 귀항 물길 (지금 자리 → 연안 시작 자리 → 출항 길을 거꾸로 → 칸). 12/10 지금 자리에서 시작 자리로 가는 길이 양식장을 지나면 돌아간다 */
 export function yachtQuickReturnRoute(from: YachtPose, home: YachtPose, berthN: number): YachtPose[] {
@@ -642,9 +692,12 @@ export function yachtHopPose(from: YachtPose, berthN: number, short: boolean, t:
   // 12/11 누르는 즉시 앞으로 치고 나간다 (물보라가 덮일 때까지 75px 안팎 — 예전 7.4초 동안 가던 만큼 · 양식장·섬 둘레로 파고들지 않게)
   const s = Math.max(0, t);
   let d = 24 * s + 16 * s * s;
-  // 12/10 양식장 서쪽 옆에서 동쪽으로 나가면 양식장 둘레 앞에서 멈춘다 (연안에서만 — 먼바다는 따로 된 자리)
-  const B = YACHT_FARM_ROUTE_BOX;
-  if (from.f > 0 && from.y > B.y0 && from.y < B.y1 && from.x < B.x1) d = Math.max(0, Math.min(d, B.x0 - from.x));
+  // 12/10 양식장 옆에서 그쪽으로 나가면 양식장 둘레 앞에서 멈춘다 (연안에서만 — 먼바다는 따로 된 자리). 12/12 둥근 양식장 모양 그대로 (가장 큰 선체 기준)
+  {
+    let k = 0;
+    while (k < d && !farmHullHit({ x: from.x + from.f * Math.min(d, k + 2), y: from.y })) k += 2;
+    d = Math.min(d, k);
+  }
   const side: YachtPose = { x: from.x, y: from.y, f: from.f };
   if (g && yachtCoastOk(g, side, berthN)) {
     let k = 0;

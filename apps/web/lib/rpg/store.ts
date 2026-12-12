@@ -3,12 +3,14 @@ import { redisClient } from "../redisUsage";
 import { env } from "../env";
 import { devRpgSave } from "../devPersist";
 import { migrateTCurve, normalize, RpgError } from "./character";
+import { deepGain } from "../deep/state";
 import { getAccounts } from "../store";
 import { econKeyFor, kstDay } from "../store/accounts";
 import { K } from "../store/keys";
 import { ECON_TTL_SEC, spendCategory } from "../store/types";
 import type { CharacterState, DailyStats } from "./types";
 import type { QuestHook } from "../store/types";
+import { memQueueAll, memQueueTake, queueOf } from "../store/giftQueue";
 
 // 사냥터 저장소. 캐릭터는 계정마다 JSON 한 덩어리이고, 모든 변경은 "읽기 → 순수 함수 → 버전 비교 후 쓰기(Lua)"로
 // 원자적이다 (두 탭에서 동시에 사고팔아도 한쪽이 다시 계산된다). 로컬은 같은 규칙의 메모리 구현을 쓴다.
@@ -63,7 +65,21 @@ export interface RpgStore {
   endgameLaunch(now: number): Promise<number>;
   /** 11/15 개척자 번호 받기: 이미 받았으면 그 번호·시각, 아니면 다음 번호를 붙인다 (한 계정에 한 번 — 원자적) */
   claimPioneer(acct: string, now: number): Promise<{ n: number; at: number }>;
+  /**
+   * 12/12 선물로 받아 쌓인 심해 진주(K.giftPearls — 선물 받기가 원자적으로 더한다)를 캐릭터 dp.pr로 옮긴다.
+   * 옮기기와 쌓인 값 빼기는 한 번에 (두 번 옮겨지지 않는다). 옮긴 수 (없으면 0)
+   */
+  takeGiftPearls(acct: string): Promise<number>;
+  /**
+   * 12/12 선물로 받아 쌓인 사냥 물건(K.giftRpgQ — 장비·물약·재료·세트 장비·인장·비늘)을 캐릭터에 넣는다.
+   * apply가 지금 대기 칸(q)을 보고 넣을 만큼 넣은 상태와 뺄 개수(took)를 정한다. 캐릭터 저장과 대기 칸 빼기는 한 번에 (두 번 들어가지 않는다).
+   * 대기 칸이 비었거나 넣은 게 없으면 저장하지 않는다. 결과 = 뺀 개수
+   */
+  takeGiftQueue(acct: string, apply: GiftQueueApply): Promise<Record<string, number>>;
 }
+
+/** 12/12 대기 칸 → 캐릭터 (순수 함수 — lib/giftDeliver applyRpgGifts) */
+export type GiftQueueApply = (s: CharacterState, q: Readonly<Record<string, number>>) => { state: CharacterState; took: Record<string, number> };
 
 export const rk = {
   char: (a: string) => `rpg:${a}:char`,
@@ -89,6 +105,8 @@ export class MemoryRpgStore implements RpgStore {
   private days = new Map<string, DailyStats>();
   private launch: number | null = null;
   private pioneers = new Map<string, { n: number; at: number }>();
+  /** 12/12 선물로 받아 아직 옮기지 않은 진주 (MemoryGifts.claim이 더한다 — Redis K.giftPearls와 같다) */
+  private giftPr = new Map<string, number>();
 
   /** 12/6 읽을 때 옛 초월 곡선 값을 옮긴다 (Redis read와 같다 — 저장은 다음 갱신 때) */
   private load(acct: string): CharacterState {
@@ -176,6 +194,34 @@ export class MemoryRpgStore implements RpgStore {
     this.pioneers.set(acct, p);
     return { ...p };
   }
+
+  /** 12/12 선물 받기(MemoryGifts.claim)가 부른다 — 기다림 없이 바로 */
+  pendGiftPearlsNow(acct: string, n: number): void {
+    if (n > 0) this.giftPr.set(acct, (this.giftPr.get(acct) ?? 0) + Math.floor(n));
+  }
+
+  async takeGiftPearls(acct: string): Promise<number> {
+    const n = this.giftPr.get(acct) ?? 0;
+    if (n <= 0) return 0;
+    this.giftPr.delete(acct);
+    await this.update(acct, (s) => ({ state: { ...s, dp: deepGain(s.dp, n) }, result: null }));
+    return n;
+  }
+
+  async takeGiftQueue(acct: string, apply: GiftQueueApply): Promise<Record<string, number>> {
+    const key = K.giftRpgQ(acct);
+    const q = memQueueAll(key);
+    if (!Object.keys(q).length) return {};
+    const { state, took } = apply(this.load(acct), q);
+    const rows = Object.entries(took).filter(([, n]) => n > 0);
+    if (!rows.length) return {};
+    // await 없이 확인·빼기·저장 (메모리라 이 사이에 다른 일이 끼지 않는다)
+    if (rows.some(([f, n]) => (q[f] ?? 0) < n)) return {};
+    for (const [f, n] of rows) memQueueTake(key, f, n);
+    this.chars.set(acct, structuredClone(state));
+    devRpgSave(acct, state);
+    return Object.fromEntries(rows);
+  }
 }
 
 // ── Redis (운영) ──
@@ -227,6 +273,31 @@ if not redis.call('SET', KEYS[1], '1', 'NX', 'EX', ARGV[2]) then return 'reused'
 if redis.call('GET', KEYS[2]) ~= ARGV[1] then return 'stale' end
 redis.call('DEL', KEYS[2])
 return 'ok'
+`;
+
+// 12/12 선물 진주 옮기기: 버전이 같고 쌓인 진주가 아직 ARGV[4] 이상일 때만 캐릭터를 쓰고 그만큼 뺀다 (아니면 0 → 다시 읽기)
+// KEYS: char, giftPearls  ARGV: 기대 버전, 새 버전, JSON, 옮긴 진주
+const GIFT_PEARL_LUA = `
+if (redis.call('HGET', KEYS[1], 'rev') or '0') ~= ARGV[1] then return 0 end
+local n = tonumber(ARGV[4])
+if tonumber(redis.call('GET', KEYS[2]) or '0') < n then return 0 end
+redis.call('HSET', KEYS[1], 'rev', ARGV[2], 'data', ARGV[3])
+if redis.call('DECRBY', KEYS[2], n) <= 0 then redis.call('DEL', KEYS[2]) end
+return 1
+`;
+
+// 12/12 선물 대기 칸 → 캐릭터: 버전이 같고 대기 칸에 뺄 만큼 있을 때만 캐릭터 저장 + 대기 칸 빼기 (한 번에)
+// KEYS: char, giftQ  ARGV: 기대 버전, 새 버전, JSON, (필드, 개수)...
+const GIFT_QUEUE_LUA = `
+if (redis.call('HGET', KEYS[1], 'rev') or '0') ~= ARGV[1] then return 0 end
+for i = 4, #ARGV, 2 do
+  if tonumber(redis.call('HGET', KEYS[2], ARGV[i]) or '0') < tonumber(ARGV[i + 1]) then return 0 end
+end
+redis.call('HSET', KEYS[1], 'rev', ARGV[2], 'data', ARGV[3])
+for i = 4, #ARGV, 2 do
+  if redis.call('HINCRBY', KEYS[2], ARGV[i], -tonumber(ARGV[i + 1])) <= 0 then redis.call('HDEL', KEYS[2], ARGV[i]) end
+end
+return 1
 `;
 
 // KEYS: launch  ARGV: now — 처음이면 적고, 저장된 값
@@ -356,6 +427,32 @@ export class RedisRpgStore implements RpgStore {
     const v = String(await this.redis.eval<string[], string>(PIONEER_LUA, [rk.pioneer, rk.pioneerN], [acct, String(now)]));
     const [n, at] = v.split("|").map(Number);
     return { n: n || 0, at: at || now };
+  }
+
+  async takeGiftPearls(acct: string): Promise<number> {
+    for (let i = 0; i < CAS_RETRIES; i++) {
+      const n = Math.floor(Number(await this.redis.get<string>(K.giftPearls(acct))) || 0);
+      if (n <= 0) return 0;
+      const { rev, state } = await this.read(acct);
+      const next = { ...state, dp: deepGain(state.dp, n) };
+      const ok = await this.redis.eval<string[], number>(GIFT_PEARL_LUA, [rk.char(acct), K.giftPearls(acct)], [rev, String(Number(rev) + 1), JSON.stringify(next), String(n)]);
+      if (Number(ok) === 1) return n;
+    }
+    throw conflict();
+  }
+
+  async takeGiftQueue(acct: string, apply: GiftQueueApply): Promise<Record<string, number>> {
+    for (let i = 0; i < CAS_RETRIES; i++) {
+      const q = queueOf(await this.redis.hgetall(K.giftRpgQ(acct)));
+      if (!Object.keys(q).length) return {};
+      const { rev, state } = await this.read(acct);
+      const { state: next, took } = apply(state, q);
+      const rows = Object.entries(took).filter(([, n]) => n > 0);
+      if (!rows.length) return {};
+      const ok = await this.redis.eval<string[], number>(GIFT_QUEUE_LUA, [rk.char(acct), K.giftRpgQ(acct)], [rev, String(Number(rev) + 1), JSON.stringify(next), ...rows.flatMap(([f, n]) => [f, String(n)])]);
+      if (Number(ok) === 1) return Object.fromEntries(rows);
+    }
+    throw conflict();
   }
 }
 

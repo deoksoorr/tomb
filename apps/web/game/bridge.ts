@@ -86,7 +86,7 @@ export type GameStartOptions = {
  * key = 데스크톱 단축키 (E는 게임 상호작용, Q는 버튼 창, Space는 게임 점프 자리), warn = 한 번 더 누르는 확인
  */
 export type YachtAct = {
-  id: "sailCoast" | "sailOpen" | "toOpen" | "toCoast" | "home" | "cancel" | "helm" | "release" | "fish" | "off" | "stopHome";
+  id: "sailCoast" | "sailOpen" | "toOpen" | "toCoast" | "home" | "cancel" | "helm" | "release" | "fish" | "off" | "stopHome" | "askOff";
   label: string;
   key?: "E" | "Q" | "Space";
   warn?: boolean;
@@ -371,6 +371,8 @@ export type GameEvents = {
   "marina:office": undefined;
   /** 선박용품점 창구에서 E → 선박용품점 창 */
   "marina:shop": undefined;
+  /** 12/12 하이엔드 코디 부티크 창 열기 (바닷가 「마리나 부티크」·캠핑장 「트레일 부티크」 상인에게 말 걸기 — components/boutique/BoutiqueDialog). at = 말을 건 맵·자리 (서버가 상인 가까이인지 본다) */
+  "boutique:open": { map: "sea" | "camp"; at: { map: string; x: number; y: number } | null };
   /** 12/9 갑판 꾸미기 창 열기 (배 위 [꾸미기] · 선박용품점 — components/yacht/DeckEditor) */
   "yacht:deck:open": undefined;
   /** 이 채널 선착장에 정박한 요트 목록 (요트 분양 데이터 → 장면이 칸에 그린다. 빈 배열 = 빈 선착장) */

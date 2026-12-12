@@ -67,7 +67,7 @@ export function openSeaAutoTip(now = Date.now()): string {
 export function openSeaGuideSteps(touch: boolean, now = Date.now()): { title: string; text: string }[] {
   const c = YACHT_CAPTAIN;
   const rare = autoFishCapOn(now)
-    ? `대물·월척은 직접 낚을 때만 나오고, 전설·만타가오리는 자동으로도 1/${AUTO_RARE_ONE_IN.toLocaleString("ko-KR")} 확률이에요.`
+    ? `요트에서는 자동 낚시도 대물 크기가 나와요(대물·월척 값은 직접 낚을 때만). 전설·만타가오리는 자동으로도 1/${AUTO_RARE_ONE_IN.toLocaleString("ko-KR")} 확률이에요.`
     : `대물·월척은 직접 낚을 때만 나와요.`;
   return [
     {

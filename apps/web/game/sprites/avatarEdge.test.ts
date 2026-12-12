@@ -16,7 +16,7 @@ describe("11/28 꾸미기는 아바타 칸 둘레 1px에 닿지 않는다 (등 �
   it(cpack.title, () => {
     expect(cpack.count).toBeGreaterThan(0);
     expect(cpack.run().slice(0, 12)).toEqual([]);
-  }, 120_000);
+  }, 300_000); // 12/12 몸 23종 · 하이엔드 70점까지 — 전체 시험과 함께 돌면 2분을 넘긴다
 
   it("보고된 자리: 털 달린 빨간 망토 · 캐멀 롱코트 · 무릎까지 롱패딩 — 이불 유령 손 흔들기·환호에서 둘레에 천이 없다", () => {
     for (const id of ["xm_cape", "kd_coat", "sc_padding"])

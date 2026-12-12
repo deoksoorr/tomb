@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CAMP_SEATS, MAP_TAG, SEATS, SEA_ARRIVE, SEA_BOARD, SEA_SEATS, inMapBounds, isAwayMap, mapAllowed, mapOf, mapSpawn, seaColliders, seatSlotIn, SEA_HEIGHT, SEA_WIDTH, SEA_LOTS, SEA_SPOTS, SPAWN, seaWet, tideLineY, SEA_GHOST_BERTH, SEA_PIER_END, SEA_FISHING_SPOTS, SEA_REST_SEATS, seaViewOfSeat, seaSeatGroup, seaSeatById, STATE, seaFishingSpotById, seaFishMinLevel, seaFishWet, seaFishWetAt, seaFishDryAt, seaFishBobber, SEA_FISH_WET_MARGIN, tideMinute, FISHING_SPOTS, CAMP_FISHING_SPOTS, anyFishingWaterOf, SEA_BUOYS, SEA_ROCKS, onSeaRoad, SEA_ROAD, SEA_BUS_STOP, TIDE_HIGH_Y, TIDE_LOW_Y, SEA_DEEP_Y, SEA_FLAT_Y0, SEA_DIG_HOLES, TIDE_OPEN_LEVEL } from "./index";
+import { onSeaFarmDeck } from "./seaFarm";
 
 // 11/16 달물결 포구: 세 번째 맵 (protocol sea.ts). 맵 id·허락·좌석·충돌 기본 규칙
 
@@ -61,8 +62,8 @@ describe("sea map (protocol)", () => {
       expect(seatSlotIn("village", f.id)).toBeUndefined();
       expect(anyFishingWaterOf(f.id)).toBe(f.water);
       expect(inMapBounds("sea", f.x, f.y)).toBe(true);
-      // 만조에도 발판(데크) 위라 헤엄치지 않고 앉아요
-      expect(seaWet(f.x, f.y, 1)).toBe(false);
+      // 만조에도 발판(데크) 위라 헤엄치지 않고 앉아요 (12/12 양식장 둘레 자리는 양식장 판 위 — onSeaFarmDeck)
+      expect(seaWet(f.x, f.y, 1) && !onSeaFarmDeck(f.x, f.y)).toBe(false);
     }
     expect(SEA_FISHING_SPOTS.length).toBeGreaterThanOrEqual(6);
   });

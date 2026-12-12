@@ -13,8 +13,8 @@ import { stepViewName, stripMy, turnFurnDir, turnAtlas, turnData, turnLayers, tu
 // 한 장(앞·뒤·돌기)마다 텍스처 두 장(배 · 밤 불빛 — 갑판 길이 방향 조각을 모은 판)을 처음 보일 때 한 번 만들고, 조각 그림은 그림 묶음(pool)으로 돌려 쓴다.
 // 깊이: 조각마다 그 조각 갑판 깊이의 월드 y → 배 덩어리 깊이(lens — 갑판 위 사람·가구와 같은 규칙). 사람·가구는 그 사이에 끼어 구조물 뒤로 가려진다.
 // 갑판 가구는 같은 자리(그림 좌표)를 돌린 자리에, 방향도 돌려서 (앞모습: 아래를 보던 의자는 왼쪽을 본다). 깃발(고물 깃대)·이름판(뒷모습 고물 판)·물살도 그 장 자리에.
-// 거울 쪽 모형(place.flip — 서쪽 옆모습에서 출발한 돌기)은 통째로 좌우 뒤집는다 (옆모습과 같은 규칙).
-// 12/11 원래 모형이 서쪽으로 돌면 뒤집지 않고 앞·뒷모습 너머 장(p·q)을 그대로 — 돌기 중엔 거울 ↔ 원래를 바꾸지 않는다 (yachtTurnStep yachtSeenView)
+// 12/12 뒤집힌 배(place.flip — 서쪽)는 거울이 아니라 실제로 180° 돌린 배: 보는 각 A = 180 − 돌린 각의 원래 모형 장을 그대로 (그림을 좌우로 뒤집지 않는다).
+// 가구·깃발·사람은 protocol yachtViewToWorld(뒤집힘 + 돌린 각)로 — 같은 갑판 자리가 실제로 돈 곳에 (yachtTurnStep yachtSeenView)
 
 const GLOW = "marina-glow";
 
@@ -126,7 +126,8 @@ export class YachtTurnView {
    * 그 장으로 보인다. step = 돌린 각 ÷ 22.5 (−4 뒷모습 … 4 앞모습 · 12/11 ±5~±7 앞·뒷모습 너머) · place = 그림 왼쪽 위 월드 자리(옆모습 기준 — 배 가운데를 셈) · bob = 출렁임(px) · lens = 배 덩어리 깊이 · on = 켠 가구 · wake = 물살 세기(px/s)
    */
   show(step: number, place: { ox: number; oy: number; flip: boolean }, bob: number, lens: (W: number, d: number) => number, on: ReadonlySet<string>, t: number, speed: number): boolean {
-    const n = stepViewName(step);
+    // 실제로 보는 각의 장 (서쪽 배는 180 − 돌린 각)
+    const n = stepViewName(place.flip ? 8 - step : step);
     const g = this.g;
     const d = this.data;
     if (!n || !g || !d) return false;
@@ -134,9 +135,10 @@ export class YachtTurnView {
     if (!vt) return false;
     const v = vt.v;
     const C = YACHT_VIEW_C;
-    const flip = place.flip;
-    const piv = yachtViewPivot({ g, flip, ox: place.ox, oy: place.oy });
-    const left = flip ? Math.round(piv.x + v.ax - (v.w - 1)) : Math.round(piv.x - v.ax);
+    const flip = false;
+    const dock = { g, flip: place.flip, ox: place.ox, oy: place.oy };
+    const piv = yachtViewPivot(dock);
+    const left = Math.round(piv.x - v.ax);
     const top = Math.round(piv.y - v.ay + bob);
     const sn = Math.sin((v.phi * Math.PI) / 180);
     const L = g.hb.w;
@@ -171,7 +173,7 @@ export class YachtTurnView {
     }
     for (let i = bi; i < this.bodies.length; i++) if (this.bodies[i].visible) this.bodies[i].setVisible(false);
     for (let i = li; i < this.lits.length; i++) if (this.lits[i].visible) this.lits[i].setVisible(false);
-    const wx = (px: number) => (flip ? left + (v.w - 1 - px) : left + px);
+    const wx = (px: number) => left + px;
     // 점광원 (밤 번짐 · 어둠 구멍) — 장이 바뀔 때만 다시
     if (this.cur !== n || !this.visible) {
       for (const l of this.lamps) l.img.destroy();
@@ -199,8 +201,11 @@ export class YachtTurnView {
       // 옆모습에서 깃대 끝에 붙인 자리 그대로 (flag.x·y는 flagAt 기준)
       const fx = v.flag[0] + (dr.flag.x - dr.art.flagAt.x);
       const fy = v.flag[1] + (dr.flag.y - dr.art.flagAt.y);
+      // 뱃머리가 화면 왼쪽을 보는 장(앞·뒷모습 너머 — cos < 0)은 깃발도 뱃머리 쪽(왼쪽)으로
+      const ff = Math.cos((v.phi * Math.PI) / 180) < -0.01;
+      const gx = ff ? left + v.flag[0] - (dr.flag.x - dr.art.flagAt.x) - (fg.w - 1) : wx(fx);
       this.flag ??= this.s.add.image(0, 0, k).setOrigin(0, 0);
-      this.flag.setTexture(k).setFlipX(flip).setPosition(flip ? wx(fx) - (fg.w - 1) : wx(fx), top + Math.round(fy)).setVisible(true).setAlpha(a);
+      this.flag.setTexture(k).setFlipX(ff).setPosition(gx, top + Math.round(fy)).setVisible(true).setAlpha(a);
       this.setDepth(this.flag, depthOf(sternMy) + 0.002);
     } else this.flag?.setVisible(false);
     // 이름판 (뒷모습 — 고물 판 가운데)
@@ -231,7 +236,9 @@ export class YachtTurnView {
     const seen = new Set<string>();
     for (const f of dr?.furn ?? []) {
       seen.add(f.u);
-      const dir = f.row.dirs === 4 ? turnFurnDir(f.dir, n) : f.dir;
+      // 동쪽 그림 자리·방향 (서쪽 옆모습용으로 돌린 가구도 동쪽 값을 같이 들고 있다 — yachtDress placeFurn e)
+      const fe = f.e ?? f;
+      const dir = f.row.dirs === 4 ? turnFurnDir(fe.dir, n) : fe.dir;
       const tv = on.has(f.u) ? (FURN_TOGGLE_V[f.row.id] ?? "") : "";
       const k = `${this.o.key}-tf-${f.row.id}-${dir}${f.c ? `-${f.c.slice(1)}` : ""}${tv ? `-${tv}` : ""}`;
       let art: { g: Grid; ax: number; ay: number } | null = null;
@@ -244,16 +251,14 @@ export class YachtTurnView {
       const cd = this.s.textures.get(k).customData as { ax?: number; ay?: number };
       const ax = cd.ax ?? 0;
       const ay = cd.ay ?? 0;
-      const w = yachtViewToWorld({ g, flip, ox: place.ox, oy: place.oy }, v.phi, f.fx, f.fy);
+      const w = yachtViewToWorld(dock, step * 22.5, fe.fx, fe.fy);
       let im = this.furn.get(f.u);
       if (!im) {
         im = this.s.add.image(0, 0, k).setOrigin(0, 0);
         this.furn.set(f.u, im);
       }
       if (im.texture.key !== k) im.setTexture(k);
-      const gw = im.width;
-      // 뒤집힌 배: 그림을 좌우로 뒤집고 붙는 점도 거울로
-      const x = Math.round(flip ? w.x - (gw - 1 - ax) : w.x - ax);
+      const x = Math.round(w.x - ax);
       const y = Math.round(w.y - f.lift - ay + bob);
       im.setPosition(x, y).setFlipX(flip).setVisible(true).setAlpha(a);
       this.setDepth(im, lens(W, w.y) + 0.0004);

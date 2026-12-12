@@ -12,6 +12,7 @@ import { SEASON_SHEET_IDS, seasonGearIcon } from "./seasonSetGear";
 const IDS = ["wo_vest", "wo_cardi", "wo_duffle", "wo_chester", "wo_turtle", "wo_ceo"];
 const DAY = [600, 700, 800, 900, 1000, 1200];
 const COLOR = "#9fb8d8";
+// 12/12 하이엔드 외형 6종(BOUTIQUE_BODIES)까지 모든 몸 (운영자 규칙: 코디는 모든 몸 × 방향 × 프레임 잘림 0)
 const BODIES = AVATAR_BODIES.map((b) => b.id);
 const VIEWS = ["down", "side", "up"] as const;
 const WATER = 0xcfe8f4;

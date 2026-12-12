@@ -2527,7 +2527,7 @@ export class AvatarView {
     waterDrop: number,
     sitLift: number,
     armsUp: number,
-  ): { base: number; top: number; dim: number; wide?: number } {
+  ): { base: number; top: number; dim: number; lift?: number } {
     // 11/15 바베큐로 커지면 몸 꼭대기도 그만큼 높다 (12/1 요리 몸 크기 버프도)
     const artTop = Math.round(
       this.artTop * this.big * (this.cook ? this.cook.size.sy : 1),
@@ -2538,14 +2538,14 @@ export class AvatarView {
         top: headY - artTop + waterDrop,
         dim: st === "dive" ? 0.45 : 1,
       };
-    // 타는 펫에 올라탔으면 펫 발밑(땅, 점프하면 같이)을 발밑 줄로, 펫과 사람 전체를 감싸게 넓게 (옆모습은 펫이 길다)
+    // 타는 펫에 올라탔으면: 12/12 오라는 탄 사람 몸 기준 원래 크기 그대로 (탈것 몸집·좌우 방향 따라 넓히거나 늘이지 않는다 — 운영자),
+    // 몸 자리는 등 위 탄 사람(발바닥 headY), 발밑 고리·바닥 빛만 lift만큼 아래 탈것 발(땅, 점프하면 같이)에 놓는다
     if (this.mountedIn(st)) {
-      const side = this.dir === DIR.left || this.dir === DIR.right;
       return {
-        base: y - this.hop,
+        base: headY,
         top: headY - artTop,
         dim: 1,
-        wide: side ? 1.75 : 1.3,
+        lift: y - this.hop - headY,
       };
     }
     if (st === "hammock" || st === "lie" || st === "bath") {
@@ -2617,7 +2617,7 @@ export class AvatarView {
     x: number,
     headY: number,
     vis: boolean,
-    af: { base: number; top: number; dim: number; wide?: number },
+    af: { base: number; top: number; dim: number; lift?: number },
   ): void {
     const s = this.sprite;
     const st = this.state;
@@ -2695,7 +2695,7 @@ export class AvatarView {
         // 모든 자세에서: 발밑 줄(물이면 수면, 매달리면 몸 아래)에 깔린다
         .setPosition(
           x + Math.cos(a) * 6 * this.big,
-          af.base - 1 + Math.sin(a * 1.4) * 1.5 * this.big,
+          af.base + (af.lift ?? 0) - 1 + Math.sin(a * 1.4) * 1.5 * this.big,
         )
         .setScale(0.42 * this.big, 0.14 * this.big)
         .setAlpha((0.18 + 0.06 * Math.sin(now / 700 + i)) * af.dim)

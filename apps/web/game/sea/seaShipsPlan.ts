@@ -1,4 +1,4 @@
-import { MARINA_AREA, SEA_FARM_X0, SEA_HEIGHT, SEA_WIDTH } from "@tomb/protocol";
+import { MARINA_AREA, SEA_HEIGHT, SEA_ROCKS, SEA_WIDTH } from "@tomb/protocol";
 import type { Box } from "../logic/bounce";
 
 // 11/16 r15 사용자: 먼바다 풍경 (그림·소리만 — 서버·저장 없음). 순수 계산이라 시험(seaShipsPlan.test)으로 봐요.
@@ -78,8 +78,11 @@ export function shipsAt(now: number): { pass: ShipPass; x: number }[] {
 // ── 오징어잡이배 ──
 /** 자리를 옮기는 간격 (10분) · 옮기는 데 걸리는 시간 */
 export const SQUID_SEG_MS = 600_000;
-/** 12/9 오징어잡이배 가운데가 갈 수 있는 가장 동쪽 (양식장 서쪽 끝 − 배 반폭 − 여유) */
-export const SQUID_X_MAX = SEA_FARM_X0 - 32;
+/**
+ * 12/9 오징어잡이배 가운데가 갈 수 있는 가장 동쪽 (양식장 서쪽 끝 − 배 반폭 − 여유).
+ * 12/12 둥근 양식장은 배 길(y 1432 아래)에 닿지 않아 — 남동쪽으로 옮긴 바위섬(배 길 바로 위) 서쪽 끝 − 배 반폭 25 − 여유 17
+ */
+export const SQUID_X_MAX = Math.min(...SEA_ROCKS.filter((r) => !r.small && r.y > 1300).map((r) => r.x - r.rx)) - 42;
 /** 12/9 오징어잡이배는 달물결 마리나(서쪽 x 24~922) 동쪽에서만 */
 export const SQUID_X_MIN = Math.ceil((MARINA_AREA.x1 + 38) / 10) * 10; // 960
 const SQUID_MOVE_MS = 90_000;
@@ -92,7 +95,7 @@ export function squidCount(now: number): number {
 }
 function squidAnchor(night: number, i: number, seg: number): { x: number; y: number } {
   // 배마다 맡은 폭 안에서 (서로 겹치지 않게)
-  // 12/9 양식장(등대 동쪽 앞바다 x SEA_FARM_X0~)을 비켜 그 서쪽에서만 (배 그림 반폭 25 + 여유)
+  // 12/9 양식장을 비켜 그 서쪽에서만 · 12/12 남동쪽 바위섬 서쪽에서만 (배 그림 반폭 25 + 여유)
   const n = 4;
   const band = (SQUID_X_MAX - SQUID_X_MIN) / n;
   return {

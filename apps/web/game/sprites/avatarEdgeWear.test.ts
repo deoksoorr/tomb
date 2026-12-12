@@ -7,5 +7,5 @@ describe("11/28 꾸미기는 아바타 칸 둘레 1px에 닿지 않는다 (목·
   it(cneck.title, () => {
     expect(cneck.count).toBeGreaterThan(0);
     expect(cneck.run().slice(0, 12)).toEqual([]);
-  }, 120_000);
+  }, 300_000); // 12/12 몸 23종 · 하이엔드 70점까지 — 전체 시험과 함께 돌면 2분을 넘긴다
 });

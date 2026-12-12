@@ -94,6 +94,7 @@ import { CampForage } from "./campForage";
 import { WorkZones } from "../world/forage/WorkZones";
 import { BungeoCartView } from "../world/BungeoCartView";
 import { SelectShopView } from "../world/SelectShopView";
+import { BoutiqueView } from "../world/BoutiqueView";
 import { CampLife } from "./campLife";
 import { CampSnowmen } from "./CampSnowmen";
 import { CAMP_SCENE, type CampFriend, type CampHost, type CampSceneData } from "./campHost";
@@ -164,6 +165,8 @@ export class CampScene extends Phaser.Scene {
   private bungeo: BungeoCartView | null = null;
   /** 11/29 비밀 수레 「밤의 셀렉트숍」 (game/world/SelectShopView) */
   private selectShop: SelectShopView | null = null;
+  /** 12/12 하이엔드 코디 「트레일 부티크」 상인·부스 (game/world/BoutiqueView) */
+  private boutique: BoutiqueView | null = null;
   /** 11/26 황금 고블린 (캠핑장에 나오면 그리기·잡기 — game/camp/campGoblin, 장면이 꺼지면 스스로 치운다) */
   private goblin: ReturnType<typeof campGoblin> | null = null;
   /** 11/26 윤슬 낚시터 2인 나룻배 (game/camp/CampRowboats) */
@@ -392,6 +395,15 @@ export class CampScene extends Phaser.Scene {
       concept: () => campConceptNow(),
       setItems: (items) => this.map.setCartItems(items.map((t): CampInteractable => ({ id: t.id, kind: "selectshop", x: t.x, y: t.y, r: t.r, label: t.label })), "selectshop"),
       talk: { atlas: h.atlas, player: () => this.player ?? null, labelScale: () => this.rig.labelScale },
+    });
+    this.boutique = new BoutiqueView({
+      scene: this,
+      map: "camp",
+      atlas: h.atlas,
+      reduced: h.reduced,
+      concept: () => campConceptNow(),
+      setItems: (items) => this.map.setCartItems(items.map((t): CampInteractable => ({ ...t, kind: "boutique" })), "boutique"),
+      player: () => this.player ?? null,
     });
     this.forage = new CampForage({ scene: this, atlas: h.atlas, reduced: h.reduced, colliders: this.map.colliders, player: () => this.player, net: () => h.net, seats: () => this.seats, remotes: () => this.remotes, toast: (m) => this.toast(m), blocked: (spot) => this.rafts?.spotBlocked(spot.id) ?? null, hideRod: (id) => this.rafts?.rigOn(id) ?? false });
     this.work = new WorkZones({ scene: this, map: "camp", atlas: h.atlas, reduced: h.reduced, colliders: this.map.colliders, player: () => this.player, net: () => h.net, seats: () => this.seats, remotes: () => this.remotes, toast: (m) => this.toast(m), concept: campConceptNow() });
@@ -1268,6 +1280,14 @@ export class CampScene extends Phaser.Scene {
         pl.faceTo(o.x, o.y - 10, now);
         bridge.emit("portal:open", { kind: "bungeo", at: { map: "camp", x: Math.round(pl.x), y: Math.round(pl.y) } });
         break;
+      case "boutique":
+        // 12/12 「트레일 부티크」 산들 실장에게 말 걸기 → 부티크 창 (말을 건 자리를 같이 — 서버가 상인 가까이인지 본다)
+        this.closeTalk();
+        if (pl.sitting) pl.stand(now, this.seatReq);
+        pl.faceTo(o.x, o.y - 10, now);
+        this.boutique?.faceTo(pl.x, pl.y, now);
+        bridge.emit("boutique:open", { map: "camp", at: { map: "camp", x: Math.round(pl.x), y: Math.round(pl.y) } });
+        break;
       case "selectshop":
         // 11/29 비밀 수레 「밤의 셀렉트숍」 — 말을 건 자리를 같이 (서버가 수레 가까이인지 본다)
         this.closeTalk();
@@ -1537,6 +1557,7 @@ export class CampScene extends Phaser.Scene {
     this.expr.update(now);
     this.bungeo?.update(now);
     this.selectShop?.update(now);
+    this.boutique?.update(now, s);
     this.meScreen.update(pl.x, pl.y);
     this.play?.update(this.move, dt);
     pl.view.sync(now, s);
@@ -1726,6 +1747,7 @@ export class CampScene extends Phaser.Scene {
       this.homes?.addLights(lit);
       this.bungeo?.addLights(lit);
       this.selectShop?.addLights(lit);
+      this.boutique?.addLights(lit);
       this.life?.addLights(lit);
       this.goblin?.addLights(lit);
       this.rafts?.addLights(lit);
@@ -1921,6 +1943,8 @@ export class CampScene extends Phaser.Scene {
     this.bungeo = null;
     this.selectShop?.destroy();
     this.selectShop = null;
+    this.boutique?.destroy();
+    this.boutique = null;
     this.life?.destroy();
     this.life = null;
     this.storyGuide?.destroy();

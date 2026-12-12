@@ -15,6 +15,7 @@ import {
   yachtFront,
   yachtSeatSpots,
   yachtHelmSpot,
+  type DirId,
   type Sid,
   type YachtDock,
   type YachtGeom,
@@ -100,11 +101,11 @@ export const YACHT_DENY_TEXT: Record<YachtJoinDeny, string> = {
 // 12/11 PC는 배 버튼이 늘 아래 가운데(components/sea/SeaViewHud) · 폰은 키 앞 [상호작용] 「출항」 — 폰 알림은 한 줄로
 const FIRST_TIP: Record<"captain" | "guest", string> = {
   captain: "배 버튼은 아래 가운데에 있어요 · 키 앞에서는 E로 출항해요",
-  guest: "고물 트랩 앞에서 [내리기] · 항해 중엔 아래 [내려 달라고 하기]",
+  guest: "배 버튼은 아래 가운데에 있어요 · 정박 중엔 [내리기] · 항해 중엔 [내려 달라고 하기]",
 };
 const FIRST_TIP_TOUCH: Record<"captain" | "guest", string> = {
   captain: "키 앞에서 [출항]을 눌러요 · 메뉴는 요트 칩",
-  guest: "트랩 앞에서 내려요 · 항해 중엔 요트 칩",
+  guest: "[상호작용]으로 내려요 · 항해 중엔 내려 달라고 해요",
 };
 export function firstTip(who: "captain" | "guest", show: (m: string) => void): void {
   const k = `tomb.yacht.tip.${who}`;
@@ -118,6 +119,19 @@ export function firstTip(who: "captain" | "guest", show: (m: string) => void): v
 }
 
 /** 부잔교에 닿은 뒤 yJoin 다시 보내기 간격 · 횟수 (서버 위치가 순간이동을 늦게 받으면 far) */
+/** 12/12 배를 보는 각의 90° 칸 (0 뱃머리 오른쪽 · 1 아래 · 2 왼쪽 · 3 위 — 서쪽 f −1은 180 − 돌린 각) */
+export function deckQuarter(dk: Pick<YachtDock, "flip" | "ph">): number {
+  const ph = dk.ph ?? 0;
+  const a = dk.flip ? 180 - ph : ph;
+  return ((Math.round(a / 90) % 4) + 4) % 4;
+}
+/** 보는 쪽을 시계 방향(화면 — 오른쪽 → 아래 → 왼쪽 → 위)으로 n × 90° */
+export function turnDir(d: DirId, n: number): DirId {
+  const ring: DirId[] = [DIR.right, DIR.down, DIR.left, DIR.up];
+  const i = ring.indexOf(d);
+  return i < 0 ? d : ring[(((i + n) % 4) + 4) % 4];
+}
+
 const JOIN_RETRY_MS = 1_200;
 const JOIN_TRIES = 5;
 /** 부잔교에 닿았다고 보는 거리 */
@@ -314,7 +328,11 @@ export class SeaYachtDeck {
       r = yachtToArt(prev, c.x, c.y);
     }
     this.rel = { x: Math.round(r.x * 100) / 100, y: Math.round(r.y * 100) / 100 };
-    if (prev.flip !== dk.flip && (pl.dir === DIR.left || pl.dir === DIR.right)) pl.dir = pl.dir === DIR.left ? DIR.right : DIR.left;
+    // 12/12 서쪽은 실제로 180° 돌린 배 — 배가 돈 만큼(90° 단위로 넘을 때) 서 있는 사람이 보는 쪽도 같이 돈다 (오른쪽 → 아래 → 왼쪽 → 위).
+    // 앞·뒷모습에서 뒤집힘(f)만 바뀌는 장은 보는 각이 그대로라 돌지 않는다
+    const q0 = deckQuarter(prev);
+    const q1 = deckQuarter(dk);
+    if (q0 !== q1) pl.dir = turnDir(pl.dir, q1 - q0);
     const w = yachtToWorld(dk, this.rel.x, this.rel.y);
     // 12/10 돌기 한 장·좌우 뒤집힘으로 옮겨진 만큼(배가 나아간 것 빼고)은 카메라가 바로 따라 튀지 않고 미끄러져 따라붙는다
     if (prev.flip !== dk.flip || (prev.ph ?? 0) !== (dk.ph ?? 0)) {

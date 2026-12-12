@@ -57,11 +57,11 @@ export function ensureDevStaff(accounts: AccountStore): void {
       await accounts.enter(DEV_STAFF_ID, { name }, now);
       // 이름을 옛 계정 기록(메모리가 비워지며 코드를 잃은 예전 로컬 운영자 등)이 붙잡고 있으면 그쪽 이름을 바꿔 비워 두고 가져온다
       const holder = await accounts.nameOwner(nameKey(name), now);
-      if (holder && holder !== DEV_STAFF_ID) await accounts.changeName(holder, `옛${holder.slice(0, 4)}`, now, 0, 0).catch(() => undefined);
+      if (holder && holder !== DEV_STAFF_ID) await accounts.changeName(holder, `옛${holder.slice(0, 4)}`, now, 0, 0, { admin: "로컬 운영자 준비" }).catch(() => undefined);
       const mine = (await accounts.appearance(DEV_STAFF_ID, now)).name;
       if (mine !== name) {
         const r = await accounts.claimName(DEV_STAFF_ID, name, now).catch(() => null);
-        if (r !== "ok") await accounts.changeName(DEV_STAFF_ID, name, now, 0, 0).catch(() => undefined);
+        if (r !== "ok") await accounts.changeName(DEV_STAFF_ID, name, now, 0, 0, { admin: "로컬 운영자 준비" }).catch(() => undefined);
       }
       await accounts.setTutorialDone(DEV_STAFF_ID);
       await setStaff(DEV_STAFF_ID, now, name);

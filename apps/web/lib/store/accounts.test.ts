@@ -15,7 +15,7 @@ import { RedisAccounts } from "./accounts-redis";
 import { K } from "./keys";
 import { MemoryStore } from "./memory";
 import { RedisStore } from "./redis";
-import { DORMANT_MS, PRESENCE_CATCHUP_WINDOW_MS, PRESENCE_MIN_GAP_MS, PRESENCE_TICK_MS, presenceCatchup, type AccountStore, type GraveStore } from "./types";
+import { DORMANT_MS, NAME_HIST_KEEP, PRESENCE_CATCHUP_WINDOW_MS, PRESENCE_MIN_GAP_MS, PRESENCE_TICK_MS, presenceCatchup, type AccountStore, type GraveStore } from "./types";
 
 type Kit = {
   graves: GraveStore;
@@ -809,6 +809,61 @@ function contract(make: () => Kit) {
     expect(await accounts.presence(c, kstDay(T0 + 50 * DAY_MS), T0 + 50 * DAY_MS)).not.toBeNull();
     expect(await accounts.visit(c, T0 + 91 * DAY_MS, true)).toEqual({ renameRequired: false });
     expect(await accounts.nameOwner(nameKey(w), T0 + 91 * DAY_MS)).toBe(c);
+  });
+
+  it("12/12 닉네임 변경 이력: 처음 정함(init)·본인·관리자, 실패·같은 이름은 안 남기고, 최신 먼저", async () => {
+    const [a, b] = [newId(), newId()];
+    const [x, y, z, w] = [tagged("처음"), tagged("본인"), tagged("관리"), tagged("남의")];
+    expect(await accounts.nameHistory(a)).toEqual([]);
+    expect(await accounts.claimName(a, x, T0)).toBe("ok");
+    // 이미 이 이름이면 ok지만 바뀐 게 없다 → 줄 없음
+    expect(await accounts.claimName(a, x, T0 + 1)).toBe("ok");
+    expect(await accounts.changeName(a, y, T0 + 10, 100, WEEK_MS)).toEqual({ ok: true, cost: 0 });
+    // 쿨다운 실패는 줄 없음
+    expect(await accounts.changeName(a, z, T0 + 20, 100, WEEK_MS)).toMatchObject({ ok: false, reason: "cooldown" });
+    expect(await accounts.changeName(a, z, T0 + 30, 0, 0, { admin: "관리자(달토끼)" })).toEqual({ ok: true, cost: 0 });
+    // 다른 계정이 쓰는 이름(taken)도 줄 없음
+    expect(await accounts.claimName(b, w, T0)).toBe("ok");
+    expect(await accounts.changeName(a, w, T0 + 40, 0, 0)).toEqual({ ok: false, reason: "taken" });
+    expect(await accounts.nameHistory(a)).toEqual([
+      { at: T0 + 30, from: y, to: z, by: "admin", adminName: "관리자(달토끼)" },
+      { at: T0 + 10, from: x, to: y, by: "self" },
+      { at: T0, from: null, to: x, by: "init" },
+    ]);
+    expect(await accounts.nameHistory(b)).toEqual([{ at: T0, from: null, to: w, by: "init" }]);
+  });
+
+  it("12/12 닉네임 변경 이력: 입장(enter)으로 처음 정함, 휴면 뒤 다시 정하면 본인 줄, 옛 계정(이름만)은 이력 없음", async () => {
+    const [a, b, c] = [newId(), newId(), newId()];
+    const [x, z, old] = [tagged("입장"), tagged("휴면뒤"), tagged("옛계정")];
+    await accounts.enter(a, { name: x, color: "#9fc5a8" }, T0);
+    await accounts.enter(a, { name: tagged("무시"), color: "#9fc5a8" }, T0 + 1); // 이미 이름이 있으면 그대로
+    expect(await accounts.nameHistory(a)).toEqual([{ at: T0, from: null, to: x, by: "init" }]);
+    const back = T0 + 120 * DAY_MS;
+    expect(await accounts.visit(a, back, false)).toEqual({ renameRequired: true });
+    expect(await accounts.claimName(a, z, back)).toBe("ok");
+    expect((await accounts.nameHistory(a))[0]).toEqual({ at: back, from: x, to: z, by: "self" });
+    // 같은 이름으로 다시 정하면 줄 없음
+    expect(await accounts.claimName(b, tagged("비"), T0)).toBe("ok");
+    expect(await accounts.visit(b, back, false)).toEqual({ renameRequired: true });
+    const bName = (await accounts.get(b, DAY, back)).name!;
+    expect(await accounts.claimName(b, bName, back)).toBe("ok");
+    expect(await accounts.nameHistory(b)).toHaveLength(1);
+    // 이름 색인 전 옛 계정: 이력을 지어내지 않는다
+    await kit.setLegacyName(c, old);
+    expect(await accounts.visit(c, T0, true)).toEqual({ renameRequired: false });
+    expect(await accounts.nameHistory(c)).toEqual([]);
+  });
+
+  it("12/12 닉네임 변경 이력: 계정당 최신 50개만", async () => {
+    const id = newId();
+    const base = tagged("상한");
+    expect(await accounts.claimName(id, `${base}0`, T0)).toBe("ok");
+    for (let i = 1; i <= NAME_HIST_KEEP + 5; i++) expect((await accounts.changeName(id, `${base}${i}`, T0 + i, 0, 0)).ok).toBe(true);
+    const h = await accounts.nameHistory(id);
+    expect(h).toHaveLength(NAME_HIST_KEEP);
+    expect(h[0]).toEqual({ at: T0 + NAME_HIST_KEEP + 5, from: `${base}${NAME_HIST_KEEP + 4}`, to: `${base}${NAME_HIST_KEEP + 5}`, by: "self" });
+    expect(h[NAME_HIST_KEEP - 1]).toMatchObject({ at: T0 + 6, from: `${base}5`, to: `${base}6` });
   });
 
   it("v4 튜토리얼 완료", async () => {

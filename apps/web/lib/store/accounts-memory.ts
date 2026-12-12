@@ -21,10 +21,13 @@ import {
 
   ACTIVITY_KEEP,
   DORMANT_MS,
+  NAME_HIST_KEEP,
   presenceCatchup,
   spendCategory,
+  type NameChangeBy,
   type NameChangeResult,
   type NameClaimResult,
+  type NameHistEntry,
   type VisitResult,
   type AccountReadOpts,
   type AccountAppearance,
@@ -61,6 +64,8 @@ type Acct = {
   activitySeen: number;
   nameChangedAt: number;
   nameChanges: number;
+  /** 12/12 닉네임 변경 이력 (최신 먼저, NAME_HIST_KEEP개 — Redis K.nameHist와 같다). 예전(HMR 전) 계정에는 없을 수 있다 */
+  nameHist?: NameHistEntry[];
   tutorialDone: boolean;
   prologueSeen?: boolean;
   story1?: number;
@@ -970,7 +975,18 @@ export class MemoryAccounts implements AccountStore {
     return a.activitySeen;
   }
 
-  async changeName(id: string, name: string, now: number, price: number, cooldownMs: number): Promise<NameChangeResult> {
+  /** 12/12 이름이 실제로 바뀌었을 때만 이력 한 줄 (accounts-redis.ts histPush Lua와 같다) */
+  private pushNameHist(a: Acct, at: number, from: string | null, to: string, by: NameHistEntry["by"], adminName?: string): void {
+    if (from === to) return;
+    const e: NameHistEntry = { at, from, to, by, ...(by === "admin" && adminName ? { adminName } : {}) };
+    a.nameHist = [e, ...(a.nameHist ?? [])].slice(0, NAME_HIST_KEEP);
+  }
+
+  async nameHistory(id: string): Promise<NameHistEntry[]> {
+    return (this.accts.get(id)?.nameHist ?? []).map((e) => ({ ...e }));
+  }
+
+  async changeName(id: string, name: string, now: number, price: number, cooldownMs: number, by?: NameChangeBy): Promise<NameChangeResult> {
     const a = this.acct(id);
     if (a.nameChangedAt && now < a.nameChangedAt + cooldownMs) return { ok: false, reason: "cooldown", nextAllowedAt: a.nameChangedAt + cooldownMs };
     const key = nameKey(name);
@@ -983,6 +999,7 @@ export class MemoryAccounts implements AccountStore {
       this.stat(a, kstDay(now), "spend:name", cost);
     }
     this.takeName(a, key, id);
+    this.pushNameHist(a, now, a.name, name, by ? "admin" : "self", by?.admin);
     a.name = name;
     a.nameChangedAt = now;
     a.nameChanges = (a.nameChanges ?? 0) + 1;
@@ -1022,6 +1039,8 @@ export class MemoryAccounts implements AccountStore {
     if (!this.canTake(key, id, now)) return "taken";
     const a = this.acct(id);
     this.takeName(a, key, id);
+    // 12/12 이름이 없던 계정 = 처음 정함, 휴면 뒤 다시 정함 = 본인
+    this.pushNameHist(a, now, a.name, name, a.name ? "self" : "init");
     a.name = name;
     a.seenAt = now;
     return "ok";

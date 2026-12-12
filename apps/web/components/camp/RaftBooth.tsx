@@ -149,7 +149,7 @@ function BoothDialog({ kind, avatar, onClose }: { kind: Kind; avatar?: { color: 
         ? `오늘 ${farm ? "양식장" : "좌대"} 시간을 다 썼어요`
         : st.rebuyAt
           ? `${hhmm(st.rebuyAt - offset)}부터 살 수 있어요`
-          : me && me.points < st.buyPrice
+          : !st.free && me && me.points < st.buyPrice
             ? "포인트가 모자라요"
             : null;
   // 여섯이 다 찼다 (내 것 빼고): 가장 빨리 비는 좌대를 알려 준다
@@ -176,6 +176,11 @@ function BoothDialog({ kind, avatar, onClose }: { kind: Kind; avatar?: { color: 
           {blocked && cantBuy && <span className={s.fullWhy}>{cantBuy}</span>}
         </p>
       )}
+      {!mine && !!st?.free && (
+        <p className={s.mine}>
+          무료 입장권 {st.free}장이 있어요 · 살 때 먼저 써요 (포인트는 그대로예요)
+        </p>
+      )}
       {blocked && !full && <p className={s.notice}>{blocked}</p>}
       {done && (
         <p className={s.done} role="status">
@@ -184,7 +189,7 @@ function BoothDialog({ kind, avatar, onClose }: { kind: Kind; avatar?: { color: 
       )}
       <ul className={s.grid}>
         {slots.map((x) => {
-          // 12/9 양식장은 사다리로 올라와 부잔교를 걸어서 (칸마다 같다)
+          // 12/9 양식장은 사다리로 올라와 걸어서 (칸마다 같다 — 12/12 둥근 양식장은 둘레 통로 → 좌대 목 게이트)
           const walk = farm || (CAMP_RAFTS.find((r) => r.n === x.n)?.link ?? x.n <= 3);
           return (
             <li key={x.n} className={cx(s.card, x.state === "mine" && s.cardMine, x.state === "used" && s.cardUsed)} aria-label={`${x.n}번 ${K.what}`}>
@@ -210,8 +215,8 @@ function BoothDialog({ kind, avatar, onClose }: { kind: Kind; avatar?: { color: 
               </span>
               <span className={s.where}>
                 <AccessIcon walk={walk} />
-                {/* 12/9 칸 폭을 넘던 「사다리로 올라 부잔교로」를 줄였다 (캠핑장 문구와 같은 길이) */}
-                {farm ? "사다리 올라 부잔교" : walk ? "잔교 다리로 걸어서" : "헤엄쳐 가서 사다리"}
+                {/* 12/9 칸 폭을 넘던 「사다리로 올라 부잔교로」를 줄였다 (캠핑장 문구와 같은 길이) · 12/12 둥근 양식장 — 둘레 통로에서 좌대 게이트로 */}
+                {farm ? "둘레에서 게이트로" : walk ? "잔교 다리로 걸어서" : "헤엄쳐 가서 사다리"}
               </span>
               <span className={s.act}>
                 {x.state === "free" ? (
@@ -226,7 +231,7 @@ function BoothDialog({ kind, avatar, onClose }: { kind: Kind; avatar?: { color: 
                     </>
                   ) : (
                     <button type="button" className={cx(ui.button, ui.primary, s.buy)} disabled={pending !== null} onClick={() => void buy(x.n)}>
-                      {pending === x.n ? "사는 중…" : `${st!.buyPrice}P 구매`}
+                      {pending === x.n ? "사는 중…" : st!.free ? "무료 입장권 쓰기" : `${st!.buyPrice}P 구매`}
                     </button>
                   )
                 ) : x.state === "mine" ? (
@@ -259,7 +264,7 @@ function BoothDialog({ kind, avatar, onClose }: { kind: Kind; avatar?: { color: 
           {farm ? (
             <>
               <li>전복·다금바리·황금 넙치는 양식장에서만 낚여요.</li>
-              <li>부잔교와 관리 마루는 입장권 없이 다닐 수 있어요.</li>
+              <li>둘레 통로와 입구 마루는 입장권 없이 다닐 수 있고, 둘레에서는 바깥 바다로 낚시할 수 있어요.</li>
             </>
           ) : (
             <li>잔교와 둑은 입장권 없이 낚시할 수 있어요.</li>

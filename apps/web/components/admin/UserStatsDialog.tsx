@@ -68,15 +68,17 @@ function Section({ s }: { s: StatSection }) {
     <section className={us.section} aria-label={s.title}>
       <h3 className={us.title}>{s.title}</h3>
       {s.note && <p className={us.note}>{s.note}</p>}
-      <dl className={us.grid}>
-        {s.rows.map((r) => (
-          <div key={r.label} className={us.cell}>
-            <dt>{r.label}</dt>
-            <dd>{r.value}</dd>
-            {r.note && <dd className={us.cellNote}>{r.note}</dd>}
-          </div>
-        ))}
-      </dl>
+      {s.rows.length > 0 && (
+        <dl className={us.grid}>
+          {s.rows.map((r) => (
+            <div key={r.label} className={us.cell}>
+              <dt>{r.label}</dt>
+              <dd>{r.value}</dd>
+              {r.note && <dd className={us.cellNote}>{r.note}</dd>}
+            </div>
+          ))}
+        </dl>
+      )}
       {s.table && s.table.rows.length > 0 && (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
@@ -90,8 +92,8 @@ function Section({ s }: { s: StatSection }) {
               </tr>
             </thead>
             <tbody>
-              {s.table.rows.map((row) => (
-                <tr key={row[0]}>
+              {s.table.rows.map((row, j) => (
+                <tr key={`${j}:${row[0]}`}>
                   {row.map((v, i) => (
                     <td key={i} className={cx(s.table!.num.includes(i) && styles.num, styles.nowrap)}>
                       {v}

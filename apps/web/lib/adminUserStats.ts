@@ -21,7 +21,7 @@ import { getBanStore, isBanActive, type BanRecord } from "./store/bans";
 import { MEGA_KEEP } from "./store/megaphone";
 import { getReferrals, type ReferrerStats } from "./store/referrals";
 import { getReportBox } from "./store/reportBox";
-import type { AccountRecord, AccountSummary } from "./store/types";
+import { NAME_HIST_KEEP, type AccountRecord, type AccountSummary, type NameHistEntry } from "./store/types";
 import { getActivity } from "./store/userActivity";
 import { TITLE_IDS } from "@tomb/protocol";
 import { titleDef, type TitleMetric } from "./titles";
@@ -48,7 +48,7 @@ export type UserStatsRaw = {
   now: number;
   staff: boolean;
   summary: AccountSummary | null;
-  account: Pick<AccountRecord, "streak" | "lastAttend" | "inventory" | "equipped" | "stash" | "graves" | "nameChanges"> | null;
+  account: Pick<AccountRecord, "streak" | "lastAttend" | "inventory" | "equipped" | "stash" | "graves" | "nameChanges" | "nameChangedAt"> | null;
   activeDays: number | null;
   hourDays: number | null;
   pointRank: Rank;
@@ -71,6 +71,10 @@ export type UserStatsRaw = {
   megaphones: number | null;
   bans: BanRecord[] | null;
   reported: { count: number; lastAt: number } | null;
+  /** 12/12 닉네임 변경 이력 (최신 먼저) */
+  nameHist: NameHistEntry[] | null;
+  /** 12/12 이력 전 기록(읽기만): 포인트 사용 기록의 닉네임 변경 시각 (유료 변경만, 최근 100줄 안) */
+  nameLedgerAts: number[] | null;
 };
 
 // ── 표시 ──
@@ -108,6 +112,41 @@ const ago = (ms: number, now: number) => {
   return `${Math.floor(min / 1440)}일 전`;
 };
 const star = (t: number) => (t > 0 ? `★${50 + t}` : NA);
+/** KST 날짜·시각 (2026. 12. 12. 14:05) */
+export function kstDateTime(ms: number): string {
+  if (!ms) return NA;
+  const d = new Date(ms + 9 * 3_600_000);
+  return `${kstDate(ms)} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+const NAME_BY: Record<NameHistEntry["by"], string> = { self: "본인", init: "본인 (처음 정함)", admin: "관리자" };
+
+/**
+ * 12/12 닉네임 변경 이력 칸: 이력(12/12부터) + 그 전 기록(마지막 변경 시각·유료 변경의 포인트 사용 시각 — 이름은 모름, 읽기만).
+ * 이력이 처음 정함부터 시작하지 않으면 「기록 시작 전 닉네임」 (가장 오래된 줄의 이전 이름, 이력이 없으면 지금 이름)
+ */
+export function nameHistSection(name: string | null, hist: NameHistEntry[] | null, legacy: { nameChangedAt: number; ledgerAts: number[] } | null): StatSection {
+  const list = hist ?? [];
+  // 못 읽었으면 기록 시작 전 닉네임·이력 전 줄도 붙이지 않는다 (없는 이력처럼 보이지 않게)
+  const full = hist === null || list.length >= NAME_HIST_KEEP;
+  const oldest = list[list.length - 1];
+  const before = full ? null : !oldest ? name : oldest.by === "init" ? null : oldest.from;
+  // 이력 전 변경: 이력의 가장 오래된 줄보다 앞선 시각만 (이력이 꽉 찼으면 잘린 줄과 구분할 수 없어 뺀다)
+  const cut = oldest?.at ?? Number.POSITIVE_INFINITY;
+  const legacyAts =
+    full || !legacy ? [] : [...new Set([legacy.nameChangedAt, ...legacy.ledgerAts])].filter((at) => at > 0 && at < cut).sort((x, y) => y - x);
+  const rows: { at: number; row: string[] }[] = [
+    ...list.map((e) => ({ at: e.at, row: [kstDateTime(e.at), `${e.from ?? "(없음)"} → ${e.to}`, e.by === "admin" ? (e.adminName ?? NAME_BY.admin) : NAME_BY[e.by]] })),
+    ...legacyAts.map((at) => ({ at, row: [kstDateTime(at), "기록 시작 전 변경 (이름은 남아 있지 않아요)", NAME_BY.self] })),
+  ].sort((x, y) => y.at - x.at);
+  return {
+    id: "nick",
+    title: "닉네임 변경 이력",
+    note: hist === null ? "이력을 읽지 못했어요." : `이력 기록을 시작한 뒤부터 쌓여요 (최신 ${NAME_HIST_KEEP}개).${legacyAts.length ? " 그 전 변경은 시각만 남아 있어요." : ""}`,
+    rows: before ? [{ label: "기록 시작 전 닉네임", value: before }] : [],
+    table: { head: ["시각 (KST)", "이전 → 새 닉네임", "누가"], num: [], rows: rows.map((r) => r.row) },
+  };
+}
 
 /** 가장 많이 찍은 스킬 갈래 (없으면 null) */
 function mainBranch(c: CharacterState): { name: string; sp: number } | null {
@@ -290,7 +329,9 @@ export function buildUserStats(r: UserStatsRaw): AdminUserStats {
     ],
   };
 
-  return { accountId: r.accountId, name: s?.name ?? null, at: now, sections: [basic, hunt, tower, chair, life, points, deco, social, sanction] };
+  const nick = nameHistSection(s?.name ?? null, r.nameHist, a ? { nameChangedAt: a.nameChangedAt, ledgerAts: r.nameLedgerAts ?? [] } : null);
+
+  return { accountId: r.accountId, name: s?.name ?? null, at: now, sections: [basic, nick, hunt, tower, chair, life, points, deco, social, sanction] };
 }
 
 // ── 읽기 ──
@@ -318,7 +359,7 @@ export async function readUserStats(id: string, now = Date.now(), fresh = false)
   const day = kstDay(now);
   const week = kstWeek(now);
   const towers = getTowerStore();
-  const [summary, account, staff, activeDays, hourDays, pointRank, pointWeek, stayRank, char, kills, killsWeek, zoneBest, towerScore, chair, metrics, titles, wornTitle, friends, referrals, referredBy, houses, megaphones, bans, reported] =
+  const [summary, account, staff, activeDays, hourDays, pointRank, pointWeek, stayRank, char, kills, killsWeek, zoneBest, towerScore, chair, metrics, titles, wornTitle, friends, referrals, referredBy, houses, megaphones, bans, reported, nameHist, nameLedgerAts] =
     await Promise.all([
       // 계정 요약은 못 읽으면 그대로 실패 (없는 계정과 구분)
       accounts.summaries([id]).then((x) => x[0] ?? null),
@@ -378,6 +419,11 @@ export async function readUserStats(id: string, now = Date.now(), fresh = false)
           .then((c) => (c ? { count: c.count, lastAt: c.lastAt } : null)),
         null,
       ),
+      safe(accounts.nameHistory(id), null),
+      safe(
+        accounts.ledger(id).then((l) => l.filter((x) => x.reason === "name").map((x) => x.at)),
+        null,
+      ),
     ]);
   if (!summary) throw new HttpError(404, "NOT_FOUND", "계정을 찾을 수 없어요.");
   const towerRank = towerScore === null ? null : await safe(towers.countAbove(towerScore).then((n) => n + 1), null);
@@ -408,6 +454,8 @@ export async function readUserStats(id: string, now = Date.now(), fresh = false)
     megaphones,
     bans,
     reported,
+    nameHist,
+    nameLedgerAts,
   });
   cache().set(id, { at: now, v });
   if (cache().size > 200) for (const [k, e] of cache()) if (now - e.at >= CACHE_MS) cache().delete(k);

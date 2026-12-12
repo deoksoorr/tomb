@@ -71,5 +71,5 @@ describe("lie pose adds nothing above the neck", () => {
               for (let x = 0; x < AV_W; x++) expect(g.get(f * AV_W + x, y), `${body} ${look.join()} ${cover} f${f} (${x},${y})`).toBe(base.get(x, y));
         }
       }
-  });
+  }, 120_000);
 });

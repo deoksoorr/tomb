@@ -69,14 +69,16 @@ describe("마리나 6칸 출항·귀항 물길 (꽉 찬 마리나)", () => {
     }
   });
 
-  it("12/10 1~3번 시작 자리는 넓은 물 — 15척 모두 사방으로 배 높이만큼 몰 수 있다 · 빠른 출항·귀항 1.2초 안쪽", () => {
+  // 12/12 둥근 양식장이 남쪽으로 커져 2·3번 시작 자리는 양식장 아래 물길(위 양식장 · 아래 큰 배 길) — 옆으로만 넓다 (3번 동쪽은 바위라 서쪽만)
+  it("12/10 1~3번 시작 자리는 넓은 물 — 1번은 사방, 2번은 양옆, 3번은 서쪽으로 배 높이만큼 몰 수 있다 · 빠른 출항·귀항 1.2초 안쪽", () => {
     const bad: string[] = [];
     for (const n of [1, 2, 3])
       for (const { d, t } of ALL) {
         const k = yachtDock(n, d, t)!;
         const s = yachtCoastStart(n);
         const H = k.g.hb.h;
-        for (const [dx, dy] of [[0, 0], [H, 0], [-H, 0], [0, H], [0, -H]]) for (const f of [1, -1] as const) if (yachtNoGoAt(k.g, { x: s.x + dx, y: s.y + dy, f })) bad.push(`${n}번 ${d}${t} ${dx},${dy}`);
+        const dirs = n === 1 ? [[0, 0], [H, 0], [-H, 0], [0, H], [0, -H]] : n === 2 ? [[0, 0], [H, 0], [-H, 0]] : [[0, 0], [-H, 0]];
+        for (const [dx, dy] of dirs) for (const f of [1, -1] as const) if (yachtNoGoAt(k.g, { x: s.x + dx, y: s.y + dy, f })) bad.push(`${n}번 ${d}${t} ${dx},${dy}`);
         const home = yachtDockPose(k);
         expect(yachtQuickDepartDur(home, n)).toBeLessThanOrEqual(1.2);
         expect(yachtQuickReturnDur({ x: 1700, y: 1000, f: 1 }, home, n)).toBeLessThanOrEqual(1.2);
@@ -89,7 +91,8 @@ describe("마리나 6칸 출항·귀항 물길 (꽉 찬 마리나)", () => {
     for (const b of MARINA_BERTHS) {
       const others = MARINA_BERTHS.filter((o) => o.n !== b.n).flatMap((o) => dockedHulls(o.n));
       // 빠른 출항 물길은 다른 칸의 연안 시작 자리(먼저 나간 배가 아직 서 있을 수 있다)도 지나지 않는다
-      const starts = MARINA_BERTHS.filter((o) => o.n !== b.n).flatMap((o) => startHulls(o.n));
+      // 12/12 3번 물길만 2번 시작 자리를 지난다 (양식장 아래 물길 한 줄 — yachtSail YACHT_COAST_STARTS)
+      const starts = MARINA_BERTHS.filter((o) => o.n !== b.n && !(b.n === 3 && o.n === 2)).flatMap((o) => startHulls(o.n));
       for (const { d, t } of ALL) {
         const k = yachtDock(b.n, d, t)!;
         const home = yachtDockPose(k);

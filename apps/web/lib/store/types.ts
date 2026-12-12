@@ -251,6 +251,16 @@ export type NameChangeResult =
  */
 export const DORMANT_DAYS = 90;
 export const DORMANT_MS = DORMANT_DAYS * 86_400_000;
+/**
+ * 12/12 닉네임 변경 이력 한 줄 (계정별 최신 먼저 NAME_HIST_KEEP개 — 관리자 회원 상세 「닉네임 변경 이력」).
+ * by: self = 본인 변경(내 정보 바꾸기·휴면 뒤 다시 정하기), admin = 관리자(adminName), init = 처음 정함(from 없음).
+ * 이 기록은 12/12부터 쌓인다 (그 전 이름은 지어내지 않는다)
+ */
+export type NameHistEntry = { at: number; from: string | null; to: string; by: "self" | "admin" | "init"; adminName?: string };
+export const NAME_HIST_KEEP = 50;
+/** changeName을 관리자가 할 때 (이력에 관리자 이름으로 남는다) */
+export type NameChangeBy = { admin: string };
+
 /** 이름 등록 결과: ok = 이 계정 이름이 됐다, taken = 다른 계정이 쓰는 이름, has = 이미 이름이 있다(휴면 재설정 대상도 아님) */
 export type NameClaimResult = "ok" | "taken" | "has";
 /** 입장·확인 때 계정 상태: renameRequired = 휴면에서 돌아와 닉네임을 다시 정해야 한다 */
@@ -485,7 +495,9 @@ export interface AccountStore {
    * 닉네임 변경 (원자적): 쿨다운 확인 → 첫 변경은 무료, 이후 price 차감 → 이름·시각·횟수 갱신.
    * 묘비의 상주 이름은 그대로 두고, 계정 이름(랭킹 표시명)만 바뀐다
    */
-  changeName(id: string, name: string, now: number, price: number, cooldownMs: number): Promise<NameChangeResult>;
+  changeName(id: string, name: string, now: number, price: number, cooldownMs: number, by?: NameChangeBy): Promise<NameChangeResult>;
+  /** 12/12 닉네임 변경 이력 (최신 먼저, 최대 NAME_HIST_KEEP개). changeName·claimName·enter가 이름을 실제로 바꿀 때 같은 연산 안에서 남긴다 */
+  nameHistory(id: string): Promise<NameHistEntry[]>;
 
   // ── 닉네임 중복 금지 (이름 색인: nameKey → 계정 id). 등록·변경·휴면 점유 교체는 모두 원자적이다 ──
   /** 그 이름(비교 키)을 지금 쓰는 계정. 점유자가 휴면이면 null (가져갈 수 있다) */

@@ -1,5 +1,6 @@
 import type { GearM, GearView } from "./avatarGear";
 import { Grid, mix, type Color } from "./pixel";
+import { BOUTIQUE_BODIES } from "@tomb/protocol";
 
 // 11/20 계절 한정 세트 그림 도우미 (코디 기획안 시안 kit.ts와 같다 — seasonSetGear2·seasonSetFx2가 쓴다).
 // seasonSetGear.ts에도 같은 도우미가 있지만, 서로 불러 초기화 순서가 꼬이지 않게 따로 둔다.
@@ -220,4 +221,43 @@ export function eyes(body: FB, view: V, m: GearM): { xs: number[]; y: number } {
     default:
       return side ? { xs: [cx + 3], y: hy + 1 } : { xs: [cx - 2, cx + 1], y: hy + 1 };
   }
+}
+
+
+
+/**
+ * 12/12 하이엔드 외형 6종(BOUTIQUE_BODIES)에 기존 코디를 얹을 때: 줄여도(adapt) 칸 끝에 걸리는 프레임은 그 프레임만 코디를 1px 옮겨 다시 그린다
+ * (운영자 규칙 「코디는 모든 몸 × 방향 × 프레임 잘림 0」 — 새 외형은 실루엣이 뼈대와 달라 뼈대 기준 코디가 한 칸씩 걸린다). 차례대로 해 보고 처음 맞는 것
+ */
+export const NB_NUDGES: readonly (readonly [number, number])[] = [
+  [-1, 0],
+  [1, 0],
+  [0, -1],
+  [-1, -1],
+  [1, -1],
+  [0, 1],
+];
+/** 그리기 인자에 하이엔드 외형 몸 id가 있는지 */
+export const nbArgs = (a: readonly unknown[]): boolean => a.some((v) => typeof v === "string" && BOUTIQUE_BODIES.some((b) => b.id === v));
+/** 기준점을 (dx, dy)만큼 옮긴 GearM (x 자리 · y 자리) */
+export function nudgeM<M extends object>(m: M, dx: number, dy: number): M {
+  const o = { ...m } as Record<string, unknown>;
+  for (const k of ["cx", "shL", "shR", "hx"]) if (typeof o[k] === "number") o[k] = (o[k] as number) + dx;
+  for (const k of ["hy", "top", "crown", "neck", "shY", "hY"]) if (typeof o[k] === "number") o[k] = (o[k] as number) + dy;
+  return o as M;
+}
+
+/**
+ * 12/12 이불 밑단 이빨 장화(가슴장화·방수복): 이빨 자리가 몸 밖(문어 외형 다리 사이 같은 칸 끝 빈칸)이면 가까운 다른 두 칸으로 (몸 위 칸만).
+ * 뼈대 이불은 원래 이빨 그대로
+ */
+export function bootX(g: Grid, cands: readonly number[], tooth: (x: number) => boolean, y0: number, y1: number): number {
+  const ok = (x: number) => {
+    for (let y = Math.max(y0, FIT_Y1 - 1); y <= y1; y++) if (!g.filled(x, y) || !g.filled(x + 1, y)) return false;
+    return true;
+  };
+  const t = cands.find(tooth)!;
+  if (ok(t)) return t;
+  const c0 = cands[0];
+  return [c0, c0 - 1, c0 + 1, c0 - 2, c0 + 2].find(ok) ?? t;
 }

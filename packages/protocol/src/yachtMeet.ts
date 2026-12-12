@@ -1,6 +1,7 @@
 import type { YachtGeom } from "./yachtDeck";
 import { YACHT_FULL_MUL, YACHT_SAIL_SPEED, YACHT_SPEED_MAX, yachtWetRect, type YachtPose } from "./yachtSail";
 import { OPEN_SEA, openSeaOk, openSeaStart } from "./openSea";
+import { SEA_FARM_BOAT, SEA_FARM_BRIDGE, SEA_FARM_C, SEA_FARM_LAND, SEA_FARM_RO } from "./seaFarm";
 
 // 12/10 「같은 바다」 (운영자 확정 A안) — 같은 채널 먼바다(와 연안)에 나온 배끼리 만나기 (서버·화면·테스트 공통 순수 함수).
 //  - 배끼리 부딪힘: 서버가 판정한다 (실시간 서버 yachts.ts drive). 주인이 보낸 자리가 다른 배 물 닿는 선체(yachtWetRect)에
@@ -140,6 +141,38 @@ export function yachtFixedBump(g: YachtGeom, at: YachtPose, v: V, boat: Rect, ob
   for (const s of [1, 0.6, 0.3]) {
     const q = pose(at, at.x + n.x * D * s, at.y + n.y * D * s);
     if (ok(g, q)) return { to: q, ms, k: Math.round(k * 100) / 100, n, hit: { x: Math.round(hitAt.x), y: Math.round(hitAt.y) } };
+  }
+  return null;
+}
+
+/**
+ * 12/12 운영자 「부딪히면 다 튕겨 나가야」: 둥근 양식장 둘레(원)·입구 마루·다리·관리선에 들이받음 — 고정물 부딪힘(yachtFixedBump)과 같은 세기·시간.
+ * 입구 마루·다리·관리선은 상자 그대로 yachtFixedBump, 원은 양식장 가운데에서 선체 쪽(선체 상자에서 가운데에 가장 가까운 점)으로 튕긴다 — 비스듬히 들이받아도 원 바깥 방향.
+ * boat = 들이받은 자리의 물 닿는 선체 상자 (운전 판정 yachtNoGoAt farm과 같은 상자)
+ */
+export function yachtFarmBump(g: YachtGeom, at: YachtPose, v: V, boat: Rect, ok: (g: YachtGeom, p: YachtPose) => boolean): { to: YachtPose; ms: number; k: number; n: V; hit: V } | null {
+  for (const b of [SEA_FARM_LAND, SEA_FARM_BRIDGE, SEA_FARM_BOAT]) {
+    const r = { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 };
+    if (overlapX(boat, r) > -YACHT_BUMP_GAP && overlapY(boat, r) > -YACHT_BUMP_GAP) return yachtFixedBump(g, at, v, boat, r, ok);
+  }
+  const C = SEA_FARM_C;
+  const px = Math.max(boat.x, Math.min(C.x, boat.x + boat.w));
+  const py = Math.max(boat.y, Math.min(C.y, boat.y + boat.h));
+  const L = Math.hypot(px - C.x, py - C.y);
+  if (L < 1) return null;
+  const n: V = { x: (px - C.x) / L, y: (py - C.y) / L };
+  const closing = -(v.x * n.x + v.y * n.y);
+  if (closing < YACHT_BUMP_MIN_V) return null;
+  const top = YACHT_SAIL_SPEED[3] * YACHT_FULL_MUL;
+  const k = Math.min(1, closing / top);
+  // 옆으로 튕기면 그대로, 위아래로 튕기면 납작하게 (yachtFixedBump와 같다 — 사이는 섞는다)
+  const flat = Math.abs(n.x) + 0.6 * Math.abs(n.y);
+  const D = Math.min(YACHT_BUMP_DIST.max, Math.max(YACHT_BUMP_DIST.min, closing * YACHT_BUMP_K)) * (1 - YACHT_BUMP_ANCHOR_SHARE) * Math.min(1, flat);
+  const ms = Math.round(YACHT_BUMP_MS.min + (YACHT_BUMP_MS.max - YACHT_BUMP_MS.min) * k);
+  const hit: V = { x: Math.round(C.x + n.x * SEA_FARM_RO), y: Math.round(C.y + n.y * SEA_FARM_RO) };
+  for (const s of [1, 0.6, 0.3]) {
+    const q = pose(at, at.x + n.x * D * s, at.y + n.y * D * s);
+    if (ok(g, q)) return { to: q, ms, k: Math.round(k * 100) / 100, n, hit };
   }
   return null;
 }

@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { FRIEND_MAX, type PeerWhere } from "@tomb/protocol";
+import { FRIEND_MAX, inMapBounds, mapOf, type PeerWhere } from "@tomb/protocol";
 import { findBan, friendHello, notifyMe, peerOf, whereOf } from "./ban";
 import { env } from "./env";
 import { friendCard } from "./friendCard";
@@ -108,6 +108,8 @@ export function toFriendWhere(w: PeerWhere | undefined, reached: boolean): Frien
   if (!reached) return { at: "unknown" };
   if (!w) return { at: "offline" };
   if (w.away) return { at: "away", ch: w.ch, sid: w.sid, place: w.place ?? null, ...(w.place === "house" && w.house ? { houseId: w.house } : {}) };
+  // 12/12 맵 밖 좌표(먼바다 OPEN_SEA 등)는 절대 넘기지 않는다 — 친구한테 가기가 맵 끝으로 잘려 순간이동하던 것 (요트 위면 화면이 yacht로 막는다)
+  if (!inMapBounds(mapOf(w.map), w.x, w.y)) return { at: "unknown" };
   // 12/9 요트 갑판 위면 x·y는 그 칸 앞 부잔교 (실시간 서버가 그렇게 알린다 — [이동하기]는 배에 태우지 않는다) + 배 이름
   return { at: "world", ch: w.ch, sid: w.sid, x: w.x, y: w.y, ...(w.map === "camp" || w.map === "sea" ? { map: w.map } : {}), ...(w.yacht && typeof w.yacht.nm === "string" ? { yacht: { b: w.yacht.b, nm: w.yacht.nm, ...(w.yacht.sea ? { sea: true as const } : {}), ...(w.yacht.os !== undefined ? { os: true as const } : {}) } } : {}) };
 }

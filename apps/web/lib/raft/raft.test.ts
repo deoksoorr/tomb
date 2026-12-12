@@ -8,7 +8,7 @@ import { getForageStore } from "../forage/store";
 import { getAccounts } from "../store";
 import { getTitleStats } from "../store/titleStats";
 import { buyRaft, raftAutoGate, raftClaims, raftDevLeft, raftOpen, raftStatus, renewRaft, RAFT_DAY_DONE_MSG } from "./service";
-import { getRaftStore } from "./store";
+import { getRaftStore, type MemoryRaft } from "./store";
 
 // 11/27 좌대 입장권 (메모리 구성 — 실제 Redis 계약은 raft-redis.test.ts)
 
@@ -57,6 +57,16 @@ describe("좌대 입장권 사기·연장", () => {
     const sb = await raftStatus(b, 1, T0 + 2000);
     expect(sb.slots[2]).toMatchObject({ state: "used", name: expect.stringContaining("손님") });
     expect(await pts(b)).toBe(730);
+  });
+
+  it("12/12 선물 무료 입장권: 살 때 먼저 하나 쓰고 포인트는 그대로 · 창에 남은 장수", async () => {
+    const a = await account(10);
+    (getRaftStore() as MemoryRaft).giveFreeNow(a, 1);
+    expect((await raftStatus(a, 3, T0)).free).toBe(1);
+    const r = await buyRaft(a, 3, 6, T0);
+    expect(r.price).toBe(0);
+    expect(r.me.points).toBe(10);
+    expect(r.status.free).toBeUndefined();
   });
 
   it("포인트가 모자라면 못 사고 좌대도 안 잡힌다", async () => {

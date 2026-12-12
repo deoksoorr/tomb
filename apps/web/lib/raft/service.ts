@@ -59,7 +59,7 @@ export async function raftStatus(acct: string, ch: number, now: number, kind: Ti
   const buyMin = raftGrantMin(dayLeftMin);
   const mine = ownMine(me.own, now);
   const rebuyAt = !mine && me.coolUntil > 0 && now < me.coolUntil + RAFT_REBUY_WAIT_MS ? me.coolUntil + RAFT_REBUY_WAIT_MS : null;
-  return { now, ch, slots, mine, rebuyAt, dayLeftMin, buyMin, buyPrice: raftPriceFor(buyMin), ...(kind === "farm" ? { kind } : {}) };
+  return { now, ch, slots, mine, rebuyAt, dayLeftMin, buyMin, buyPrice: raftPriceFor(buyMin), ...(me.free > 0 ? { free: me.free } : {}), ...(kind === "farm" ? { kind } : {}) };
 }
 
 const hhmm = (ms: number) => new Date(ms + 9 * 3_600_000).toISOString().slice(11, 16);

@@ -38,6 +38,13 @@ export class MemoryGullStore implements GullStore {
     if (!v) this.hold.set(acct, (v = { plain: 0, spicy: 0 }));
     return v;
   }
+  /** 12/12 선물 받기(MemoryGifts)가 부른다 — 들고 있는 상한은 받기가 먼저 본다 */
+  haveNow(acct: string, kind: SnackKind): number {
+    return this.h(acct)[kind] ?? 0;
+  }
+  giveNow(acct: string, kind: SnackKind, n: number): void {
+    if (n > 0) this.h(acct)[kind] += n;
+  }
   async get(acct: string, day: string) {
     const v = this.h(acct);
     return { plain: v.plain, spicy: v.spicy, bought: this.days.get(snackDayKey(acct, day)) ?? 0 };

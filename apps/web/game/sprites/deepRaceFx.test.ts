@@ -71,9 +71,9 @@ describe("심해 레이스 1위 오라", () => {
       expect(max, id).toBeGreaterThan(10);
       expect(max, id).toBeLessThanOrEqual(40);
       for (const out of all) for (const c of out) expect(FX_ART[c.art], c.art).toBeDefined();
-      // 발밑·몸 뒤·앞 층이 모두 쓰인다
+      // 발밑·몸 뒤·앞 층이 모두 쓰인다 (12/12 반려 도장의 쾅 물결은 몸을 덮지 않게 몸 뒤로 — 낮엔 빛 층을 안 쓴다, 밤엔 도장 빛)
       const layers = new Set(all.flat().map((c) => c.layer));
-      expect([...layers].sort(), id).toEqual(["body", "ground", "light"]);
+      expect([...layers].sort(), id).toEqual(id === "dp_aura_ink" ? ["body", "ground"] : ["body", "ground", "light"]);
     }
   });
 

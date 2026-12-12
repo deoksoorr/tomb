@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FOOD_IDS } from "./cooking/catalog";
 import { GIFT_MAX_TARGETS, GiftSendSchema, sendGift } from "./gifts";
 import { getGifts } from "./store";
+import { giftItemText } from "./giftKinds";
 
 // 11번 선물 보내기 검증: 아이템별 기간(꾸미기만, 정해진 값만)
 
@@ -47,7 +48,8 @@ describe("GiftSendSchema 기간", () => {
   });
 
   it("허용되지 않은 기간·꾸미기가 아닌 아이템의 기간은 거절한다", () => {
-    for (const term of ["1d", "24h", "forever", 7, ""])
+    // 12/12 1~365일은 아무 날 수나 된다 ("1d"·"14d") — 0일·366일·다른 모양은 거절
+    for (const term of ["0d", "366d", "24h", "forever", 7, ""])
       expect(parse([{ itemId: "hat_straw", count: 1, term }]).success).toBe(
         false,
       );
@@ -161,7 +163,8 @@ describe("GiftSendSchema 재료·요리·전용 아이템", () => {
       { itemId: "mat:f_crucian", count: 2 },
       { itemId: "food:r_chubfry", count: 4 },
       { itemId: "food:x_mystery", count: 1 },
-      { itemId: "st_meteor", count: 1 },
+      // 12/12 한정 꾸미기(별자리 등)는 가방 이용권 대신 기간·영구로만
+      { itemId: "st_meteor", count: 1, term: "7d" },
       { itemId: "kc_cap", count: 1, term: "7d" },
       { itemId: "ns_cateye", count: 1, term: "perm" },
     ]);
@@ -181,5 +184,79 @@ describe("GiftSendSchema 재료·요리·전용 아이템", () => {
     const lines = FOOD_IDS.slice(0, 6).map((id) => ({ itemId: `food:${id}`, count: 20 }));
     expect(parse(lines.slice(0, 5)).success).toBe(true);
     expect(parse(lines).success).toBe(false);
+  });
+});
+
+// 12/12 심해 진주 선물 ("deep:pearl" × 개수 — 한 줄·한 선물 1~1,000개)
+describe("GiftSendSchema 심해 진주", () => {
+  it("1~1,000개를 받고, 같은 줄은 합친다 (1,000에서 자른다)", () => {
+    expect(parse([{ itemId: "deep:pearl", count: 1 }]).success).toBe(true);
+    expect(parse([{ itemId: "deep:pearl", count: 1000 }]).data?.items).toEqual([{ itemId: "deep:pearl", count: 1000 }]);
+    expect(parse([{ itemId: "deep:pearl", count: 20 }, { itemId: "deep:pearl", count: 2 }]).data?.items).toEqual([{ itemId: "deep:pearl", count: 22 }]);
+    expect(parse([{ itemId: "deep:pearl", count: 700 }, { itemId: "deep:pearl", count: 700 }]).data?.items).toEqual([{ itemId: "deep:pearl", count: 1000 }]);
+  });
+  it("0개·1,001개·기간·다른 앞머리는 거절, 상점 아이템은 여전히 99개까지", () => {
+    expect(parse([{ itemId: "deep:pearl", count: 0 }]).success).toBe(false);
+    expect(parse([{ itemId: "deep:pearl", count: 1001 }]).success).toBe(false);
+    expect(parse([{ itemId: "deep:pearl", count: 5, term: "7d" }]).success).toBe(false);
+    expect(parse([{ itemId: "deep:nope", count: 5 }]).success).toBe(false);
+    expect(parse([{ itemId: "hat_straw", count: 100 }]).success).toBe(false);
+  });
+  it("선물함 글은 「심해 진주 22개」", () => {
+    expect(giftItemText({ itemId: "deep:pearl", count: 22 })).toBe("심해 진주 22개");
+    expect(giftItemText({ itemId: "deep:pearl", count: 1000 })).toBe("심해 진주 1,000개");
+    expect(giftItemText({ itemId: "st_meteor", count: 2 })).toMatch(/×2$/);
+  });
+});
+
+// 12/12 운영자 「모든 아이템은 다 운영자가 보낼 수 있게」: 갈래마다 보낼 수 있는지·개수 상한·받는 방식(기간) 규칙
+describe("GiftSendSchema 모든 아이템", () => {
+  it("외형·칭호·집·요트·사냥·심해·이용권 갈래를 받는다", () => {
+    const r = parse([
+      { itemId: "body:otter", count: 1 },
+      { itemId: "title:t_fish50", count: 1 },
+      { itemId: "house:desk", count: 3 },
+      { itemId: "yacht:yf_sunbed", count: 2 },
+      { itemId: "rpg:p:p_coffee", count: 10 },
+      { itemId: "rpg:sg:032", count: 1 },
+      { itemId: "deep:seal", count: 50 },
+      { itemId: "quest:stamp", count: 100 },
+      { itemId: "forage:bag", count: 1 },
+      { itemId: "ticket:raft", count: 2 },
+    ]);
+    expect(r.error?.issues ?? []).toEqual([]);
+    expect(r.success).toBe(true);
+  });
+  it("못 보내는 것: 처음 외형·운영자 외형·지금 주인 칭호·기본 가구·도장 칸·운영자 꾸미기·심해 세트 다른 직급", () => {
+    for (const itemId of ["body:hood", "body:reaper", "title:t_svr", "title:t_mgr", "house:floor_grass", "yacht:yp_ticket", "yacht:yp_special", "rpg:sg:402", "rpg:g:nope", "snack:nope", "ticket:boat"])
+      expect(parse([{ itemId, count: 1 }]).success, itemId).toBe(false);
+    const staff = "staff_crown";
+    expect(parse([{ itemId: staff, count: 1, term: "perm" }]).success).toBe(false);
+  });
+  it("개수 상한: 외형·칭호 1, 가방 넓히기 3단계, 물약 99, 무료 입장권 20", () => {
+    expect(parse([{ itemId: "body:otter", count: 2 }]).success).toBe(false);
+    expect(parse([{ itemId: "forage:bag", count: 4 }]).success).toBe(false);
+    expect(parse([{ itemId: "rpg:p:p_coffee", count: 100 }]).success).toBe(false);
+    expect(parse([{ itemId: "ticket:farm", count: 21 }]).success).toBe(false);
+    expect(parse([{ itemId: "quest:stamp", count: 9999 }]).success).toBe(true);
+  });
+  it("받는 방식: 1위 대여(레이스 오라)는 날 수만, 펫은 영구만, 상점 꾸미기는 이용권·날 수·영구, 외형·가구는 기간 없이", () => {
+    expect(parse([{ itemId: "race_points", count: 1, term: "14d" }]).success).toBe(true);
+    expect(parse([{ itemId: "race_points", count: 1, term: "perm" }]).success).toBe(false);
+    expect(parse([{ itemId: "race_points", count: 1 }]).success).toBe(false);
+    expect(parse([{ itemId: "pet_ghost", count: 1, term: "perm" }]).success).toBe(true);
+    expect(parse([{ itemId: "pet_ghost", count: 1, term: "7d" }]).success).toBe(false);
+    expect(parse([{ itemId: "pet_ghost", count: 1 }]).success).toBe(false);
+    expect(parse([{ itemId: "hat_straw", count: 2 }]).success).toBe(true);
+    expect(parse([{ itemId: "hat_straw", count: 1, term: "45d" }]).data?.items).toEqual([{ itemId: "hat_straw", count: 1, term: "45d" }]);
+    expect(parse([{ itemId: "body:otter", count: 1, term: "perm" }]).success).toBe(false);
+    expect(parse([{ itemId: "house:desk", count: 1, term: "7d" }]).success).toBe(false);
+  });
+  it("선물함 글", () => {
+    expect(giftItemText({ itemId: "body:otter", count: 1 })).toBe("외형 「서핑 해달 유령」");
+    expect(giftItemText({ itemId: "quest:stamp", count: 1200 })).toBe("의뢰 도장 1,200개");
+    expect(giftItemText({ itemId: "forage:bag", count: 1 })).toBe("채집 가방 넓히기 1단계");
+    expect(giftItemText({ itemId: "race_points", count: 1, term: "14d" })).toMatch(/\(14일\)$/);
+    expect(giftItemText({ itemId: "rpg:sg:032", count: 1 })).toMatch(/과장급/);
   });
 });

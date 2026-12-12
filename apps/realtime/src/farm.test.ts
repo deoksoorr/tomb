@@ -10,7 +10,8 @@ import {
   campRaftSpots,
   encodeEvent,
   encodeMove,
-  seaFarmDeckRect,
+  SEA_FARM_LANDING,
+  SEA_FARM_PADS,
   seaFarmExit,
   seaFarmPenAt,
   seaFarmSpot,
@@ -86,12 +87,12 @@ const send = (m: C2S) => encodeEvent(m);
 const move = (x: number, y: number, state: StateId = STATE.walk) => encodeMove({ x, y, state, dir: DIR.down, seq: 0 });
 const farmGrant = (v: string, n: number, until: number, nonce: string, ch = 1) => send({ t: "farm", grant: JSON.stringify({ kind: "farm", visitorId: v, ch, n, until, exp: 9e9, nonce }) });
 const raftGrant = (v: string, n: number, until: number) => send({ t: "raft", grant: JSON.stringify({ kind: "raft", visitorId: v, ch: 1, n, until, exp: 9e9 }) });
-/** n번 발판 가운데 (발판 위) */
+/** n번 좌대 판 가운데 (12/12 둥근 양식장 — 안쪽 좌대 판) */
 const deck = (n: number) => {
-  const r = seaFarmDeckRect(n)!;
-  return { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  const p = SEA_FARM_PADS.find((q) => q.n === n)!;
+  return { x: Math.round(p.pc.x), y: Math.round(p.pc.y) };
 };
-/** n번 발판 북쪽 판 (내릴 자리) */
+/** n번 좌대 목 게이트 바깥 둘레 통로 (내릴 자리) */
 const walk = (n: number) => ({ x: seaFarmExit(n).x, y: seaFarmExit(n).y });
 const spotOf = (n: number) => SEA_FARM_SPOTS.find((s) => s.id === seaFarmSpot(n))!;
 
@@ -140,9 +141,8 @@ describe("12/9 양식장 입장권 (실시간 서버)", () => {
     core.message(a, send({ t: "sit", seatId: s2.id }), 2200);
     expect(events(a).some((e) => e.t === "seat" && e.seatId === s2.id && e.sid === 1)).toBe(true);
     expect(core.peer(1)!.seatId).toBe(s2.id);
-    // b는 부잔교(자리 반지름 안)에서 3번 발판 의자를 요청해도 seatDenied
+    // b는 둘레 통로(3번 목 게이트 앞)에서 3번 좌대 의자를 요청해도 seatDenied (12/12 둥근 양식장 — 통로에서는 의자가 멀다)
     const s3 = spotOf(3);
-    expect(Math.hypot(s3.x - walk(3).x, s3.y - walk(3).y)).toBeLessThan(40);
     b.out.length = 0;
     core.message(b, send({ t: "sit", seatId: s3.id }), 2300);
     expect(events(b).some((e) => e.t === "seatDenied" && e.seatId === s3.id)).toBe(true);
@@ -153,7 +153,7 @@ describe("12/9 양식장 입장권 (실시간 서버)", () => {
   });
   it("막기가 꺼진 연결은 발판 자리에 앉는다 (옛 웹 — 좌대와 같다)", () => {
     const { core, join } = setup();
-    const a = join("a", { ff: false, spawn: walk(4) });
+    const a = join("a", { ff: false, spawn: deck(4) });
     const s = spotOf(4);
     core.message(a, send({ t: "sit", seatId: s.id }), 2000);
     expect(core.peer(1)!.seatId).toBe(s.id);
@@ -380,17 +380,20 @@ describe("양식장 이사 — 예전 자리 id 세션이 배포 뒤에도 이�
     expect(outs(a)).toHaveLength(0);
     expect(boards(a).at(-1)?.b).toEqual([{ n: 2, name: "a님", u }]);
   });
-  it("옛 양식장 판 위에 서 있던 사람은 새 양식장 같은 자리로 · 그 물에서 헤엄치던 사람은 그대로", () => {
+  it("옛 양식장 판(12/10~12/12 사각 판) 가두리 물이 된 자리에 서 있던 사람은 입구 마루로 · 새 양식장 몸 안에서 헤엄치던 사람은 둘레 밖 물로 · 다른 물은 그대로", () => {
     const { core: before, join: join0 } = setup();
     join0("a", { spawn: walk(1) });
     join0("b", { spawn: walk(1) });
-    const base = before.peer(1) as object;
-    // 옛 양식장(이사 전 · 12/10 넓히기 전) 1번 발판 바로 북쪽 부잔교 = 옛 판 x0 1392 + 옛 발판 가운데 61 → 지금 1번 발판 북쪽 부잔교
-    const onOld = { ...base, x: 1392 + 61, y: walk(1).y - 184, state: STATE.idle, seatId: null, map: "sea", sea: true };
-    const swim = { ...(before.peer(2) as object), x: walk(1).x, y: walk(1).y - 184, state: STATE.swim, seatId: null, map: "sea", sea: true };
+    join0("c", { spawn: walk(1) });
+    // 옛 사각 판 가운데 판 (1356 + 150, 874 + 113) — 이제 둥근 가두리 물
+    const onOld = { ...(before.peer(1) as object), x: 1506, y: 987, state: STATE.idle, seatId: null, map: "sea", sea: true };
+    const swimIn = { ...(before.peer(2) as object), x: 1480, y: 1050, state: STATE.swim, seatId: null, map: "sea", sea: true };
+    const swimOut = { ...(before.peer(3) as object), x: 1150, y: 1000, state: STATE.swim, seatId: null, map: "sea", sea: true };
     const { core } = setup();
-    core.restore([], [], 1000, [onOld, swim] as never, 60_000);
-    expect(core.peer(1)).toMatchObject({ x: walk(1).x, y: walk(1).y });
-    expect(core.peer(2)).toMatchObject({ x: walk(1).x, y: walk(1).y - 184 });
+    core.restore([], [], 1000, [onOld, swimIn, swimOut] as never, 60_000);
+    expect(core.peer(1)).toMatchObject({ x: SEA_FARM_LANDING.x, y: SEA_FARM_LANDING.y });
+    const p2 = core.peer(2)!;
+    expect(Math.hypot(p2.x - 1480, p2.y - 1108)).toBeGreaterThan(222);
+    expect(core.peer(3)).toMatchObject({ x: 1150, y: 1000 });
   });
 });

@@ -14,7 +14,10 @@ const PACK_CAPES = ["back_cape", "back_milkcape", "xm_cape", "fr_cloak", "q_back
 // 11/27 캠핑장 좌대 전용 좌대 낚시 조끼·물빛 가슴장화도 옷 칸 (황금 월척 망토·월척 뜰채는 등 — protocol raft.ts RAFT_GEAR)
 // 12/9 바닷가 양식장 전용 방수 작업 앞치마·은물결 작업복도 옷 칸 (황금 넙치 그물 망토·전복 망태는 등 — protocol seaFarm.ts FARM_GEAR)
 // 11/28 비밀 수레 「밤의 셀렉트숍」 실버 퍼 코트·화이트 스키 수트도 옷 칸 (금장 하드 캐리어·벨벳 케이프는 등) · 11/29 2차 와인 벨벳 수트·네이비 블레이저도 옷 칸
-const CLOTHES = ["kc_hoodie", "kd_coat", "kn_cable", "kn_fleece", "sc_padding", "staff_robe", "wr_shirt", "wr_puffer", "wr_robe", "wr_apron", "wr_coat", "jw_vest", "jw_waders", "fm_apron", "fm_oilskin", "ns_fur", "ns_ski", "ns_vsuit", "ns_blazer", "wo_vest", "wo_cardi", "wo_duffle", "wo_chester", "wo_turtle", "wo_ceo"];
+const CLOTHES = ["kc_hoodie", "kd_coat", "kn_cable", "kn_fleece", "sc_padding", "staff_robe", "wr_shirt", "wr_puffer", "wr_robe", "wr_apron", "wr_coat", "jw_vest", "jw_waders", "fm_apron", "fm_oilskin", "ns_fur", "ns_ski", "ns_vsuit", "ns_blazer", "wo_vest", "wo_cardi", "wo_duffle", "wo_chester", "wo_turtle", "wo_ceo",
+  // 12/12 하이엔드 코디 옷 칸 (마리나·트레일 부티크)
+  "hs_linen", "hs_rash", "hs_terry", "hs_anorak", "hs_runset", "hs_neo", "hs_robe", "hs_crochet",
+  "hc_shell", "hc_puffer", "hc_utility", "hc_sherpa", "hc_holo", "hc_liner", "hc_poncho", "hc_track"];
 const DAY = 86_400_000;
 
 describe("11/22 망토·걸친 재킷·숄 = 등(pack) 칸", () => {

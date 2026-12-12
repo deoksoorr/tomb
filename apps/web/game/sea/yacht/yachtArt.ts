@@ -3,7 +3,7 @@
 // 디자인(design) 줄기 3종은 단계를 올려도 이어진다: white 화이트 클래식 · pearl 블랙 펄 · riviera 리비에라 우드. (옛 범선 그림은 design "sail" 「클래식 세일」로 남김)
 // 크기·낚시 자리·가구 칸·키 자리·걷는 줄(deckSpan)은 단계마다 디자인과 상관없이 같다 (모터 요트 3종 기준 — 「클래식 세일」만 옛 범선 자리).
 // 크기 = 길이 × (갑판 깊이 + 옆구리), 맵 1배 도트 (정수 배 확대 없음). 위로 rig만큼 그림 칸이 있다 (상부 구조물·레이더 마스트).
-// 그림 방향은 하나: 고물(선미) 왼쪽 · 뱃머리 오른쪽. 서쪽 칸은 좌우 뒤집어 쓴다 (글자·한쪽만 있는 장식 없음).
+// 그림 방향은 하나: 고물(선미) 왼쪽 · 뱃머리 오른쪽. 서쪽 칸·서쪽으로 모는 배는 opts.west(배를 실제로 180° 돌린 모습 — 구조물이 가까운 뱃전 ↔ 먼 뱃전으로)를 좌우 뒤집어 쓴다 (12/12 — 예전엔 동쪽 그림의 거울).
 // 염색: 선체(hull) · 포인트 띠(accent — 옛 이름 sail도 받음) 각각 바탕 색 하나 → 명암 4단계(cloth). 장식(크롬·금 테·창·나무)은 고정.
 // 판(concept): default / winter(지붕·갑판 눈 · 고드름 · 자쿠지 김) / christmas(눈 + 만선 장식 전구줄 · 지붕 테 전구 · 난간 꽃줄 · 리스).
 // 밤: lit(선실 창·계기판·수중등 물빛 — 어둠만큼 겹친다) + lights(항해등·갑판 등·창·수중등 점광원) + bulbs(크리스마스 전구).
@@ -124,6 +124,23 @@ export type YachtArt = {
   /** 사람 앞(front 층)에 있는 전구 점만 — 이 점에는 번짐을 그리지 말 것. lit·lights 번짐은 사람 아래(갑판·선체 위)에서 더하기 섞기 */
   frontBulbs?: [number, number, Color][];
   design?: YachtDesign;
+  /**
+   * 12/12 서쪽 옆모습 그림 (opts.west — 배를 실제로 180° 돌린 모습을 L틀로 그린 것, 장면이 좌우 뒤집어 놓는다).
+   * seats·helm·board·flagAt·lights·bulbs·footLights는 이 그림(L틀) 자리, deckGrid·walkSpans·deckSpan·slots는 동쪽 그림 자리 그대로 (서버 자리표 protocol yachtDeckGeom과 같은 좌표 — 놓는 쪽이 ry로 옮긴다)
+   */
+  west?: boolean;
+  /** 동쪽 그림 갑판 y → L틀 갑판 y (배 가운데 줄 기준 뒤집기 — 서쪽 그림만, 동쪽은 그대로). protocol yachtFlipY와 같은 식 */
+  ry?: (x: number, y: number) => number;
+  /**
+   * 12/12 서쪽 그림의 가림 조각 (높은 구조물 — 선실·천막·조타실): 가까운 뱃전으로 온 구조물 뒤(화면 위쪽)에 선 사람은 가려져야 해서
+   * 선체 층(hull — 늘 사람 아래)에서 빼 갑판 깊이 띠마다 따로 둔다. g = 띠를 세로로 쌓은 판, 띠 = 그림 자리(x·y·w·h) · 판 자리(sy) · 깊이 d (L틀 갑판 y — 발 y가 이보다 작은 사람은 뒤)
+   */
+  occl?: { g: Grid; strips: { d: number; x: number; y: number; w: number; h: number; sy: number }[]; litY: number };
+  /**
+   * 12/12 표식 (돌린 그림 검증·시험용): 비대칭 붙이의 갑판 자리 (이 그림 틀 — 서쪽은 L틀) + 갑판 위 높이 z.
+   * f{i} 낚시 깃발 기둥 꼭대기 (동쪽 낚시 자리 i) · staff 고물 깃대 꼭대기 · helm 선장 의자 등받이 꼭대기 · s{k} 높은 구조물 지붕 가운데 · trap 오르는 곳
+   */
+  marks?: { id: string; x: number; y: number; z: number }[];
 };
 
 // ── 색 도구 ──
@@ -226,7 +243,21 @@ function trimOf(tier: YachtTier) {
 
 /** design: 기본 white · hull 선체 색 · accent 포인트 띠 색 (sail = accent의 옛 이름, sail 디자인에선 돛 색)
  *  sails: sail 디자인에서만 — up = 돛 올림 · furled = 접은 돛 (모터 요트는 무시) */
-export type YachtOpts = { concept?: MapConcept; hull?: Color; sail?: Color; accent?: Color; sails?: "up" | "furled"; design?: YachtDesign; footLightR?: number };
+export type YachtOpts = {
+  concept?: MapConcept;
+  hull?: Color;
+  sail?: Color;
+  accent?: Color;
+  sails?: "up" | "furled";
+  design?: YachtDesign;
+  footLightR?: number;
+  /**
+   * 12/12 서쪽 옆모습 (운영자 「요트 모양 바뀐 거 하나도 없잖아」 — 예전 서쪽은 동쪽 그림을 거울로 뒤집기만 해 천막·선실이 늘 화면 뒤(먼 뱃전)에 있었다).
+   * 배를 실제로 180° 돌린 모습: 구조물·가구·키 자리를 배 가로(갑판 깊이) 방향으로 뒤집어(가까운 뱃전 ↔ 먼 뱃전) 다시 그린다 — 장면이 이것을 좌우 뒤집어 놓으면 진짜 반대편.
+   * 그림은 「가로 뒤집은 틀」(L틀: 고물 왼쪽·뱃머리 오른쪽 그대로, 갑판 y만 배 가운데 줄 기준으로 뒤집힘 — ry). 모터 요트만 (sail 옛 그림은 거울 그대로)
+   */
+  west?: boolean;
+};
 
 export function yachtArt(tier: YachtTier, opts: YachtOpts = {}): YachtArt {
   const d0 = opts.design ?? YACHT_DEFAULT_DESIGN;
@@ -1199,6 +1230,16 @@ function makeKit(tier: YachtTier, design: MotorDesign, g: Geo, st: Style, opts: 
     const ks = sternRake > 0 ? Math.min(1, (lx + 1) / sternRake) ** 0.7 : 1;
     return Math.round(CY + half(x) + S * Math.min(kBow(x), ks));
   };
+  // 12/12 서쪽 옆모습 (opts.west): 갑판 y를 배 가운데 줄(갑판 휨 포함) 기준으로 뒤집는다 — 2·CY는 정수라 칸이 딱 맞는다 (dTop ↔ dBot, nIn ↔ sIn)
+  const west = opts.west === true;
+  /** 동쪽 갑판 y → 이 그림 갑판 y */
+  const R = (x: number, y: number) => (west ? 2 * CY - 2 * lift(x) - y : y);
+  /** 갑판 y·높이 → 이 그림 화면 y */
+  const P = (x: number, deckY: number, h: number) => R(x, deckY) - h;
+  /** 동쪽 발자국 [북, 남] → 이 그림 [북, 남] */
+  const sp = (x: number, n: number, so: number): [number, number] => (west ? [R(x, so), R(x, n)] : [n, so]);
+  /** 동쪽 발자국 함수 → 이 그림 (구조물·층) */
+  const ws = <T extends { yN: (x: number) => number; yS: (x: number) => number }>(d: T): T => (west ? { ...d, yN: (x: number) => R(x, d.yS(x)), yS: (x: number) => R(x, d.yN(x)) } : d);
 
   const water = new Grid(W, H);
   const hull = new Grid(W, H);
@@ -1209,6 +1250,38 @@ function makeKit(tier: YachtTier, design: MotorDesign, g: Geo, st: Style, opts: 
   const lights: YachtLight[] = [];
   const bulbs: [number, number, Color][] = [];
   const topMask = new Uint8Array(W * H);
+  // 12/12 서쪽 그림 가림 깊이: 높은 구조물(struct — 높이 LOW_H 넘고 걸어서 지나가지 않는 것)이 칠한 칸 = 그 칸 갑판 y (지붕은 그 자리 y, 벽은 남쪽 면 y).
+  // 그 위에 덧칠한 장식(창·그늘)은 깊이를 물려받고, 빈 칸에 새로 칠한 것은 −1 (사람 아래 선체 층)
+  const dep = west ? new Int16Array(W * H).fill(-1) : null;
+  let depCtx = -1;
+  /** rig 층 깊이 (낚시 깃발·고물 깃대처럼 갑판 자리가 분명한 것만 — 나머지는 −1: 예전처럼 사람 뒤) */
+  const depR = west ? new Int16Array(W * H).fill(-1) : null;
+  let depCtxR = -1;
+  if (dep && depR) {
+    const set0 = hull.set.bind(hull);
+    hull.set = (x: number, y: number, c: Color, a = 255) => {
+      set0(x, y, c, a);
+      x |= 0;
+      y |= 0;
+      if (depCtx >= 0 && x >= 0 && y >= 0 && x < W && y < H) dep[y * W + x] = depCtx;
+    };
+    const setR = rig.set.bind(rig);
+    rig.set = (x: number, y: number, c: Color, a = 255) => {
+      setR(x, y, c, a);
+      x |= 0;
+      y |= 0;
+      if (depCtxR >= 0 && x >= 0 && y >= 0 && x < W && y < H) depR[y * W + x] = depCtxR;
+    };
+  }
+  const marks: { id: string; x: number; y: number; z: number }[] = [];
+  let structN = 0;
+  /** 가림 깊이 정하기 (서쪽 그림만 — 다음 칠부터 · −1 = 끔) */
+  const setDep = (d: number) => {
+    depCtx = west ? Math.round(d) : -1;
+  };
+  const setDepR = (d: number) => {
+    depCtxR = west ? Math.round(d) : -1;
+  };
   /** 갑판 위 막힌 곳 (구조물 · 붙박이) — 자리·격자 계산용 */
   const occ = new Uint8Array(W * H);
   /** 눈 쌓일 윗면 — 칠한 색을 기억해 두고, 나중에 다른 붙이가 덮으면(색이 바뀌면) 눈을 안 얹는다 */
@@ -1306,6 +1379,7 @@ function makeKit(tier: YachtTier, design: MotorDesign, g: Geo, st: Style, opts: 
 
   // ── 도구 ──
   const struct = (s: Struct, roofC: (x: number, yd: number, n: number, so: number) => Color | null, wallC: (x: number, k: number, hh: number) => Color | null, snowTop = true, occ_ = true) => {
+    structN++;
     for (let x = s.x0; x <= s.x1; x++) {
       const n = s.yN(x);
       const so = s.yS(x);
@@ -1314,30 +1388,37 @@ function makeKit(tier: YachtTier, design: MotorDesign, g: Geo, st: Style, opts: 
       if (so < n || hh <= 0) continue;
       if (occ_ && b === 0) occupy(x, x, n, so, hh <= LOW_H ? 1 : 2);
       if (occ_ && b > 0) occupyTop(b, x, x, n, so);
+      const tall = dep !== null && hh > LOW_H && !walkPass;
       for (let yd = n; yd <= so; yd++) {
         const c = roofC(x, yd, n, so);
         if (c === null) continue;
+        if (tall) depCtx = yd;
         hull.set(x, yd - hh - b, c);
         if (snowTop) markTop(x, yd - hh - b);
       }
+      if (tall) depCtx = so;
+      if (x === Math.round((s.x0 + s.x1) / 2) && hh > LOW_H && !walkPass && s.x1 - s.x0 >= 8) marks.push({ id: `s${structN}`, x, y: (n + so) / 2, z: hh + b });
       for (let k = 0; k < hh; k++) {
         const c = wallC(x, k, hh);
         if (c !== null) hull.set(x, so - hh + 1 + k - b, c);
       }
+      depCtx = -1;
     }
   };
   const flat = (v: number) => () => v;
   const cushionBlock = (x0: number, x1: number, n: number, so: number, h: number, base = 0, tuft = 4, c: readonly Color[] = st.cush) =>
     struct(
-      { x0, x1, yN: flat(n), yS: flat(so), h: flat(h), base: flat(base) },
-      (x, yd) => (yd === n ? c[1] : yd === so ? c[0] : (x - x0) % tuft === tuft - 1 || (yd - n) % 4 === 3 ? mix(c[1], c[2], 0.4) : c[1]),
+      ws({ x0, x1, yN: flat(n), yS: flat(so), h: flat(h), base: flat(base) }),
+      (x, yd, nn, ss) => (yd === nn ? c[1] : yd === ss ? c[0] : (x - x0) % tuft === tuft - 1 || (yd - nn) % 4 === 3 ? mix(c[1], c[2], 0.4) : c[1]),
       (x, k, hh) => (k === hh - 1 ? c[2] : mix(c[1], c[2], 0.25)),
     );
-  const cleat = (x: number, y: number) => {
+  const cleat = (x: number, y0: number) => {
+    const y = R(x, y0);
     hull.hline(x, x + 2, y, MET[2]);
     hull.set(x + 1, y, MET[0]);
   };
-  const hatch = (x: number, y: number, w: number, h: number, frame: readonly Color[] = [st.wall[0], st.wall[1], st.wall[2]]) => {
+  const hatch = (x: number, y0: number, w: number, h: number, frame: readonly Color[] = [st.wall[0], st.wall[1], st.wall[2]]) => {
+    const y = sp(x, y0, y0 + h - 1)[0];
     hull.rect(x, y, w, h, frame[1]);
     hull.hline(x, x + w - 1, y, frame[0]);
     hull.rect(x + 1, y + 1, w - 2, h - 2, GLASS[1]);
@@ -1345,7 +1426,9 @@ function makeKit(tier: YachtTier, design: MotorDesign, g: Geo, st: Style, opts: 
     hull.vline(x + w - 1, y + 1, y + h - 1, frame[2]);
     hull.hline(x, x + w - 1, y + h - 1, frame[2]);
   };
-  const wheel = (cx: number, cy: number, rim: readonly Color[] = MET) => {
+  /** 키 바퀴 — 갑판 y deckY(선장이 선 줄)에서 높이 ht */
+  const wheel = (cx: number, deckY: number, ht: number, rim: readonly Color[] = MET) => {
+    const cy = P(cx, deckY, ht);
     const rx = 3;
     const ry = 4;
     const ring = (rxx: number, ryy: number, f: (ang: number, x: number, y: number) => void) => {
@@ -1375,36 +1458,40 @@ function makeKit(tier: YachtTier, design: MotorDesign, g: Geo, st: Style, opts: 
   };
   const captainChair = (x0: number, yd: number, base: number) => passable(() => {
     struct(
-      { x0, x1: x0 + 4, yN: flat(yd - 3), yS: flat(yd), h: flat(3), base: flat(base) },
+      ws({ x0, x1: x0 + 4, yN: flat(yd - 3), yS: flat(yd), h: flat(3), base: flat(base) }),
       (x, y, n, so) => (y === so ? st.captain[0] : y === n ? st.captain[2] : st.captain[1]),
       (x, k) => (k === 0 ? st.captain[1] : k === 1 ? st.captain[2] : MET[2]),
     );
     struct(
-      { x0, x1: x0 + 1, yN: flat(yd - 3), yS: flat(yd - 1), h: flat(9), base: flat(base) },
+      ws({ x0, x1: x0 + 1, yN: flat(yd - 3), yS: flat(yd - 1), h: flat(9), base: flat(base) }),
       (x, y, n) => (y === n ? st.captain[2] : st.captain[0]),
       (x, k) => (x === x0 ? (k < 2 ? st.captain[0] : st.captain[1]) : k < 2 ? st.captain[1] : st.captain[2]),
     );
-    hull.vline(x0 + 2, yd - 3 - base - 9, yd - 3 - base - 4, mix(st.captain[1], st.captain[0], 0.5));
+    hull.vline(x0 + 2, P(x0 + 2, yd - 3, base + 9), P(x0 + 2, yd - 3, base + 4), mix(st.captain[1], st.captain[0], 0.5));
+    marks.push({ id: "helm", x: x0 + 0.5, y: R(x0, yd - 2), z: base + 9 });
   });
   const console_ = (x0: number, x1: number, so: number, h: number, base: number, body: readonly Color[] = st.wall) => passable(() => {
     const n = so - 3;
     struct(
-      { x0, x1, yN: flat(n), yS: flat(so), h: flat(h), base: flat(base) },
+      ws({ x0, x1, yN: flat(n), yS: flat(so), h: flat(h), base: flat(base) }),
       (x, yd, nn, ss) => (yd === ss ? DASH[0] : yd === nn ? DASH[2] : DASH[1]),
       (x, k, hh) => (k === 0 ? body[0] : k === hh - 1 ? body[3] : x === x1 ? body[2] : k === 2 ? AC[1] : body[1]),
       false,
     );
-    const sy = so - 1 - h - base;
+    // 계기판 화면 (남쪽 둘째·셋째 줄 — 돌린 배에선 그 줄을 뒤집은 자리)
+    const sy = P(x0, so - 1, h + base);
+    const sy2 = P(x0, so - 2, h + base);
     for (let x = x0 + 1; x <= x1 - 1; x++) {
       const scr = x - x0 <= 2 ? SCREEN[0] : x - x0 >= 4 ? SCREEN[1] : -1;
       if (scr < 0) continue;
       hull.set(x, sy, mix(scr, DASH[1], 0.35));
-      hull.set(x, sy - 1, mix(scr, DASH[1], 0.55));
+      hull.set(x, sy2, mix(scr, DASH[1], 0.55));
       lit.set(x, sy, scr);
-      lit.set(x, sy - 1, mix(scr, 0x000000, 0.2));
+      lit.set(x, sy2, mix(scr, 0x000000, 0.2));
     }
-    hull.set(x1 - 1, sy + 1, SCREEN[3]);
-    lit.set(x1 - 1, sy + 1, SCREEN[3]);
+    const sy0 = P(x0, so, h + base);
+    hull.set(x1 - 1, sy0, SCREEN[3]);
+    lit.set(x1 - 1, sy0, SCREEN[3]);
     lights.push({ x: Math.round((x0 + x1) / 2), y: sy, c: SCREEN[0], r: 6 });
   });
   /** 레이더 마스트 (뒤로 기운 기둥 · 레이더 막대 · 돔) — rig 층 */
@@ -1425,8 +1512,9 @@ function makeKit(tier: YachtTier, design: MotorDesign, g: Geo, st: Style, opts: 
     rig.set(mx - Math.round(hgt * 0.2) + 1, baseY - Math.round(hgt * 0.55), band);
     return { x: tx, y: ty - 4 };
   };
-  /** 작은 고무보트 (텐더) — 위에서 비스듬히 */
-  const tender = (tx: number, ty: number, w = 12, tube: readonly Color[] = [0x9aa2ae, 0x6e7682], stripe: Color = ORANGE[1]) => {
+  /** 작은 고무보트 (텐더) — 위에서 비스듬히. deckY = 북쪽 끝 갑판 y (동쪽 그림 기준 · 7줄) · lf = 놓인 높이 */
+  const tender = (tx: number, deckY: number, lf: number, w = 12, tube: readonly Color[] = [0x9aa2ae, 0x6e7682], stripe: Color = ORANGE[1]) => {
+    const ty = sp(tx, deckY, deckY + 6)[0] - lf;
     const tip = w - 4;
     for (let x = 0; x < w; x++)
       for (let y = 0; y < 7; y++) {
@@ -1447,6 +1535,7 @@ function makeKit(tier: YachtTier, design: MotorDesign, g: Geo, st: Style, opts: 
   return {
     tier, design, g, st, HC, AC, MET, L, D, S, W, H, OX, OY, CY, cyI, X, tOf, half, lift, dTop, dBot, nIn, sIn, deckKind, waterAt, kBow, cat,
     water, hull, rig, front, lit, cue, lights, bulbs, topMask, topColor, occ, walkBlock, passable, occTop, markTop, occupy, occupyTop, snowy, xmas,
+    west, R, P, sp, ws, dep, depR, setDep, setDepR, marks,
     side, deck, snap, bareDeck, struct, flat, cushionBlock, cleat, hatch, wheel, captainChair, console_, radar, tender,
   };
 }
@@ -1556,9 +1645,90 @@ function pickSeats(k: Kit, want: number, helm: { x: number; y: number; lift: num
   return best ?? trim(bow, sweep(bow, ring, SEAT_GAP_MIN));
 }
 
+/** 테두리처럼 새로 칠한 칸(pre 투명 → 지금 칠함)은 4방향 이웃 가림 깊이 중 가장 앞(큰) 값을 물려받는다 */
+function inheritDep(dp: Int16Array, pre: Uint32Array, g: Grid, W: number, H: number): void {
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (pre[i] || !(g.px[i] & 255) || dp[i] >= 0) continue;
+      let best = -1;
+      if (x > 0) best = Math.max(best, dp[i - 1]);
+      if (x < W - 1) best = Math.max(best, dp[i + 1]);
+      if (y > 0) best = Math.max(best, dp[i - W]);
+      if (y < H - 1) best = Math.max(best, dp[i + W]);
+      if (best >= 0) dp[i] = best;
+    }
+}
+
+/** 가림 띠 두께 (갑판 y px) */
+export const YACHT_OCCL_BAND = 2;
+/**
+ * 12/12 서쪽 그림 가림 조각: 깊이가 있는 선체·rig 칸을 띠(YACHT_OCCL_BAND)마다 모아 세로로 쌓은 판 한 장 (+ 같은 자리 밤 불빛 판).
+ * 선체 층에서 빼지 않고 사본으로 둔다 — 조각 경계가 정수 아닌 줌에서 1px 비어도 아래 선체 층이 같은 색으로 메운다
+ */
+function occlStrips(W: number, H: number, hull: Grid, rig: Grid, lit: Grid, dep: Int16Array, depR: Int16Array): NonNullable<YachtArt["occl"]> {
+  const B = YACHT_OCCL_BAND;
+  const box = new Map<number, { x0: number; y0: number; x1: number; y1: number }>();
+  const bandOf = (i: number): number => {
+    const d = Math.max(dep[i], (rig.px[i] & 255) > 0 ? depR[i] : -1);
+    return d >= 0 && ((hull.px[i] & 255) > 0 || (rig.px[i] & 255) > 0) ? Math.floor(d / B) : -1;
+  };
+  const bands = new Int16Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      const b = bandOf(i);
+      bands[i] = b;
+      if (b < 0) continue;
+      const q = box.get(b);
+      if (!q) box.set(b, { x0: x, y0: y, x1: x, y1: y });
+      else {
+        if (x < q.x0) q.x0 = x;
+        if (x > q.x1) q.x1 = x;
+        if (y < q.y0) q.y0 = y;
+        if (y > q.y1) q.y1 = y;
+      }
+    }
+  const keys = [...box.keys()].sort((a, b) => a - b);
+  let sy = 0;
+  let gw = 1;
+  const strips: NonNullable<YachtArt["occl"]>["strips"] = [];
+  for (const b of keys) {
+    const q = box.get(b)!;
+    const w = q.x1 - q.x0 + 1;
+    const h = q.y1 - q.y0 + 1;
+    strips.push({ d: b * B + B - 1, x: q.x0, y: q.y0, w, h, sy });
+    sy += h + 1;
+    gw = Math.max(gw, w);
+  }
+  const g = new Grid(gw, Math.max(1, sy) * 2);
+  const half = Math.max(1, sy);
+  strips.forEach((s, k) => {
+    const b = keys[k];
+    for (let y = 0; y < s.h; y++)
+      for (let x = 0; x < s.w; x++) {
+        const i = (s.y + y) * W + (s.x + x);
+        if (bands[i] !== b) continue;
+        // 선체 위에 rig (장면 순서 그대로) — 다만 깊이를 아는 rig가 이 띠 구조물보다 뒤면 구조물 색
+        const r = rig.px[i];
+        const hv = hull.px[i];
+        const rigBehind = depR[i] >= 0 && dep[i] >= 0 && Math.floor(depR[i] / B) < Math.floor(dep[i] / B);
+        g.px[(s.sy + y) * gw + x] = (r & 255) >= 200 && !rigBehind ? r : (hv & 255) ? hv : r;
+        // 밤 불빛 (아래 반쪽 판)
+        const lv = lit.px[i];
+        if (lv & 255) g.px[(half + s.sy + y) * gw + x] = lv;
+      }
+  });
+  return { g, strips, litY: half };
+}
+
 function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number }, opts: YachtOpts, bowLx: number | null = null): YachtArt {
-  const { hull, rig, front, lit, water, cue, lights, bulbs, MET, X, OX, L, S, W, H, cyI, CY, D, dTop, dBot, lift, half, waterAt, snowy, xmas, HC, AC, st, topMask, cat, nIn, kBow, bareDeck, deckKind } = k;
+  const { hull, rig, front, lit, water, cue, lights, bulbs, MET, X, OX, L, S, W, H, cyI, CY, D, dTop, dBot, lift, half, waterAt, snowy, xmas, HC, AC, st, topMask, cat, nIn, kBow, bareDeck, deckKind, R } = k;
   const want = YACHT_TIERS[k.tier].seats;
+  // 12/12 서쪽 그림: 자리(낚시·키·칸·걷는 칸)는 동쪽 그림 것을 그대로 돌린다 (서버 자리표가 하나 — 같은 갑판 자리가 반대편에서 보이는 곳)
+  const E = k.west ? yachtArt(k.tier, { ...opts, design: k.design, west: false }) : null;
+  /** 이 그림에서 그릴 키 자리 (서쪽이면 돌린 자리) */
+  const helmD = { x: helm.x, y: R(helm.x, helm.y), lift: helm.lift };
   /** 앞 층(사람 앞)에 있는 전구 점 — 밤에 점만 찍고 번짐은 사람 아래 층에서만 */
   const frontBulbs: [number, number, Color][] = [];
   // 12/10 트랩(오르는 곳 안쪽 — protocol yachtTrapArtPoint) E 반지름 둘레 칸은 가구를 못 놓는다 (가구 E 자리와 안 겹치게 — 깃대 앞 막기와 같은 방식)
@@ -1580,24 +1750,27 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
   };
   /** 가구를 놓을 수 있는 아래 갑판 칸 가운데 (낚시 자리를 옮길 때 덜 막는 쪽을 고른다) */
   const furnBase: { x: number; y: number }[] = [];
-  for (let cy = gridY0; cy < k.OY + D + 4; cy += gridG)
-    for (let cx = OX; cx + gridG <= OX + L; cx += gridG) {
-      let ok = true;
-      for (let y = cy; y < cy + gridG && ok; y++) for (let x = cx; x < cx + gridG && ok; x++) if (deckKind(x, y) !== 1 || k.occ[y * W + x] || y < dTop(x) + 2 || y > dBot(x) - 2) ok = false;
-      if (ok && baseWhy(cx, cy) === null) furnBase.push({ x: cx + gridG / 2, y: cy + gridG / 2 });
-    }
-  const seats = pickSeats(k, want, helm, bowLx, furnBase);
+  if (!E)
+    for (let cy = gridY0; cy < k.OY + D + 4; cy += gridG)
+      for (let cx = OX; cx + gridG <= OX + L; cx += gridG) {
+        let ok = true;
+        for (let y = cy; y < cy + gridG && ok; y++) for (let x = cx; x < cx + gridG && ok; x++) if (deckKind(x, y) !== 1 || k.occ[y * W + x] || y < dTop(x) + 2 || y > dBot(x) - 2) ok = false;
+        if (ok && baseWhy(cx, cy) === null) furnBase.push({ x: cx + gridG / 2, y: cy + gridG / 2 });
+      }
+  /** 동쪽 그림 낚시 자리 (그림 놓기는 이것으로 — 서쪽은 돌린 자리에) */
+  const seatsE = E ? E.seats : pickSeats(k, want, helm, bowLx, furnBase);
+  /** 이 그림 낚시 자리 (서쪽: 돌린 자리 · 위 ↔ 아래) */
+  const seats: YachtSeat[] = E ? seatsE.map((s) => ({ x: s.x, y: R(s.x, s.y), facing: s.facing === "down" ? "up" : s.facing === "up" ? "down" : s.facing })) : seatsE;
 
   // ── 낚시 자리 그림 (매트 · 의자 · 미끼 통) — 갑판 바닥 위에만 ──
   const put = (x: number, y: number, c: Color) => {
     if (bareDeck(x, y) || deckKind(x, y) === 2) hull.set(x, y, c);
   };
-  for (const s of seats) {
+  for (const s of seatsE) {
     const { x: sx, y: sy, facing } = s;
-    // 매트 (크고 밝은 하늘색 + 진한 남색 테 + 가운데 흰 물고기) — 흰·나무·쇠 갑판 어디서나 눈에 띄게
+    // 매트 (크고 밝은 하늘색 + 진한 남색 테 + 가운데 흰 물고기) — 흰·나무·쇠 갑판 어디서나 눈에 띄게. 서쪽은 같은 매트를 돌린 자리에
     const w = facing === "right" ? 4 : 7;
-    const y0 = facing === "down" ? sy - 4 : facing === "up" ? sy - 2 : sy - 3;
-    const y1 = facing === "down" ? sy : facing === "up" ? sy + 2 : sy + 2;
+    const [y0, y1] = k.sp(sx, facing === "down" ? sy - 4 : facing === "up" ? sy - 2 : sy - 3, facing === "down" ? sy : facing === "up" ? sy + 2 : sy + 2);
     for (let x = sx - w; x <= sx + w; x++)
       for (let y = y0; y <= y1; y++) {
         const ex = x === sx - w || x === sx + w;
@@ -1618,7 +1791,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     if (facing === "right") continue;
     // 미끼 통 (매트 옆)
     const bx = sx - w - 3;
-    const by = facing === "down" ? sy - 1 : sy;
+    const by = k.sp(bx, (facing === "down" ? sy - 1 : sy) - 2, facing === "down" ? sy - 1 : sy)[1];
     hull.hline(bx, bx + 2, by - 2, 0xffffff);
     hull.hline(bx, bx + 2, by - 1, BAIT[0]);
     hull.hline(bx, bx + 2, by, BAIT[1]);
@@ -1674,7 +1847,10 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     for (const lp of f.lips ?? []) for (let x = lp.x0 + 1; x < lp.x1 - 1; x++) icicle(x, lp.y(x) + 1, 3, 53);
   }
 
+  // 12/12 서쪽 가림: 테두리(toneOutline)가 새로 칠한 칸은 붙은 구조물 칸의 깊이를 물려받는다 (구조물 앞에서 테두리만 사람 뒤로 빠지지 않게)
+  const preA = k.dep ? hull.px.map((v) => v & 255) : null;
   toneOutline(hull);
+  if (k.dep && preA) inheritDep(k.dep, preA, hull, W, H);
   const bare = (x: number, y: number) => (hull.get(x, y) & 255) < 200;
   const railFrom = X(f.railFrom ?? 6);
   const upGap = (x: number) => seats.some((s) => s.facing === "up" && Math.abs(x - (s.x - 1)) <= 7);
@@ -1709,23 +1885,32 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     hull.set(hx + Math.round(dx * 0.2) + 1, hy - 5, MET[2]);
     for (let i = 1; i <= 4; i++) blend(hull, tx + Math.sign(dx) * i, ty + i * 2, 0xe8f0f8, 150);
   };
-  for (const s of seats) {
-    if (s.facing === "down") rod(s.x + 8, dBot(s.x + 8) - 1, 5);
-    else if (s.facing === "up") rod(s.x + 8, dTop(s.x + 8) + 1, -5);
-    else rod(s.x + 4, s.y - 1, 6);
+  // 낚싯대 (서쪽은 같은 대를 돌린 자리에 — 기울기는 그대로 뱃머리 쪽)
+  for (const s of seatsE) {
+    if (s.facing === "down") rod(s.x + 8, R(s.x + 8, dBot(s.x + 8) - 1), 5);
+    else if (s.facing === "up") rod(s.x + 8, R(s.x + 8, dTop(s.x + 8) + 1), -5);
+    else rod(s.x + 4, R(s.x + 4, s.y - 1), 6);
   }
-  // 2층 난간 (지붕 가장자리 — 키 앞은 비움)
-  for (const rr of f.roofRails ?? [])
+  // 2층 난간 (지붕 가장자리 — 키 앞은 비움). 서쪽은 지붕 발자국을 돌려서 (보이는 북·남 테에)
+  for (const rr0 of f.roofRails ?? []) {
+    const rr = k.west ? { ...rr0, n: (x: number) => R(x, rr0.s(x)), s: (x: number) => R(x, rr0.n(x)) } : rr0;
     for (let x = rr.x0 + 1; x <= rr.x1 - 1; x++) {
       const yn = rr.n(x) - rr.lf(x);
       const ys = rr.s(x) - rr.lf(x);
+      k.setDep(rr.n(x));
       if ((x - rr.x0) % 5 === 1) for (let yy = yn - 3; yy < yn; yy++) if (bare(x, yy)) hull.set(x, yy, MET[2]);
       if (bare(x, yn - 3)) blend(hull, x, yn - 3, MET[1], 230);
-      if (Math.abs(x - (helm.x + 1)) <= 5 && Math.abs(rr.lf(x) - helm.lift) < 2) continue;
+      k.setDep(rr.s(x));
+      if (Math.abs(x - (helmD.x + 1)) <= 5 && Math.abs(rr.lf(x) - helmD.lift) < 2 && Math.abs(rr.s(x) - helmD.y) <= 4) {
+        k.setDep(-1);
+        continue;
+      }
       if ((x - rr.x0) % 5 === 1) hull.vline(x, ys - 3, ys - 1, MET[2]);
       blend(hull, x, ys - 3, MET[1], 230);
       if (snowy && hash(x, 6, 95) < 0.6) hull.set(x, ys - 4, SNOW);
+      k.setDep(-1);
     }
+  }
 
   // ── 물 ──
   for (let x = OX - 2; x < OX + L + 2; x++) {
@@ -1762,10 +1947,12 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
   // ── rig (마스트·깃대) ──
   f.rigDraw?.();
   // 낚시 표지 깃발 (자리마다 난간에 꽂힌 주황 깃발 + 흰 물고기 — 멀리서도 세어지게)
-  for (const s of seats) {
+  for (const s of seatsE) {
     const px = s.facing === "right" ? s.x - 5 : s.x - 9;
-    const py = s.facing === "down" ? dBot(px) - 1 : s.facing === "up" ? dTop(px) : s.y - 1;
+    const py = R(px, s.facing === "down" ? dBot(px) - 1 : s.facing === "up" ? dTop(px) : s.y - 1);
     const top = py - 16;
+    k.setDepR(py);
+    k.marks.push({ id: `f${seatsE.indexOf(s)}`, x: px, y: py, z: 17 });
     rig.vline(px, top, py, MET[2]);
     rig.set(px, top - 1, MET[0]);
     for (let y = 0; y < 6; y++)
@@ -1784,9 +1971,15 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     lit.set(px + 4, top + 2, 0xffe0a0, 120);
   }
   // 깃대 (고물 — 가는 쇠 막대, 꼭대기 공)
+  k.setDepR(R(f.flag.x, cyI));
+  k.marks.push({ id: "staff", x: f.flag.x, y: R(f.flag.x, cyI), z: R(f.flag.x, cyI) - (f.flag.y0 - 1) });
+  k.marks.push({ id: "trap", x: OX + 2, y: R(OX + 2, cyI), z: 0 });
   rig.vline(f.flag.x, f.flag.y0, f.flag.y1, MET[2]);
   rig.set(f.flag.x, f.flag.y0 - 1, MET[0]);
+  k.setDepR(-1);
+  const preR = k.depR ? rig.px.map((v) => v & 255) : null;
   toneOutline(rig, 0.4);
+  if (k.depR && preR) inheritDep(k.depR, preR, rig, W, H);
   f.rigThin?.();
 
   // ── 앞 뱃전 (front) ──
@@ -1892,7 +2085,8 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
   lights.push({ x: f.mast.x, y: f.mast.y, c: 0xfff6e0, r: 7 });
   if (cat) {
     for (const yy of [Math.round(CY - D / 2 + cat.hb / 2), Math.round(CY + D / 2 - cat.hb / 2)]) {
-      const by = yy - lift(bowX) - 1;
+      // 좌현(북 — 빨강)·우현(남 — 초록): 돌린 배에선 같은 등이 반대 뱃전에
+      const by = R(bowX, yy - lift(bowX)) - 1;
       lit.set(bowX - 1, by, yy < CY ? 0xff6a5a : 0x7aff9a);
       lights.push({ x: bowX - 1, y: by, c: yy < CY ? 0xff8a7a : 0x9affb0, r: 5 });
     }
@@ -1901,8 +2095,8 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     lit.set(bowX - 2, bowY + 1, 0xff6a5a);
     lights.push({ x: bowX - 1, y: bowY + 1, c: 0x9affb0, r: 5 });
   }
-  lit.set(OX + 1, cyI, 0xfff2d0);
-  lights.push({ x: OX + 1, y: cyI, c: LAMP_WARM, r: 5 });
+  lit.set(OX + 1, R(OX + 1, cyI), 0xfff2d0);
+  lights.push({ x: OX + 1, y: R(OX + 1, cyI), c: LAMP_WARM, r: 5 });
   const footLightR = opts.footLightR ?? YACHT_FOOT_LIGHT_R;
   const footLights: [number, number][] = [];
   for (let x = OX + 10; x < OX + L - 14; x += 14) {
@@ -1910,8 +2104,8 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     lights.push({ x, y: dBot(x) + 1, c: LAMP_WARM, r: footLightR });
     footLights.push([x, dBot(x) + 1]);
   }
-  lights.push({ x: helm.x + 3, y: helm.y - helm.lift - 6, c: 0x9ae8ff, r: 8 });
-  sparkle(cue, helm.x + 3, helm.y - helm.lift - 15);
+  lights.push({ x: helmD.x + 3, y: helmD.y - helmD.lift - 6, c: 0x9ae8ff, r: 8 });
+  sparkle(cue, helmD.x + 3, helmD.y - helmD.lift - 15);
 
   // ── 걷는 줄 (구조물 아래는 남쪽 통로만) ──
   const occN = (x: number): number | null => {
@@ -2006,6 +2200,30 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     slots.push(b);
   }
 
+  if (E)
+    return {
+      ...E,
+      water,
+      hull,
+      rig,
+      front,
+      lit,
+      cue,
+      seats,
+      helm: helmD,
+      board: { x: OX + 2, y: R(OX + 2, cyI) },
+      lights,
+      bulbs,
+      flagAt: { x: f.flag.x, y: f.flag.y0 },
+      footLightR,
+      footLights,
+      frontBulbs,
+      west: true,
+      ry: R,
+      marks: k.marks,
+      occl: occlStrips(W, H, hull, rig, lit, k.dep!, k.depR!),
+    };
+
   return {
     tier: k.tier,
     w: W,
@@ -2034,6 +2252,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     footLights,
     frontBulbs,
     design: k.design,
+    marks: k.marks,
   };
 }
 
@@ -2067,8 +2286,9 @@ function litWindows(k: Kit, d: Deck1, k0: number, k1: number, glass: readonly Co
   for (let x = d.x0 + 6; x < d.x1 - 4; x += 12) k.lights.push({ x, y: d.yS(x) - d.h(x) - d.base(x) + Math.round((k0 + k1) / 2), c: WIN_LIT[1], r: 9 });
 }
 /** 자쿠지 (둥근 물 — 밤엔 물빛, 겨울엔 김) */
-function jacuzzi(k: Kit, jx: number, jy: number, lf: number, rx = 7, ry = 5) {
-  k.occupyTop(lf, jx - rx - 1, jx + rx + 1, jy - ry - 1, jy + ry + 1);
+function jacuzzi(k: Kit, jx: number, jy0: number, lf: number, rx = 7, ry = 5) {
+  k.occupyTop(lf, jx - rx - 1, jx + rx + 1, jy0 - ry - 1, jy0 + ry + 1);
+  const jy = k.R(jx, jy0);
   for (let y = -ry; y <= ry; y++)
     for (let x = -rx; x <= rx; x++) {
       const r = Math.hypot(x / rx, y / ry);
@@ -2162,33 +2382,35 @@ function drawModern(tier: YachtTier, opts: YachtOpts): YachtArt {
     return (x * 3 + y * 5) % 7 === 0 ? 0xdadfe4 : 0xe7eaed;
   });
   k.snap();
-  const fin: Fin = { rail: "rail", mast: { x: 0, y: 0 }, uw: [], flag: { x: X(1), y0: cyI - 18, y1: cyI - 2 }, lips: [], roofRails: [] };
+  const fin: Fin = { rail: "rail", mast: { x: 0, y: 0 }, uw: [], flag: { x: X(1), y0: k.P(X(1), cyI, 18), y1: k.P(X(1), cyI, 2) }, lips: [], roofRails: [] };
   let helm = { x: 0, y: 0, lift: 0 };
   if (tier === 1) {
     // 선외기 둘 (고물 밖 — 검은 덮개 · 포인트 띠)
     for (const ey of [cyI - 6, cyI + 4]) {
       k.struct(
-        { x0: OX - 8, x1: OX - 2, yN: k.flat(ey - 2), yS: k.flat(ey + 1), h: k.flat(9) },
+        k.ws({ x0: OX - 8, x1: OX - 2, yN: k.flat(ey - 2), yS: k.flat(ey + 1), h: k.flat(9) }),
         (x, yd, n, so) => (yd === so ? 0x5a606a : yd === n ? 0x1e2026 : 0x34383f),
         (x, kk) => (kk === 0 ? 0x4a4f58 : kk === 3 ? AC[1] : kk === 5 && x === OX - 4 ? 0xffffff : x === OX - 2 ? 0x1a1c20 : 0x2a2d33),
         true,
         false,
       );
-      hull.vline(OX - 5, ey + 2, ey + 7, 0x2a2d33);
-      hull.vline(OX - 4, ey + 2, ey + 7, 0x40444c);
+      // 다리 (덮개 남쪽 면 아래로 물까지)
+      const es = k.sp(OX - 5, ey - 2, ey + 1)[1];
+      hull.vline(OX - 5, es + 1, es + 6, 0x2a2d33);
+      hull.vline(OX - 4, es + 1, es + 6, 0x40444c);
     }
     helm = { x: X(72), y: cyI - 3, lift: 0 };
     k.captainChair(X(64), helm.y - 1, 0);
     k.console_(X(76), X(84), helm.y - 2, 7, 0);
-    k.wheel(X(75), helm.y - 9);
+    k.wheel(X(75), helm.y, 9);
     windshield(k, 89, 6, 10, NAVY_GLASS, [STEEL[0], STEEL[1], STEEL[2]]);
     k.struct(
-      { x0: X(93), x1: X(101), yN: (x) => Math.max(cyI - 6, dTop(x) + 3), yS: (x) => Math.min(cyI + 5, dBot(x) - 3), h: k.flat(2) },
+      k.ws({ x0: X(93), x1: X(101), yN: (x: number) => Math.max(cyI - 6, dTop(x) + 3), yS: (x: number) => Math.min(cyI + 5, dBot(x) - 3), h: k.flat(2) }),
       (x, yd, n, so) => (yd === so ? st.cush[0] : (x - X(93)) % 4 === 3 ? mix(st.cush[1], st.cush[2], 0.4) : st.cush[1]),
       (x, kk) => (kk === 1 ? st.cush[2] : mix(st.cush[1], st.cush[2], 0.25)),
     );
     fin.railFrom = 86;
-    fin.mast = { x: X(88), y: dTop(X(88)) - 4 };
+    fin.mast = { x: X(88), y: k.P(X(88), dTop(X(88)), 4) };
     fin.uw = [4, 44, 84];
   } else {
     const t2 = tier === 2;
@@ -2206,67 +2428,70 @@ function drawModern(tier: YachtTier, opts: YachtOpts): YachtArt {
       yd === so ? st.roof[0] : yd === n || x === d1.x1 ? st.roof[2] : yd === n + 1 ? mix(st.roof[1], st.roof[2], 0.5) : (x - d1.x0) % 18 === 9 ? 0xc6ccd3 : (x * 3 + yd * 5) % 7 === 0 ? 0xdadfe4 : 0xe7eaed;
     // 뒤로 뻗은 지붕 (기둥 둘)
     const ov0 = d1.x0 - 8;
+    const w1 = k.ws(d1);
     k.struct(
-      { x0: ov0, x1: d1.x0 - 1, yN: d1.yN, yS: d1.yS, h: k.flat(15) },
+      k.ws({ x0: ov0, x1: d1.x0 - 1, yN: d1.yN, yS: d1.yS, h: k.flat(15) }),
       roof1,
       (x, kk, hh) => ((x === ov0 + 1 || x === d1.x0 - 2) && kk > 0 ? (kk === hh - 1 ? STEEL[3] : STEEL[1]) : null),
       true,
       false,
     );
-    k.struct(d1, roof1, wall1);
-    for (let x = d1.x0; x <= d1.x1 + 2; x++) blend(hull, x, d1.yS(Math.min(x, d1.x1)) + 1, 0x2a2a3a, 70);
-    litWindows(k, d1, 2, 11, NAVY_GLASS, 77);
-    fin.lips!.push({ x0: ov0, x1: d1.x1 - 4, y: (x) => d1.yS(Math.min(x, d1.x1)) - d1.h(Math.min(x, d1.x1)) });
+    k.struct(w1, roof1, wall1);
+    for (let x = d1.x0; x <= d1.x1 + 2; x++) blend(hull, x, w1.yS(Math.min(x, d1.x1)) + 1, 0x2a2a3a, 70);
+    litWindows(k, w1, 2, 11, NAVY_GLASS, 77);
+    fin.lips!.push({ x0: ov0, x1: d1.x1 - 4, y: (x) => w1.yS(Math.min(x, d1.x1)) - d1.h(Math.min(x, d1.x1)) });
     if (t2) {
       k.cushionBlock(X(54), X(68), dTop(X(60)) + 3, dTop(X(60)) + 6, 2, 15, 5);
       k.cushionBlock(X(54), X(56), dTop(X(60)) + 7, d1.yS(X(56)) - 3, 2, 15, 3);
       helm = { x: X(90), y: cyI + 6, lift: 15 };
       k.captainChair(X(81), helm.y - 1, 15);
       k.console_(X(94), X(100), helm.y - 2, 5, 15);
-      k.wheel(X(93), helm.y - 15 - 8);
+      k.wheel(X(93), helm.y, 15 + 8);
       fin.roofRails!.push({ x0: d1.x0, x1: X(100), n: d1.yN, s: d1.yS, lf: d1.h });
       fin.upper = [{ x0: d1.x0, x1: X(100), n: d1.yN, s: d1.yS, lf: d1.h }];
       k.occupyTop(15, X(70), X(78), dTop(X(74)) + 2, dTop(X(74)) + 8);
       const rd = { x: 0, y: 0 };
-      fin.rigDraw = () => Object.assign(rd, k.radar(X(74), dTop(X(74)) + 4 - 15, 14));
-      fin.mast = { x: X(70), y: dTop(X(74)) - 29 };
+      fin.rigDraw = () => Object.assign(rd, k.radar(X(74), k.P(X(74), dTop(X(74)) + 4, 15), 14));
+      fin.mast = { x: X(70), y: k.P(X(74), dTop(X(74)), 29) };
       k.hatch(X(136), cyI - 4, 8, 6);
       fin.uw = [4, 50, 96, 120];
-      fin.wreath = [X(60), cyI + 3];
+      // 화환 (2층 지붕 앞 테 — 보이는 남쪽 벽 위)
+      fin.wreath = [X(60), cyI + 3 - d1.yS(X(60)) + w1.yS(X(60))];
     } else {
       const d2 = layer(k, 80, 150, { under: d1, inset: 4, yS: 0, h: 13, rakeFrom: 132, rakeTo: 4 });
-      k.tender(X(66), d1.yN(X(66)) + 3 - 15);
+      const w2 = k.ws(d2);
+      k.tender(X(66), d1.yN(X(66)) + 3, 15);
       k.occupyTop(15, X(63), X(79), d1.yN(X(66)) + 2, d1.yN(X(66)) + 10);
       k.struct(
-        d2,
+        w2,
         (x, yd, n, so) => (yd === so ? st.roof[0] : yd === n || x === d2.x1 ? st.roof[2] : yd === n + 1 ? mix(st.roof[1], st.roof[2], 0.5) : (x - d2.x0) % 18 === 9 ? 0xc6ccd3 : (x * 3 + yd * 5) % 7 === 0 ? 0xdadfe4 : 0xe7eaed),
         (x, kk, hh) => (kk === 0 ? st.wall[2] : kk === hh - 1 ? st.wall[3] : x >= d2.x1 - 1 ? st.wall[2] : kk >= 1 && kk <= hh - 3 ? (kk === 1 ? NAVY_GLASS[2] : (x - d2.x0 + kk * 2) % 14 === 0 ? NAVY_GLASS[3] : NAVY_GLASS[1]) : st.wall[1]),
       );
       for (let x = d2.x0; x <= d2.x1 + 2; x++) {
         const xx = Math.min(x, d2.x1);
-        blend(hull, x, d2.yS(xx) - d1.h(xx) + 1, 0x1a1a2a, 70);
+        blend(hull, x, w2.yS(xx) - d1.h(xx) + 1, 0x1a1a2a, 70);
       }
-      litWindows(k, d2, 1, 9, NAVY_GLASS, 91);
+      litWindows(k, w2, 1, 9, NAVY_GLASS, 91);
       const top = (x: number) => d1.h(x) + d2.h(x);
-      fin.lips!.push({ x0: d2.x0, x1: d2.x1 - 4, y: (x) => d2.yS(x) - top(x) });
+      fin.lips!.push({ x0: d2.x0, x1: d2.x1 - 4, y: (x) => w2.yS(x) - top(x) });
       jacuzzi(k, X(90), cyI - 4, 28);
       k.cushionBlock(X(100), X(106), cyI - 12, cyI - 5, 2, 28, 3);
       k.cushionBlock(X(100), X(106), cyI - 2, cyI + 5, 2, 28, 3);
       helm = { x: X(122), y: cyI + 5, lift: 28 };
       k.captainChair(X(113), helm.y - 1, 28);
       k.console_(X(126), X(131), helm.y - 2, 5, 28);
-      k.wheel(X(125), helm.y - 28 - 8);
+      k.wheel(X(125), helm.y, 28 + 8);
       fin.roofRails!.push({ x0: d1.x0, x1: d2.x0, n: d1.yN, s: d1.yS, lf: d1.h }, { x0: d2.x0, x1: X(132), n: d2.yN, s: d2.yS, lf: top });
       fin.upper = [
         { x0: d1.x0, x1: d2.x0 - 1, n: d1.yN, s: d1.yS, lf: d1.h },
         { x0: d2.x0, x1: X(132), n: d2.yN, s: d2.yS, lf: top },
       ];
       k.occupyTop(28, X(108), X(116), cyI - 16, cyI - 8);
-      fin.rigDraw = () => k.radar(X(112), cyI - 12 - 28, 16);
-      fin.mast = { x: X(106), y: cyI - 12 - 28 - 20 };
+      fin.rigDraw = () => k.radar(X(112), k.P(X(112), cyI - 12, 28), 16);
+      fin.mast = { x: X(106), y: k.P(X(112), cyI - 12, 48) };
       k.hatch(X(166), cyI - 4, 7, 5);
       fin.uw = [4, 56, 108, 150];
-      fin.wreath = [X(72), cyI + 4];
+      fin.wreath = [X(72), cyI + 4 - d1.yS(X(72)) + w1.yS(X(72))];
     }
   }
   k.cleat(X(2), dTop(X(2)) + 1);
@@ -2325,21 +2550,20 @@ function drawRunabout(tier: YachtTier, opts: YachtOpts): YachtArt {
     const x1 = X(lx1);
     const cw = Math.round(D / 2) - 7;
     for (let x = x0; x <= x1; x++) {
-      const n = cyI - cw;
-      const s = cyI + cw - 1;
+      const [n, s] = k.sp(x, cyI - cw, cyI + cw - 1);
       for (let y = n; y <= s; y++) hull.set(x, y, y === n ? mix(HC[3], 0x000000, 0.3) : y === n + 1 ? HC[3] : (y - n) % 3 === 0 ? mix(HC[2], HC[3], 0.5) : HC[2]);
       hull.set(x, n - 1, STEEL[0]);
       hull.set(x, s + 1, STEEL[2]);
     }
-    for (let y = cyI - cw; y <= cyI + cw - 1; y++) {
-      hull.set(x0 - 1, y, STEEL[1]);
-      hull.set(x1 + 1, y, STEEL[2]);
+    for (const xe of [x0 - 1, x1 + 1]) {
+      const [n, s] = k.sp(xe, cyI - cw, cyI + cw - 1);
+      for (let y = n; y <= s; y++) hull.set(xe, y, xe < x0 ? STEEL[1] : STEEL[2]);
     }
     k.occupy(x0 - 1, x1 + 1, cyI - cw - 1, cyI + cw, 1);
     // 벤치 (뒤쪽 — 앉는 면 + 등받이)
     k.cushionBlock(x0 + 2, x0 + 6, cyI - cw + 1, cyI + cw - 2, 2, 0, 3, bench);
     k.struct(
-      { x0, x1: x0 + 1, yN: k.flat(cyI - cw + 1), yS: k.flat(cyI + cw - 2), h: k.flat(5) },
+      k.ws({ x0, x1: x0 + 1, yN: k.flat(cyI - cw + 1), yS: k.flat(cyI + cw - 2), h: k.flat(5) }),
       (x, yd, n, so) => (yd === so ? bench[0] : bench[1]),
       (x, kk) => (kk === 4 ? bench[2] : mix(bench[1], bench[2], 0.3)),
     );
@@ -2347,17 +2571,18 @@ function drawRunabout(tier: YachtTier, opts: YachtOpts): YachtArt {
   const vents = (lx0: number, lx1: number) => {
     for (let lx = lx0; lx <= lx1; lx += 3)
       for (const dy of [-4, 3]) {
-        hull.hline(X(lx), X(lx) + 1, cyI + dy, STEEL[0]);
-        hull.hline(X(lx), X(lx) + 1, cyI + dy + 1, STEEL[3]);
+        const vy = k.sp(X(lx), cyI + dy, cyI + dy + 1)[0];
+        hull.hline(X(lx), X(lx) + 1, vy, STEEL[0]);
+        hull.hline(X(lx), X(lx) + 1, vy + 1, STEEL[3]);
       }
   };
   const sunpad = (lx0: number, lx1: number) => {
     const cw = Math.round(D / 2) - 7;
     k.cushionBlock(X(lx0), X(lx1), cyI - cw, cyI + cw - 1, 2, 0, 6, LEATHER);
-    for (let x = X(lx0) + 3; x < X(lx1); x += 6) for (let y = cyI - cw + 2; y < cyI + cw - 2; y += 4) hull.set(x, y - 2, LEATHER[2]);
+    for (let x = X(lx0) + 3; x < X(lx1); x += 6) for (let y = cyI - cw + 2; y < cyI + cw - 2; y += 4) hull.set(x, k.P(x, y, 2), LEATHER[2]);
   };
   const IVORY: readonly Color[] = [0xfbf6ec, 0xe8dcc4, 0xb8a888];
-  const fin: Fin = { rail: "low", mast: { x: 0, y: 0 }, uw: [], flag: { x: X(1), y0: cyI - 16, y1: cyI - 1 }, lips: [] };
+  const fin: Fin = { rail: "low", mast: { x: 0, y: 0 }, uw: [], flag: { x: X(1), y0: k.P(X(1), cyI, 16), y1: k.P(X(1), cyI, 1) }, lips: [] };
   let helm = { x: 0, y: 0, lift: 0 };
   const ws = (lx: number) => windshield(k, lx, 5, 7, GLASS, [STEEL[0], STEEL[1], STEEL[2]], 5);
   if (tier === 1) {
@@ -2365,32 +2590,33 @@ function drawRunabout(tier: YachtTier, opts: YachtOpts): YachtArt {
     cockpit(40, 54, LEATHER);
     cockpit(58, 74, k.st.captain, true);
     helm = { x: X(66), y: cyI - 2, lift: 0 };
-    k.wheel(X(71), helm.y - 8, IVORY);
+    k.wheel(X(71), helm.y, 8, IVORY);
     ws(78);
     fin.railFrom = 82;
-    fin.mast = { x: X(77), y: dTop(X(77)) - 3 };
+    fin.mast = { x: X(77), y: k.P(X(77), dTop(X(77)), 3) };
     fin.uw = [4, 50, 90];
   } else if (tier === 2) {
     vents(4, 16);
     cockpit(54, 70, LEATHER);
     cockpit(74, 92, k.st.captain, true);
     helm = { x: X(84), y: cyI - 2, lift: 0 };
-    k.wheel(X(89), helm.y - 8, IVORY);
+    k.wheel(X(89), helm.y, 8, IVORY);
     ws(96);
     k.hatch(X(118), cyI - 3, 7, 5, [MAHOG[0], MAHOG[1], MAHOG[3]]);
     fin.railFrom = 100;
-    fin.mast = { x: X(95), y: dTop(X(95)) - 3 };
+    fin.mast = { x: X(95), y: k.P(X(95), dTop(X(95)), 3) };
     fin.uw = [4, 60, 110];
   } else {
     vents(4, 20);
     cockpit(62, 84, LEATHER, true);
     helm = { x: X(76), y: cyI - 2, lift: 0 };
-    k.wheel(X(81), helm.y - 8, IVORY);
+    k.wheel(X(81), helm.y, 8, IVORY);
     // 낮고 둥근 마호가니 선실 (크롬 타원 창)
     const cab = layer(k, 90, 140, { yS: cyI + Math.round(D / 2) - 6, h: 9, rakeFrom: 128, rakeTo: 5, curve: 2, nose: 10 });
     const yN0 = (x: number) => Math.max(cab.yN(x), dTop(x) + 5);
     const back = (x: number) => Math.round(Math.max(0, (X(96) - x) / 6) ** 2 * 3);
-    const cabR: Deck1 = { ...cab, yN: (x) => yN0(x) + back(x), yS: (x) => cab.yS(x) - back(x) };
+    const cabE: Deck1 = { ...cab, yN: (x) => yN0(x) + back(x), yS: (x) => cab.yS(x) - back(x) };
+    const cabR = k.ws(cabE);
     k.struct(
       cabR,
       (x, yd, n, so) => (yd === so ? 0xfffaf0 : yd === n || x === cab.x1 ? 0xc8bca4 : yd === n + 1 ? 0xe0d6c2 : (yd === n + 3 || yd === so - 2) && (x - cab.x0) % 2 === 0 ? STEEL[1] : (x - cab.x0) % 12 === 6 ? 0xe4dac6 : 0xf4efe4),
@@ -2407,15 +2633,15 @@ function drawRunabout(tier: YachtTier, opts: YachtOpts): YachtArt {
     ws(88);
     sunpad(146, 160);
     fin.railFrom = 142;
-    fin.mast = { x: X(87), y: dTop(X(87)) - 3 };
+    fin.mast = { x: X(87), y: k.P(X(87), dTop(X(87)), 3) };
     fin.uw = [4, 64, 120];
-    fin.wreath = [X(100), cyI + 2];
+    fin.wreath = [X(100), cyI + 2 - cabE.yS(X(100)) + cabR.yS(X(100))];
   }
   fin.rigDraw = () => {
     // 깃대 끝 빨강·흰 작은 깃발 대신 크롬 뱃머리 등
     const bx = X(k.L - 4);
-    k.rig.vline(bx, dTop(bx) - 3, dTop(bx) + 1, STEEL[1]);
-    k.rig.set(bx, dTop(bx) - 4, 0xffffff);
+    k.rig.vline(bx, k.P(bx, dTop(bx), 3), k.P(bx, dTop(bx), -1), STEEL[1]);
+    k.rig.set(bx, k.P(bx, dTop(bx), 4), 0xffffff);
   };
   k.cleat(X(4), dTop(X(4)) + 2);
   k.cleat(X(4), dBot(X(4)) - 2);
@@ -2465,26 +2691,27 @@ function drawCatamaran(tier: YachtTier, opts: YachtOpts): YachtArt {
     return (x * 3 + y * 5) % 7 === 0 ? 0xe2e8ec : 0xeef2f4;
   });
   k.snap();
-  const fin: Fin = { rail: "rail", mast: { x: 0, y: 0 }, uw: [], flag: { x: X(1), y0: cyI - 18, y1: cyI - 1 }, lips: [], roofRails: [] };
+  const fin: Fin = { rail: "rail", mast: { x: 0, y: 0 }, uw: [], flag: { x: X(1), y0: k.P(X(1), cyI, 18), y1: k.P(X(1), cyI, 1) }, lips: [], roofRails: [] };
   let helm = { x: 0, y: 0, lift: 0 };
   if (tier === 1) {
     helm = { x: X(36), y: cyI + 3, lift: 0 };
     k.captainChair(X(28), helm.y - 1, 0);
     k.console_(X(40), X(47), helm.y - 1, 8, 0);
-    k.wheel(X(39), helm.y - 9);
+    k.wheel(X(39), helm.y, 9);
     // 콘솔 위 짧은 앞 유리
-    for (let y = helm.y - 5; y <= helm.y - 1; y++) for (let kk = 9; kk <= 12; kk++) hull.set(X(47) - Math.round((kk - 9) * 0.5), y - kk, kk === 12 ? STEEL[0] : GLASS[1]);
-    fin.mast = { x: X(44), y: helm.y - 22 };
+    for (let y = helm.y - 5; y <= helm.y - 1; y++) for (let kk = 9; kk <= 12; kk++) hull.set(X(47) - Math.round((kk - 9) * 0.5), k.P(X(47), y, kk), kk === 12 ? STEEL[0] : GLASS[1]);
+    fin.mast = { x: X(44), y: k.P(X(44), helm.y, 22) };
     fin.rigDraw = () => {
-      k.rig.vline(X(44), helm.y - 21, helm.y - 13, STEEL[1]);
+      k.rig.vline(X(44), k.P(X(44), helm.y, 21), k.P(X(44), helm.y, 13), STEEL[1]);
     };
     fin.uw = [4, 30, 50];
     k.cushionBlock(X(6), X(20), cyI - 6, cyI + 5, 2, 0, 5, cushA);
   } else {
     const t2 = tier === 2;
     const d1 = layer(k, t2 ? 40 : 50, t2 ? 94 : 114, { yS: Math.round(k.CY + D / 2 - cat.hb) + 1, h: t2 ? 14 : 15, rakeFrom: t2 ? 82 : 102, rakeTo: t2 ? 8 : 9 });
+    const w1 = k.ws(d1);
     k.struct(
-      d1,
+      w1,
       (x, yd, n, so) => (yd === so ? st.roof[0] : yd === n || x === d1.x1 ? st.roof[2] : yd === n + 1 ? mix(st.roof[1], st.roof[2], 0.5) : st.roof[1]),
       (x, kk, hh) => {
         if (kk === 0) return st.wall[2];
@@ -2495,9 +2722,9 @@ function drawCatamaran(tier: YachtTier, opts: YachtOpts): YachtArt {
         return st.wall[1];
       },
     );
-    for (let x = d1.x0; x <= d1.x1 + 2; x++) blend(hull, x, d1.yS(Math.min(x, d1.x1)) + 1, 0x2a2a3a, 70);
-    litWindows(k, d1, 2, d1.h(d1.x0) - 4, GLASS, 63);
-    fin.lips!.push({ x0: d1.x0, x1: d1.x1 - 4, y: (x) => d1.yS(x) - d1.h(x) });
+    for (let x = d1.x0; x <= d1.x1 + 2; x++) blend(hull, x, w1.yS(Math.min(x, d1.x1)) + 1, 0x2a2a3a, 70);
+    litWindows(k, w1, 2, d1.h(d1.x0) - 4, GLASS, 63);
+    fin.lips!.push({ x0: d1.x0, x1: d1.x1 - 4, y: (x) => w1.yS(x) - d1.h(x) });
     const fl = d1.h(d1.x0);
     fin.roofRails!.push({ x0: d1.x0, x1: X(t2 ? 82 : 102), n: d1.yN, s: d1.yS, lf: d1.h });
     fin.upper = [{ x0: d1.x0, x1: X(t2 ? 82 : 102), n: d1.yN, s: d1.yS, lf: d1.h }];
@@ -2507,11 +2734,11 @@ function drawCatamaran(tier: YachtTier, opts: YachtOpts): YachtArt {
       helm = { x: X(72), y: d1.yS(X(72)) - 2, lift: fl };
       k.captainChair(X(64), helm.y - 1, fl);
       k.console_(X(75), X(80), helm.y - 2, 5, fl);
-      k.wheel(X(74), helm.y - fl - 8);
-      fin.rigDraw = () => k.radar(X(58), dTop(X(58)) + 5 - fl, 14);
-      fin.mast = { x: X(53), y: dTop(X(58)) + 5 - fl - 18 };
+      k.wheel(X(74), helm.y, fl + 8);
+      fin.rigDraw = () => k.radar(X(58), k.P(X(58), dTop(X(58)) + 5, fl), 14);
+      fin.mast = { x: X(53), y: k.P(X(58), dTop(X(58)) + 5, fl + 18) };
       fin.uw = [4, 30, 60, 90];
-      fin.wreath = [X(46), d1.yS(X(46)) - 6];
+      fin.wreath = [X(46), w1.yS(X(46)) - 6];
     } else {
       // 뒤쪽 하드톱 (기둥 넷 위 지붕) + 아래 소파
       k.cushionBlock(X(54), X(72), dTop(X(60)) + 3, dTop(X(60)) + 6, 2, fl, 5, cushA);
@@ -2519,22 +2746,22 @@ function drawCatamaran(tier: YachtTier, opts: YachtOpts): YachtArt {
       helm = { x: X(92), y: d1.yS(X(92)) - 2, lift: fl };
       k.captainChair(X(84), helm.y - 1, fl);
       k.console_(X(95), X(100), helm.y - 2, 5, fl);
-      k.wheel(X(94), helm.y - fl - 8);
+      k.wheel(X(94), helm.y, fl + 8);
       const ht0 = X(52);
       const ht1 = X(76);
       k.occupyTop(fl, ht0, ht0 + 2, d1.yN(ht0), d1.yS(ht0));
       k.occupyTop(fl, ht1 - 2, ht1, d1.yN(ht1), d1.yS(ht1));
       k.struct(
-        { x0: ht0, x1: ht1, yN: (x) => d1.yN(x) + 2, yS: (x) => d1.yS(x) - 4, h: k.flat(14), base: d1.h },
+        k.ws({ x0: ht0, x1: ht1, yN: (x: number) => d1.yN(x) + 2, yS: (x: number) => d1.yS(x) - 4, h: k.flat(14), base: d1.h }),
         (x, yd, n, so) => (yd === so ? st.roof[0] : yd === n ? st.roof[2] : st.roof[1]),
         (x, kk, hh) => ((x === ht0 + 1 || x === ht1 - 1) && kk > 0 ? STEEL[kk === hh - 1 ? 3 : 1] : kk === 0 ? st.wall[2] : null),
         true,
         false,
       );
-      fin.rigDraw = () => k.radar(X(66), dTop(X(66)) + 6 - fl - 14, 10);
-      fin.mast = { x: X(62), y: dTop(X(66)) + 6 - fl - 14 - 14 };
+      fin.rigDraw = () => k.radar(X(66), k.P(X(66), dTop(X(66)) + 6, fl + 14), 10);
+      fin.mast = { x: X(62), y: k.P(X(66), dTop(X(66)) + 6, fl + 28) };
       fin.uw = [4, 36, 76, 110];
-      fin.wreath = [X(56), d1.yS(X(56)) - 6];
+      fin.wreath = [X(56), w1.yS(X(56)) - 6];
     }
   }
   return finishKit(k, fin, helm, opts, cat.netEnd - 2);
@@ -2593,7 +2820,8 @@ function drawTrawler(tier: YachtTier, opts: YachtOpts): YachtArt {
   });
   k.snap();
   /** 조타실 (앞 창이 앞으로 기운 — 뒤집힌 기울기) */
-  const house = (d: Deck1, rr: number, winK0: number, winK1: number, ports: boolean) => {
+  const house = (dE: Deck1, rr: number, winK0: number, winK1: number, ports: boolean) => {
+    const d = k.ws(dE);
     k.struct(
       d,
       (x, yd, n, so) => (yd === so ? st.roof[0] : yd === n || x === d.x1 ? st.roof[2] : yd === n + 1 ? mix(st.roof[1], st.roof[2], 0.5) : st.roof[1]),
@@ -2618,16 +2846,18 @@ function drawTrawler(tier: YachtTier, opts: YachtOpts): YachtArt {
   /** 크레인 (주황 받침 + 팔 + 쇠줄 고리) — rig */
   const crane = (lx: number, yd: number, len: number) => {
     const x = X(lx);
-    k.struct({ x0: x, x1: x + 3, yN: k.flat(yd - 2), yS: k.flat(yd + 1), h: k.flat(7) }, (xx, y, n, so) => (y === so ? AC[0] : AC[1]), (xx, kk) => (kk === 6 ? AC[3] : xx === x + 3 ? AC[2] : AC[1]));
+    k.struct(k.ws({ x0: x, x1: x + 3, yN: k.flat(yd - 2), yS: k.flat(yd + 1), h: k.flat(7) }), (xx, y, n, so) => (y === so ? AC[0] : AC[1]), (xx, kk) => (kk === 6 ? AC[3] : xx === x + 3 ? AC[2] : AC[1]));
+    const ys = k.sp(x, yd - 2, yd + 1)[1];
     return () => {
       const bx = x + 1;
-      const by = yd + 1 - 7 - 3;
+      const by = ys - 7 - 3;
       line(k.rig, bx, by, bx + len, by - Math.round(len * 0.6), AC[1]);
       line(k.rig, bx, by + 1, bx + len, by - Math.round(len * 0.6) + 1, AC[2]);
       k.rig.rect(bx - 1, by - 1, 3, 3, AC[2]);
     };
   };
-  const helipad = (cx: number, cy: number, lf: number, rx: number, ry: number) => {
+  const helipad = (cx: number, cy0: number, lf: number, rx: number, ry: number) => {
+    const cy = k.R(cx, cy0);
     for (let y = -ry; y <= ry; y++)
       for (let x = -rx; x <= rx; x++) {
         const r = Math.hypot(x / rx, y / ry);
@@ -2659,23 +2889,24 @@ function drawTrawler(tier: YachtTier, opts: YachtOpts): YachtArt {
     return { x: mx, y: baseY - hgt - 4 };
   };
   const ORANGE_TUBE: readonly Color[] = [ORANGE[0], ORANGE[2]];
-  const fin: Fin = { rail: "bulwark", railFrom: 2, mast: { x: 0, y: 0 }, uw: [], flag: { x: X(2), y0: cyI - 20, y1: cyI - 4 }, lips: [] };
+  const fin: Fin = { rail: "bulwark", railFrom: 2, mast: { x: 0, y: 0 }, uw: [], flag: { x: X(2), y0: k.P(X(2), cyI, 20), y1: k.P(X(2), cyI, 4) }, lips: [] };
   let helm = { x: 0, y: 0, lift: 0 };
   const rigs: (() => void)[] = [];
   if (tier === 1) {
     const wh = layer(k, 58, 86, { yS: cyI + 7, h: 18 });
     house(wh, 6, 3, 8, false);
-    k.tender(X(60), wh.yN(X(60)) + 3 - 18, 13, ORANGE_TUBE, 0x2a2c30);
+    const whw = k.ws(wh);
+    k.tender(X(60), wh.yN(X(60)) + 3, 18, 13, ORANGE_TUBE, 0x2a2c30);
     helm = { x: X(50), y: cyI + 3, lift: 0 };
     k.captainChair(X(42), helm.y - 1, 0);
     k.console_(X(53), X(57), helm.y - 1, 7, 0, st.wall);
-    k.wheel(X(52), helm.y - 9);
+    k.wheel(X(52), helm.y, 9);
     rigs.push(crane(4, dTop(X(4)) + 4, 14));
     const mb = { x: 0, y: 0 };
-    rigs.push(() => Object.assign(mb, mast(X(80), wh.yN(X(80)) + 4 - 18, 16)));
-    fin.mast = { x: X(80), y: wh.yN(X(80)) + 4 - 18 - 20 };
-    fin.lips!.push({ x0: wh.x0, x1: wh.x1 - 6, y: (x) => wh.yS(x) - wh.h(x) });
-    fin.wreath = [X(64), cyI + 2];
+    rigs.push(() => Object.assign(mb, mast(X(80), k.P(X(80), wh.yN(X(80)) + 4, 18), 16)));
+    fin.mast = { x: X(80), y: k.P(X(80), wh.yN(X(80)) + 4, 38) };
+    fin.lips!.push({ x0: wh.x0, x1: wh.x1 - 6, y: (x) => whw.yS(x) - wh.h(x) });
+    fin.wreath = [X(64), cyI + 2 - wh.yS(X(64)) + whw.yS(X(64))];
     fin.uw = [6, 40, 80];
   } else {
     const t2 = tier === 2;
@@ -2684,25 +2915,27 @@ function drawTrawler(tier: YachtTier, opts: YachtOpts): YachtArt {
     const wh = layer(k, t2 ? 86 : 100, t2 ? 122 : 150, { under: dh, inset: 3, yS: 0, h: 14 });
     house(wh, t2 ? 6 : 7, 3, 8, false);
     const lf = 15;
-    k.tender(dh.x0 + 3, dh.yN(dh.x0 + 3) + 3 - lf, 14, ORANGE_TUBE, 0x2a2c30);
+    const dhw = k.ws(dh);
+    const whw = k.ws(wh);
+    k.tender(dh.x0 + 3, dh.yN(dh.x0 + 3) + 3, lf, 14, ORANGE_TUBE, 0x2a2c30);
     k.occupyTop(lf, dh.x0, dh.x0 + 18, dh.yN(dh.x0 + 3) + 2, dh.yN(dh.x0 + 3) + 10);
     fin.upper = [{ x0: dh.x0, x1: wh.x0 - 1, n: dh.yN, s: dh.yS, lf: dh.h }];
     const hx = t2 ? 76 : 90;
     helm = { x: X(hx), y: dh.yS(X(hx)) - 2, lift: lf };
     k.captainChair(X(hx - 8), helm.y - 1, lf);
     k.console_(X(hx + 3), X(hx + 8), helm.y - 2, 5, lf, st.wall);
-    k.wheel(X(hx + 2), helm.y - lf - 8);
+    k.wheel(X(hx + 2), helm.y, lf + 8);
     const top = lf + 14;
     if (!t2) helipad(X(124), Math.round((wh.yN(X(124)) + wh.yS(X(124))) / 2), top, 13, 9);
-    else k.tender(X(92), wh.yN(X(92)) + 3 - top, 12, ORANGE_TUBE, 0x2a2c30);
+    else k.tender(X(92), wh.yN(X(92)) + 3, top, 12, ORANGE_TUBE, 0x2a2c30);
     rigs.push(crane(4, dTop(X(4)) + 4, t2 ? 18 : 22));
     const mx = X(t2 ? 114 : 144);
-    const mby = wh.yN(mx) + 4 - top;
+    const mby = k.P(mx, wh.yN(mx) + 4, top);
     rigs.push(() => mast(mx, mby, t2 ? 18 : 20));
     fin.mast = { x: mx, y: mby - (t2 ? 22 : 24) };
     fin.roofRails = [{ x0: dh.x0, x1: wh.x0, n: dh.yN, s: dh.yS, lf: dh.h }];
-    fin.lips!.push({ x0: dh.x0, x1: dh.x1 - 5, y: (x) => dh.yS(x) - dh.h(x) }, { x0: wh.x0, x1: wh.x1 - 7, y: (x) => wh.yS(x) - wh.h(x) - wh.base(x) });
-    fin.wreath = [dh.x0 + 10, dh.yS(dh.x0) - 6];
+    fin.lips!.push({ x0: dh.x0, x1: dh.x1 - 5, y: (x) => dhw.yS(x) - dh.h(x) }, { x0: wh.x0, x1: wh.x1 - 7, y: (x) => whw.yS(x) - wh.h(x) - wh.base(x) });
+    fin.wreath = [dh.x0 + 10, dhw.yS(dh.x0) - 6];
     fin.uw = t2 ? [6, 44, 88, 120] : [6, 50, 100, 146];
   }
   fin.rigDraw = () => rigs.forEach((f) => f());
@@ -2755,9 +2988,10 @@ function drawParty(tier: YachtTier, opts: YachtOpts): YachtArt {
   });
   k.snap();
   /** 줄무늬 캐노피 (기둥 넷 위 천 지붕 — 가장자리 술 · 밤엔 네온 테) */
-  const canopy = (x0: number, x1: number, n: (x: number) => number, s: (x: number) => number, h: number, base: (x: number) => number) => {
+  const canopy = (x0: number, x1: number, nE: (x: number) => number, sE: (x: number) => number, h: number, base: (x: number) => number) => {
+    const { yS: s } = k.ws({ yN: nE, yS: sE });
     k.struct(
-      { x0, x1, yN: n, yS: s, h: k.flat(h), base },
+      k.ws({ x0, x1, yN: nE, yS: sE, h: k.flat(h), base }),
       (x, yd, nn, so) => (yd === so ? AC[2] : yd === nn ? mix(AC[1], 0x000000, 0.2) : ((yd - nn) >> 2) % 2 ? mix(AC[0], 0xffffff, 0.35) : 0xffffff),
       (x, kk, hh) => {
         if (kk === 0) return (x - x0) % 2 ? AC[1] : null;
@@ -2773,8 +3007,9 @@ function drawParty(tier: YachtTier, opts: YachtOpts): YachtArt {
     }
   };
   /** DJ 부스 (짙은 상자 · 턴테이블 둘 · 네온 줄) */
-  const dj = (x0: number, so: number, base: number) => {
-    k.occupyTop(base, x0 - 4, x0 + 13, so - 5, so + 1);
+  const dj = (x0: number, soE: number, base: number) => {
+    k.occupyTop(base, x0 - 4, x0 + 13, soE - 5, soE + 1);
+    const so = k.sp(x0, soE - 4, soE)[1];
     k.struct(
       { x0, x1: x0 + 9, yN: k.flat(so - 4), yS: k.flat(so), h: k.flat(6), base: k.flat(base) },
       (x, yd, n, s) => (yd === s ? 0x4a4e5a : 0x2a2d34),
@@ -2792,8 +3027,9 @@ function drawParty(tier: YachtTier, opts: YachtOpts): YachtArt {
       k.struct({ x0: sx, x1: sx + 1, yN: k.flat(so - 3), yS: k.flat(so - 1), h: k.flat(10), base: k.flat(base) }, () => 0x3a3e46, (x, kk) => (kk === 3 || kk === 7 ? 0x5a606a : 0x1e2026), false);
   };
   /** 춤판 (색 타일 — 밤에 빛남) */
-  const dance = (x0: number, x1: number, n: number, s: number, lf: number) => {
-    k.occupyTop(lf, x0, x1, n, s);
+  const dance = (x0: number, x1: number, nE: number, sE: number, lf: number) => {
+    k.occupyTop(lf, x0, x1, nE, sE);
+    const [n, s] = k.sp(x0, nE, sE);
     const cols = [AC[1], N2, 0xffe04a, 0xffffff];
     for (let x = x0; x <= x1; x++)
       for (let yd = n; yd <= s; yd++) {
@@ -2804,7 +3040,8 @@ function drawParty(tier: YachtTier, opts: YachtOpts): YachtArt {
       }
   };
   /** 춤판 네 귀 전구 기둥 + 걸친 전구줄 (점 — 사람 가리지 않게) */
-  const lightPoles = (x0: number, x1: number, n: number, so: number, lf: number) => {
+  const lightPoles = (x0: number, x1: number, nE: number, soE: number, lf: number) => {
+    const [n, so] = k.sp(x0, nE, soE);
     const ph = 16;
     const corners: [number, number][] = [
       [x0, n],
@@ -2829,11 +3066,12 @@ function drawParty(tier: YachtTier, opts: YachtOpts): YachtArt {
     };
     str(x0, n - lf - ph, x1, n - lf - ph, 0);
     str(x0, so - lf - ph, x1, so - lf - ph, 1);
-    str(x0, n - lf - ph, x1, so - lf - ph, 2);
-    k.occupyTop(lf, x0 - 1, x0 + 1, n - 1, so + 1);
-    k.occupyTop(lf, x1 - 1, x1 + 1, n - 1, so + 1);
+    // 대각 줄 (동쪽 그림: 고물 북 → 뱃머리 남 — 돌린 배에선 고물 남 → 뱃머리 북)
+    str(x0, (k.west ? so : n) - lf - ph, x1, (k.west ? n : so) - lf - ph, 2);
+    k.occupyTop(lf, x0 - 1, x0 + 1, nE - 1, soE + 1);
+    k.occupyTop(lf, x1 - 1, x1 + 1, nE - 1, soE + 1);
   };
-  const fin: Fin = { rail: "panel", railFrom: 2, mast: { x: 0, y: 0 }, uw: [], flag: { x: X(2), y0: cyI - 22, y1: cyI - 4 }, lips: [], neon: true };
+  const fin: Fin = { rail: "panel", railFrom: 2, mast: { x: 0, y: 0 }, uw: [], flag: { x: X(2), y0: k.P(X(2), cyI, 22), y1: k.P(X(2), cyI, 4) }, lips: [], neon: true };
   let helm = { x: 0, y: 0, lift: 0 };
   const cw = Math.round(D / 2) - 4;
   if (tier === 1) {
@@ -2842,20 +3080,21 @@ function drawParty(tier: YachtTier, opts: YachtOpts): YachtArt {
     helm = { x: X(74), y: cyI + 4, lift: 0 };
     k.captainChair(X(66), helm.y - 1, 0);
     k.console_(X(78), X(84), helm.y - 2, 7, 0);
-    k.wheel(X(77), helm.y - 9);
+    k.wheel(X(77), helm.y, 9);
     // 앞 U자 소파
     k.cushionBlock(X(90), X(100), cyI - cw + 1, cyI - cw + 4, 2, 0, 4, cushN);
     k.cushionBlock(X(90), X(100), cyI + cw - 5, cyI + cw - 2, 2, 0, 4, cushN);
     k.cushionBlock(X(99), X(101), cyI - cw + 5, cyI + cw - 6, 2, 0, 3, cushN);
-    fin.mast = { x: X(45), y: dTop(X(45)) + 3 - 26 - 2 };
+    fin.mast = { x: X(45), y: k.P(X(45), dTop(X(45)) + 3, 28) };
     fin.uw = [4, 50, 96];
-    fin.wreath = [X(80), helm.y - 4];
+    fin.wreath = [X(80), k.P(X(80), helm.y, 4)];
   } else {
     const t2 = tier === 2;
     const d1 = layer(k, t2 ? 44 : 50, t2 ? 116 : 142, { yS: cyI + (t2 ? 10 : 11), h: t2 ? 15 : 16, rakeFrom: t2 ? 112 : 138, rakeTo: 12 });
+    const w1 = k.ws(d1);
     const lf = d1.h(d1.x0);
     k.struct(
-      d1,
+      w1,
       (x, yd, n, so) => (yd === so ? 0xffffff : yd === n || x === d1.x1 ? st.roof[2] : yd === n + 1 ? mix(st.roof[1], st.roof[2], 0.5) : st.roof[1]),
       (x, kk, hh) => {
         if (kk === 0) return st.wall[2];
@@ -2868,11 +3107,11 @@ function drawParty(tier: YachtTier, opts: YachtOpts): YachtArt {
       },
     );
     for (let x = d1.x0; x <= d1.x1; x++) {
-      k.lit.set(x, d1.yS(x) - d1.h(x) + 2, AC[0], 230);
-      k.lit.set(x, d1.yS(x) - 1, N2, 200);
+      k.lit.set(x, w1.yS(x) - d1.h(x) + 2, AC[0], 230);
+      k.lit.set(x, w1.yS(x) - 1, N2, 200);
     }
-    litWindows(k, d1, 3, d1.h(d1.x0) - 4, GLASS, 21);
-    fin.lips!.push({ x0: d1.x0, x1: d1.x1 - 4, y: (x) => d1.yS(x) - d1.h(x) });
+    litWindows(k, w1, 3, d1.h(d1.x0) - 4, GLASS, 21);
+    fin.lips!.push({ x0: d1.x0, x1: d1.x1 - 4, y: (x) => w1.yS(x) - d1.h(x) });
     fin.roofRails = [{ x0: d1.x0, x1: d1.x1 - 2, n: d1.yN, s: d1.yS, lf: d1.h }];
     fin.upper = [{ x0: d1.x0, x1: X(t2 ? 112 : 138), n: d1.yN, s: d1.yS, lf: d1.h }];
     const dn0 = d1.yN(d1.x0) + 3;
@@ -2884,8 +3123,8 @@ function drawParty(tier: YachtTier, opts: YachtOpts): YachtArt {
       helm = { x: X(102), y: d1.yS(X(102)) - 2, lift: lf };
       k.captainChair(X(95), helm.y - 1, lf);
       k.console_(X(106), X(111), helm.y - 2, 5, lf);
-      k.wheel(X(105), helm.y - lf - 8);
-      fin.mast = { x: X(64), y: d1.yN(X(64)) + 2 - lf - 22 - 2 };
+      k.wheel(X(105), helm.y, lf + 8);
+      fin.mast = { x: X(64), y: k.P(X(64), d1.yN(X(64)) + 2, lf + 24) };
       fin.uw = [4, 40, 80, 120];
     } else {
       jacuzzi(k, X(60), cyI - 3, lf, 8, 6);
@@ -2895,11 +3134,11 @@ function drawParty(tier: YachtTier, opts: YachtOpts): YachtArt {
       helm = { x: X(130), y: d1.yS(X(130)) - 2, lift: lf };
       k.captainChair(X(123), helm.y - 1, lf);
       k.console_(X(133), X(137), helm.y - 2, 5, lf);
-      k.wheel(X(132), helm.y - lf - 8);
-      fin.mast = { x: X(88), y: d1.yN(X(88)) + 2 - lf - 24 - 2 };
+      k.wheel(X(132), helm.y, lf + 8);
+      fin.mast = { x: X(88), y: k.P(X(88), d1.yN(X(88)) + 2, lf + 26) };
       fin.uw = [4, 44, 90, 136, 170];
     }
-    fin.wreath = [d1.x0 + 8, d1.yS(d1.x0) - 7];
+    fin.wreath = [d1.x0 + 8, w1.yS(d1.x0) - 7];
   }
   return finishKit(k, fin, helm, opts);
 }

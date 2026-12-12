@@ -6,6 +6,7 @@
 //  - 묘비 디자인권: 묘비를 세우거나 내 묘비의 디자인을 바꿀 때 소모, 그 묘비는 그 디자인으로 계속 남는다.
 
 import type { DyeTicketSpec } from "./dye";
+import { BOUTIQUE_PET_FALLBACK, BOUTIQUE_PET_ROWS } from "./boutiquePets";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -79,6 +80,13 @@ export type ItemDef = {
   select?: true;
   /** 11/28 셀렉트숍 코디 한 벌 id (SELECT_SETS — 한 벌 덤 칭호 + 세트 연출) */
   selectSet?: string;
+  /**
+   * 12/12 하이엔드 코디: 그 맵의 부티크에서만 영구로 산다 (sea = 바닷가 마리나 선박용품점 창구 「마리나 부티크」, camp = 캠핑장 좌대 매표소 「트레일 부티크」 — web lib/boutique).
+   * 상점·보따리상·상자·물에 빠진 꾸미기·유령선·출석·관리자 일반 선물 목록에 없다. price = 영구 값 ÷ 4 (boutiquePrice). 세트 효과 없음
+   */
+  boutique?: "sea" | "camp";
+  /** 12/12 하이엔드 코디 한 벌 id (BOUTIQUE_SETS — 부티크 창에서 묶음으로 보여 줄 뿐, 덤은 없다) */
+  boutiqueSet?: string;
   /** 11/22 붕어빵 수레 코디 한 벌 id (ALLEY_SETS — 한 벌 덤 칭호. 계절 보따리상 세트와 같은 틀이지만 그 노점에선 안 판다) */
   alleySet?: string;
   /**
@@ -799,6 +807,118 @@ export const ITEMS: readonly ItemDef[] = [
     // 11/29 2차 펫 (SELECT_WAVE2_IDS)
     { id: "ns_persian", name: "진주 목걸이 페르시안", desc: "샴페인 크림빛 긴 털에 납작한 얼굴, 구리빛 눈. 진주 목걸이를 한 도도한 페르시안 고양이예요.", price: 7000 },
   ] as const).map((it): ItemDef => ({ ...it, kind: "cosmetic", slot: "pet", grade: "legend", durationMs: COSMETIC_DURATION_MS, select: true })),
+  // 12/12 하이엔드 코디 (boutique — 영구로만, 그 맵의 부티크에서만 판다: 바닷가 = 마리나 선박용품점 창구 「마리나 부티크」, 캠핑장 = 좌대 매표소 「트레일 부티크」 — web lib/boutique).
+  //  상점·보따리상·상자·물에 빠진 꾸미기·유령선·출석 어디에도 없다 (isShopListed). 세트 효과 없음. price = 영구 값 ÷ 4 (boutiquePrice — 목 10,000 · 모자 12,000 · 손·등 15,000 · 옷 20,000 · 벌마다 프리미엄 한 점 25,000~30,000).
+  //  손 칸 말고는 기본 염색. 그림 web game/sprites/highEndSea.ts·highEndCamp.ts (도구 highEndKit.ts) · 프리미엄(grade legend)은 테두리 빛·광택
+  // 바닷가 「마리나 부티크」
+  ...([
+    // 샌드 리넨
+    { id: "hs_raffia", slot: "head", name: "라피아 와이드 버킷햇", desc: "결이 살아 있는 라피아 챙 넓은 버킷햇. 검정 그로그랭 띠를 둘렀어요.", price: 3000, grade: "rare", boutiqueSet: "sand-linen" },
+    { id: "hs_linen", slot: "back", name: "샌드 리넨 셋업", desc: "슬럽 결 리넨 오픈칼라 셔츠와 와이드 팬츠 한 벌. 거북 단추와 가죽 슬라이드로 마무리했어요.", price: 7500, grade: "legend", boutiqueSet: "sand-linen" },
+    { id: "hs_shadecord", slot: "neck", name: "선글라스 스트랩", desc: "거북 등딱지 테 선글라스를 가죽 끈에 걸어 가슴에 내렸어요.", price: 2500, grade: "rare", boutiqueSet: "sand-linen" },
+    { id: "hs_pvctote", slot: "hand", name: "투명 PVC 토트", desc: "속이 비치는 투명 토트. 가죽 손잡이예요.", price: 3750, grade: "rare", boutiqueSet: "sand-linen" },
+    { id: "hs_parasol", slot: "pack", name: "접이식 비치 파라솔", desc: "샌드·화이트 줄무늬 파라솔을 접어 가죽 끈으로 등에 멨어요.", price: 3750, grade: "rare", boutiqueSet: "sand-linen" },
+    // 블랙 서프 테크
+    { id: "hs_shield", slot: "head", name: "쉴드 스포츠 선글라스", desc: "한 장으로 이어진 랩 렌즈. 라임에서 보라로 비치는 미러예요.", price: 3000, grade: "rare", boutiqueSet: "black-surf" },
+    { id: "hs_rash", slot: "back", name: "블랙 래시가드 & 보드숏", desc: "라임 박음선과 라임 소맷단의 블랙 래시가드에 옆선 라임 보드숏. 맨발이 기본이에요.", price: 5000, grade: "rare", boutiqueSet: "black-surf" },
+    { id: "hs_drybag", slot: "neck", name: "방수 폰 파우치", desc: "라임 끈에 건 투명 방수 파우치. 물에 들어가도 폰이 멀쩡해요.", price: 2500, grade: "rare", boutiqueSet: "black-surf" },
+    { id: "hs_actioncam", slot: "hand", name: "액션캠 셀카봉", desc: "파도 타는 순간을 찍는 작은 액션캠과 짧은 셀카봉이에요.", price: 3750, grade: "rare", boutiqueSet: "black-surf" },
+    { id: "hs_carbon", slot: "pack", name: "카본 숏보드", desc: "카본 결이 비치는 검정 숏보드. 라임 레일과 핀이 포인트예요.", price: 7000, grade: "legend", boutiqueSet: "black-surf" },
+    // 선셋 비치 클럽
+    { id: "hs_visor", slot: "head", name: "테리 선바이저", desc: "코랄 테리 선바이저에 크림 파이핑. 머리는 시원하게 열려 있어요.", price: 3000, grade: "rare", boutiqueSet: "sunset-club" },
+    { id: "hs_terry", slot: "back", name: "선셋 테리 셋업", desc: "코랄 테리 쿠바 셔츠와 쇼츠 한 벌. 크림 파이핑과 흰 스니커즈예요.", price: 7000, grade: "legend", boutiqueSet: "sunset-club" },
+    { id: "hs_beads", slot: "neck", name: "레이어드 비즈 목걸이", desc: "진주 한 줄과 터쿼이즈·코랄 비즈 한 줄을 겹쳐 걸었어요.", price: 2500, grade: "rare", boutiqueSet: "sunset-club" },
+    { id: "hs_spritz", slot: "hand", name: "선셋 하이볼", desc: "노을처럼 노랑에서 분홍으로 물든 하이볼. 종이 우산이 꽂혀 있어요.", price: 3750, grade: "rare", boutiqueSet: "sunset-club" },
+    { id: "hs_towelroll", slot: "pack", name: "비치 타월 롤", desc: "코랄 줄무늬 타월을 돌돌 말아 가죽 끈으로 등에 가로로 멨어요.", price: 3750, grade: "rare", boutiqueSet: "sunset-club" },
+    // 하버 스트릿
+    { id: "hs_beanie", slot: "head", name: "피셔맨 숏 비니", desc: "귀 위로 짧게 올려 쓰는 오렌지 골지 비니예요.", price: 3000, grade: "rare", boutiqueSet: "harbor-street" },
+    { id: "hs_anorak", slot: "back", name: "코발트 하프집 아노락", desc: "후드를 쓴 오버핏 코발트 나일론 아노락에 흰 배색 띠, 캥거루 주머니. 회색 카고 쇼츠와 흰 청키 스니커즈예요.", price: 7500, grade: "legend", boutiqueSet: "harbor-street" },
+    { id: "hs_cuban", slot: "neck", name: "실버 쿠반 체인", desc: "굵은 은빛 쿠반 체인에 작은 검정 태그를 달았어요.", price: 2500, grade: "rare", boutiqueSet: "harbor-street" },
+    { id: "hs_cruiser", slot: "hand", name: "크루저 보드", desc: "코발트 데크에 오렌지 바퀴. 포구 길을 미끄러지듯 달려요.", price: 3750, grade: "rare", boutiqueSet: "harbor-street" },
+    { id: "hs_sling", slot: "pack", name: "나일론 슬링백", desc: "등에 비스듬히 멘 검정 나일론 슬링백. 은 버클이 반짝여요.", price: 3750, grade: "rare", boutiqueSet: "harbor-street" },
+    // 코스트 러너
+    { id: "hs_runcap", slot: "head", name: "러닝 캡", desc: "구멍이 송송 난 가벼운 흰 러닝 캡. 민트 챙이에요.", price: 3000, grade: "rare", boutiqueSet: "coast-runner" },
+    { id: "hs_runset", slot: "back", name: "크롭 윈드 재킷 & 바이크 쇼츠", desc: "턱까지 지퍼를 올린 민트 크롭 바람막이에 검정 바이크 쇼츠와 흰 러닝화예요.", price: 5000, grade: "rare", boutiqueSet: "coast-runner" },
+    { id: "hs_neckband", slot: "neck", name: "넥밴드 이어폰", desc: "목에 두른 흰 넥밴드 이어폰. 민트 이어버드가 달랑여요.", price: 2500, grade: "rare", boutiqueSet: "coast-runner" },
+    { id: "hs_bottle", slot: "hand", name: "인퓨저 보틀", desc: "레몬과 민트 잎을 띄운 투명 물병이에요.", price: 3750, grade: "rare", boutiqueSet: "coast-runner" },
+    { id: "hs_hydro", slot: "pack", name: "하이드레이션 베스트", desc: "가슴 양쪽에 물 플라스크를 꽂은 민트 메시 러닝 베스트. 등엔 번지 끈 주머니예요.", price: 6250, grade: "legend", boutiqueSet: "coast-runner" },
+    // 딥블루 프리다이브
+    { id: "hs_mask", slot: "head", name: "프리다이빙 마스크", desc: "이마 위로 올린 저용적 마스크. 실버 테에 푸른 미러 렌즈예요.", price: 3000, grade: "rare", boutiqueSet: "deep-free" },
+    { id: "hs_neo", slot: "back", name: "네오프렌 다이브 재킷", desc: "턱까지 감싸는 딥 틸 네오프렌 재킷에 대각선 은 지퍼와 가슴 테이핑. 네이비 레깅스와 다이브 부츠예요.", price: 7500, grade: "legend", boutiqueSet: "deep-free" },
+    { id: "hs_pearl", slot: "neck", name: "바로크 진주 초커", desc: "네이비 초커에 진주 한 줄과 울퉁불퉁한 바로크 진주 드롭을 달았어요.", price: 2500, grade: "rare", boutiqueSet: "deep-free" },
+    { id: "hs_fins", slot: "hand", name: "롱 블레이드 핀", desc: "프리다이빙용 긴 날 오리발을 손에 들었어요.", price: 3750, grade: "rare", boutiqueSet: "deep-free" },
+    { id: "hs_meshbag", slot: "pack", name: "메시 다이브 백", desc: "물이 빠지는 틸 메시 가방에 노란 손잡이. 등에 멨어요.", price: 3750, grade: "rare", boutiqueSet: "deep-free" },
+    // 낱개
+    { id: "hs_pin", slot: "head", name: "진주 헤어핀", desc: "금 막대 핀 둘과 진주 셋을 엇갈려 꽂았어요.", price: 3000, grade: "rare" },
+    { id: "hs_robe", slot: "back", name: "시스루 비치 로브", desc: "발목까지 오는 비치는 흰 로브. 허리에 금빛 끈을 묶었어요.", price: 5000, grade: "rare" },
+    { id: "hs_crochet", slot: "back", name: "크로셰 니트 셋업", desc: "구멍이 송송 난 크림 크로셰 니트에 네이비 쇼츠예요.", price: 5000, grade: "rare" },
+    { id: "hs_cooler", slot: "hand", name: "미니 하드 쿨러", desc: "흰 뚜껑 코랄 쿨러. 시원한 음료가 가득해요.", price: 3750, grade: "rare" },
+    { id: "hs_sup", slot: "pack", name: "패들보드 패들", desc: "선셋 오렌지 날의 카본 패들을 등에 비스듬히 멨어요.", price: 3750, grade: "rare" },
+    // 오라·발자국 (그림 web game/sprites/highEndFx.ts — 몸에 맞춘 컴팩트 오라 · 8방향 발자국)
+    { id: "hs_aura_sunset", slot: "aura", name: "선셋 글로우 오라", desc: "몸 뒤로 노을 해가 빛살을 돌리고 발밑엔 노을 고리와 윤슬이 반짝여요. 금빛 불티가 허리를 돌다 2.8초마다 해넘이 섬광이 터져요.", price: 10000, grade: "legend" },
+    { id: "hs_aura_biolum", slot: "aura", name: "바다 반딧불 오라", desc: "발밑에 빛나는 물웅덩이가 고이고 플랑크톤이 두 높이로 엇갈려 돌며 색이 바뀌어요. 2.4초마다 물결이 퍼지며 빛 방울이 톡톡 터져요.", price: 8750, grade: "legend" },
+    { id: "hs_feet_ripple", slot: "feet", name: "물결 발자국", desc: "걸음마다 젖은 발자국에서 물결 두 겹이 퍼지고 물방울 왕관이 튀어요. 밤엔 물결이 푸르게 빛나요.", price: 6250, grade: "legend" },
+    { id: "hs_aura_seaglass", slot: "aura", name: "시글라스 오라", desc: "민트·하늘·호박·흰·분홍 유리 조각이 두 높이로 구르며 돌아요. 2.6초마다 몸 뒤로 무지개 프리즘이 번쩍해요.", price: 8750, grade: "legend" },
+    { id: "hs_aura_pearl", slot: "aura", name: "진주 버블 오라", desc: "발밑 진주 목걸이 고리 위로 무지갯빛 방울이 흔들흔들 솟아 터져요. 3초마다 큰 방울이 부풀어 펑 터져요.", price: 7500, grade: "legend" },
+    { id: "hs_aura_neon", slot: "aura", name: "네온 서프 링", desc: "발밑에 두 겹 네온 고리가 돌고 빛이 고리를 달려요. 네온 기둥이 솟고 2.5초마다 빛 고리가 몸을 훑으며 네온 물방울이 솟아요.", price: 8750, grade: "legend" },
+    { id: "hs_feet_glitter", slot: "feet", name: "반짝 모래 발자국", desc: "모래에 발자국이 눌리고 찍을 때마다 금빛 별이 반짝, 무지개 유리가루가 튀어요.", price: 6250, grade: "legend" },
+  ] as const).map((it): ItemDef => ({ ...it, kind: "cosmetic", durationMs: COSMETIC_DURATION_MS, boutique: "sea" })),
+  // 캠핑장 「트레일 부티크」
+  ...([
+    // 알파인 셸
+    { id: "hc_tbucket", slot: "head", name: "테크 버킷햇", desc: "발수 차콜 버킷햇에 오렌지 턱끈. 비 와도 끄떡없어요.", price: 3000, grade: "rare", boutiqueSet: "alpine-shell" },
+    { id: "hc_shell", slot: "back", name: "3레이어 셸 재킷", desc: "후드를 푹 눌러쓴 블레이즈 오렌지 방수 셸. 방수 지퍼와 차콜 소맷단, 차콜 팬츠와 트레일 러너예요.", price: 7500, grade: "legend", boutiqueSet: "alpine-shell" },
+    { id: "hc_sacoche", slot: "neck", name: "사코슈", desc: "가슴에 비스듬히 멘 작은 검정 사코슈. 오렌지 지퍼예요.", price: 2500, grade: "rare", boutiqueSet: "alpine-shell" },
+    { id: "hc_tmug", slot: "hand", name: "티타늄 머그", desc: "은은한 보랏빛이 도는 티타늄 머그예요.", price: 3750, grade: "rare", boutiqueSet: "alpine-shell" },
+    { id: "hc_rolltop", slot: "pack", name: "롤탑 백팩", desc: "윗단을 돌돌 말아 잠그는 차콜 방수 백팩. 오렌지 버클이에요.", price: 3750, grade: "rare", boutiqueSet: "alpine-shell" },
+    // 블랙 테크 트레일
+    { id: "hc_nylcap", slot: "head", name: "나일론 볼캡", desc: "검정 나일론 볼캡에 반사 띠. 밤길에 은빛으로 빛나요.", price: 3000, grade: "rare", boutiqueSet: "black-trail" },
+    { id: "hc_puffer", slot: "back", name: "글로시 퍼퍼 베스트 & 카고 조거", desc: "턱까지 올라오는 광택 블랙 패딩 조끼를 회색 후디 위에. 카고 조거와 블루 포인트 스니커즈예요.", price: 7500, grade: "legend", boutiqueSet: "black-trail" },
+    { id: "hc_gaiter", slot: "neck", name: "넥 게이터", desc: "턱까지 올라오는 그래파이트 넥 게이터. 반사 줄이 있어요.", price: 2500, grade: "rare", boutiqueSet: "black-trail" },
+    { id: "hc_poles", slot: "hand", name: "카본 트레킹 폴", desc: "가벼운 검정 카본 폴. 블루 손목 끈이에요.", price: 3750, grade: "rare", boutiqueSet: "black-trail" },
+    { id: "hc_harness", slot: "pack", name: "X 하네스 데이팩", desc: "은빛 번지 끈을 X로 건 작은 블랙 데이팩이에요.", price: 3750, grade: "rare", boutiqueSet: "black-trail" },
+    // 유틸리티 카고
+    { id: "hc_campcap", slot: "head", name: "5패널 캠프캡", desc: "납작한 챙의 카키 캠프캡. 오렌지 탭이 포인트예요.", price: 3000, grade: "rare", boutiqueSet: "utility-cargo" },
+    { id: "hc_utility", slot: "back", name: "유틸리티 셔츠재킷 & 카고", desc: "가슴 덮개 주머니 둘 달린 올리브 셔츠재킷에 탄 카고 팬츠와 갈색 부츠예요.", price: 5000, grade: "rare", boutiqueSet: "utility-cargo" },
+    { id: "hc_lanyard", slot: "neck", name: "카라비너 랜야드", desc: "오렌지·올리브 파라코드 끝에 은 카라비너와 열쇠를 걸었어요.", price: 2500, grade: "rare", boutiqueSet: "utility-cargo" },
+    { id: "hc_lantern", slot: "hand", name: "LED 원통 랜턴", desc: "따뜻한 빛이 나는 올리브 원통 랜턴. 고리 손잡이예요.", price: 3750, grade: "rare", boutiqueSet: "utility-cargo" },
+    { id: "hc_molle", slot: "pack", name: "몰리 데이팩", desc: "웨빙 줄이 촘촘한 올리브 데이팩. 옆엔 은빛 물병을 꽂았어요.", price: 7000, grade: "legend", boutiqueSet: "utility-cargo" },
+    // 폴라 플리스
+    { id: "hc_earwarmer", slot: "head", name: "셰르파 이어워머", desc: "초콜릿 밴드에 복슬복슬 크림 셰르파 귀마개예요.", price: 3000, grade: "rare", boutiqueSet: "polar-fleece" },
+    { id: "hc_sherpa", slot: "back", name: "셰르파 하프집 플리스", desc: "크림 부클 셰르파에 턱까지 올라오는 초콜릿 깃과 어깨·주머니. 금 지퍼, 초콜릿 팬츠와 스웨이드 클로그예요.", price: 7500, grade: "legend", boutiqueSet: "polar-fleece" },
+    { id: "hc_camera", slot: "neck", name: "미러리스 카메라", desc: "가죽 끈에 건 은빛 미러리스 카메라. 렌즈가 푸르게 반짝여요.", price: 2500, grade: "rare", boutiqueSet: "polar-fleece" },
+    { id: "hc_tumbler", slot: "hand", name: "빅 텀블러", desc: "은빛 뚜껑의 세이지 대용량 텀블러예요.", price: 3750, grade: "rare", boutiqueSet: "polar-fleece" },
+    { id: "hc_chairbag", slot: "pack", name: "캠핑 체어 백", desc: "접은 캠핑 의자를 넣은 원통 가방을 등에 비스듬히 멨어요.", price: 3750, grade: "rare", boutiqueSet: "polar-fleece" },
+    // 오로라 트레커
+    { id: "hc_lampbeanie", slot: "head", name: "헤드램프 비니", desc: "라일락 골지 비니 위에 검정 헤드램프. 밤엔 민트빛으로 비춰요.", price: 3000, grade: "rare", boutiqueSet: "aurora-trek" },
+    { id: "hc_holo", slot: "back", name: "오로라 숏 패딩", desc: "보랏빛 위로 민트·분홍·하늘빛이 비치는 홀로그램 숏 패딩. 검정 레깅스와 흰 부츠예요.", price: 7500, grade: "legend", boutiqueSet: "aurora-trek" },
+    { id: "hc_reflect", slot: "neck", name: "리플렉티브 넥워머", desc: "은빛 반사 원단 넥워머에 라일락 줄이에요.", price: 2500, grade: "rare", boutiqueSet: "aurora-trek" },
+    { id: "hc_orb", slot: "hand", name: "오로라 구슬 랜턴", desc: "유리구슬 안에서 오로라 빛이 일렁이는 작은 랜턴이에요.", price: 3750, grade: "rare", boutiqueSet: "aurora-trek" },
+    { id: "hc_sleeping", slot: "pack", name: "슬리핑백 롤", desc: "라일락 침낭을 돌돌 말아 검정 끈으로 등에 가로로 멨어요.", price: 3750, grade: "rare", boutiqueSet: "aurora-trek" },
+    // 글램핑 라운지
+    { id: "hc_knitband", slot: "head", name: "꼬임 니트 헤어밴드", desc: "앞을 한 번 꼰 아이보리 꽈배기 니트 헤어밴드예요.", price: 3000, grade: "rare", boutiqueSet: "glamping-lounge" },
+    { id: "hc_liner", slot: "back", name: "퀼티드 라이너 롱코트", desc: "양파 누빔 세이지 롱코트를 앞을 열고. 안엔 아이보리 니트, 크림 뮬이에요.", price: 7500, grade: "legend", boutiqueSet: "glamping-lounge" },
+    { id: "hc_stole", slot: "neck", name: "블랭킷 스톨", desc: "세이지 줄이 들어간 아이보리 블랭킷을 어깨에 둘렀어요. 끝에 술이 달랑여요.", price: 2500, grade: "rare", boutiqueSet: "glamping-lounge" },
+    { id: "hc_kettle", slot: "hand", name: "구스넥 드립 주전자", desc: "크림 무광 구스넥 주전자. 손잡이는 나무예요.", price: 3750, grade: "rare", boutiqueSet: "glamping-lounge" },
+    { id: "hc_tote", slot: "pack", name: "캔버스 토트", desc: "아이보리 캔버스에 가죽 손잡이. 어깨에 툭 걸쳤어요.", price: 3750, grade: "rare", boutiqueSet: "glamping-lounge" },
+    // 낱개
+    { id: "hc_trapper", slot: "head", name: "테크 트래퍼 햇", desc: "올리브 나일론 트래퍼에 크림 셰르파 귀덮개를 내렸어요.", price: 3000, grade: "rare" },
+    { id: "hc_poncho", slot: "back", name: "테크 판초", desc: "후드를 쓰고 무릎까지 내려오는 테라코타 방수 판초. 크림 배색 띠예요.", price: 5000, grade: "rare" },
+    { id: "hc_track", slot: "back", name: "나일론 트랙 셋업", desc: "흰 줄 넣은 네이비 나일론 트랙 재킷과 팬츠 한 벌이에요.", price: 5000, grade: "rare" },
+    { id: "hc_radio", slot: "hand", name: "포터블 라디오", desc: "안테나를 뽑은 작은 캠핑 라디오. 오렌지 다이얼이 켜져 있어요.", price: 3750, grade: "rare" },
+    { id: "hc_downcape", slot: "pack", name: "다운 블랭킷 케이프", desc: "머스터드 다운 블랭킷을 망토처럼 어깨에 둘렀어요. 목 앞 은 스냅이에요.", price: 3750, grade: "rare" },
+    // 오라·발자국 (그림 web game/sprites/highEndFx.ts — 몸에 맞춘 컴팩트 오라 · 8방향 발자국)
+    { id: "hc_aura_aurora", slot: "aura", name: "오로라 커튼 오라", desc: "머리 위로 오로라 두 겹이 일렁이고 양옆으로 빛 커튼이 내려와요. 3초마다 오로라가 환해지며 별똥별이 가로질러요.", price: 10000, grade: "legend" },
+    { id: "hc_aura_ember", slot: "aura", name: "캠프파이어 불씨 오라", desc: "발밑 불 고리 위로 모닥불꽃 넷이 돌고 불씨가 나선으로 솟아요. 2.6초마다 장작이 탁 튀며 큰 불꽃이 날아올라요.", price: 8750, grade: "legend" },
+    { id: "hc_feet_lug", slot: "feet", name: "러그 솔 부츠 자국", desc: "깊은 러그 밑창 자국이 찍히고 걸음마다 흙과 눈덩이가 튀며 흙먼지가 피어요. 밤엔 밑창 반사 점이 빛나요.", price: 6250, grade: "legend" },
+    { id: "hc_aura_stars", slot: "aura", name: "별자리 오라", desc: "머리 위 별 다섯이 차례로 이어져 금빛으로 번쩍하고, 가슴 둘레엔 별이 돌아요. 2.4초마다 별똥별이 발밑 별지도로 떨어져요.", price: 8750, grade: "legend" },
+    { id: "hc_aura_lantern", slot: "aura", name: "플로팅 랜턴 오라", desc: "종이 랜턴 여섯이 두 높이로 둥실 돌고 발밑엔 꼬마전구 고리가 깜빡여요. 3초마다 새 랜턴이 하나 떠올라요.", price: 8750, grade: "legend" },
+    { id: "hc_aura_compass", slot: "aura", name: "트레일 컴퍼스 링", desc: "발밑 홀로그램 나침반이 돌고 웨이포인트 넷이 허리를 돌아요. 2.6초마다 방향 핑이 퍼지며 주황으로 번쩍해요.", price: 7500, grade: "legend" },
+    { id: "hc_feet_firefly", slot: "feet", name: "반딧불 발자국", desc: "풀이 눌린 발자국마다 반딧불이 꼬리 빛을 끌며 날아올라요. 밤엔 연둣빛으로 번져요.", price: 7000, grade: "legend" },
+  ] as const).map((it): ItemDef => ({ ...it, kind: "cosmetic", durationMs: COSMETIC_DURATION_MS, boutique: "camp" })),
+  // 12/12 부티크 펫·탈것 30종 (boutique · slot pet — 그 맵 부티크 상인 창 「펫·탈것」 묶음에서 영구로만. 표 boutiquePets.ts, 그림 web game/sprites/boutiquePets).
+  //  price = 영구 값 ÷ 4 (boutiquePrice). 등급은 부티크 규칙 그대로: 25,000P 넘는 프리미엄(탈것) = 전설, 펫 = 희귀
+  ...BOUTIQUE_PET_ROWS.map((r): ItemDef => ({ id: r.id, kind: "cosmetic", slot: "pet", name: r.name, desc: r.desc, price: r.value / 4, grade: r.ride ? "legend" : "rare", durationMs: COSMETIC_DURATION_MS, boutique: r.map })),
   // 12/5 달물결 심해 동료 물고기 5종 × 색 4 (기본 + 비늘 10개로 여는 색 셋). 상점·교환소에 없고 사거나 팔 수 없다 — 심해 판에서 영구로 나온다 (web lib/deep/mateService).
   //  값 0 (꾸미기 점수 0). 그림·따라다니기 web game/sprites/mateFish.ts
   ...MATE_FISH_ROWS.flatMap(([sp, name, desc, colors]) =>
@@ -891,8 +1011,8 @@ export function styleItemId(id: string): string | null {
 export const SHOP_KINDS: readonly ItemKind[] = ["cosmetic", "graveStyle", "dye"];
 /** 상점 목록에 나오는지. 펫은 상점에서 팔지 않는다 (동물원 사육사에게서 영구로만 — ZOO_PETS) */
 /** 11/19 계절 한정 세트(seasonSet)도 잡화점에 없다 (계절 보따리상에서만 — SEASON_SETS). 11/22 붕어빵 수레 한정(alley)도 */
-export function isShopListed(item: Pick<ItemDef, "kind"> & { slot?: CosmeticSlot; staff?: true; champ?: true; chair?: true; deepRace?: true; quest?: true; urgent?: true; ghost?: true; event?: true; invite?: true; stargaze?: true; story?: true; seasonSet?: string; alley?: true; raft?: true; farm?: true; select?: true }): boolean {
-  return SHOP_KINDS.includes(item.kind) && item.slot !== "pet" && item.slot !== "mate" && !item.staff && !item.champ && !item.chair && !item.deepRace && !item.quest && !item.urgent && !item.ghost && !item.event && !item.invite && !item.stargaze && !item.story && !item.seasonSet && !item.alley && !item.raft && !item.farm && !item.select;
+export function isShopListed(item: Pick<ItemDef, "kind"> & { slot?: CosmeticSlot; staff?: true; champ?: true; chair?: true; deepRace?: true; quest?: true; urgent?: true; ghost?: true; event?: true; invite?: true; stargaze?: true; story?: true; seasonSet?: string; alley?: true; raft?: true; farm?: true; select?: true; boutique?: string }): boolean {
+  return SHOP_KINDS.includes(item.kind) && item.slot !== "pet" && item.slot !== "mate" && !item.staff && !item.champ && !item.chair && !item.deepRace && !item.quest && !item.urgent && !item.ghost && !item.event && !item.invite && !item.stargaze && !item.story && !item.seasonSet && !item.alley && !item.raft && !item.farm && !item.select && !item.boutique;
 }
 /** 12월 크리스마스 이벤트 한정인지 (상점·포인트로 살 수 없다 — 선물상자에서만) */
 export function isEventItem(id: unknown): boolean {
@@ -975,6 +1095,38 @@ export function isSelectItem(id: unknown): boolean {
 export function selectPrice(id: string): number | null {
   const it = byId.get(id);
   return it?.select ? it.price * PERMANENT_MULTIPLIER : null;
+}
+
+// ── 12/12 하이엔드 코디 (바닷가 「마리나 부티크」 · 캠핑장 「트레일 부티크」 — web lib/boutique) ──
+export type BoutiqueMap = "sea" | "camp";
+/** 한 벌 (머리 · 옷 · 목 · 손 · 등). 세트 효과 없음 — 부티크 창 묶음 줄·한 벌 입어 보기에만 쓴다 */
+export type BoutiqueSetDef = { id: string; name: string; genre: string; map: BoutiqueMap; items: readonly string[] };
+export const BOUTIQUE_SETS: readonly BoutiqueSetDef[] = [
+  { id: "sand-linen", name: "샌드 리넨", genre: "미니멀 럭셔리", map: "sea", items: ["hs_raffia",  "hs_linen",  "hs_shadecord",  "hs_pvctote",  "hs_parasol"] },
+  { id: "black-surf", name: "블랙 서프 테크", genre: "테크웨어", map: "sea", items: ["hs_shield",  "hs_rash",  "hs_drybag",  "hs_actioncam",  "hs_carbon"] },
+  { id: "sunset-club", name: "선셋 비치 클럽", genre: "리조트", map: "sea", items: ["hs_visor",  "hs_terry",  "hs_beads",  "hs_spritz",  "hs_towelroll"] },
+  { id: "harbor-street", name: "하버 스트릿", genre: "스트릿", map: "sea", items: ["hs_beanie",  "hs_anorak",  "hs_cuban",  "hs_cruiser",  "hs_sling"] },
+  { id: "coast-runner", name: "코스트 러너", genre: "애슬레저", map: "sea", items: ["hs_runcap",  "hs_runset",  "hs_neckband",  "hs_bottle",  "hs_hydro"] },
+  { id: "deep-free", name: "딥블루 프리다이브", genre: "네오프렌 쿠튀르", map: "sea", items: ["hs_mask",  "hs_neo",  "hs_pearl",  "hs_fins",  "hs_meshbag"] },
+  { id: "alpine-shell", name: "알파인 셸", genre: "고프코어", map: "camp", items: ["hc_tbucket",  "hc_shell",  "hc_sacoche",  "hc_tmug",  "hc_rolltop"] },
+  { id: "black-trail", name: "블랙 테크 트레일", genre: "테크웨어", map: "camp", items: ["hc_nylcap",  "hc_puffer",  "hc_gaiter",  "hc_poles",  "hc_harness"] },
+  { id: "utility-cargo", name: "유틸리티 카고", genre: "유틸리티", map: "camp", items: ["hc_campcap",  "hc_utility",  "hc_lanyard",  "hc_lantern",  "hc_molle"] },
+  { id: "polar-fleece", name: "폴라 플리스", genre: "셰르파 무드", map: "camp", items: ["hc_earwarmer",  "hc_sherpa",  "hc_camera",  "hc_tumbler",  "hc_chairbag"] },
+  { id: "aurora-trek", name: "오로라 트레커", genre: "홀로그램 아웃도어", map: "camp", items: ["hc_lampbeanie",  "hc_holo",  "hc_reflect",  "hc_orb",  "hc_sleeping"] },
+  { id: "glamping-lounge", name: "글램핑 라운지", genre: "미니멀 럭셔리", map: "camp", items: ["hc_knitband",  "hc_liner",  "hc_stole",  "hc_kettle",  "hc_tote"] },
+];
+/** 12/12 하이엔드 코디인지 (맵 상관없이) */
+export function isBoutiqueItem(id: unknown): boolean {
+  return typeof id === "string" && !!byId.get(id)?.boutique;
+}
+/** 12/12 하이엔드 코디 영구 값 (price × 영구 배율, 아니면 null) */
+export function boutiquePrice(id: string): number | null {
+  const it = byId.get(id);
+  return it?.boutique ? it.price * PERMANENT_MULTIPLIER : null;
+}
+/** 12/12 그 맵 부티크에서 파는 꾸미기 id (카탈로그 순서 — 한 벌씩, 낱개는 맨 뒤) */
+export function boutiqueIds(map: BoutiqueMap): string[] {
+  return ITEMS.filter((i) => i.boutique === map).map((i) => i.id);
 }
 const seasonSetById = new Map([...SEASON_SETS, ...ALLEY_SETS, ...SELECT_SETS].map((s) => [s.id, s]));
 /** 계절 한정 세트 정의 (없으면 undefined) */
@@ -1249,7 +1401,9 @@ export const QUEST_RIDES: readonly PetDef[] = [{ id: "q_ride_carp", price: 0, ri
 export const EVENT_RIDES: readonly PetDef[] = [{ id: "xm_sleigh", price: 0, ride: { speed: 1.3 } }];
 /** 11/29 비밀 수레 「밤의 셀렉트숍」 타는 펫 (사육사에게서 팔지 않는다 — select). 같은 1.35 이하 규칙 */
 export const SELECT_RIDES: readonly PetDef[] = [{ id: "ns_horse", price: 0, ride: { speed: 1.35 } }];
-const rideMap = new Map([...ZOO_PETS, ...QUEST_RIDES, ...EVENT_RIDES, ...SELECT_RIDES].filter((p) => p.ride).map((p) => [p.id, p.ride!]));
+/** 12/12 부티크 타는 펫 12종 (사육사에게서 팔지 않는다 — boutique). 같은 1.35 이하 규칙 */
+export const BOUTIQUE_RIDES: readonly PetDef[] = BOUTIQUE_PET_ROWS.filter((r) => r.ride).map((r) => ({ id: r.id, price: 0, ride: { speed: r.ride! } }));
+const rideMap = new Map([...ZOO_PETS, ...QUEST_RIDES, ...EVENT_RIDES, ...SELECT_RIDES, ...BOUTIQUE_RIDES].filter((p) => p.ride).map((p) => [p.id, p.ride!]));
 /** 동물원 펫이면 그 정의 */
 export function petDef(id: string): PetDef | undefined {
   return petMap.get(id);
@@ -1321,6 +1475,8 @@ export const PET_FALLBACK: Readonly<Record<string, string>> = {
   ns_horse: "pet_deer",
   // 11/29 2차: 진주 목걸이 페르시안 → 사무실 고양이
   ns_persian: "pet_cat",
+  // 12/12 부티크 펫·탈것 30종 (boutiquePets.ts)
+  ...BOUTIQUE_PET_FALLBACK,
 };
 /** 다른 사람에게 보낼 착용 목록: 새 펫이면 옛 화면용 비슷한 펫을 칭호 앞(없으면 끝)에 덧붙인다. 해당 없으면 그대로 */
 export function lookWithPetFallback(look: readonly string[]): string[] {

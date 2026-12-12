@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MARINA_BERTHS } from "./seaMarina";
 import { YACHT_DECK_DESIGNS, yachtDock, yachtGeom, yachtToArt, yachtToWorld } from "./yachtDeck";
+import { yachtFlipY } from "./yachtView";
 import {
   YACHT_DEPART_T,
   YACHT_HOP_T,
@@ -38,15 +39,18 @@ describe("12/10 배 자리 ↔ 자리표", () => {
       expect(back.flip).toBe(d.flip);
     }
   });
-  it("뱃머리를 돌리면 같은 그림 좌표가 좌우 거울 자리 (선체 가운데 기준)", () => {
+  it("뱃머리를 돌리면 같은 그림 좌표가 배를 실제로 180° 돌린 자리 (선체 가운데 기준 — 좌우도, 갑판 앞뒤도 반대)", () => {
     const base = yachtDock(4, "modern", 3)!;
     const e = yachtDockAt(base, { x: 1200, y: 1200, f: 1 });
     const w = yachtDockAt(base, { x: 1200, y: 1200, f: -1 });
-    const a = yachtToWorld(e, 40, 90);
-    const b = yachtToWorld(w, 40, 90);
-    expect(a.y).toBe(b.y);
+    const g = base.g;
+    // 갑판 가운데 줄보다 북쪽(먼 뱃전) 자리 → 돌리면 남쪽(가까운 뱃전)
+    const a = yachtToWorld(e, 40, 80);
+    const b = yachtToWorld(w, 40, 80);
+    expect(b.y).toBe(e.oy + yachtFlipY(g, 40, 80));
+    expect(b.y).toBeGreaterThan(a.y);
     expect(a.x - 1200).toBeCloseTo(-(b.x - 1200), 0);
-    expect(yachtToArt(w, b.x, b.y)).toEqual({ x: 40, y: 90 });
+    expect(yachtToArt(w, b.x, b.y)).toEqual({ x: 40, y: 80 });
   });
   it("배 기준 좌표는 YACHT_REL_BASE 위에서 오가고 월드 좌표와 섞이지 않는다", () => {
     expect(decodeYachtRel(encodeYachtRel(37))).toBe(37);
@@ -75,7 +79,7 @@ describe("12/10 연안 금지 구역", () => {
     expect(yachtNoGoAt(g3, { x: 1550, y: 980, f: 1 })).toBe("farm");
     expect(yachtNoGoAt(g3, { x: 1100, y: 1500, f: 1 })).toBe("lane");
     expect(yachtNoGoAt(g3, { x: 60, y: 1400, f: 1 })).toBe("edge");
-    expect(yachtNoGoAt(g3, { x: 1290, y: 1330, f: 1 })).toBeNull();
+    expect(yachtNoGoAt(g3, { x: 1150, y: 1330, f: 1 })).toBeNull();
   });
   it("운전 한 걸음: 금지 구역 쪽으로는 막히고(blocked) 옆으로 미끄러진다", () => {
     const m: YachtMotion = { x: 1100, y: 920, vx: 0, vy: 0, f: 1 };
@@ -137,7 +141,7 @@ describe("12/11 출항·바다 옮기기·귀항은 누르는 즉시 움직인�
     expect(YACHT_DEPART_T.short.end).toBeLessThan(3.5);
   });
   it("바다에서 바로 다른 바다로(fr): 짧은 표로 바로 치고 나가고, 서버 단계 끝도 그 표", () => {
-    const from = { x: 1500, y: 1300, f: 1 as const };
+    const from = { x: 1080, y: 1100, f: 1 as const };
     expect(yachtHopPose(from, 4, true, 0.1, true).x - from.x).toBeGreaterThan(1);
     expect(yachtHopPose(from, 4, false, YACHT_HOP_T.full.cover - 0.01, true).x - from.x).toBeLessThan(80);
     expect(yachtPhaseEnd({ ph: "depart", t0: 1000, s: true, fr: true })).toBe(1000 + YACHT_HOP_T.short.end * 1000);
@@ -187,7 +191,7 @@ describe("12/10 요트 저절로 가는 길은 양식장을 비켜 간다", () =
   }, 60_000);
   it("양식장과 상관없는 길은 그대로 (돌아가는 점을 넣지 않는다)", () => {
     const home = { x: 500, y: 900, f: 1 as const };
-    const from = { x: 1200, y: 1300, f: 1 as const };
+    const from = { x: 1150, y: 1300, f: 1 as const };
     expect(yachtFarmDetour(from, yachtCoastStart(1))).toEqual([]);
     expect(yachtQuickReturnRoute(from, home, 1)[1]).toEqual(yachtCoastStart(1));
     expect(yachtQuickReturnRoute(from, home, 4)[1]).toEqual(yachtCoastStart(4));

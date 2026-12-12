@@ -81,8 +81,8 @@ describe("심해 레이스 머리 3종 — 그림", () => {
     return fails;
   }
   for (const id of IDS)
-    it(`${id}: 17몸 × 앞·옆·뒤 × 28열 — 칸 둘레 1px에 닿지 않고 버린 칠도 없다 (목도리·배낭 / 빨간 망토·넥타이와 겹쳐도)`, () => {
-      expect(BODIES.length).toBe(17);
+    it(`${id}: 23몸 × 앞·옆·뒤 × 28열 — 칸 둘레 1px에 닿지 않고 버린 칠도 없다 (목도리·배낭 / 빨간 망토·넥타이와 겹쳐도)`, () => {
+      expect(BODIES.length).toBe(23);
       expect(clipFails([id], [])).toEqual([]);
       expect(clipFails(["xm_scarf", id, "back_backpack"], ["xm_scarf", "back_backpack"])).toEqual([]);
       expect(clipFails([id, "xm_cape", "neck_tie"], ["xm_cape", "neck_tie"])).toEqual([]);

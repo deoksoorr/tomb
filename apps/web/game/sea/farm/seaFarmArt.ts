@@ -5,29 +5,48 @@
 // 판(concept): default / winter(눈·고드름) / christmas(눈 + 전구 줄·트리·리스·리본).
 // 원점 = 그림 왼쪽 위 (월드 FARM_X0, FARM_Y0). 층: floor(물 위 판·그물) / hut / posts(등불 말뚝·사다리 손잡이) / boat / deco(크리스마스 트리·전구 줄)
 
+// 12/12 둥근 양식장으로 바꾸며 예전 사각 판 숫자는 여기에만 남긴다 — 관리 오두막·관리선·등불 말뚝·사다리 그림을 이 판에서 그려 잘라 쓴다 (legacyFarmArt)
+type LBox = { x0: number; x1: number; y0: number; y1: number };
+const FARM_W = 402;
+const FARM_H = 192;
+const FRAME_W = 10;
+const FRAME_X = [12, 112, 212, 312] as const;
+const WALK = { x0: 12, x1: 321, y0: 32, y1: 47 } as const;
+const MID = { y0: 108, y1: 119 } as const;
+const BOT = { y0: 180, y1: 187 } as const;
+const PLAT = { x0: 322, x1: 397, y0: 6, y1: 119 } as const;
+const PENS: readonly (LBox & { n: number })[] = [1, 2, 3, 4, 5, 6].map((n) => {
+  const x0 = FRAME_X[(n - 1) % 3] + FRAME_W;
+  const y0 = n <= 3 ? WALK.y1 + 1 : MID.y1 + 1;
+  return { n, x0, x1: x0 + 89, y0, y1: y0 + 59 };
+});
+const DECK_HALF = 18;
+const DECK_D = 16;
+const penDeck = (p: LBox): LBox => {
+  const cx = (p.x0 + p.x1 + 1) / 2;
+  return { x0: cx - DECK_HALF, x1: cx + DECK_HALF - 1, y0: p.y0, y1: p.y0 + DECK_D - 1 };
+};
+const LADDERS_X = [128, 228] as const;
+const HUT = { x0: PLAT.x0 + 8, x1: PLAT.x0 + 62, top: 13, base: 66 } as const;
+const BOAT = { x0: PLAT.x0 + 6, x1: PLAT.x1 - 3, y0: PLAT.y1 + 9, y1: PLAT.y1 + 29 } as const;
 import {
-  SEA_FARM_BOAT as BOAT,
-  SEA_FARM_BOT as BOT,
-  SEA_FARM_DECK_D as DECK_D,
-  SEA_FARM_DECK_HALF as DECK_HALF,
-  SEA_FARM_FRAME_W as FRAME_W,
-  SEA_FARM_FRAME_X as FRAME_X,
-  SEA_FARM_H as FARM_H,
-  SEA_FARM_HUT as HUT,
-  SEA_FARM_LADDERS_X as LADDERS_X,
-  SEA_FARM_MID as MID,
-  SEA_FARM_PENS as PENS,
-  SEA_FARM_PLAT as PLAT,
-  SEA_FARM_W as FARM_W,
-  SEA_FARM_WALK as WALK,
-  SEA_FARM_X0 as FARM_X0,
-  SEA_FARM_Y0 as FARM_Y0,
-  seaFarmPenDeck as penDeck,
+  SEA_FARM_BOAT as RBOAT,
+  SEA_FARM_BRIDGE as RBR,
+  SEA_FARM_C as RC,
+  SEA_FARM_HUT as RHUT,
+  SEA_FARM_LADDERS as RLAD,
+  SEA_FARM_LAND as RLAND,
+  SEA_FARM_PADS as RPADS,
+  SEA_FARM_RI as RRI,
+  SEA_FARM_RO as RRO,
+  SEA_FARM_RP as RRP,
+  inSeaFarmPad,
+  seaFarmDeckAt,
+  type SeaFarmPad,
 } from "@tomb/protocol";
 import type { MapConcept } from "@/lib/mapConcept";
 import { lampColors } from "../../camp/raftBoothArt";
 
-export { BOT, DECK_D, DECK_HALF, FARM_H, FARM_W, FARM_X0, FARM_Y0, FRAME_X, LADDERS_X, MID, PENS, PLAT, penDeck, WALK };
 
 type Rgb = number;
 const rgb = (c: Rgb) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
@@ -83,6 +102,18 @@ export class G {
   }
   vl(x: number, y0: number, y1: number, c: Rgb, a = 255): void {
     for (let y = y0; y <= y1; y++) this.set(x, y, c, a);
+  }
+  line(x0: number, y0: number, x1: number, y1: number, c: Rgb, a = 255): void {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let k = 0; k <= n; k++) this.set(Math.round(x0 + ((x1 - x0) * k) / n), Math.round(y0 + ((y1 - y0) * k) / n), c, a);
+  }
+  /** 다른 칸 그림의 (sx,sy)~ w×h를 (dx,dy)에 얹는다 (빈 칸은 건너뜀) */
+  paste(src: G, sx: number, sy: number, w: number, h: number, dx: number, dy: number): void {
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const v = src.get(sx + i, sy + j);
+        if (v & 255) this.set(dx + i, dy + j, v >>> 8, v & 255);
+      }
   }
   circ(cx: number, cy: number, r: number, c: Rgb): void {
     for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= r) this.set(x, y, c);
@@ -147,15 +178,13 @@ const HT = 40;
 const RT = 19;
 const RB = HT + 1;
 /** 매표 창 (창구 — 앞에 서서 E). protocol SEA_FARM_COUNTER x = 이 창 가운데 */
-export const FARM_WINDOW = { x: HX0 + 18, y: HT + 6, w: 16, h: 11 } as const;
+const FARM_WINDOW = { x: HX0 + 18, y: HT + 6, w: 16, h: 11 } as const;
 /** 현황판 (2열×3줄 번호 + 등 — 캠핑장 좌대 매표소 현황판과 같은 짜임) */
 const BOARD = { x0: HX0 + 37, x1: HX0 + 52, y0: HT + 2, y1: HB - 2 } as const;
 /** 관리 마루 남동쪽 모서리 짐 (판마다 — 기본: 생선 상자·드럼통 · 겨울: 눈사람 · 크리스마스: 트리). 막이는 SeaFarm이 이 칸으로 */
-export const FARM_CORNER = { x0: PLAT.x1 - 17, x1: PLAT.x1 - 1, y0: PLAT.y1 - 13, y1: PLAT.y1 - 2 } as const;
-/** 마루 동쪽 끝 등불 말뚝 (막이 — 작게, 걷는 길 밖). 12/9 운영자: 창구 앞 마루는 비워 둔다 (짐은 남동쪽 바깥 모서리 하나만) */
-export const FARM_POST = { x0: PLAT.x1 - 4, x1: PLAT.x1, y0: HB + 1, y1: HB + 5 } as const;
+const FARM_CORNER = { x0: PLAT.x1 - 17, x1: PLAT.x1 - 1, y0: PLAT.y1 - 13, y1: PLAT.y1 - 2 } as const;
 
-export type FarmArt = {
+type LegacyArt = {
   floor: G;
   hut: G;
   posts: G;
@@ -351,7 +380,7 @@ function lampSpot(g: G, x: number, y: number): void {
 }
 
 /** 좌대 발판 28×16: 판 · 접이 의자 · 낚싯대 받침 · 미끼통·아이스박스·태클 상자·뜰채 · 번호 말뚝(작은 현황등) */
-function deck(g: G, p: (typeof PENS)[number], c: MapConcept, penLamps: FarmArt["penLamps"]): void {
+function deck(g: G, p: (typeof PENS)[number], c: MapConcept, penLamps: LegacyArt["penLamps"]): void {
   const d = penDeck(p);
   // 발판 그림자 (그물 물 위) + 물에 박힌 받침 기둥 둘
   for (let x = d.x0 + 1; x <= d.x1 + 1; x++) {
@@ -464,12 +493,13 @@ function cleat(g: G, x: number, y: number): void {
   g.set(x + 2, y + 1, 0x2a2a34);
 }
 
-export function farmArt(concept: MapConcept): FarmArt {
+/** 예전 사각 판 그림 (12/9~12/12) — 둥근 양식장이 오두막·관리선·등불 말뚝·사다리·크리스마스 장식을 여기서 잘라 쓴다 */
+function legacyFarmArt(concept: MapConcept): LegacyArt {
   const W = FARM_W;
   const H = FARM_H;
   const xmas = concept === "christmas";
   const snow = snowy(concept);
-  const penLamps: FarmArt["penLamps"] = [];
+  const penLamps: LegacyArt["penLamps"] = [];
 
   // ── floor ──
   const f = new G(W, H);
@@ -679,7 +709,7 @@ export function farmArt(concept: MapConcept): FarmArt {
     hut.set(tx + 2, ty + 1, 0xf07a6a);
   }
   // 현황판 (짙은 초록 칠판: 크림 머리판 · 2열×3줄 = 번호 + 등) — 등은 장면이 실시간으로 덧그린다
-  const boardLamps: FarmArt["boardLamps"] = [];
+  const boardLamps: LegacyArt["boardLamps"] = [];
   {
     const { x0: bx0, x1: bx1, y0: by0, y1: by1 } = BOARD;
     hut.rect(bx0, by0, bx1 - bx0 + 1, by1 - by0 + 1, 0x4e3420);
@@ -1147,9 +1177,598 @@ export function farmArt(concept: MapConcept): FarmArt {
 }
 
 /** 낚싯대 넷의 찌 자리 (rods 그림 받침 기준 — 장면 SeaFarm이 찌를 같은 자리에 올린다) */
-export const ROD_ENDS: readonly [number, number][] = [
+const ROD_ENDS: readonly [number, number][] = [
   [-22, 17],
   [-8, 22],
   [8, 22],
   [22, 17],
 ];
+
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+// 12/12 둥근 양식장 그림 (시안 4차 확정 — 1배 도트, 나무 데크). 모양 숫자는 protocol seaFarm.ts (SEA_FARM_C·RI·RO·PADS·LAND …).
+//  - floor: 가두리 물(그물 없이 — 가장자리 짙고 가운데 초록빛) · 둘레 통로(바큇살 판자) · 안쪽 좌대 판(세로 판자 · 진한 나무 테) · 입구 마루·다리
+//           · 판 앞면 턱 · 남쪽 둘레 아래 파란 드럼통 · 안쪽 밧줄 난간(좌대 목은 비움) · 좌대 소품(의자·깔개·받침·아이스박스·태클 상자·미끼통) · 좌대 목 게이트 막대
+//  - objs(깊이 = 발밑 y): 파라솔 · 랜턴 · 게이트 기둥(번호판) · 둘레 등불 · 오두막·관리선·사다리 손잡이·마루 등불(12/9 그림 잘라 쓰기 — 판마다 눈 그대로) · 먹이 부표 · 환영 아치 · 크리스마스 트리
+//  - spark(낮 햇빛 반짝) · glows(밤 빛) · 낚싯대 부채꼴(좌대마다, 찌는 장면이) · 고기 튀어 오르는 그림 3장
+
+/** 그림 바탕 (월드 왼쪽 위 · 크기) — 원 둘레 + 사다리·찌·드럼통 여유 */
+export const FARM_ART_X0 = RC.x - RRO - 12;
+export const FARM_ART_Y0 = RLAND.y0 - 34;
+export const FARM_ART_W = RRO * 2 + 24;
+export const FARM_ART_H = RC.y + RRO + 16 - FARM_ART_Y0;
+
+export type FarmObj = { key: string; g: G; x: number; y: number; depth: number; lit?: true };
+export type FarmGlowKind = "lamp" | "win" | "beacon" | "bulb" | "low";
+export type FarmGlow = { x: number; y: number; sc: number | readonly [number, number]; tint: number; day: number; night: number; kind: FarmGlowKind };
+export type FarmRig = { n: number; g: G; x: number; y: number; depth: number; bobs: { x: number; y: number; c: number }[] };
+export type FarmArt = {
+  floor: G;
+  spark: G;
+  objs: FarmObj[];
+  glows: FarmGlow[];
+  rigs: FarmRig[];
+  /** 좌대 목 게이트 가운데 작은 현황등 (2×2 왼쪽 위, 월드) · 오두막 현황판 등 (월드) */
+  gateLamps: { n: number; x: number; y: number }[];
+  boardLamps: { n: number; x: number; y: number }[];
+  /** 밤 어둠 구멍 [x, y, 반지름, 세기] */
+  lights: [number, number, number, number][];
+};
+
+const legacyCache = new Map<MapConcept, LegacyArt>();
+const legacyOf = (c: MapConcept): LegacyArt => {
+  let a = legacyCache.get(c);
+  if (!a) legacyCache.set(c, (a = legacyFarmArt(c)));
+  return a;
+};
+const cropG = (src: G, x0: number, y0: number, x1: number, y1: number): G => {
+  const g = new G(x1 - x0 + 1, y1 - y0 + 1);
+  g.paste(src, x0, y0, g.w, g.h, 0, 0);
+  return g;
+};
+const PARASOL = [0xe85a4a, 0x3a8ad8, 0xf2b23a, 0x3ab08a, 0xd85aa0, 0x6a6ad8] as const;
+const CLOTH = [0x3a78b8, 0x6aaae0, 0x2a5a90, 0x4a86c4] as const;
+const DIG3: Record<number, string[]> = DIG;
+
+export function farmArt(concept: MapConcept): FarmArt {
+  const AX0 = FARM_ART_X0;
+  const AY0 = FARM_ART_Y0;
+  const AW = FARM_ART_W;
+  const AH = FARM_ART_H;
+  const L = (x: number) => x - AX0;
+  const T = (y: number) => y - AY0;
+  const Wx = (x: number) => x + AX0;
+  const Hy = (y: number) => y + AY0;
+  const old = legacyOf(concept);
+  const snow = snowy(concept);
+  const xmas = concept === "christmas";
+  const f = new G(AW, AH);
+  const objs: FarmObj[] = [];
+  const glows: FarmGlow[] = [];
+  const lights: [number, number, number, number][] = [];
+  const deck = new Uint8Array(AW * AH);
+  for (let y = 0; y < AH; y++) for (let x = 0; x < AW; x++) if (seaFarmDeckAt(Wx(x) + 0.5, Hy(y) + 0.5)) deck[y * AW + x] = 1;
+  const isDeck = (x: number, y: number) => x >= 0 && y >= 0 && x < AW && y < AH && deck[y * AW + x] === 1;
+  const cx = L(RC.x);
+  const cy = T(RC.y);
+  const inPoolXY = (x: number, y: number) => Math.hypot(x + 0.5 - cx, y + 0.5 - cy) < RRI;
+
+  // ── 가두리 물 (그물 없이 — 12/9 양식장 물빛: 가장자리 짙고 가운데 초록빛, 북쪽 판 밑 그늘) ──
+  for (let y = cy - RRI - 1; y <= cy + RRI + 1; y++)
+    for (let x = cx - RRI - 1; x <= cx + RRI + 1; x++) {
+      const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+      if (d >= RRI) continue;
+      const e = Math.min(1, (RRI - d) / 34);
+      let a = 182 - Math.round(40 * e);
+      let c = mix(0x0a2e3c, 0x17606a, e * 0.85);
+      const shade = Math.max(0, Math.min(1, -((y + 0.5 - cy) / RRI) * 1.6 + 0.3));
+      if (RRI - d < 7 && shade > 0) {
+        c = mix(c, mix(0x041820, c, (RRI - d) / 7), shade);
+        a = Math.round(a + (220 - a) * shade);
+      }
+      if ((x * 3 + Math.round(Math.sin(y * 0.7 + x * 0.13) * 2) + y * 7) % 23 === 0 && e > 0.3) c = mix(c, 0x6ab8b8, 0.18);
+      f.set(x, y, c, a);
+    }
+  for (let y = cy - 118; y <= cy + 118; y++)
+    for (let x = cx - 118; x <= cx + 118; x++) {
+      const k = Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / 115;
+      if (k <= 1) f.blend(x, y, 0x062430, Math.round(42 * (1 - k)));
+    }
+
+  // ── 판 ──
+  for (let y = 0; y < AH; y++)
+    for (let x = 0; x < AW; x++) {
+      if (!isDeck(x, y)) continue;
+      const wx = Wx(x) + 0.5;
+      const wy = Hy(y) + 0.5;
+      const d = Math.hypot(wx - RC.x, wy - RC.y);
+      const onRing = d >= RRI && d <= RRO && !(wy <= RBR.y1 && wx >= RLAND.x0 && wx <= RLAND.x1 && wy >= RLAND.y0) && !(wx >= RBR.x0 && wx <= RBR.x1 && wy <= RBR.y1 && wy >= RBR.y0 && d > RRO - 2);
+      let c: number;
+      if (onRing) {
+        // 둘레 통로: 바큇살 판자 (안 → 밖으로 놓인 판, 판마다 색·나뭇결, 가운데 이음)
+        const ang = Math.atan2(wy - RC.y, wx - RC.x);
+        const u = ((ang + Math.PI) * (RRI + RRO)) / 2 / 5;
+        const b = Math.floor(u);
+        const fr = u - b;
+        const seam = fr > 0.8;
+        const tone = hash(b, 3, 7);
+        const base = tone < 0.25 ? WOOD[2] : tone < 0.7 ? WOOD[1] : WOOD[0];
+        const jr = RRI + 8 + Math.floor(hash(b, 5, 13) * 12);
+        c = seam ? WOOD[3] : base;
+        if (!seam && Math.abs(d - jr) < 0.6 && hash(b, 9, 14) < 0.35) c = WOOD[3];
+        else if (!seam && fr < 0.22) c = mix(base, 0xffffff, 0.14);
+        else if (!seam && hash(Math.floor(d / 2), b, 11) < 0.12) c = mix(base, WOOD[3], 0.35);
+        if (!seam && fr > 0.35 && fr < 0.55 && (Math.abs(d - RRI - 3) < 0.6 || Math.abs(d - RRO + 3) < 0.6) && b % 2 === 0) c = NAIL;
+      } else {
+        // 좌대 판·입구 마루·다리: 세로 판자 (12/9 부잔교와 같은 짜임)
+        const b = Math.floor((x + 1000) / 4);
+        const seam = (x + 1000) % 4 === 3;
+        const tone = hash(b, 1, 7);
+        const base = tone < 0.25 ? WOOD[2] : tone < 0.7 ? WOOD[1] : WOOD[0];
+        const joint = hash(b, Math.floor(y / 26), 14) < 0.3 && y % 26 === 13;
+        c = seam || joint ? WOOD[3] : base;
+        if (!seam && (x + 1000) % 4 === 1 && hash(x, y >> 1, 3) < 0.28) c = mix(base, WOOD[3], 0.4);
+        if (!seam && (x + 1000) % 8 === 1 && y % 13 === 2) c = NAIL;
+      }
+      f.set(x, y, c);
+    }
+  // 판 가장자리: 위는 밝은 줄, 아래는 앞면 턱 두 줄 · 물 그림자
+  const lips: [number, number][] = [];
+  for (let y = 0; y < AH; y++)
+    for (let x = 0; x < AW; x++) {
+      if (!isDeck(x, y)) continue;
+      if (!isDeck(x, y - 1)) f.set(x, y, mix(f.get(x, y) >>> 8, 0xffffff, 0.22));
+      if (!isDeck(x, y + 1)) lips.push([x, y]);
+    }
+  for (const [x, y] of lips) {
+    f.set(x, y + 1, LIP[0]);
+    f.set(x, y + 2, LIP[1]);
+    if (!inPoolXY(x, y + 1)) {
+      f.blend(x + 1, y + 3, 0x0a2a38, 90);
+      f.blend(x + 1, y + 4, 0x0a2a38, 40);
+    } else {
+      f.blend(x, y + 3, 0x041820, 120);
+      f.blend(x, y + 4, 0x041820, 60);
+    }
+  }
+  for (let y = 0; y < AH; y++) for (let x = 0; x < AW; x++) if (isDeck(x, y) && !isDeck(x + 1, y)) f.blend(x + 1, y + 2, 0x0a2a38, 70);
+  // 좌대 판 테 (바깥이 물인 곳만 — 진한 나무 테)
+  for (const p of RPADS) {
+    const px = L(p.pc.x);
+    const py = T(p.pc.y);
+    for (let y = Math.floor(py - RRP - 2); y <= py + RRP + 2; y++)
+      for (let x = Math.floor(px - RRP - 2); x <= px + RRP + 2; x++) {
+        const dd = Math.hypot(x + 0.5 - px, y + 0.5 - py);
+        if (!isDeck(x, y) || dd < RRP - 2.2 || dd > RRP) continue;
+        if (isDeck(Math.round(px + ((x + 0.5 - px) / dd) * (RRP + 2)), Math.round(py + ((y + 0.5 - py) / dd) * (RRP + 2)))) continue;
+        f.set(x, y, mix(WOOD[3], LIP[0], 0.4));
+      }
+  }
+  // 남쪽 둘레 아래 파란 드럼통 (반쯤)
+  for (let i = 0; i < 360; i += 6) {
+    const a = (i * Math.PI) / 180;
+    if (Math.sin(a) < 0.25) continue;
+    const x = Math.round(cx + Math.cos(a) * (RRO - 3));
+    let by = Math.round(cy + Math.sin(a) * (RRO - 3));
+    while (isDeck(x, by) || isDeck(x + 3, by) || isDeck(x - 3, by)) by++;
+    by += 2;
+    f.rect(x - 3, by, 7, 3, DRUM[0]);
+    f.hl(x - 2, x + 2, by, DRUM[2]);
+    f.hl(x - 3, x + 3, by + 2, DRUM[1]);
+    f.vl(x - 1, by, by + 2, DRUM[1]);
+    f.vl(x + 1, by, by + 2, DRUM[1]);
+    f.set(x + 3, by + 1, DRUM[3]);
+    f.hl(x - 4, x + 4, by + 3, 0xd8f0f4, 110);
+    if (snow && i % 12 === 0) f.set(x + 1, by + 3, 0xd8ecf8, 200);
+  }
+  // 바깥 흰 물결 고리
+  for (let i = 0; i < 1000; i++) {
+    if (i % 9 > 5) continue;
+    const a = (i / 1000) * Math.PI * 2;
+    const r = RRO + 4 + Math.sin(i * 0.31) * 1.2;
+    const x = Math.round(cx + Math.cos(a) * r);
+    const y = Math.round(cy + Math.sin(a) * r + 2);
+    if (isDeck(x, y) || isDeck(x, y - 1) || isDeck(x, y - 2) || isDeck(x, y - 3)) continue;
+    f.blend(x, y, 0xe6f6fa, 70);
+  }
+  // 안쪽 밧줄 난간 (가두리 쪽 — 좌대 목은 비움)
+  const nearPad = (wx: number, wy: number) => RPADS.some((p) => inSeaFarmPad(p, wx, wy, 4) || Math.hypot(wx - p.gm.x, wy - p.gm.y) < 30);
+  for (let i = 0; i < 720; i++) {
+    const a = (i / 720) * Math.PI * 2;
+    const x = cx + Math.cos(a) * (RRI + 2.5);
+    const y = cy + Math.sin(a) * (RRI + 2.5);
+    if (nearPad(Wx(x), Hy(y))) continue;
+    const sag = Math.abs(Math.sin(((i % 30) / 30) * Math.PI)) * 1.2;
+    f.set(Math.round(x), Math.round(y - 3 + sag), ROPE);
+    if (i % 30 === 0) {
+      const X = Math.round(x);
+      const Y = Math.round(y);
+      for (let k = 0; k <= 3; k++) f.set(X, Y - k, k === 3 ? WOOD[0] : 0x8a6440);
+      f.set(X + 1, Y, 0x6a4a30);
+    }
+  }
+  // 판 위 눈 (겨울·크리스마스) — 소품을 얹기 전에
+  if (snow) {
+    snowPatches(f, 520, 7, (x, y) => isDeck(x, y), 3, 1);
+    for (let x = 0; x < AW; x++) for (let y = 0; y < AH; y++) if (isDeck(x, y) && !isDeck(x, y - 1) && hash(x, y, 41) < 0.55) f.set(x, y, SNOW);
+  }
+
+  // ── 좌대 여섯 (안쪽 — 가두리 가운데를 본다) ──
+  const gateLamps: FarmArt["gateLamps"] = [];
+  const rigs: FarmRig[] = [];
+  const postG = crop0(old.posts, 11, 100, 16, 118);
+  for (const p of RPADS) padArt(p);
+  function padArt(p: SeaFarmPad): void {
+    const s = { x: L(p.seat.x), y: T(p.seat.y) };
+    const vert = p.face === "down" || p.face === "up";
+    const fx = p.face === "left" ? -1 : p.face === "right" ? 1 : 0;
+    const fy = p.face === "down" ? 1 : p.face === "up" ? -1 : 0;
+    // 받침 쇠막대 (보는 쪽 가장자리)
+    const rk = { x: Math.round(L(p.rack.x)), y: Math.round(T(p.rack.y)) };
+    if (vert) {
+      f.hl(rk.x - 12, rk.x + 12, rk.y, IRON[3]);
+      f.hl(rk.x - 12, rk.x + 12, rk.y - fy, IRON[2]);
+      for (const o of [-9, -3, 3, 9]) {
+        f.set(rk.x + o, rk.y - 2 * fy, IRON[1]);
+        f.set(rk.x + o, rk.y - fy, IRON[0]);
+      }
+    } else {
+      f.vl(rk.x, rk.y - 12, rk.y + 10, IRON[3]);
+      f.vl(rk.x - fx, rk.y - 12, rk.y + 10, IRON[2]);
+      for (const o of [-9, -3, 3, 9]) {
+        f.set(rk.x - fx * 2, rk.y + o - 1, IRON[1]);
+        f.set(rk.x - fx, rk.y + o - 1, IRON[0]);
+      }
+    }
+    // 깔개 + 의자 (보는 쪽에 맞춰)
+    for (let y = -8; y <= 8; y++)
+      for (let x = -13; x <= 13; x++) {
+        if ((x / 13.5) ** 2 + (y / 8.5) ** 2 > 1) continue;
+        const cc = (x + y) & 2 ? 0xd8b878 : 0xc8a460;
+        f.set(s.x + x, s.y - 3 + y, Math.abs(x) > 11 || Math.abs(y) > 6 ? mix(cc, 0x5a3a20, 0.3) : cc);
+      }
+    if (p.face === "down") {
+      f.rect(s.x - 4, s.y - 9, 8, 3, CLOTH[0]);
+      f.hl(s.x - 4, s.x + 3, s.y - 9, CLOTH[1]);
+      f.rect(s.x - 4, s.y - 6, 8, 4, CLOTH[2]);
+      f.hl(s.x - 4, s.x + 3, s.y - 6, CLOTH[3]);
+      f.vl(s.x - 5, s.y - 8, s.y - 3, IRON[1]);
+      f.vl(s.x + 4, s.y - 8, s.y - 3, IRON[2]);
+    } else if (p.face === "up") {
+      f.rect(s.x - 4, s.y - 6, 8, 4, CLOTH[2]);
+      f.hl(s.x - 4, s.x + 3, s.y - 6, CLOTH[3]);
+      f.rect(s.x - 4, s.y - 2, 8, 3, CLOTH[0]);
+      f.hl(s.x - 4, s.x + 3, s.y - 2, CLOTH[1]);
+      f.vl(s.x - 5, s.y - 6, s.y, IRON[1]);
+      f.vl(s.x + 4, s.y - 6, s.y, IRON[2]);
+    } else {
+      const bx = s.x - fx * 5;
+      f.rect(Math.min(bx, bx - fx * 2), s.y - 12, 3, 8, CLOTH[0]);
+      f.vl(bx, s.y - 12, s.y - 5, CLOTH[1]);
+      const a0 = Math.min(s.x - fx * 3, s.x + fx * 3);
+      f.rect(a0, s.y - 6, 7, 3, CLOTH[2]);
+      f.hl(a0, a0 + 6, s.y - 6, CLOTH[3]);
+      f.vl(s.x - 3, s.y - 3, s.y - 1, IRON[2]);
+      f.vl(s.x + 3, s.y - 3, s.y - 1, IRON[1]);
+    }
+    // 소품 (의자 옆): 아이스박스 · 태클 상자 · 미끼통
+    const side = vert ? { x: 1, y: 0 } : { x: 0, y: 1 };
+    const ib = { x: s.x + side.x * 16 - (vert ? 0 : fx * 4), y: s.y + side.y * 13 - (vert ? 6 : 0) };
+    f.rect(ib.x - 3, ib.y - 3, 7, 5, 0x5aa8d8);
+    f.hl(ib.x - 3, ib.x + 3, ib.y - 3, 0xf4f8fa);
+    f.hl(ib.x - 3, ib.x + 3, ib.y + 1, 0x3a7aa8);
+    f.set(ib.x, ib.y - 2, 0xf4f8fa);
+    const tb = { x: s.x - side.x * 16 - (vert ? 0 : fx * 4), y: s.y - side.y * 15 - (vert ? 6 : 0) };
+    f.rect(tb.x - 3, tb.y - 2, 6, 4, 0xd8483c);
+    f.hl(tb.x - 3, tb.x + 2, tb.y - 2, 0xf07a6a);
+    f.set(tb.x - 1, tb.y - 1, 0xffd04a);
+    f.hl(tb.x - 3, tb.x + 2, tb.y + 1, 0xa8302a);
+    const bb = { x: ib.x + side.x * 7 - fx * 2, y: ib.y + side.y * 7 + (vert ? -3 : 0) };
+    f.rect(bb.x - 2, bb.y - 2, 4, 4, 0xe8e2d0);
+    f.hl(bb.x - 2, bb.x + 1, bb.y - 2, 0x6ab0a0);
+    if (snow) {
+      f.hl(ib.x - 3, ib.x + 3, ib.y - 3, SNOW);
+      f.hl(tb.x - 3, tb.x + 2, tb.y - 2, SNOW);
+    }
+    // 파라솔 (등 쪽 옆 — 줄무늬 천 · 기둥) · 바닥 그림자
+    const col = PARASOL[(p.n - 1) % PARASOL.length];
+    const par = new G(28, 30);
+    const pcx = 14;
+    const pcy = 11;
+    for (let y = 0; y < 22; y++)
+      for (let x = 0; x < 28; x++) {
+        const dx = x + 0.5 - pcx;
+        const dy = (y + 0.5 - pcy) / 0.72;
+        const r = Math.hypot(dx, dy);
+        if (r > 12.5) continue;
+        const seg = Math.floor(((Math.atan2(dy, dx) + Math.PI) / (Math.PI * 2)) * 8);
+        let c = seg % 2 ? col : 0xf6f0e4;
+        if (dy < -3 && r < 9) c = mix(c, 0xffffff, 0.18);
+        if (r > 10.5) c = mix(c, 0x000000, 0.22);
+        if (snow && dy < -2 && r < 10 && hash(x, y, p.n) < 0.55) c = SNOW;
+        par.set(x, y, c);
+      }
+    par.circ(pcx, pcy - 1, 1.2, 0xf6f0e4);
+    par.set(pcx, pcy - 2, 0xffffff);
+    par.vl(pcx, pcy + 8, 28, 0xd8d0c4);
+    par.vl(pcx + 1, pcy + 8, 28, 0x9a9488);
+    par.rect(pcx - 2, 28, 5, 2, IRON[2]);
+    par.outline(0.4);
+    const pb = vert ? (p.face === "up" ? { x: s.x + 25, y: s.y + 6 } : { x: s.x + 17, y: s.y - 12 }) : { x: s.x - fx * 14, y: s.y - 10 };
+    for (let y = -4; y <= 4; y++) for (let x = -11; x <= 11; x++) if ((x / 11.5) ** 2 + (y / 4.5) ** 2 <= 1) f.blend(pb.x + x + 3, pb.y + y + 2, 0x3a2a1a, 38);
+    objs.push({ key: `par${p.n}`, g: par, x: Wx(pb.x - pcx), y: Hy(pb.y - 29), depth: Hy(pb.y) });
+    // 랜턴 (등 쪽, 파라솔 반대 옆)
+    const lp = vert ? { x: s.x - 20, y: s.y - fy * 16 } : { x: s.x - fx * 18, y: s.y + 14 };
+    objs.push({ key: `lan${p.n}`, g: postG, x: Wx(lp.x - 3), y: Hy(lp.y - 18), depth: Hy(lp.y) });
+    glows.push({ x: Wx(lp.x), y: Hy(lp.y - 14), sc: 0.7, tint: 0xffc878, day: 0.08, night: 0.75, kind: "lamp" }, { x: Wx(lp.x), y: Hy(lp.y - 14), sc: 0.18, tint: 0xfff0c8, day: 0.15, night: 0.9, kind: "lamp" });
+    lights.push([Wx(lp.x), Hy(lp.y - 8), 26, 0.7]);
+    // 좌대 목 게이트 (기둥 둘 + 빨강·흰 막대 + 가운데 개찰 상자) · 왼쪽 기둥에 번호판
+    const g0 = { x: L(p.gate[0].x), y: T(p.gate[0].y) };
+    const g1 = { x: L(p.gate[1].x), y: T(p.gate[1].y) };
+    const n = Math.max(Math.abs(g1.x - g0.x), Math.abs(g1.y - g0.y));
+    for (let k = 0; k <= n; k++) {
+      const t = k / n;
+      const x = Math.round(g0.x + (g1.x - g0.x) * t);
+      const y = Math.round(g0.y + (g1.y - g0.y) * t);
+      const red = Math.floor(k / 4) % 2 === 0;
+      f.set(x, y - 4, red ? 0xe8483c : 0xf6f0e4);
+      f.set(x, y - 3, red ? 0xb8302a : 0xd8d0c4);
+      f.blend(x + 1, y + 1, 0x3a2a1a, 60);
+    }
+    const gm = { x: Math.round((g0.x + g1.x) / 2), y: Math.round((g0.y + g1.y) / 2) };
+    f.rect(gm.x - 2, gm.y - 7, 5, 5, IRON[2]);
+    f.hl(gm.x - 2, gm.x + 2, gm.y - 7, IRON[0]);
+    gateLamps.push({ n: p.n, x: Wx(gm.x - 1), y: Hy(gm.y - 6) });
+    for (const [k, gp] of [
+      [0, g0],
+      [1, g1],
+    ] as const) {
+      const post = new G(8, 22);
+      post.rect(2, 6, 4, 16, 0x8a6440);
+      post.vl(2, 6, 21, 0xb08458);
+      post.vl(5, 6, 21, 0x5a3e26);
+      post.rect(1, 2, 6, 4, DARK);
+      post.rect(2, 3, 4, 2, 0xffc860);
+      if (snow) post.hl(1, 6, 1, SNOW);
+      if (k === 0) {
+        post.rect(1, 8, 6, 8, 0xf4efe2);
+        post.hl(1, 6, 8, 0xffffff);
+        post.hl(1, 6, 15, 0xc8bfa8);
+        const rows = DIG3[p.n];
+        for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if (rows[j][i] === "#") post.set(2 + i, 10 + j, 0x24406a);
+      }
+      post.outline(0.4);
+      const X = Math.round(gp.x);
+      const Y = Math.round(gp.y);
+      objs.push({ key: `gp${p.n}${k}`, g: post, x: Wx(X - 4), y: Hy(Y - 21), depth: Hy(Y) + 0.5 });
+      glows.push({ x: Wx(X), y: Hy(Y - 17), sc: 0.25, tint: 0xffc860, day: 0.15, night: 0.85, kind: "lamp" });
+    }
+    // 낚싯대 부채꼴 넷 (받침 → 가두리 가운데 쪽) — 찌는 장면이 (까딱 · 밤 전자찌)
+    const R = 48;
+    const rg = new G(R * 2, R * 2);
+    const ox = rk.x - R;
+    const oy = rk.y - R;
+    const perp = vert ? { x: 1, y: 0 } : { x: 0, y: 1 };
+    const bobs: FarmRig["bobs"] = [];
+    (
+      [
+        [-22, 28],
+        [-8, 35],
+        [8, 35],
+        [22, 28],
+      ] as const
+    ).forEach(([o, dp], i) => {
+      const sx = rk.x + perp.x * (-9 + i * 6);
+      const sy = rk.y + perp.y * (-9 + i * 6) - (vert ? 0 : 2);
+      const tipx = sx + fx * 13 + perp.x * o * 0.45;
+      const tipy = sy + fy * 13 + perp.y * o * 0.45 - (vert ? 0 : 6);
+      rg.line(sx - ox, sy - oy, tipx - ox, tipy - oy, 0x6a4a2a);
+      rg.line(sx - ox, sy - oy, sx + (tipx - sx) * 0.25 - ox, sy + (tipy - sy) * 0.25 - oy, DARK);
+      const ex = Math.round(rk.x + fx * dp + perp.x * o);
+      const ey = Math.round(rk.y + fy * dp + perp.y * o);
+      for (let k = 1; k <= 24; k++) {
+        const t = k / 24;
+        rg.set(Math.round(tipx + (ex - tipx) * t) - ox, Math.round(tipy + (ey - tipy) * t + Math.sin(t * Math.PI) * 2.5) - oy, 0xe8f0f4, 150);
+      }
+      bobs.push({ x: Wx(ex), y: Hy(ey), c: i % 2 ? 0x5aff8a : 0xff5a5a });
+    });
+    rigs.push({ n: p.n, g: rg, x: Wx(ox), y: Hy(oy), depth: Hy(rk.y) - 1, bobs });
+  }
+
+  // ── 둘레 등불 (바깥 가장자리 — 둘레 낚시 자리 사이) ──
+  for (const deg of [55, 125, 12.5, 167.5, -45, -135, -12.5, -167.5]) {
+    const a = (deg * Math.PI) / 180;
+    const x = Math.round(RC.x + Math.cos(a) * (RRO - 3));
+    const y = Math.round(RC.y - Math.sin(a) * (RRO - 3));
+    objs.push({ key: `rl${deg}`, g: postG, x: x - 3, y: y - 18, depth: y });
+    glows.push({ x, y: y - 14, sc: 0.85, tint: 0xffc878, day: 0.1, night: 0.8, kind: "lamp" }, { x, y: y - 14, sc: 0.2, tint: 0xfff0c8, day: 0.2, night: 0.9, kind: "lamp" });
+    if (Math.sin(a) < 0) glows.push({ x, y: y + 10, sc: [0.22, 0.6], tint: 0xffb860, day: 0, night: 0.4, kind: "low" });
+    lights.push([x, y - 6, 30, 0.75]);
+  }
+
+  // ── 입구 마루: 사다리(12/9 그림) · 오두막 · 관리선 · 마루 등불 · 짐 · 환영 아치 ──
+  const lad = RLAD[0];
+  {
+    const lx = L(lad.x);
+    const ly = T(RLAND.y0);
+    f.paste(old.floor, 112, 10, 33, 22, lx - 16, ly - 22);
+    objs.push({ key: "ladL", g: crop0(old.posts, 117, 10, 125, 36), x: Wx(lx - 11), y: Hy(ly - 22), depth: Hy(ly + 4) });
+    objs.push({ key: "ladR", g: crop0(old.posts, 130, 15, 135, 36), x: Wx(lx + 2), y: Hy(ly - 17), depth: Hy(ly + 4) });
+    glows.push({ x: lad.x - 5, y: RLAND.y0 - 14, sc: 0.22, tint: 0xffa040, day: 0.25, night: 0.95, kind: "lamp" }, { x: lad.x + 5, y: RLAND.y0 - 14, sc: 0.22, tint: 0xffa040, day: 0.25, night: 0.95, kind: "lamp" });
+    lights.push([lad.x, RLAND.y0 - 8, 14, 0.5]);
+  }
+  const hut = cropG(old.hut, 326, 8, 392, 67);
+  objs.push({ key: "hut", g: hut, x: RHUT.x, y: RHUT.y, depth: RHUT.base });
+  const lit = cropG(old.lit, 326, 8, 392, 67);
+  objs.push({ key: "hutLit", g: lit, x: RHUT.x, y: RHUT.y, depth: RHUT.base + 0.1, lit: true });
+  glows.push({ x: RHUT.x + 30, y: RHUT.y + 43, sc: 0.7, tint: 0xffd890, day: 0, night: 0.85, kind: "win" }, { x: RHUT.x + 13, y: RHUT.y + 44, sc: 0.5, tint: 0xffd890, day: 0, night: 0.6, kind: "win" });
+  lights.push([RHUT.x + 30, RHUT.y + 50, 40, 0.6]);
+  const boat = cropG(old.boat, 321, 119, 396, 151);
+  objs.push({ key: "boat", g: boat, x: RBOAT.x, y: RBOAT.y, depth: RBOAT.y + 30 });
+  glows.push({ x: RBOAT.x + 21, y: RBOAT.y + 19, sc: 0.5, tint: 0xffd890, day: 0, night: 0.7, kind: "win" });
+  f.line(L(RLAND.x1) - 1, T(RBOAT.y + 14), L(RBOAT.x) + 6, T(RBOAT.y + 16), ROPE, 220);
+  for (const [x, y] of [
+    [RLAND.x0 + 6, RLAND.y0 + 20],
+    [RLAND.x0 + 6, RLAND.y1 - 4],
+    [RLAND.x1 - 4, RLAND.y1 - 4],
+  ] as const) {
+    objs.push({ key: `ml${x}_${y}`, g: postG, x: x - 3, y: y - 18, depth: y });
+    glows.push({ x, y: y - 14, sc: 0.8, tint: 0xffc878, day: 0.1, night: 0.8, kind: "lamp" }, { x, y: y - 14, sc: 0.2, tint: 0xfff0c8, day: 0.2, night: 0.9, kind: "lamp" });
+    lights.push([x, y - 6, 30, 0.75]);
+  }
+  {
+    // 환영 아치 (다리 위 끝 — 막대 없이, 누구나 지나간다)
+    const g = new G(52, 34);
+    const pw = (x: number) => {
+      g.rect(x, 8, 4, 26, 0x8a6440);
+      g.vl(x, 8, 33, 0xb08458);
+      g.vl(x + 3, 8, 33, 0x5a3e26);
+      g.rect(x - 1, 31, 6, 3, 0x5a3e26);
+      g.rect(x - 1, 4, 6, 4, DARK);
+      g.rect(x, 5, 4, 2, 0xffc860);
+    };
+    pw(2);
+    pw(46);
+    g.rect(0, 9, 52, 9, 0x2a4a6a);
+    g.hl(0, 51, 9, snow ? SNOW : 0x4a7aa0);
+    g.hl(0, 51, 17, 0x14202c);
+    for (let x = 8; x < 44; x++) g.set(x, 13 + Math.round(Math.sin(x * 0.6) * 1.2), 0xbfe8ff);
+    g.rect(22, 11, 7, 3, 0xf2c84a);
+    g.set(29, 12, 0xf2c84a);
+    g.set(30, 11, 0xf2c84a);
+    g.set(30, 13, 0xf2c84a);
+    g.set(23, 11, 0x14202c);
+    if (xmas) for (let x = 2; x < 50; x += 4) g.set(x, 18, BULBS[(x >> 2) % BULBS.length]);
+    g.outline(0.4);
+    const ax = RC.x;
+    const ay = RLAND.y1 + 2;
+    objs.push({ key: "arch", g, x: ax - 26, y: ay - 30, depth: ay + 3 });
+    glows.push({ x: ax - 22, y: ay - 24, sc: 0.3, tint: 0xffc860, day: 0.2, night: 0.95, kind: "lamp" }, { x: ax + 22, y: ay - 24, sc: 0.3, tint: 0xffc860, day: 0.2, night: 0.95, kind: "lamp" });
+  }
+  {
+    // 생선 상자 · 밧줄 사리 (입구 마루 서쪽 — 사다리·창구 길 비켜서)
+    const bx = L(RLAND.x0) + 12;
+    const by = T(RLAND.y1) - 16;
+    f.rect(bx, by, 12, 7, 0x3a8ad8);
+    f.hl(bx, bx + 11, by, snow ? SNOW : 0x7ab4ea);
+    f.hl(bx, bx + 11, by + 6, 0x2a5a90);
+    for (let i = 0; i < 4; i++) f.set(bx + 2 + i * 3, by + 2, 0xc8d8e0);
+    f.rect(bx + 2, by - 5, 9, 5, 0x3a8ad8);
+    f.hl(bx + 2, bx + 10, by - 5, snow ? SNOW : 0x7ab4ea);
+    for (let a = 0; a < 40; a++) {
+      const t = (a / 40) * Math.PI * 2;
+      f.set(Math.round(bx + 24 + Math.cos(t) * 4), Math.round(by + 3 + Math.sin(t) * 2.5), a % 3 ? ROPE : ROPE_D);
+    }
+  }
+  if (xmas) {
+    // 크리스마스: 12/9 마루 모서리 트리를 입구 마루 서쪽에 · 둘레 바깥 가장자리 전구 줄
+    const tb = boxOf(old.deco, 368, 80, 401, 125);
+    if (tb) {
+      const tree = cropG(old.deco, tb.x0, tb.y0, tb.x1, tb.y1);
+      // 입구 마루 서쪽 (등불 둘 사이 — 사다리 → 창구 길 비켜서)
+      const tx = RLAND.x0 + 18 - Math.round(tree.w / 2);
+      const ty = RLAND.y0 + 44;
+      objs.push({ key: "tree", g: tree, x: tx, y: ty - tree.h, depth: ty });
+    }
+    for (let i = 0; i < 360; i += 3) {
+      const a = (i * Math.PI) / 180;
+      const x = RC.x + Math.cos(a) * (RRO - 1);
+      const y = RC.y - Math.sin(a) * (RRO - 1);
+      if (y < RBR.y1 + 4 && Math.abs(x - RC.x) < 24) continue;
+      const c = BULBS[(i / 3) % BULBS.length];
+      f.set(Math.round(L(x)), Math.round(T(y)), c);
+      if (i % 9 === 0) glows.push({ x, y, sc: 0.1, tint: c, day: 0.35, night: 0.95, kind: "bulb" });
+    }
+  }
+
+  // ── 햇빛 반짝 (가두리 물 위 — 낮에만, 장면이 어둠만큼 줄인다) ──
+  const spark = new G(AW, AH);
+  const clear = (x: number, y: number, r: number) => !RPADS.some((p) => Math.hypot(Wx(x) - p.pc.x, Hy(y) - p.pc.y) < RRP + r);
+  for (let i = 0; i < 60; i++) {
+    const a = hash(i, 4, 5) * Math.PI * 2;
+    const r = Math.sqrt(hash(i, 6, 7)) * (RRI - 12);
+    const x = Math.round(cx + Math.cos(a) * r);
+    const y = Math.round(cy + Math.sin(a) * r);
+    if (!clear(x, y, 2)) continue;
+    spark.set(x, y, 0xffffff, 230);
+    spark.set(x - 1, y, 0xdff6ff, 150);
+    spark.set(x + 1, y, 0xdff6ff, 150);
+    if (i % 3 === 0) {
+      spark.set(x, y - 1, 0xdff6ff, 120);
+      spark.set(x, y + 1, 0xdff6ff, 120);
+      spark.set(x - 2, y, 0xbfe8ff, 80);
+      spark.set(x + 2, y, 0xbfe8ff, 80);
+    }
+  }
+
+  const boardLamps = old.boardLamps.map((l, i) => ({ n: i + 1, x: RHUT.x + (l.x - 326), y: RHUT.y + (l.y - 8) }));
+  return { floor: f, spark, objs, glows, rigs, gateLamps, boardLamps, lights };
+}
+
+/** 칸 그림 안 불투명한 곳 상자 (없으면 null) */
+function boxOf(g: G, x0: number, y0: number, x1: number, y1: number): { x0: number; y0: number; x1: number; y1: number } | null {
+  let a = { x0: 1e9, y0: 1e9, x1: -1, y1: -1 };
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (g.get(x, y) & 255) a = { x0: Math.min(a.x0, x), y0: Math.min(a.y0, y), x1: Math.max(a.x1, x), y1: Math.max(a.y1, y) };
+  return a.x1 < 0 ? null : a;
+}
+function crop0(src: G, x0: number, y0: number, x1: number, y1: number): G {
+  const g = new G(x1 - x0 + 1, y1 - y0 + 1);
+  g.paste(src, x0, y0, g.w, g.h, 0, 0);
+  return g;
+}
+
+/** 뛰어오르는 고기 (옆모습 은빛 — 오르는 중 · 꼭대기 · 내려가는 중, 오른쪽 머리) 15×13 */
+export function farmJumpFishArt(): G[] {
+  return [0.6, 0, -0.55].map((ang) => {
+    const g = new G(15, 13);
+    const ox = 7;
+    const oy = 6;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const body = new Map<string, number>();
+    for (let py = -6; py <= 6; py++)
+      for (let px = -7; px <= 7; px++) {
+        const u = px * ca + py * sa;
+        const v = -px * sa + py * ca;
+        let c = 0;
+        if ((u / 5.6) ** 2 + (v / 2.2) ** 2 <= 1) c = v < -0.9 ? 0x2f7484 : v > 1.1 ? 0xffffff : 0xdcecf2;
+        else if (u < -4.5 && u > -8 && Math.abs(v) <= (-4.5 - u) * 0.9 + 0.4 && Math.abs(v) > (-4.5 - u) * 0.25 - 0.3) c = 0x2f7484;
+        if (c) body.set(`${px},${py}`, c);
+      }
+    for (const [k, c] of body) {
+      const [px, py] = k.split(",").map(Number);
+      g.set(ox + px, oy + py, c);
+    }
+    g.outline(0.55);
+    g.set(Math.round(ox + 3.6 * ca), Math.round(oy - 3.6 * sa * -1 - 0.6), 0x101820);
+    g.set(Math.round(ox + ca), Math.round(oy + sa - 1), 0xffffff);
+    return g;
+  });
+}
+
+/** 가두리 가운데 먹이 부표 (노란 둥근 몸통 · 먹이통 · 작은 태양판 · 꼭대기 빨간 등) 22×26 — 받침 가운데 아래 */
+export function farmFeederArt(): G {
+  const g = new G(22, 26);
+  g.circ(11, 19, 8, 0xf2b23a);
+  for (let x = 0; x < 22; x++) for (let y = 21; y < 26; y++) g.set(x, y, 0, 0);
+  for (let x = 3; x <= 19; x++) {
+    if (!(g.get(x, 19) & 255)) continue;
+    g.set(x, 19, 0xc88a20);
+    g.set(x, 20, 0x9a6a18);
+  }
+  g.rect(6, 7, 10, 9, 0xe8e2d0);
+  g.hl(6, 15, 7, 0xffffff);
+  g.vl(15, 8, 15, 0xb8b2a0);
+  g.hl(6, 15, 15, 0xa8a290);
+  g.rect(7, 2, 8, 4, 0x2a4a7a);
+  g.hl(7, 14, 2, 0x6a9ad8);
+  g.vl(10, 2, 5, 0x4a7ab8);
+  g.vl(11, 1, 6, IRON[1]);
+  g.set(11, 0, 0xff4a3a);
+  g.rect(15, 11, 4, 2, IRON[1]);
+  g.set(19, 11, IRON[2]);
+  g.outline(0.4);
+  // 물 닿는 선
+  for (let x = 2; x <= 20; x++) g.blend(x, 21, 0xd8f0f4, 120);
+  return g;
+}

@@ -29,6 +29,7 @@ describe("F8 catalog", () => {
       if (it.seasonSet) continue; // 11/19 계절 한정 세트는 코디 기획안 값 사다리(하루권 120~2,600)를 따른다 (seasonSet.test.ts)
       if (it.alley) continue; // 11/22 골목 붕어빵 수레 한정은 수레 값(영구 값 ÷ 4)을 따른다 (lib/bungeo)
       if (it.select) continue; // 11/28 비밀 수레 「밤의 셀렉트숍」 한정은 영구 값 ÷ 4 (selectPrice — selectGear.test.ts)
+      if (it.boutique) continue; // 12/12 하이엔드 코디(마리나·트레일 부티크)는 영구 값 ÷ 4 (boutiquePrice — highEndGear·highEndFx.test.ts)
       if (it.stargaze) continue; // 11/20 별자리 잇기 전용 전설 유성우 오라 (팔지 않는다 — 값은 꾸미기 점수용, lib/rpg/meteorDrop)
       expect(it.price).toBeGreaterThanOrEqual(60);
       expect(it.price).toBeLessThanOrEqual(480);
@@ -61,21 +62,24 @@ describe("F8 sheet gear fits all 6 bodies", () => {
           expect(diff(plain, worn), `${id} ${b.id} ${view}`).toBeGreaterThan(0);
         }
     }
-  });
+  }, 120_000);
 
   it("head gear is never clipped at the top of the frame (sitting and standing)", () => {
     for (const id of GEAR_HEAD)
       for (const b of AVATAR_BODIES) {
-        expect(avatarArtTop(b.id, [id]), `${id} ${b.id}`).toBeLessThan(AV_H - 1);
+        // 12/12 레인저 사슴 유령은 맨몸의 뿔 끝 등급 테가 맨 위 줄에 닿는다 (모자를 써도 그보다 높아지지 않으면 된다)
+        expect(avatarArtTop(b.id, [id]), `${id} ${b.id}`).toBeLessThanOrEqual(Math.max(AV_H - 2, avatarArtTop(b.id, [])));
         for (const view of ["down", "side", "up"] as const)
           for (const col of [0, 1, 12, 13]) {
             const g = avatarFrameGrid(b.id, view, col, COLOR, [id]);
+            const bare = avatarFrameGrid(b.id, view, col, COLOR, []);
             let topRow = 0;
-            for (let x = 0; x < AV_W; x++) if (g.filled(x, 0)) topRow++;
+            for (let x = 0; x < AV_W; x++) if (g.filled(x, 0) && g.get(x, 0) !== bare.get(x, 0)) topRow++;
             expect(topRow, `${id} ${b.id} ${view} ${col}`).toBe(0);
           }
       }
-  });
+    // 12/12 몸 23종 · 맨몸 비교까지 — 전체 시험과 함께 돌면 5초를 넘긴다
+  }, 60_000);
 
   // 11/22 손 꾸미기 뒷모습(몸 뒤 반대편 손에 삐져나온다)은 heldGear.test.ts
 
@@ -158,7 +162,7 @@ describe("F8 effects (CosmeticFxSim)", () => {
       }
       expect(drawn, id).toBeGreaterThan(0);
     }
-  });
+  }, 120_000);
 
   it("art sheets match their frame size", () => {
     for (const [k, a] of Object.entries(FX_ART)) {

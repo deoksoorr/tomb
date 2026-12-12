@@ -121,7 +121,7 @@ describe("11/27 캠핑장 NPC 전용 가구 — 서버", () => {
     const r = await buy(v, "caravan", "cx_cv_camp_chair");
     expect(r.status).toBe(200);
     const body = (await r.json()) as CampShopBuyResult;
-    expect(before - (await pts(v.id))).toBe(600);
+    expect(before - (await pts(v.id))).toBe(1_200); // 12/12 전용 가구 값 ×2
     expect(body).toMatchObject({
       owner: true,
       got: "접이식 캠핑 의자",
@@ -214,7 +214,7 @@ describe("11/27 캠핑장 NPC 전용 가구 — 서버", () => {
     const s = await sell.POST(req("/api/housing/me/sell", v, { itemId: "cx_cv_camp_chair" }));
     expect(s.status).toBe(200);
     expect((await pts(v.id)) - b).toBe(sellPrice(furnitureById("cx_cv_camp_chair")!));
-    expect((await pts(v.id)) - b).toBe(300);
+    expect((await pts(v.id)) - b).toBe(600);
   });
 
   it("포인트가 모자라면 409 NOT_ENOUGH_POINTS (차감 없음)", async () => {

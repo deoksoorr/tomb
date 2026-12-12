@@ -185,7 +185,7 @@ export type CloseCode = (typeof CLOSE)[keyof typeof CLOSE];
 // 98 = 마을 기부 동상 광장(관람차·회전목마 숨김 — 충돌·상호작용 자리가 바뀜, 동상 관리인·동상 레이스·1위 축복, statue 메시지) — 옛 화면은 없어진 관람차·회전목마를 타고 동상 자리를 걸어 한 번 새로고침 (12/7)
 // 99 = 바닷가 달물결 양식장(가두리 좌대 여섯·관리 오두막 입장권·사다리·판자 위 걷기, farm·farmOut·farms 메시지, 양식장 낚시 자리 좌석) — 옛 화면은 판자를 물로 알아 헤엄치고 좌대 발판 막이를 몰라 한 번 새로고침 (12/9)
 // 100 = 바닷가 맵 아래로 넓힘(960 → 1536)·달물결 마리나(부잔교·광장·12칸·사무소·선박용품점 — 판자 위 걷기·물칸 막기)·양식장 남쪽으로 이사(낚시 자리 id를 칸 번호로 — 옛 id는 새 id로 이어 줌) — 옛 화면은 맵 아래 끝·마리나 판자·새 양식장 자리를 몰라 한 번 새로고침 (12/9)
-export const CLIENT_VERSION = 100;
+export const CLIENT_VERSION = 101;
 /** 실시간 서버가 받는 최소 클라이언트 버전. 따로 올리지 않는다 — 언제나 이 빌드의 CLIENT_VERSION */
 export const MIN_CLIENT_VERSION = CLIENT_VERSION;
 /** v 파라미터가 없는 옛 클라이언트(버전을 보내기 전 빌드)는 1로 본다. 1과 프로토콜이 같다 */
@@ -289,13 +289,29 @@ export const ALLEY_BODIES = [
 export const SELECT_BODIES = [
   { id: "boutique", label: "셀렉트숍 주인 유령", tier: "legend", desc: "캣아이 선글라스에 아스콧 스카프, 금 단추 재킷을 차려입은 도도한 고양이 유령. 꼬리에 금 반지를 꼈어요. 포인트 색은 스카프예요." },
 ] as const;
+/**
+ * 12/12 하이엔드 외형 6종: 그 맵 부티크에서만 산다 (바닷가 「마리나 부티크」 = 해달·펭귄·문어 · 캠핑장 「트레일 부티크」 = 반달곰·너구리·사슴 — web lib/boutique).
+ * 수레 외형과 같은 규칙 (선택권으로 살 수 없고, 산 계정만 바꾼다 — 사기 전엔 꾸미기 창에도 없다). 그림은 web game/sprites/newBodies.ts (뼈대 = 처음 6종 하나)
+ */
+export const BOUTIQUE_BODIES = [
+  { id: "otter", label: "서핑 해달 유령", tier: "legend", map: "sea", price: 50000, desc: "키보다 긴 서핑보드를 옆에 끼고 파도만 기다리는 해달 유령. 배 위에 앞발을 모으고 있어요. 포인트 색은 서핑보드예요." },
+  { id: "penguin", label: "라이프가드 펭귄 유령", tier: "legend", map: "sea", price: 50000, desc: "뒤뚱뒤뚱 해변을 지키는 펭귄 유령. 빨간 끈 호루라기 한 번이면 다들 물 밖으로 나와요. 포인트 색은 호루라기 끈이에요." },
+  { id: "octo", label: "다이버 문어 유령", tier: "legend", map: "sea", price: 60000, desc: "물안경에 스노클까지 챙겨 쓴 문어 유령. 걸을 때마다 다리 끝이 살랑여요. 포인트 색은 스노클이에요." },
+  { id: "bear", label: "트레커 반달곰 유령", tier: "legend", map: "camp", price: 50000, desc: "등산 스틱 하나로 어느 산이든 오르는 반달곰 유령. 가슴엔 흰 반달 무늬가 있어요. 포인트 색은 등산 스틱이에요." },
+  { id: "raccoon", label: "캠퍼 너구리 유령", tier: "legend", map: "camp", price: 50000, desc: "캠핑장 간식은 다 이 너구리 유령 몫이에요. 눈가 마스크에 줄무늬 꼬리가 자랑이에요. 포인트 색은 귀 안쪽이에요." },
+  { id: "deer", label: "레인저 사슴 유령", tier: "legend", map: "camp", price: 50000, desc: "숲길 순찰은 이 사슴 유령 담당이에요. 가지 친 뿔에 긴 다리, 목엔 레인저 스카프를 맸어요. 포인트 색은 스카프예요." },
+] as const;
+/** 12/12 하이엔드 외형이면 그 정의 */
+export function boutiqueBody(b: unknown): (typeof BOUTIQUE_BODIES)[number] | undefined {
+  return BOUTIQUE_BODIES.find((x) => x.id === b);
+}
 /** 셀렉트숍 한정 외형이면 그 정의 */
 export function selectBody(b: unknown): (typeof SELECT_BODIES)[number] | undefined {
   return SELECT_BODIES.find((x) => x.id === b);
 }
-/** 비밀 수레 한정 외형(붕어빵 수레 · 셀렉트숍)이면 그 정의 — 수레에서 산 사람만 바꾼다 (web lib/dye/service) */
-export function alleyBody(b: unknown): (typeof ALLEY_BODIES)[number] | (typeof SELECT_BODIES)[number] | undefined {
-  return ALLEY_BODIES.find((x) => x.id === b) ?? SELECT_BODIES.find((x) => x.id === b);
+/** 비밀 수레 한정 외형(붕어빵 수레 · 셀렉트숍)이면 그 정의 — 수레에서 산 사람만 바꾼다 (web lib/dye/service). 12/12 하이엔드 외형(부티크)도 같은 규칙 */
+export function alleyBody(b: unknown): (typeof ALLEY_BODIES)[number] | (typeof SELECT_BODIES)[number] | (typeof BOUTIQUE_BODIES)[number] | undefined {
+  return ALLEY_BODIES.find((x) => x.id === b) ?? SELECT_BODIES.find((x) => x.id === b) ?? BOUTIQUE_BODIES.find((x) => x.id === b);
 }
 
 /**
@@ -309,7 +325,7 @@ export function ownedQuestBodies(bodies: readonly string[], inventory: Readonly<
 }
 
 /** 아바타 몸 모양 전부 (검증·그리기용). 옛 클라이언트는 모르는 몸을 후드 유령으로 그린다 */
-export const AVATAR_BODIES = [...STARTER_BODIES, ...PREMIUM_BODIES, ...STAFF_BODIES, ...QUEST_BODIES, ...ALLEY_BODIES, ...SELECT_BODIES] as const;
+export const AVATAR_BODIES = [...STARTER_BODIES, ...PREMIUM_BODIES, ...STAFF_BODIES, ...QUEST_BODIES, ...ALLEY_BODIES, ...SELECT_BODIES, ...BOUTIQUE_BODIES] as const;
 export type AvatarBody = (typeof AVATAR_BODIES)[number]["id"];
 export type PremiumBody = (typeof PREMIUM_BODIES)[number];
 export function isAvatarBody(b: unknown): b is AvatarBody {

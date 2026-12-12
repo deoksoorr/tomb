@@ -59,7 +59,8 @@ export const BUNGEO_SPOTS: readonly BungeoSpot[] = [
   { id: "seaLot1", map: "sea", x: 334, y: 116, name: "바닷가 1번 터 위" },
   { id: "seaRocks", map: "sea", x: 130, y: 452, name: "바닷가 7번 터 아래 해안가 갯바위 근처" },
   // 11/26 캠핑장 (폭포 계곡 개편 지도 좌표) — 저수지 둘레 길 남동쪽 모퉁이 밑 눈밭(장수는 수레 왼쪽 옆) · 놀이터 광장(트램펄린과 눈썰매 사이)
-  { id: "campResSE", map: "camp", x: 1200, y: 530, name: "캠핑장 저수지 남동쪽 모퉁이", from: "20261127", vendor: { dx: -32, dy: 2 } },
+  // 12/12 저수지 남동쪽 모퉁이(1200,530)는 그 자리에 부스가 들어와서 정류장 앞 찻길 아래 풀밭으로 옮겼다 (id·일정은 그대로)
+  { id: "campResSE", map: "camp", x: 206, y: 722, name: "캠핑장 정류장 앞 찻길 아래 풀밭", from: "20261127", vendor: { dx: -32, dy: 2 } },
   { id: "campPlaza", map: "camp", x: 224, y: 454, name: "캠핑장 놀이터 광장", from: "20261127" },
 ];
 /** 옛 고정 자리 (자리 목록 맨 앞) */

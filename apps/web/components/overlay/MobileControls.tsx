@@ -139,7 +139,7 @@ export default function MobileControls({
               className={styles.action}
               data-slot="interact"
               data-near={nearGrave || door !== null || helm?.near === true || !!yAct}
-              data-gold={helm?.near || !!yAct || undefined}
+              data-gold={helm?.near || (!!yAct && !yAct.dim) || undefined}
               data-yacht-sail={sailPick || undefined}
               aria-expanded={sailPick ? sailMenu : undefined}
               {...pressProps(() => (sailPick ? setSailOpen(!sailOpen) : bridge.emit("input:interact")))}

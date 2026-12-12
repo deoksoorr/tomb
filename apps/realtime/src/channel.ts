@@ -124,6 +124,8 @@ import {
   onSeaFarmDeck,
   seaFarmRideBlocked,
   seaFarmRideExit,
+  seaFarmSwimBlocked,
+  seaFarmPushOut,
   seaMarinaRideBlocked,
   seaBuoyInside,
   inYachtWet,
@@ -1506,6 +1508,8 @@ export class ChannelCore<C extends object> {
     if (ride && seaMarinaRideBlocked(to.x, to.y) && !seaMarinaRideBlocked(p.x, p.y)) return true;
     // 12/11 부표 몸 (헤엄·놀거리 모두 — 이미 안이면 빠져나가게 둔다)
     if (seaBuoyInside(to.x, to.y, 1) && !seaBuoyInside(p.x, p.y, 1)) return true;
+    // 12/12 둥근 양식장 몸 (바깥 원·입구 마루·다리·관리선 — 헤엄은 사다리 칸으로만 오른다. 화면은 2px 더 바깥에서 막는다 · 이미 안이면 빠져나가게 둔다)
+    if (!ride && seaFarmSwimBlocked(to.x, to.y, 1) && !seaFarmSwimBlocked(p.x, p.y, 1)) return true;
     if (this.yachts.size === 0 || this.yachts.deckOf(p.visitorId)) return false;
     // 12/11 칸 물 통째 대신 서 있는 배(주인이 오른 배 — 정박 자리)의 선체도 같이 본다 (나가 있는 배와 같은 상자)
     for (const deck of this.yachts.all()) {
@@ -2146,6 +2150,8 @@ export class ChannelCore<C extends object> {
     const q = this.peers.get(sid);
     if (!q || q === p) return deny("gone");
     if (q.away) return deny("inside");
+    // 12/12 요트에 타 있으면(정박 중 갑판 포함) 받지 않는다 — 먼바다면 상대 서버 위치가 바닷가 맵 밖(OPEN_SEA)이다
+    if (this.yachts.size && this.yachts.deckOf(q.visitorId)) return deny("yacht");
     const target = mapOfPeer(q);
     // 그사이 상대가 다른 맵으로 갔으면 받지 않는다 (화면이 다시 고른다). 버스 안(away)은 맵 옮기기 중일 때만
     if (target !== want || (p.away && !crossing)) return deny("far");
@@ -3802,8 +3808,9 @@ export class ChannelCore<C extends object> {
 
   private adoptFarmMove(p: Peer<C>): void {
     if (p.seatId) {
+      // 12/12 둥근 양식장: 같은 자리 id(f_farmN)여도 의자 자리가 바뀌어 늘 새 의자로 (옛 좌표 id는 새 id로)
       const id = seaFarmCanonSpot(p.seatId);
-      const n = id !== p.seatId ? seaFarmOfSpot(id) : null;
+      const n = seaFarmOfSpot(id);
       const at = n !== null ? seaFarmSeat(n) : null;
       if (at) {
         p.seatId = id;
@@ -3812,8 +3819,14 @@ export class ChannelCore<C extends object> {
       }
       return;
     }
-    // 배포 뒤 그 물에서 헤엄치던 사람은 그대로 (판 위에 서 있던 사람만 옮긴다)
-    if (p.state === STATE.swim || p.state === STATE.dive) return;
+    // 배포 뒤 그 물에서 헤엄치던 사람은 그대로 (판 위에 서 있던 사람만 옮긴다). 12/12 새 둥근 양식장 몸(가두리 물·둘레) 안에서 헤엄치던 사람은 둘레 밖 물로
+    if (p.state === STATE.swim || p.state === STATE.dive) {
+      if (!seaFarmSwimBlocked(p.x, p.y)) return;
+      const o = seaFarmPushOut(p.x, p.y, 12);
+      p.x = p.tx = o.x;
+      p.y = p.ty = o.y;
+      return;
+    }
     const to = seaFarmMovedPos(p.x, p.y);
     if (!to) return;
     p.x = p.tx = to.x;

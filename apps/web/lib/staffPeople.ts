@@ -1,4 +1,4 @@
-import { MAP_NAME, AWAY_PLACE_LABEL, STAFF_TP_GONE_MSG, STAFF_TP_INSIDE_MSG, mapOf, type InternalPerson, type MapId, type StaffPerson } from "@tomb/protocol";
+import { MAP_NAME, AWAY_PLACE_LABEL, STAFF_TP_GONE_MSG, STAFF_TP_INSIDE_MSG, STAFF_TP_YACHT_MSG, mapOf, type InternalPerson, type MapId, type StaffPerson } from "@tomb/protocol";
 import { FRIEND_BIG_MSG, friendRoute } from "./friendRoute";
 import { PLACE_TITLE } from "./placeName";
 
@@ -11,7 +11,7 @@ export function staffPeopleOf(all: readonly InternalPerson[], me: string): Staff
   const order: Record<MapId, number> = { village: 0, camp: 1, sea: 2 };
   return all
     .filter((p) => p.visitorId !== me && typeof p.name === "string" && p.name)
-    .map(({ ch, sid, name, x, y, map, inside, place }): StaffPerson => ({ ch, sid, name, x, y, ...(map ? { map } : {}), ...(inside ? { inside } : {}), ...(place ? { place } : {}) }))
+    .map(({ ch, sid, name, x, y, map, inside, place, yacht }): StaffPerson => ({ ch, sid, name, x, y, ...(map ? { map } : {}), ...(inside ? { inside } : {}), ...(place ? { place } : {}), ...(yacht ? { yacht } : {}) }))
     .sort((a, b) => a.ch - b.ch || order[mapOf(a.map)] - order[mapOf(b.map)] || a.name.localeCompare(b.name, "ko"));
 }
 
@@ -48,8 +48,8 @@ export function groupByChannel(list: readonly StaffPerson[]): { ch: number; peop
   return [...m].map(([ch, people]) => ({ ch, people })).sort((a, b) => a.ch - b.ch);
 }
 
-/** 12/7 줄에 바로 보이는 순간이동 못 하는 까닭 (실내만 — 누르기 전에 안다. 커진 몸·떠난 사람은 누를 때 다시 본다) */
-export const staffTpBlockedText = (p: StaffPerson): string | null => (p.inside ? `${insideLabel(p, MAP_NAME)}에 있어 순간이동은 못 해요` : null);
+/** 12/7 줄에 바로 보이는 순간이동 못 하는 까닭 (실내·12/12 요트 위 — 누르기 전에 안다. 커진 몸·떠난 사람은 누를 때 다시 본다) */
+export const staffTpBlockedText = (p: StaffPerson): string | null => (p.inside ? `${insideLabel(p, MAP_NAME)}에 있어 순간이동은 못 해요` : p.yacht ? "요트에 타 있어 순간이동은 못 해요" : null);
 
 /** 12/7 채널 창(운영자): 다른 채널 카드에 그 채널 사람 이름을 곳마다 전부 (실내는 그 실내 이름, 아니면 맵 이름) */
 export function channelPlaceNames(list: readonly StaffPerson[], ch: number): { label: string; names: string[] }[] {
@@ -83,6 +83,8 @@ export type StaffTpPlan = { do: "block"; message: string } | { do: "go"; p: Staf
 export function staffTpPlan(fresh: StaffPerson | undefined, myCh: number | null, myMap: MapId, big: number): StaffTpPlan {
   if (!fresh) return { do: "block", message: STAFF_TP_GONE_MSG };
   if (fresh.inside) return { do: "block", message: `${fresh.name}님은 ${STAFF_TP_INSIDE_MSG}` };
+  // 12/12 요트에 타 있으면(정박 중 갑판 포함) 막는다 — 먼바다면 서버 위치가 맵 밖이라 맵 끝으로 잘려 갔다
+  if (fresh.yacht) return { do: "block", message: `${fresh.name}님은 ${STAFF_TP_YACHT_MSG}` };
   if (fresh.ch !== myCh) {
     // 채널을 옮겨도 맵은 그대로라 맵이 다르면 도착한 뒤 같은 규칙을 다시 본다 — 커져 있으면 미리 막는다
     if (mapOf(fresh.map) !== myMap && big > 1) return { do: "block", message: FRIEND_BIG_MSG };

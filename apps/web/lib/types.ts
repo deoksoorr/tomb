@@ -647,8 +647,24 @@ export const GIFT_TERMS = {
   "30d": { label: "30일", ms: 30 * 86_400_000 },
   perm: { label: "영구", ms: null },
 } as const;
-export type GiftTerm = keyof typeof GIFT_TERMS;
-export const isGiftTerm = (t: unknown): t is GiftTerm => t === "3d" || t === "7d" || t === "30d" || t === "perm";
+/**
+ * 12/12 운영자 「모든 아이템을 기간 정해 보낼 수 있게」: 3·7·30일 말고도 1~365일 아무 날 수 ("14d" 꼴) + 영구.
+ * GIFT_TERMS는 자주 쓰는 고르기 목록으로 그대로 둔다 (옛 선물의 term 값도 그대로 읽힌다)
+ */
+export type GiftTerm = "perm" | `${number}d`;
+export const GIFT_TERM_DAYS_MAX = 365;
+const TERM_DAYS_RE = /^([1-9]\d{0,2})d$/;
+/** 날 수 기간이면 그 날 수 (영구·잘못된 값은 null) */
+export const giftTermDays = (t: unknown): number | null => {
+  const m = typeof t === "string" ? TERM_DAYS_RE.exec(t) : null;
+  const n = m ? Number(m[1]) : 0;
+  return n >= 1 && n <= GIFT_TERM_DAYS_MAX ? n : null;
+};
+export const isGiftTerm = (t: unknown): t is GiftTerm => t === "perm" || giftTermDays(t) !== null;
+/** 기간 길이 (영구 = null) */
+export const giftTermMs = (t: GiftTerm): number | null => (t === "perm" ? null : (giftTermDays(t) ?? 0) * 86_400_000);
+/** 「7일」·「영구」 */
+export const giftTermLabel = (t: GiftTerm): string => (t === "perm" ? "영구" : `${giftTermDays(t) ?? 0}일`);
 /** 기간을 고를 수 있는 선물 아이템: 부위가 있는 캐릭터 꾸미기 (묘비 꾸미기는 놓을 때 기간이 정해져 기본만) */
 export const giftHasTerm = (id: string) => {
   const it = itemById(id);

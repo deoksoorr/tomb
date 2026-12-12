@@ -687,7 +687,7 @@ export default function FishingPanel({
           onClick={toggleAuto}
           disabled={autoBusy || (!auto && phase !== "ready" && phase !== "done")}
           aria-pressed={auto !== null}
-          title={liveSeaSpot ? `${openSeaAutoTip()} ${autoTip(water, raftOnly)}` : autoTip(water, raftOnly)}
+          title={liveSeaSpot ? `${openSeaAutoTip()} ${autoTip(water, raftOnly, undefined, onYacht)}` : autoTip(water, raftOnly, undefined, onYacht)}
         >
           {auto ? "자동 낚시 끄기" : "자동 낚시 켜기"}
         </button>

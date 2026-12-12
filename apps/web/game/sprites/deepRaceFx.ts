@@ -1,5 +1,6 @@
 import type { FxArtId, FxCmd, FxInput, FxSpec } from "./cosmeticFx";
 import { Grid, mix, type Color } from "./pixel";
+import { auraCoreW, auraFloorY } from "./auraFit";
 
 // 12/5 「달물결 심해」 심해 레이스 주간 1위 오라 (레이스 오라 칸 — protocol RACE_AURA.deep, 1위가 한 주 빌려 입는다).
 // 시안 ~/Desktop/목요일작업/심해시안/레이스/work/auras.js (aura_glow·aura_ink·aura_duo.mp4) 그대로 옮겼다 — 움직임·색·주기 같다.
@@ -287,17 +288,20 @@ const INK_HIT = 0.18;
 const DUO_SLAM_MS = 4000;
 const DUO_HIT = 0.16;
 
-type Base = { calm: boolean; T: number; bx: number; fy: number; top: number; midY: number; back: number; k: number; W: number; floor: "ground" | "body"; floorDepth: number };
+/** core = 12/12 오라 본체 가로 (몸 폭 + 양쪽 3.5px — auraFit): 발밑 빛·고리·몸 뒤 빛을 이 폭에 맞춘다 (퍼지는 물결·입자는 그대로) */
+type Base = { calm: boolean; T: number; bx: number; fy: number; top: number; midY: number; back: number; k: number; W: number; floor: "ground" | "body"; floorDepth: number; core: number };
 function base(f: FxInput, t: number, d: DeepDraw, still: number): Base {
   const calm = f.reduced || !!f.still;
   const back = d.depth - 0.3;
-  const lifted = f.y - f.headY > 3;
+  // 12/12 타는 펫이면 발밑 고리·바닥 빛은 탈것 발(땅)에 (auraFloorY)
+  const fy = Math.round(auraFloorY(f));
+  const lifted = f.y - fy > 3;
   return {
     calm,
     // 멈춘 그림은 가장 보기 좋은 한 장면 (시각과 무관)
     T: calm ? still : t,
     bx: f.x,
-    fy: Math.round(f.headY),
+    fy,
     top: f.artTop,
     midY: Math.round(f.headY - f.artTop * 0.5),
     back,
@@ -305,6 +309,7 @@ function base(f: FxInput, t: number, d: DeepDraw, still: number): Base {
     W: f.aura?.wide ?? 1,
     floor: lifted ? "body" : "ground",
     floorDepth: lifted ? back - 0.04 : 0,
+    core: auraCoreW(f.bodyW, f.scale ?? 1),
   };
 }
 
@@ -318,16 +323,16 @@ export function deepRaceAura(motion: DeepMotion, f: FxInput, t: number, d: DeepD
 
 /** ① 심해 생물발광 오라 (그림 22장) */
 function glowAura(f: FxInput, t: number, d: DeepDraw): void {
-  const { calm, T, bx, fy, top, midY, back, k, W, floor, floorDepth } = base(f, t, d, 900);
+  const { calm, T, bx, fy, top, midY, back, k, W, floor, floorDepth, core } = base(f, t, d, 900);
   const pulse = 0.8 + 0.2 * Math.sin(T / 520);
   // 발밑 청록 빛 + 소나 물결 고리 셋 (발밑에서 퍼진다)
-  d.push("dpFloor", 0, bx, fy, { sx: (15 / FLOOR_RX) * W, sy: 4.5 / FLOOR_RY, alpha: 0.55 * pulse * k, layer: floor, add: true, depth: floorDepth });
+  d.push("dpFloor", 0, bx, fy, { sx: (core / 2 / FLOOR_RX) * W, sy: 4.5 / FLOOR_RY, alpha: 0.55 * pulse * k, layer: floor, add: true, depth: floorDepth });
   for (let i = 0; i < 3; i++) {
     const u = (T / 2100 + i / 3) % 1;
     d.push("dpSonar", Math.min(7, Math.floor(u * 8)), bx, fy, { sx: W, alpha: (1 - u) * 0.9, layer: floor, add: true, depth: floorDepth + 0.001 });
   }
   // 몸 뒤 심해 빛
-  d.push("dpBack", 0, bx, midY, { sx: (13 / 14) * W, sy: (top * 0.62) / 20, alpha: 0.55 * pulse * k, layer: "body", add: true, depth: back });
+  d.push("dpBack", 0, bx, midY, { sx: (core / 28) * W, sy: (top * 0.62) / 20, alpha: 0.55 * pulse * k, layer: "body", add: true, depth: back });
   d.push("dpBack", 1, bx, midY + 2, { sx: (9 / 14) * W, sy: (top * 0.45) / 20, alpha: 0.45 * pulse * k, layer: "body", add: true, depth: back + 0.01 });
   // 해파리 둘: 몸 둘레를 천천히 돌며 둥실 (뒤쪽 반은 몸 뒤)
   for (let i = 0; i < 2; i++) {
@@ -364,7 +369,7 @@ function glowAura(f: FxInput, t: number, d: DeepDraw): void {
 
 /** ② 반려 도장 잉크 오라 (그림 21장 안팎) */
 function inkAura(f: FxInput, t: number, d: DeepDraw): void {
-  const { calm, T, bx, fy, top, midY, back, k, W, floor, floorDepth } = base(f, t, d, INK_SLAM_MS * 0.3);
+  const { calm, T, bx, fy, top, midY, back, k, W, floor, floorDepth, core } = base(f, t, d, INK_SLAM_MS * 0.3);
   // 쾅 시각 (사람마다 어긋나게)
   const T2 = calm ? T : T + (Math.round(bx) % 97) * 13;
   const cyc = Math.floor(T2 / INK_SLAM_MS);
@@ -372,8 +377,8 @@ function inkAura(f: FxInput, t: number, d: DeepDraw): void {
   const side = cyc % 2 ? 1 : -1;
   const sx = bx + side * 21 * W;
   // 발밑 붉은 빛 + 인주 점선 고리 (돈다)
-  d.push("dpFloor", 1, bx, fy, { sx: (14 / FLOOR_RX) * W, sy: 4 / FLOOR_RY, alpha: 0.35 * (k + 0.2), layer: floor, add: true, depth: floorDepth });
-  d.push("dpInkRing", Math.floor(((T / 900) % 1) * 8), bx, fy, { sx: W, layer: floor, depth: floorDepth + 0.001 });
+  d.push("dpFloor", 1, bx, fy, { sx: (core / 2 / FLOOR_RX) * W, sy: 4 / FLOOR_RY, alpha: 0.35 * (k + 0.2), layer: floor, add: true, depth: floorDepth });
+  d.push("dpInkRing", Math.floor(((T / 900) % 1) * 8), bx, fy, { sx: (core / 22) * W, layer: floor, depth: floorDepth + 0.001 });
   // 찍힌 자국: 붉은 네모 테 + 「반려」 (바래 간다) · 튄 잉크
   if (u > INK_HIT) {
     const al = Math.min(1, (1 - u) * 1.6);
@@ -386,7 +391,7 @@ function inkAura(f: FxInput, t: number, d: DeepDraw): void {
       }
   }
   // 몸 뒤 붉은 빛
-  d.push("dpBack", 2, bx, midY, { sx: (12 / 14) * W, sy: (top * 0.55) / 20, alpha: 0.28 * (k + 0.2), layer: "body", add: true, depth: back });
+  d.push("dpBack", 2, bx, midY, { sx: (core / 28) * W, sy: (top * 0.55) / 20, alpha: 0.28 * (k + 0.2), layer: "body", add: true, depth: back });
   // 떨어지는 도장 (몸 옆, 몸 앞) → 쾅 하면 흰 물결
   if (u < 0.42) {
     const fall = Math.min(1, u / INK_HIT);
@@ -397,7 +402,8 @@ function inkAura(f: FxInput, t: number, d: DeepDraw): void {
     if (d.night) d.push("dpStamp", 0, Math.round(sx + 0.5), Math.round(y), { alpha: 0.3 * al, layer: "light", depth: 0 });
     if (u > INK_HIT && u < INK_HIT + 0.08) {
       const v = (u - INK_HIT) / 0.08;
-      d.push("dpWave", Math.min(WAVE_STEPS - 1, Math.floor(v * WAVE_STEPS)), Math.round(sx), fy - 3, { alpha: 1 - v, layer: "light", depth: 0 });
+      // 12/12 몸 쪽으로 번지는 물결이 몸을 덮지 않게 몸 뒤에서 더해 그린다 (앞뒤 깊이 검사)
+      d.push("dpWave", Math.min(WAVE_STEPS - 1, Math.floor(v * WAVE_STEPS)), Math.round(sx), fy - 3, { alpha: 1 - v, layer: "body", add: true, depth: back - 0.05 });
     }
   }
   // 잉크 방울 여섯: 몸 둘레를 돌며 오르다 톡 터진다
@@ -423,13 +429,13 @@ function inkAura(f: FxInput, t: number, d: DeepDraw): void {
 
 /** ③ 심해 전결 해류 오라 (2관왕 — 그림 34장 안팎) */
 function duoAura(f: FxInput, t: number, d: DeepDraw): void {
-  const { calm, T, bx, fy, top, midY, back, k, W, floor, floorDepth } = base(f, t, d, DUO_SLAM_MS * 0.3);
+  const { calm, T, bx, fy, top, midY, back, k, W, floor, floorDepth, core } = base(f, t, d, DUO_SLAM_MS * 0.3);
   const T2 = calm ? T : T + (Math.round(bx) % 89) * 17;
   const u = (T2 % DUO_SLAM_MS) / DUO_SLAM_MS;
   const pulse = 0.8 + 0.2 * Math.sin(T / 600);
   // 발밑 청록 빛 + 금 전결 인장 고리 (점선이 돈다 — 찍히면 밝게)
-  d.push("dpFloor", 0, bx, fy, { sx: (17 / FLOOR_RX) * W, sy: 5 / FLOOR_RY, alpha: 0.5 * pulse * k, layer: floor, add: true, depth: floorDepth });
-  d.push("dpDuoRing", Math.floor(((T / 800) % 1) * 8), bx, fy, { sx: W, alpha: u > DUO_HIT ? 0.95 : 0.55, layer: floor, depth: floorDepth + 0.001 });
+  d.push("dpFloor", 0, bx, fy, { sx: ((core / 2 + 1) / FLOOR_RX) * W, sy: 5 / FLOOR_RY, alpha: 0.5 * pulse * k, layer: floor, add: true, depth: floorDepth });
+  d.push("dpDuoRing", Math.floor(((T / 800) % 1) * 8), bx, fy, { sx: (core / 26) * W, alpha: u > DUO_HIT ? 0.95 : 0.55, layer: floor, depth: floorDepth + 0.001 });
   if (u > DUO_HIT) {
     // 「전결」 금 글자 (바래 간다) · 청록·금 물결이 퍼진다
     d.push("dpJeongyeol", 0, Math.round(bx + 21.5 * W), fy - 3, { alpha: Math.min(1, (1 - u) * 1.5), layer: floor, depth: floorDepth + 0.002 });
@@ -442,7 +448,7 @@ function duoAura(f: FxInput, t: number, d: DeepDraw): void {
   }
   // 몸 뒤: 위에서 비치는 빛줄기 다섯 · 심연 청록 빛 · 금빛
   d.push("dpShafts", Math.floor(T / 450) % 4, bx, fy, { oy: 1, sx: W, sy: (top + 14) / 64, alpha: k + 0.2, layer: "body", add: true, depth: back - 0.02 });
-  d.push("dpBack", 3, bx, midY, { sx: (13 / 14) * W, sy: (top * 0.6) / 20, alpha: 0.5 * pulse * k, layer: "body", add: true, depth: back });
+  d.push("dpBack", 3, bx, midY, { sx: (core / 28) * W, sy: (top * 0.6) / 20, alpha: 0.5 * pulse * k, layer: "body", add: true, depth: back });
   d.push("dpBack", 4, bx, midY + 2, { sx: (8 / 14) * W, sy: (top * 0.42) / 20, alpha: 0.25 * pulse * k, layer: "body", add: true, depth: back + 0.01 });
   // 해류 두 갈래: 몸을 감아 오르는 점 줄 (금 · 청록, 사이사이 흰 점)
   const N = 10;

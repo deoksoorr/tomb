@@ -3,7 +3,8 @@
 // 그림·사람·가구·낚시 자리는 모두 옆모습 그림 좌표(고물 왼쪽·뱃머리 오른쪽)로 다니고, 방향은 그리는 자리만 바꾼다:
 //  옆모습 그림 좌표 (x, y) = 갑판 위 발 자리 → 배 3D 자리 (길이 lx · 가로 du · 갑판 높이 z) → 보는 각 φ로 돌린 화면 자리.
 //  φ = 0 옆모습 · 90 앞모습(뱃머리 아래) · −90 뒷모습(뱃머리 위) · 그 사이는 돌기 그림 (22.5° 마다 — game/sea/yacht/yachtTurnArt가 같은 각으로 구운 그림).
-//  배가 서쪽(f −1)을 보면 통째로 좌우 뒤집는다 (옆모습과 같은 규칙).
+//  배가 서쪽(f −1)을 보면 배를 실제로 180° 돌린 자리 (12/12 — 예전엔 좌우 거울이라 천막·선실이 늘 먼 뱃전에 있었다):
+//  화면 x는 좌우 뒤집고, 갑판 가로(du — 배 가운데 줄에서 북·남)도 뒤집는다 = 각 φ로 본 배를 (180 − φ)°로 본 것과 같다.
 // 화면 축: X = 지도 x, Y = C·지도 y − 높이 (C = 0.75 — 옆모습의 갑판 깊이 D = C × 배 폭). 굽는 모형(apps/web/scripts/yacht-turn)과 같은 식.
 import type { YachtDock, YachtGeom } from "./yachtDeck";
 
@@ -47,6 +48,15 @@ export function yachtDeckLift(g: Pick<YachtGeom, "key" | "hb">, lx: number): num
   return t > v.ss ? Math.round(v.sh * ((t - v.ss) / (1 - v.ss)) ** 2) : t < 0.04 ? 1 : 0;
 }
 
+/**
+ * 12/12 서쪽(뒤집힌 배) 갑판 y: 동쪽 그림 좌표 (ax, ay)를 배 가운데 줄(갑판 휨 포함) 기준으로 뒤집은 y — 화면 그림(game/sea/yacht/yachtArt opts.west ry)과 같은 식.
+ * 자기 자신의 역함수 (두 번 하면 그대로)
+ */
+export function yachtFlipY(g: Pick<YachtGeom, "key" | "hb">, ax: number, ay: number): number {
+  const v = vg(g);
+  return 2 * g.hb.y + v.D - 1 - 2 * yachtDeckLift(g, ax - g.hb.x) - ay;
+}
+
 /** 방향 → 보는 각 (도) */
 export const yachtFacePhi = (o: YachtFace | undefined | null): number => (o === 1 ? 90 : o === -1 ? -90 : 0);
 
@@ -66,12 +76,13 @@ export function yachtViewToWorld(d: Pick<YachtDock, "g" | "flip" | "ox" | "oy">,
   const lx = ax - g.hb.x;
   const lift = yachtDeckLift(g, lx);
   const dv = lx - L / 2;
-  const du = (ay - (g.hb.y + (v.D - 1) / 2) + lift) / C;
+  const f = d.flip ? -1 : 1;
+  // 뒤집힌 배(서쪽)는 갑판 가로도 뒤집는다 (실제 180° 회전 — 좌우 거울 × 가로 뒤집기)
+  const du = (f * (ay - (g.hb.y + (v.D - 1) / 2) + lift)) / C;
   const r = (ph * Math.PI) / 180;
   const cs = Math.cos(r);
   const sn = Math.sin(r);
   const p = yachtViewPivot(d);
-  const f = d.flip ? -1 : 1;
   return { x: p.x + f * (cs * dv - sn * du), y: p.y + C * (sn * dv + cs * du) - (v.S + lift) };
 }
 
@@ -86,25 +97,42 @@ export function yachtViewToArt(d: Pick<YachtDock, "g" | "flip" | "ox" | "oy">, p
   const sn = Math.sin(r);
   const p = yachtViewPivot(d);
   const a = (wx - p.x) * (d.flip ? -1 : 1);
-  let lift = 0;
-  let lx = L / 2;
-  let du = 0;
-  for (let i = 0; i < 3; i++) {
+  const solve = (lift: number) => {
     const b = (wy - p.y + v.S + lift) / C;
-    const dv = cs * a + sn * b;
-    du = -sn * a + cs * b;
-    lx = dv + L / 2;
-    lift = yachtDeckLift(g, lx);
+    const lx = cs * a + sn * b + L / 2;
+    const du = (-sn * a + cs * b) * (d.flip ? -1 : 1);
+    return { x: g.hb.x + lx, y: g.hb.y + (v.D - 1) / 2 + C * du - lift, lx };
+  };
+  let lift = 0;
+  let q0 = solve(lift);
+  for (let i = 0; i < 3; i++) {
+    lift = yachtDeckLift(g, q0.lx);
+    q0 = solve(lift);
   }
-  return { x: g.hb.x + lx, y: g.hb.y + (v.D - 1) / 2 + C * du - lift };
+  // 갑판 휨 계단에서 갈팡질팡하면: 자기 자리 휨과 맞는(앞으로 되돌려 가장 가까운) 쪽
+  if (yachtDeckLift(g, q0.lx) !== lift) {
+    let best = q0;
+    let bd = Infinity;
+    for (const lf of [lift - 1, lift, lift + 1, yachtDeckLift(g, q0.lx)]) {
+      const q = solve(lf);
+      const back = yachtViewToWorld(d, ph, q.x, q.y);
+      const dd = Math.hypot(back.x - wx, back.y - wy);
+      if (dd < bd) {
+        bd = dd;
+        best = q;
+      }
+    }
+    q0 = best;
+  }
+  return { x: q0.x, y: q0.y };
 }
 
 /** 그림 기준 깊이 (돌린 화면에서 앞뒤 — 지도 y 성분, 커질수록 앞) */
-export function yachtViewDepth(g: Pick<YachtGeom, "key" | "hb">, ph: number, ax: number, ay: number): number {
+export function yachtViewDepth(g: Pick<YachtGeom, "key" | "hb">, ph: number, ax: number, ay: number, flip = false): number {
   const v = vg(g);
   const lx = ax - g.hb.x;
   const dv = lx - g.hb.w / 2;
-  const du = (ay - (g.hb.y + (v.D - 1) / 2) + yachtDeckLift(g, lx)) / YACHT_VIEW_C;
+  const du = ((flip ? -1 : 1) * (ay - (g.hb.y + (v.D - 1) / 2) + yachtDeckLift(g, lx))) / YACHT_VIEW_C;
   const r = (ph * Math.PI) / 180;
   return Math.sin(r) * dv + Math.cos(r) * du;
 }

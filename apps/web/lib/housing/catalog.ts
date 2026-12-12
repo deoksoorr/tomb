@@ -17,6 +17,7 @@ import {
 } from "@tomb/protocol";
 import { CAMP_EXCLUSIVE_DEFS, CX_SELLER } from "./campExclusive";
 import { AQ_DEFS, AQ_IDS, AQ_USE } from "../deep/aquaCatalog";
+import { APT_SKINS } from "./aptSkins";
 
 // 하우징(개인 집) 카탈로그와 밸런스 값. 서버(검증·가격)와 클라이언트(상점·게임 그림)가 같이 쓴다.
 // 가격·점수를 바꾸면 상점 화면과 서버 검증이 함께 바뀐다. 이미 놓인 물건의 점수는 다음 저장 때 다시 계산된다.
@@ -143,6 +144,10 @@ export type FurnitureDef = {
    * 가구점 목록·일반 구매에서 빠지고, 진주로 산 것이라 되팔 수 없다 (진주는 포인트로 바뀌지 않는다). 값 = 진주 개수 (price는 0)
    */
   pearl?: number;
+  /** 12/12 가구점 [바닥]·[벽지] 탭의 묶음 (「새로 나온 바닥·벽지」 — lib/housing/aptSkins). 없으면 「기존」 */
+  line?: "apt";
+  /** 12/12 고급 (가구점 타일에 작은 「고급」 표시) */
+  premium?: true;
 };
 
 /** 11/20 사용자 「가구 값을 두 배 정도로 올려, 문대리도. 특별이니까」: 시즌 가구·문대리 사무실 가구 값만 표의 2배 (꾸미기 점수는 표 그대로) */
@@ -150,7 +155,37 @@ export const SPECIAL_FURNITURE_PRICE_MUL = 2;
 
 /** 12/5 수족관 가구 집 점수 (진주 처음 값 80·200·500 ÷ 20 — 12/6 진주 값을 올려도 그대로) */
 const AQ_SCORE: Record<(typeof AQ_IDS)[number], number> = { aq_bowl: 4, aq_wall: 10, aq_big: 25 };
-export const FURNITURE: readonly FurnitureDef[] = [
+/**
+ * 12/12 운영자 「기존 가구 가격들도 요즘 시세에 맞게 올려 줘」: 이날까지 있던 포인트 가구·바닥·벽지·창문·외관 값 ×4 (10P 단위 반올림).
+ * 아래 표의 값은 올리기 전 값 그대로 두고 FURNITURE를 만들 때 곱한다 (점수 = 값 ÷ 20인 묶음도 점수는 옛 값 기준 그대로).
+ * 집 외관(지붕·벽·울타리…)도 같이. 캠핑장 전용(campExclusive — 아래 ×2 따로)·진주 가구·캠핑장 기본 가구(값 0)는 빼고, 이날 뒤에 넣는 물건도 목록에 없으니 표 값 그대로. 되팔기는 지금처럼 새 값 × 50%
+ */
+export const PRICE_UP_1212_MUL = 4;
+export const PRICE_UP_1212_IDS: ReadonlySet<string> = new Set([
+  "desk", "chair", "sofa", "bed", "bookshelf", "table", "rug", "piano", "radio", "fireplace", "floor_lamp", "fridge", "bathtub", "grand_clock", "monitor_desk", "server_rack", "whiteboard", "postit_wall", "duck_shelf", "coffee_machine", "frame_404", "pot", "tree", "pond", "flowerbed", "stone_path", "bush", "mushrooms", "stone_lantern", "candles", "firefly_jar", "wind_chime", "memorial", "sea_hammock", "rattan_chair", "rattan_bench", "surfboard", "shell_decor", "life_ring", "sea_lantern", "ship_wheel",
+  "cat_cushion", "sleepy_dog", "ghost_cat",
+  "nap_cheese", "nap_godeung", "nap_tuxedo", "nap_calico", "nap_russian", "nap_siamese", "nap_shiba", "nap_jindo", "nap_corgi", "nap_pom", "nap_bichon", "nap_dachs",
+  "partition", "leaf_shade", "swivel_chair", "copier", "water_cooler", "file_cabinet", "meeting_table", "rubber_tree", "quit_clock", "approval_tray", "paper_pile", "boss_desk", "banker_lamp", "massage_chair", "leave_button",
+  "ghost_lamp",
+  "winter_stove", "knit_rug", "frost_window", "log_basket", "cocoa_table", "scarf_grave", "xmas_tree", "paper_tree", "stocking_fireplace", "gift_pile", "nutcracker", "wreath_stand", "cake_table", "balloon_bunch", "disco_ball", "party_sofa", "champagne_tower", "karaoke", "folding_screen", "tteokguk_table", "lucky_pouch", "shield_kite", "cheongsa_lantern", "resolution_scroll",
+  "floor_moss", "floor_wood", "floor_stone", "floor_tile", "floor_petal", "floor_deck", "floor_sand", "floor_mosaic", "wall_stone", "wall_hedge", "wall_paper", "wall_sea", "wall_shell", "wall_driftwood", "wall_iron",
+  // 운영자 「집 외관 값도 올려 버려」 (같은 날)
+  "roof_red", "roof_teal", "roof_thatch", "roof_moss", "facade_brick", "facade_stone", "facade_white", "fence_picket", "fence_stone", "fence_hedge", "door_red", "door_arch", "mailbox_red", "mailbox_ghost", "garden_pots", "garden_flowers", "garden_lanterns", "sign_wood", "sign_neon",
+]);
+/** 12/12 운영자 확정 (같은 날): 캠핑장 집 종류별 전용 가구·바닥·벽지 42종은 ×2 (600~2,080 → 1,200~4,160P). 점수는 표 값 ÷ 20 그대로 */
+export const CAMP_PRICE_UP_1212_MUL = 2;
+export const CAMP_PRICE_UP_1212_IDS: ReadonlySet<string> = new Set([
+  "cx_cv_camp_chair", "cx_cv_icebox", "cx_cv_radio", "cx_cv_lantern", "cx_cv_mug_shelf", "cx_cv_relax_chair", "cx_cv_canopy", "cx_cv_bunk", "cx_cv_floor_check", "cx_cv_floor_rug", "cx_cv_floor_mint", "cx_cv_wall_ply", "cx_cv_wall_cherry", "cx_cv_wall_canvas",
+  "cx_pn_firewood", "cx_pn_ski_rack", "cx_pn_check_rug", "cx_pn_rocking", "cx_pn_boardgame", "cx_pn_karaoke", "cx_pn_long_table", "cx_pn_stove", "cx_pn_floor_log", "cx_pn_floor_herring", "cx_pn_floor_terra", "cx_pn_wall_plaster", "cx_pn_wall_snow", "cx_pn_wall_check",
+  "cx_rr_cushion", "cx_rr_lamp", "cx_rr_dadumi", "cx_rr_gotgam", "cx_rr_fan", "cx_rr_ssal", "cx_rr_tv", "cx_rr_bedding", "cx_rr_floor_vinyl", "cx_rr_floor_kongdam", "cx_rr_floor_daecheong", "cx_rr_wall_changho", "cx_rr_wall_hwangto", "cx_rr_wall_news",
+]);
+const priceUp1212 = (f: FurnitureDef): FurnitureDef => {
+  const mul = PRICE_UP_1212_IDS.has(f.id) ? PRICE_UP_1212_MUL : CAMP_PRICE_UP_1212_IDS.has(f.id) ? CAMP_PRICE_UP_1212_MUL : 1;
+  return mul === 1 ? f : { ...f, price: Math.round((f.price * mul) / 10) * 10 };
+};
+
+/** 표 값 (12/12 값 올리기 전). 쓰는 곳은 아래 FURNITURE */
+const FURNITURE_TABLE: readonly FurnitureDef[] = [
   // ── 가구 ──
   { id: "desk", name: "책상", desc: "끝내지 못한 기획서가 올려져 있다. 앉으면 타닥타닥 자판 소리.", category: "furniture", price: 120, score: 6, w: 2, h: 1, turn: true, use: "앉아서 일하기" },
   { id: "chair", name: "의자", desc: "삐걱거리지만 아직 앉을 만하다.", category: "furniture", price: 60, score: 3, w: 1, h: 1, use: "앉기", spin: true },
@@ -307,6 +342,8 @@ export const FURNITURE: readonly FurnitureDef[] = [
   { id: "wall_shell", name: "조개 벽지", desc: "크림색 바탕에 조개와 불가사리가 흩어진 벽지.", category: "skin", price: 280, score: 11, w: 1, h: 1, skin: "wall" },
   { id: "wall_driftwood", name: "유목 판자 벽", desc: "바랜 회갈색 가로 널. 오래된 배 창고 같다.", category: "skin", price: 320, score: 13, w: 1, h: 1, skin: "wall" },
   { id: "wall_iron", name: "남색 장식 벽지", desc: "짙은 남색 바탕에 금빛 무늬가 들어간 고풍스러운 벽지.", category: "skin", price: 420, score: 18, w: 1, h: 1, skin: "wall" },
+  // 12/12 「요즘 아파트 인테리어」 바닥 15 · 벽지 15 (lib/housing/aptSkins — 값 표 그대로, 값 올리기 목록에 없다)
+  ...APT_SKINS,
   // ── 11/26 캠핑장 집 기본 가구 (fixture — 가구점·보따리상에 없고, 분양 때 그 종류 집에 놓여 있다. 값·점수 0). 모두 네 방향 ──
   ...fixtures("caravan", [
     ["fx_cv_bed", "카라반 침대", "창가에 붙은 좁은 침대예요.", 2, 2, "눕기"],
@@ -362,6 +399,7 @@ export const FURNITURE: readonly FurnitureDef[] = [
   // ── 11/27 캠핑장 집 종류별 전용 가구 8 · 바닥 3 · 벽지 3씩 (campOnly — lib/housing/campExclusive/<종류>.ts. 값 확정, 점수 = 값 ÷ 20) ──
   ...CAMP_EXCLUSIVE_DEFS,
 ];
+export const FURNITURE: readonly FurnitureDef[] = FURNITURE_TABLE.map(priceUp1212);
 
 /** 11/19 시즌 가구 한 묶음: 니트 러그만 바닥에 까는 물건(돌리면 90°씩 돌아감), 11/24 눈꽃 창가는 벽 창문 모양, 나머지는 모두 네 방향 가구 */
 function season(week: string, rows: [string, string, string, number, number, number, number, string, FurnitureDef["light"]?][]): FurnitureDef[] {

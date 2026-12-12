@@ -4,12 +4,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { YACHT_DECK_DESIGNS, yachtGeom, type YachtMotion, type YachtPose } from "@tomb/protocol";
 import { stepYachtView } from "./yachtDriveFace";
 import { loadTurn, setTurnLoader, stepViewName, type TurnData } from "./yachtTurnArt";
-import { yachtSeenView, yachtTurnTick, type YachtTurnState } from "./yachtTurnStep";
+import { yachtSeenAngle, yachtSeenView, yachtTurnTick, type YachtTurnState } from "./yachtTurnStep";
 
 // 12/11 운영자 「달빛낚시 배(폰툰) 360도 돌리면 분홍 천막이 왼쪽 오른쪽 왔다갔다」·「좌→위→우 / 우→위→좌 / 좌→아래→우 / 우→아래→좌 … 흐름대로 안 가고 좌우 반전」:
 // 서쪽 옆모습은 동쪽 옆모습의 거울이라, 예전엔 앞·뒷모습에서 거울로 바꿔 그 장에서 비대칭 구조물(천막·선실·키)이 좌우로 통째로 튀었다.
 // 구운 그림(public/yacht-turn)의 좌·우현 항해등(빨강 좌현 · 초록 우현)으로 보이는 장마다 「모형이 원래인지 거울인지」(뱃머리 방향 × 좌현→우현 방향의 부호)를 재서,
 // 돌기 동안(옆모습 사이)엔 한 번도 바뀌지 않고, 보이는 각이 실제 뱃머리 각과 같으며, 거울 ↔ 원래는 옆모습에 닿을 때만 바뀌는지 본다. 내 화면 · 손님 화면 · PC 방향키 · 폰 조이스틱
+// 12/12 운영자 「요트 모양 바뀐 거 하나도 없잖아」: 서쪽 옆모습도 거울이 아니라 실제로 180° 돌린 그림 — 이제 어느 장도 거울로 그리지 않는다.
+// 보이는 장 = 원래 모형을 실제 각 A(= f 1 ? ph : 180 − ph)로 본 장 (yachtTurnView). 장마다 모형 쪽이 늘 원래(+1)이고, 장끼리 각이 22.5°씩만 움직이는지 본다
 
 const ROOT = join(__dirname, "..", "..", "..", "public", "yacht-turn");
 const NAV_RED = 0xff8a7a;
@@ -89,14 +91,19 @@ function sim(segs: { d: Dir; ms: number }[], f0: 1 | -1, view: View = yachtSeenV
   return { own, guest };
 }
 
+/** 화면이 그리는 장 (12/12 — 실제 각의 원래 모형 장, 뒤집지 않음). legacy = 12/11까지의 그리기 (f −1이면 그 ph 장을 거울로) */
+function drawn(fr: Fr, legacyDraw: boolean): { n: ReturnType<typeof stepViewName>; s: number } {
+  if (legacyDraw) return { n: stepViewName(Math.round(fr.ph / 22.5)), s: fr.f };
+  return { n: stepViewName(Math.round(yachtSeenAngle(fr.f, fr.ph) / 22.5)), s: 1 };
+}
+
 /** 구운 그림에서 잰 모형 쪽 (+1 원래 · −1 거울): 뱃머리 방향 × 좌현등→우현등 방향 (보이는 대로 뒤집어서). 옆모습(구운 그림 아님)은 null */
-function chirality(d: TurnData, fr: Fr): number | null {
-  const n = stepViewName(Math.round(fr.ph / 22.5));
+function chirality(d: TurnData, fr: Fr, legacyDraw = false): number | null {
+  const { n, s } = drawn(fr, legacyDraw);
   if (!n) return null;
   const v = d.views.find((x) => x.n === n)!;
   const red = v.lights.find((l) => l[2] === NAV_RED)!;
   const grn = v.lights.find((l) => l[2] === NAV_GREEN)!;
-  const s = fr.f;
   const bx = s * (v.bow[0] - v.stern[0]);
   const by = v.bow[1] - v.stern[1];
   const rx = s * (grn[0] - red[0]);
@@ -104,21 +111,31 @@ function chirality(d: TurnData, fr: Fr): number | null {
   return Math.sign(bx * ry - by * rx);
 }
 
-/** 보이는 장 목록에서 문제: 돌기 중(옆모습 사이) 모형 쪽이 바뀐 곳 · 보이는 각 ≠ 실제 뱃머리 각 · 옆모습이 아닌데 뒤집힘이 바뀐 곳 */
-function judge(d: TurnData, frs: Fr[]): string[] {
+/**
+ * 보이는 장 목록에서 문제: 보이는 각 ≠ 실제 뱃머리 각 · 그린 모형이 거울인 장 · 장끼리 22.5°보다 크게 튄 곳.
+ * legacyDraw(12/11까지 그리기)는 돌기 중 모형 좌우가 바뀐 곳을 잡는다 (옛 시험 그대로)
+ */
+function judge(d: TurnData, frs: Fr[], legacyDraw = false): string[] {
   const bad: string[] = [];
   let ch: number | null = null;
   frs.forEach((fr, i) => {
-    const seen = (((fr.f === 1 ? fr.ph : 180 - fr.ph) % 360) + 360) % 360;
+    const seen = yachtSeenAngle(fr.f, fr.ph);
     if (Math.abs(seen - fr.ang) > 1e-6) bad.push(`${i}: 보이는 각 ${seen} ≠ 뱃머리 ${fr.ang}`);
-    const c = chirality(d, fr);
-    if (c === null) {
-      ch = null;
+    const c = chirality(d, fr, legacyDraw);
+    if (legacyDraw) {
+      if (c === null) {
+        ch = null;
+        return;
+      }
+      if (ch !== null && c !== ch) bad.push(`${i}: ${fr.ang}°에서 모형 좌우가 뒤집힘 (${ch} → ${c})`);
+      ch = c;
       return;
     }
-    if (ch !== null && c !== ch) bad.push(`${i}: ${fr.ang}°에서 모형 좌우가 뒤집힘 (${ch} → ${c})`);
-    ch = c;
-    if (i > 0 && frs[i - 1].f !== fr.f) bad.push(`${i}: ${fr.ang}° 돌기 중 거울 ↔ 원래`);
+    if (c !== null && c !== 1) bad.push(`${i}: ${fr.ang}° 거울 모형`);
+    if (i > 0) {
+      const da = Math.abs(((yachtSeenAngle(frs[i - 1].f, frs[i - 1].ph) - seen + 540) % 360) - 180);
+      if (da > 22.5 + 1e-6) bad.push(`${i}: ${fr.ang}° 한 번에 ${da}° 튐`);
+    }
   });
   return bad;
 }
@@ -142,7 +159,7 @@ describe("요트 한 바퀴: 비대칭 구조물이 좌우로 튀지 않는다",
       }
   });
 
-  it("예전 규칙은 이 시험에 걸린다 (앞·뒷모습에서 거울로 바뀌어 천막이 좌우로 튐)", () => {
+  it("예전 그리기(f −1이면 거울)는 이 시험에 걸린다 (앞·뒷모습에서 거울로 바뀌어 천막이 좌우로 튐)", () => {
     const d = all.get("party1")!;
     for (const P of PATHS) {
       const { own } = sim(
@@ -150,13 +167,13 @@ describe("요트 한 바퀴: 비대칭 구조물이 좌우로 튀지 않는다",
         P.f0,
         legacy,
       );
-      const j = judge(d, own);
+      const j = judge(d, own, true);
       if (process.env.YT_TABLE) console.log(`[표] 예전 ${P.k}: ${own.map((x) => `${x.ang}${x.f < 0 ? "거울" : ""}`).join(" ")} → ${j.join(" / ")}`);
       expect(j.length, P.k).toBeGreaterThan(0);
     }
   });
 
-  it("운영자 네 경로 + 한 바퀴 (PC·폰 · 가운데 짧게~길게): 15척 모두 돌기 중 좌우 뒤집힘 0, 반대 옆모습에 닿아야 거울 ↔ 원래", () => {
+  it("운영자 네 경로 + 한 바퀴 (PC·폰 · 가운데 짧게~길게): 15척 모두 거울 장 0 · 한 장씩(22.5°)만 돈다 · 끝은 그 쪽 옆모습", () => {
     const bad: string[] = [];
     for (const [k, d] of all)
       for (const dirs of [PC, PAD(-8), PAD(8)])
@@ -170,7 +187,7 @@ describe("요트 한 바퀴: 비대칭 구조물이 좌우로 튀지 않는다",
               ["손님", guest],
             ] as const)
               for (const b of judge(d, fr)) bad.push(`${k} ${P.k} ${mid}ms ${who} ${b}`);
-            // 끝 옆모습은 그 쪽 (동 = 원래 · 서 = 거울)
+            // 끝 옆모습은 그 쪽 (동 · 서 — 서쪽은 실제로 돌린 서쪽 옆모습 그림)
             const end = own.at(-1)!;
             expect(end.ph, `${k} ${P.k}`).toBe(0);
             expect(end.f, `${k} ${P.k}`).toBe(P.segs.at(-1) === R ? 1 : -1);
@@ -178,7 +195,7 @@ describe("요트 한 바퀴: 비대칭 구조물이 좌우로 튀지 않는다",
     expect(bad.slice(0, 20)).toEqual([]);
   });
 
-  it("8방향 모든 세 키 (PC·폰): 돌기 중 좌우 뒤집힘 0 (party1)", () => {
+  it("8방향 모든 세 키 (PC·폰): 거울 장 0 · 한 장씩만 (party1)", () => {
     const d = all.get("party1")!;
     const bad: string[] = [];
     for (const dirs of [PC, PAD(-8), PAD(8)])

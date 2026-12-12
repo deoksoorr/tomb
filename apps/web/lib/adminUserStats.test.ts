@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildUserStats, clock, type UserStatsRaw } from "./adminUserStats";
+import { buildUserStats, clock, kstDateTime, nameHistSection, type UserStatsRaw } from "./adminUserStats";
+import { NAME_HIST_KEEP, type NameHistEntry } from "./store/types";
 import { newCharacter } from "./rpg/character";
 
 const NOW = Date.UTC(2026, 10, 20, 5, 0); // 11/20 14:00 KST
@@ -20,7 +21,7 @@ function raw(over: Partial<UserStatsRaw> = {}): UserStatsRaw {
       stayMinutes: 125,
       lifetimePoints: 54321,
     },
-    account: { streak: 4, lastAttend: "20261120", inventory: { a: 2, b: 0 }, equipped: [], stash: [], graves: ["g1"], nameChanges: 1 },
+    account: { streak: 4, lastAttend: "20261120", inventory: { a: 2, b: 0 }, equipped: [], stash: [], graves: ["g1"], nameChanges: 1, nameChangedAt: 0 },
     activeDays: 12,
     hourDays: 3,
     pointRank: { value: 54321, rank: 7 },
@@ -42,6 +43,8 @@ function raw(over: Partial<UserStatsRaw> = {}): UserStatsRaw {
     megaphones: 2,
     bans: [],
     reported: null,
+    nameHist: [],
+    nameLedgerAts: [],
     ...over,
   };
 }
@@ -51,7 +54,7 @@ const row = (s: ReturnType<typeof buildUserStats>, sec: string, label: string) =
 describe("buildUserStats", () => {
   it("묶음 순서와 기본 수치", () => {
     const s = buildUserStats(raw());
-    expect(s.sections.map((x) => x.title)).toEqual(["기본", "사냥", "야근 빌딩", "회장님 독대", "채집·낚시", "포인트", "꾸미기·집", "소셜", "제재"]);
+    expect(s.sections.map((x) => x.title)).toEqual(["기본", "닉네임 변경 이력", "사냥", "야근 빌딩", "회장님 독대", "채집·낚시", "포인트", "꾸미기·집", "소셜", "제재"]);
     expect(s.name).toBe("토끼");
     expect(row(s, "basic", "상태")?.value).toBe("정상");
     expect(row(s, "basic", "마지막 접속")?.value).toBe("3시간 전");
@@ -128,5 +131,56 @@ describe("buildUserStats", () => {
   it("clock", () => {
     expect(clock(9_950)).toBe("9.9초");
     expect(clock(125_000)).toBe("2분 5.0초");
+  });
+});
+
+describe("12/12 닉네임 변경 이력 칸", () => {
+  const T = Date.UTC(2026, 11, 12, 5, 7); // 12/12 14:07 KST
+  const table = (sec: ReturnType<typeof nameHistSection>) => sec.table!.rows;
+
+  it("이력이 없으면 지금 이름을 「기록 시작 전 닉네임」으로, 표는 비어 있다 (지어낸 줄 없음)", () => {
+    const sec = nameHistSection("토끼", [], { nameChangedAt: 0, ledgerAts: [] });
+    expect(sec.rows).toEqual([{ label: "기록 시작 전 닉네임", value: "토끼" }]);
+    expect(table(sec)).toEqual([]);
+    expect(buildUserStats(raw()).sections[1].id).toBe("nick");
+  });
+
+  it("최신순: 시각(KST)·이전 → 새·누가(본인/관리자 이름), 가장 오래된 줄의 이전 이름이 기록 시작 전 닉네임", () => {
+    const hist: NameHistEntry[] = [
+      { at: T + 120_000, from: "다람쥐", to: "청설모", by: "admin", adminName: "관리자(달토끼)" },
+      { at: T, from: "토끼", to: "다람쥐", by: "self" },
+    ];
+    const sec = nameHistSection("청설모", hist, { nameChangedAt: T + 120_000, ledgerAts: [] });
+    expect(sec.rows).toEqual([{ label: "기록 시작 전 닉네임", value: "토끼" }]);
+    expect(table(sec)).toEqual([
+      ["2026. 12. 12. 14:09", "다람쥐 → 청설모", "관리자(달토끼)"],
+      ["2026. 12. 12. 14:07", "토끼 → 다람쥐", "본인"],
+    ]);
+    expect(kstDateTime(T)).toBe("2026. 12. 12. 14:07");
+  });
+
+  it("처음 정함부터 있으면 기록 시작 전 닉네임 칸이 없다", () => {
+    const sec = nameHistSection("토끼", [{ at: T, from: null, to: "토끼", by: "init" }], { nameChangedAt: 0, ledgerAts: [] });
+    expect(sec.rows).toEqual([]);
+    expect(table(sec)).toEqual([["2026. 12. 12. 14:07", "(없음) → 토끼", "본인 (처음 정함)"]]);
+  });
+
+  it("이력 전 기록(마지막 변경 시각·포인트 사용 시각)은 이름 없이 시각만 합쳐 보인다 — 이력과 같은 시각은 한 줄", () => {
+    const old1 = T - 30 * 86_400_000;
+    const old2 = T - 10 * 86_400_000;
+    const sec = nameHistSection("다람쥐", [{ at: T, from: "토끼", to: "다람쥐", by: "self" }], { nameChangedAt: T, ledgerAts: [T, old2, old1, old2] });
+    expect(table(sec).map((r) => r[1])).toEqual(["토끼 → 다람쥐", "기록 시작 전 변경 (이름은 남아 있지 않아요)", "기록 시작 전 변경 (이름은 남아 있지 않아요)"]);
+    expect(sec.note).toContain("시각만");
+  });
+
+  it("이력이 꽉 차면(최신 50개) 기록 시작 전 닉네임·이력 전 줄을 붙이지 않는다", () => {
+    const hist: NameHistEntry[] = Array.from({ length: NAME_HIST_KEEP }, (_, i) => ({ at: T - i, from: `a${i + 1}`, to: `a${i}`, by: "self" }));
+    const sec = nameHistSection("a0", hist, { nameChangedAt: T, ledgerAts: [T - 999_999] });
+    expect(sec.rows).toEqual([]);
+    expect(table(sec)).toHaveLength(NAME_HIST_KEEP);
+  });
+
+  it("이력을 읽지 못하면 안내", () => {
+    expect(nameHistSection("토끼", null, null).note).toBe("이력을 읽지 못했어요.");
   });
 });

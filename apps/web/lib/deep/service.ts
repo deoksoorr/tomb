@@ -186,6 +186,8 @@ async function deepLog(why: string, d: Record<string, unknown> & { acct: string 
 // ── 상태 (행선지 창) ──
 
 export async function deepStatus(acct: string, now = Date.now()): Promise<DeepStatusResponse> {
+  // 12/12 선물로 받은 진주가 받기 때 못 옮겨졌으면(드문 충돌) 여기서 캐릭터로 옮긴다 (lib/rpg/store takeGiftPearls)
+  await getRpgStore().takeGiftPearls(acct).catch(() => 0);
   // 12/5 이번 주 내 레이스 순위 (심해 잠수 = 「심해 깊이」, 결재권자 = 「결재권자 피해량」 — lib/deep/raceRank, 순위판 30초 캐시)
   const [c, sup, ranks] = await Promise.all([getRpgStore().get(acct), isSuperHunter(acct), myDeepRanks(acct, now).catch(() => null)]);
   return {

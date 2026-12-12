@@ -1,8 +1,7 @@
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { BALANCE_CAP } from "./economy";
-import { FOOD_STACK_MAX } from "./cooking/catalog";
-import { GIFT_FOOD_TOTAL_MAX, GIFT_MAT_TOTAL_MAX, giftBagNeeds, giftCountMax, isAdminGiftItem } from "./giftKinds";
+import { GIFT_COUNT_CEIL, GIFT_FOOD_TOTAL_MAX, GIFT_MAT_TOTAL_MAX, GIFT_PEARL_MAX, giftBagNeeds, giftCountMax, giftItemLabel, giftPearls, giftTermOk, isAdminGiftItem } from "./giftKinds";
 import { getAccounts, getGifts } from "./store";
 import { kstDay } from "./store/accounts";
 import { GIFT_KEEP_MS, type GiftRecord } from "./store/gifts";
@@ -23,18 +22,25 @@ const sumOf = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b
 
 const giftItem = z
   .object({
-    itemId: z.string().max(60).refine(isGiftItem, "없는 아이템·재료·요리예요."),
-    count: z.number().int().min(1, "개수는 1 이상").max(GIFT_MAX_COUNT, `개수는 ${GIFT_MAX_COUNT}개까지`),
-    // 없거나 null = 기본 (가방 이용권). 정해진 값만 받는다
+    itemId: z.string().max(60).refine(isGiftItem, "없는 아이템이거나 선물로 보낼 수 없는 것이에요."),
+    // 갈래마다 상한이 다르다 (아래 giftCountMax — 상점 아이템 99, 진주 1,000, 도장 9,999…)
+    count: z.number().int().min(1, "개수는 1 이상").max(GIFT_COUNT_CEIL, "개수가 너무 많아요."),
+    // 없거나 null = 기본 (가방 이용권·개수). 영구 또는 1~365일
     term: z
       .string()
       .refine(isGiftTerm, "고를 수 없는 기간이에요.")
       .transform((t) => t as GiftTerm)
       .nullish(),
   })
-  .refine((v) => !v.term || giftHasTerm(v.itemId), "기간은 캐릭터 꾸미기에만 고를 수 있어요.")
-  // 재료는 가방 한 칸(99), 요리는 한 종류(20)까지 — 그보다 많으면 받을 수가 없다
-  .refine((v) => v.count <= giftCountMax(v.itemId, GIFT_MAX_COUNT), `재료는 ${GIFT_MAT_TOTAL_MAX}개, 요리는 ${FOOD_STACK_MAX}개까지 한 줄에 넣을 수 있어요.`)
+  // 12/12 그 물건에 맞는 받는 방식만 (lib/giftKinds giftTermRule — 대여는 날 수만, 펫은 영구만, 상점 꾸미기만 이용권)
+  .superRefine((v, ctx) => {
+    if (!giftTermOk(v.itemId, v.term))
+      ctx.addIssue({ code: "custom", message: `${giftItemLabel(v.itemId)}: ${v.term ? "이 물건은 그 기간으로 보낼 수 없어요." : "기간(날 수·영구)을 골라 주세요."}` });
+  })
+  .superRefine((v, ctx) => {
+    const max = giftCountMax(v.itemId, GIFT_MAX_COUNT);
+    if (!v.term && v.count > max) ctx.addIssue({ code: "custom", message: `${giftItemLabel(v.itemId)}: 한 줄에 ${max.toLocaleString("ko-KR")}개까지 넣을 수 있어요.` });
+  })
   // 기간 선물은 개수 대신 기간이다 (1개로 맞춘다)
   .transform((v): GiftItem => (v.term ? { itemId: v.itemId, count: 1, term: v.term } : { itemId: v.itemId, count: v.count }));
 
@@ -54,7 +60,8 @@ const giftItems = z
   })
   // 재료·요리 합이 가방·요리 칸 전체보다 많으면 절대 받을 수 없다
   .refine((list) => sumOf(giftBagNeeds(list).mat) <= GIFT_MAT_TOTAL_MAX, `재료는 한 선물에 모두 ${GIFT_MAT_TOTAL_MAX}개까지`)
-  .refine((list) => sumOf(giftBagNeeds(list).food) <= GIFT_FOOD_TOTAL_MAX, `요리는 한 선물에 모두 ${GIFT_FOOD_TOTAL_MAX}개까지`);
+  .refine((list) => sumOf(giftBagNeeds(list).food) <= GIFT_FOOD_TOTAL_MAX, `요리는 한 선물에 모두 ${GIFT_FOOD_TOTAL_MAX}개까지`)
+  .refine((list) => giftPearls(list) <= GIFT_PEARL_MAX, `심해 진주는 한 선물에 ${GIFT_PEARL_MAX.toLocaleString("ko-KR")}개까지`);
 const giftNote = z.string().trim().min(1, "쪽지를 적어 주세요.").max(GIFT_NOTE_MAX, `쪽지는 ${GIFT_NOTE_MAX}자까지 적을 수 있어요.`);
 const giftFrom = z.string().trim().max(20, "보내는 이는 20자까지").nullish();
 const giftPoints = z.number().int("정수로 적어 주세요.").min(0).max(BALANCE_CAP).default(0);

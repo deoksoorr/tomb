@@ -1208,6 +1208,31 @@
   color: var(--bone);
 }
 
+/* 12/12 [바닥]·[벽지] 탭 묶음 제목 (「새로 나온 바닥」·「기존 바닥」 등) — 격자 한 줄 전체 */
+.fsGroup {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 2px 0;
+}
+
+.fsGroup:first-child {
+  padding-top: 0;
+}
+
+.fsGroupTitle {
+  color: var(--candle);
+  font-size: 12px;
+}
+
+/* 12/12 고급 바닥·벽지 (값 옆 작은 표시) */
+.fsPremium {
+  padding: 0 3px;
+  background: var(--candle);
+  color: var(--bg-deep);
+}
+
 /* 폰: 자세히 보기를 위에 가로로 작게(그림 | 글), 격자가 남은 높이를 채운다 */
 @media (max-width: 560px) {
   .fsPanel {

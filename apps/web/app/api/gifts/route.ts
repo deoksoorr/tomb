@@ -1,3 +1,4 @@
+import { deliverGiftQueues, giftQueuesLeft } from "@/lib/giftDeliver";
 import { giftAccountCreatedAt } from "@/lib/gifts";
 import { deliverReclaim } from "@/lib/housing/reclaim";
 import { getHouseStore } from "@/lib/housing/service";
@@ -24,6 +25,9 @@ export const GET = handler(async (req) => {
     console.error("[gifts] 요트 정리 환불 보내기 실패", e);
     return null;
   });
+  // 12/12 받은 선물 중 자리가 없어 대기 칸에 남은 집 가구·사냥 물건이 있으면 다시 넣어 본다 (없으면 HLEN 둘만)
+  const left = await giftQueuesLeft(visitorId).catch(() => null);
+  if (left && (left.house || left.rpg)) await deliverGiftQueues(visitorId, left);
   const gifts = await getGifts().inbox(visitorId, await giftAccountCreatedAt(visitorId, now), now);
   return json<GiftListResponse>({ gifts, unclaimed: gifts.filter((g) => g.claimedAt === null).length, ...(notice || yachtNotice ? { notice: [notice, yachtNotice].filter(Boolean).join(" ") } : {}) });
 });

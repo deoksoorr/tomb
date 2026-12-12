@@ -550,7 +550,8 @@ def build_party(tier=3, hull=None, accent=None, flag="yg_moon", frame=0):
     djz = zt(dj0) + F
     dj = M.mat(lambda c: (0x4a4e5a if c.fedge else 0x2a2d34) if c.face == "top" else (AC[1] if c.z == djz + 3 else 0x24272d),
                lambda c: AC[0] if c.face == "wall" and c.z == djz + 3 else None)
-    M.fill(b.V(dj0), b.V(dj0 + 9), b.U(-4 + 2) - 4 / C, b.U(2), djz, djz + 6, dj)
+    # 12/12 손그림 DJ 부스와 같은 발자국 (가운데 줄 ±2px)
+    M.fill(b.V(dj0), b.V(dj0 + 9), b.U(-2), b.U(2), djz, djz + 6, dj)
     captain_chair(b, chx, 9, zt(chx) + F)
     console(b, cox, cox + 4, 9, 7, zt(cox) + F, 5)
     wheel(b, whx, 9, zt(whx) + F + 8)

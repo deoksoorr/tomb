@@ -40,6 +40,7 @@ import { Atmosphere } from "../world/Atmosphere";
 import { Lighting, playerLightRadius } from "../world/Lighting";
 import type { LightSpot } from "../world/WorldMap";
 import { lightOffset } from "./art";
+import { APT_WALL_GLOW } from "./aptSkinArt";
 import { animFrames, artUp, DOG_BREATH_FRAMES, drawsTurned, floorGrid, furnitureGrid, hasNightArt, itemVariant, noFootShadow, sconceGrid, usesNightVariant, wallCapColor, wallFaceColor, WALL_H, wallGrid, windowGrid, WINDOW_H, WINDOW_W, yardGrid, zzzGrid } from "./art";
 import { FIXTURE_LOCKED, type HouseEditState, type HouseTool } from "./events";
 import { wornRingGrid } from "./seaFurnitureArt";
@@ -152,7 +153,7 @@ const allPrompts = () =>
 
 type ItemView = { p: Placed; img: Phaser.GameObjects.Image; variant: string };
 type Using = { spot: HouseSpot; pre: { x: number; y: number }; at: number; next: number; note: number };
-type Glow = { img: Phaser.GameObjects.Image; x: number; y: number; r: number; color: number; on: () => boolean; flicker?: boolean };
+type Glow = { img: Phaser.GameObjects.Image; x: number; y: number; r: number; color: number; on: () => boolean; flicker?: boolean; /** 12/12 벽에 붙은 빛(r 0)의 반지름 px (없으면 벽등 크기) — 무드 간접등 벽 */ size?: number; /** 12/12 가로로 늘인 배율 (간접등 띠) */ wide?: number };
 
 export class HouseScene extends Phaser.Scene {
   private data0!: HouseSceneData;
@@ -598,6 +599,13 @@ export class HouseScene extends Phaser.Scene {
         this.glows.push({ img: glow, x: L + sx, y: top - 20, r: 0, color: 0xffd890, on: () => this.night });
       }
     }
+    // 12/12 무드 간접등 벽: 밤에 천장 아래 홈을 따라 따뜻한 빛 띠 (가로로 늘인 빛을 칸 3개마다 — 벽등과 같이 r 0, 벽을 다시 그리면 지운다)
+    const cove = APT_WALL_GLOW[wallId];
+    if (cove)
+      for (let sx = 24; sx < t.w * T; sx += 48) {
+        const glow = this.add.image(L + sx, top - 30, "fx-glow").setBlendMode(Phaser.BlendModes.ADD).setTint(cove.color).setDepth(DEPTH.lights).setAlpha(0);
+        this.glows.push({ img: glow, x: L + sx, y: top - 30, r: 0, size: 26, wide: 2.6, color: cove.color, on: () => this.night });
+      }
     // 옆벽 (위에서 본 윗면) + 바깥 모서리
     const cap = wallCapColor(wallId);
     for (const x of [L - WALL_T, R]) {
@@ -2814,14 +2822,14 @@ export class HouseScene extends Phaser.Scene {
     for (const g of this.glows) {
       const on = g.on();
       const fl = g.flicker ? 0.85 + 0.15 * Math.sin(time / 90 + g.x) * Math.sin(time / 37) : 1;
-      const rr = g.r || 34;
-      g.img.setScale((rr * 2) / 64).setAlpha(on ? 0.5 * glowK * fl : 0);
+      const rr = g.size ?? (g.r || 34);
+      g.img.setScale(((rr * 2) / 64) * (g.wide ?? 1), (rr * 2) / 64).setAlpha(on ? 0.5 * glowK * fl : 0);
     }
     this.lighting.begin(this.view, L.darkness);
     if (L.darkness > 0.004) {
       this.lighting.add(this.player.x, this.player.y - 8, this.editing ? Math.max(r, 160) : r, 0.92);
       for (const l of this.glowSpots) this.lighting.add(l.x, l.y, l.r * 2.2, 0.75 + 0.05 * Math.sin(time / 300 + l.x));
-      for (const g of this.glows) if (g.on()) this.lighting.add(g.x, g.y, (g.r || 40) * 2.4, 0.85);
+      for (const g of this.glows) if (g.on()) this.lighting.add(g.x, g.y, g.size ? g.size * (g.wide ?? 1) * 2.4 : (g.r || 40) * 2.4, 0.85);
       // 밤에는 방마다 천장 조명이 켜진다
       if (night)
         for (const room of this.plan.rooms) {

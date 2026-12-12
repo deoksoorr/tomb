@@ -69,8 +69,23 @@ def blend_lit(lit, x, y, c, a):
         lit[y][x] = (c, min(255, int(a)))
 
 
+MARKS_JSON = os.path.join(HERE, "marks.json")
+
+
+def load_marks(geo):
+    """12/12 손그림 표식 (gen-yacht-marks.ts) → boats.MARKS"""
+    import boats
+    if not os.path.exists(MARKS_JSON):
+        return
+    raw = json.load(open(MARKS_JSON, encoding="utf-8"))
+    for k, lst in raw.items():
+        if k in geo:
+            boats.MARKS[k] = {"hb": geo[k]["hb"], **{m["id"]: (m["x"], m["y"], m["z"]) for m in lst}}
+
+
 def bake_one(design, tier, geo):
     t0 = time.time()
+    load_marks(geo)
     b = BUILD[design](tier)
     M = b.M
     g = geo[f"{design}{tier}"]

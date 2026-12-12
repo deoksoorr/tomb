@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { env } from "../env";
+import { yachtOwnerKey } from "./ownerKey";
 import { HttpError } from "../http";
 import { myBrief, refundAndThrow, spend } from "../housing/points";
 import {
@@ -48,13 +49,8 @@ export function getYachtStore(): YachtStore {
 }
 
 const hmac12 = (s: string) => createHmac("sha256", env.sessionSecret()).update(s).digest("base64url").slice(0, 12);
-/**
- * 계정 단위 키 (선박용품 보관함 yachtbag:{key} · 휴면 정리 돌려줄 기록 — 배가 여러 척이어도 하나).
- * 12/9 한 척 시절의 요트 id와 같은 HMAC이라 그때 만든 로컬 보관함·기록·요트(id 그대로)가 그대로 이어진다
- */
-export function yachtOwnerKey(accountId: string): string {
-  return hmac12(`yacht:${accountId}`);
-}
+/** 계정 단위 키 (선박용품 보관함·휴면 정리 기록) — 12/12 lib/yacht/ownerKey로 옮겼다 (선물 받기가 이 모듈 전체를 부르지 않게) */
+export { yachtOwnerKey };
 /**
  * 12/10 새 요트 id: (계정, 분양받은 채널)의 HMAC 앞 12자. 칸을 다른 채널로 옮겨도 id는 그대로라,
  * 그 채널에서 또 분양받을 때 id가 이미 있으면 salt(분양 시각)를 더한다. 계정 id는 id·응답에 없다

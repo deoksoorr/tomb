@@ -23,6 +23,7 @@ import {
   isTitleId,
   TITLE_IDS,
   QUEST_BODIES,
+  BOUTIQUE_BODIES,
   titleOfLook,
   signJoinToken,
   staffGateLook,
@@ -143,8 +144,9 @@ describe("착용 목록 (look)", () => {
     // 11/22 등(pack) 칸은 옛 서버엔 옷(back)과 같은 칸이라 한 칸으로 센다
     // 12/5 레이스 오라 칸도 새 실시간 서버와 함께 나온다 (옛 서버는 레이스 1위 오라 id를 모르고, 독대 오라는 오라 칸 하나로 센다 — 이미 위에서 뺐다)
     // 12/5 동료 물고기 칸(mate)도 새 실시간 서버와 함께 나온다 (옛 서버는 mf_* id를 모르고 버린다)
-    for (const i of ITEMS) if (i.kind === "cosmetic" && i.slot && i.slot !== "raceAura" && i.slot !== "mate" && !i.quest && !isChairItem(i.id) && (oldLongest.get(i.slot === "pack" ? "back" : i.slot)?.length ?? 0) < i.id.length) oldLongest.set(i.slot === "pack" ? "back" : i.slot, i.id);
-    const oldBody = [...AVATAR_BODIES].filter((b) => !QUEST_BODIES.some((q) => q.id === b.id)).map((b) => b.id).sort((a, b) => b.length - a.length)[0];
+    // 12/12 하이엔드 코디·외형(부티크)도 새 실시간 서버와 함께 나온다 (옛 서버는 모르는 id를 버리고, 새 외형은 실시간 서버 몸 목록이 바뀌어야 받는다)
+    for (const i of ITEMS) if (i.kind === "cosmetic" && i.slot && i.slot !== "raceAura" && i.slot !== "mate" && !i.quest && !i.boutique && !isChairItem(i.id) && (oldLongest.get(i.slot === "pack" ? "back" : i.slot)?.length ?? 0) < i.id.length) oldLongest.set(i.slot === "pack" ? "back" : i.slot, i.id);
+    const oldBody = [...AVATAR_BODIES].filter((b) => !QUEST_BODIES.some((q) => q.id === b.id) && !BOUTIQUE_BODIES.some((q) => q.id === b.id)).map((b) => b.id).sort((a, b) => b.length - a.length)[0];
     const without = await signGrant(s, { kind: "look", visitorId: "V1StGXR8_Z5jdHi6B-myT", look: [...oldLongest.values()].filter((id) => !isNameSlot(ITEMS.find((i) => i.id === id)?.slot)), exp, dye: { head: dye.head, body: dye.body, accent: dye.accent }, body: oldBody, champ: CHAMP_ALL | CHAMP_AURA_OFF });
     expect(without.length).toBeLessThanOrEqual(400);
   });

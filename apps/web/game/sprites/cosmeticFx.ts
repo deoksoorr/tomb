@@ -12,13 +12,17 @@ import { SEASON_FX, SEASON_FX_ART, SEASON_GEAR_FX, SEASON_SET_FX, seasonAura, se
 import { farmSetWorn, raftSetWorn, seasonSetsOfLook } from "@tomb/protocol";
 import { RAFT_FX_ART, RAFT_SET_FX, raftSetAura } from "./raftSetFx";
 import { FARM_FX_ART, FARM_SET_FX, farmSetAura } from "./farmSetFx";
+import { HE_FX_ART, HE_AURA_IDS, HE_FEET_IDS, HE_LABEL_UP, heFxIcon, heHalfW, HighEndFxSim } from "./highEndFx";
 import { LOUNGE_LABEL_UP, SELECT_FX, SELECT_FX_ART, SELECT_SET_FX, selectAuraItem, selectFxIconGrid, SelectSetSim } from "./selectFx";
 import { SELECT_PET_ART, SELECT_PET_FX, selectPetIconGrid } from "./selectPets";
+import { BOUTIQUE_PET_ART, BOUTIQUE_PET_FX, boutiquePetIconGrid } from "./boutiquePets";
+import { isBoutiqueRide } from "./boutiquePets/rides";
 import { MATE_FX, MATE_FX_ART, mateGlowColor, mateIconGrid, mateLightAt, MATE_NF } from "./mateFish";
 import type { MateSpecies } from "@/lib/deep/mates";
 import { METEOR_FX, METEOR_FX_ART, meteorAura, meteorIcon } from "./meteorFx";
 import { CHAIR_CROWN_UP, CHAIR_DUO_UP, CHAIR_FLAME_UP, CHAIR_FX, CHAIR_FX_ART, CHAIR_GEAR_FX, chairAura, chairIcon, type ChairMotion } from "./chairFx";
 import { DEEP_FX, DEEP_FX_ART, deepRaceAura, deepRaceIcon, type DeepMotion } from "./deepRaceFx";
+import { AURA_BODY_W_DEFAULT, auraBodyW, auraCoreW, auraFloorY, rippleHalves } from "./auraFit";
 import { Grid, parseHex, type Color } from "./pixel";
 import { avatarWingsGrid } from "./fx";
 import { dyeFxAt, glowTime, type DyeFxPart } from "./dyeFxCore";
@@ -82,12 +86,21 @@ export const STAFF_THEME = 7;
 export const DUO_THEME = 8;
 /** 12/5 레이스 1위 오라 아이템 → 테마 (예전 1위 자격 비트로 그리던 그림 그대로: 0 금 포인트 · 1 빨강 사냥 · 2 파랑 낚시, 다관왕은 2관왕 금은 · 3관왕 무지개) */
 export const RACE_AURA_THEME: Readonly<Record<string, number>> = { race_points: 0, race_kills: 1, race_fish: 2, race_duo: DUO_THEME, race_trio: RAINBOW_THEME };
-const RING_W = 36;
-const RING_H = 12;
+/** 12/12 발밑 고리를 컴팩트하게 (36×12 → 24×8): 그리는 쪽에서 몸 폭 + 양쪽 3.5px(auraFit auraCoreW)로 맞춘다 */
+const RING_W = 24;
+const RING_H = 8;
 const RING_PHASES = 8;
-/** 후광 고리 구멍 반지름 (몸 반너비 7·머리 위까지 반높이보다 크게) */
-export const HALO_HOLE_RX = 11;
+/**
+ * 후광 고리 구멍 반지름 (12/12 컴팩트: 바깥 반지름 HALO_RX 10.5 — 테가 2px 남짓). 그리는 쪽에서 가로는 몸 폭, 세로는 몸 높이에 맞춰 늘린다 —
+ * 구멍은 늘 몸보다 크다 (champAura.test)
+ */
+export const HALO_HOLE_RX = 8.5;
 export const HALO_HOLE_RY = 16;
+const HALO_RX = 10.5;
+const HALO_RY = 20;
+/** 퍼지는 물결 고리 (발밑 고리에서 바깥으로 — 장마다 반지름을 키워 구운 6단계, 가로 24 → 44) */
+const RIP_W = 46;
+const RIP_STEPS = 6;
 type ChampCol = { c: Color; hi: Color };
 /** 랭킹 색: 포인트 = 금, 사냥 처치 = 빨강, 낚시 = 파랑 */
 const CHAMP_BASE: readonly ChampCol[] = [
@@ -125,6 +138,12 @@ function champColor(theme: number, u: number): ChampCol {
   const mix = THEME_MIX[theme] ?? [0];
   return CHAMP_BASE[mix[Math.floor((((u % 1) + 1) % 1) * mix.length * 2) % mix.length]];
 }
+
+/** 12/12 퍼지는 물결 색 (테마마다: 테두리 자리 → [바탕, 밝은 마디]) */
+const CHAMP_RIP_COLS = Array.from({ length: CHAMP_THEMES }, (_, th) => (ang: number) => {
+  const c = champColor(th, ang);
+  return [c.c, c.hi] as const;
+});
 
 /** 발밑 빛 고리 반쪽 (back = 위쪽 반원 → 몸 뒤, front = 아래쪽 반원 → 발 앞). 프레임 = 테마 × 회전 단계: 밝은 마디 6개가 돈다 */
 function champRing(half: "back" | "front"): Grid {
@@ -715,33 +734,36 @@ export const FX_ART = {
   champRingFront: { w: RING_W, h: RING_H / 2, frames: CHAMP_THEMES * RING_PHASES, build: () => champRing("front") },
   /** 발밑 바닥 빛 */
   champGlow: {
-    w: 40,
-    h: 14,
+    w: 28,
+    h: 10,
     frames: CHAMP_THEMES,
-    build: frames(40, 14, CHAMP_THEMES, (g, f) => {
+    build: frames(28, 10, CHAMP_THEMES, (g, f) => {
       const [a, b] = [champColor(f, 0), champColor(f, 0.5)];
-      g.ellipse(20, 7, 20, 7, a.c, 40);
-      g.ellipse(20, 7, 14, 5, b.c, 60);
-      g.ellipse(20, 7, 8, 3, a.hi, 80);
+      g.ellipse(14, 5, 14, 5, a.c, 44);
+      g.ellipse(14, 5, 10, 3.5, b.c, 64);
+      g.ellipse(14, 5, 5.5, 2, a.hi, 90);
     }),
   },
+  /** 12/12 발밑 고리에서 퍼져 나가는 물결 (뒤쪽 반 · 앞쪽 반, 테마 × 6단계 — 장마다 커진다) */
+  champRipBack: { w: RIP_W, h: Math.ceil(22 * 0.34) + 1, frames: CHAMP_THEMES * RIP_STEPS, build: () => rippleHalves("back", RIP_W, RIP_STEPS, 12, 22, 0.34, CHAMP_RIP_COLS) },
+  champRipFront: { w: RIP_W, h: Math.ceil(22 * 0.34) + 1, frames: CHAMP_THEMES * RIP_STEPS, build: () => rippleHalves("front", RIP_W, RIP_STEPS, 12, 22, 0.34, CHAMP_RIP_COLS) },
   /**
    * 후광 고리 (가운데가 뚫린 타원 빛): 구멍(가로 반지름 HALO_HOLE_RX · 세로 HALO_HOLE_RY)이 몸 그림보다 커서
    * 맨 위 빛 층에 그려도 몸을 덮지 않는다 → 밤에도 1위 둘레가 환하다
    */
   champHalo: {
-    w: 36,
-    h: 46,
+    w: HALO_RX * 2,
+    h: HALO_RY * 2,
     frames: CHAMP_THEMES,
-    build: frames(36, 46, CHAMP_THEMES, (g, f) => {
-      for (let y = 0; y < 46; y++)
-        for (let x = 0; x < 36; x++) {
-          const dx = x + 0.5 - 18;
-          const dy = y + 0.5 - 23;
-          const out = Math.hypot(dx / 18, dy / 23);
+    build: frames(HALO_RX * 2, HALO_RY * 2, CHAMP_THEMES, (g, f) => {
+      for (let y = 0; y < HALO_RY * 2; y++)
+        for (let x = 0; x < HALO_RX * 2; x++) {
+          const dx = x + 0.5 - HALO_RX;
+          const dy = y + 0.5 - HALO_RY;
+          const out = Math.hypot(dx / HALO_RX, dy / HALO_RY);
           const hole = Math.hypot(dx / HALO_HOLE_RX, dy / HALO_HOLE_RY);
           if (out > 1 || hole < 1) continue;
-          const k = Math.min(1, (hole - 1) * 2.2) * Math.min(1, (1 - out) * 3.5);
+          const k = Math.min(1, (hole - 1) * 4) * Math.min(1, (1 - out) * 5);
           const col = champColor(f, Math.atan2(dy, dx) / (Math.PI * 2) + 0.5);
           g.set(x, y, k > 0.6 ? col.hi : col.c, Math.round(150 * k));
         }
@@ -1173,8 +1195,12 @@ export const FX_ART = {
   ...SELECT_FX_ART,
   // 11/29 셀렉트숍 펫 둘 (selectPets.ts — 리본 말티즈 · 금빛 갈기 백마)
   ...SELECT_PET_ART,
+  // 12/12 부티크 펫·탈것 30종 (boutiquePets — 키 = 아이템 id)
+  ...BOUTIQUE_PET_ART,
   // 12/5 달물결 심해 동료 물고기 5종 × 색 4 (mateFish.ts — 머리 옆에서 헤엄)
   ...MATE_FX_ART,
+  // 12/12 하이엔드 오라·발자국 (highEndFx.ts — 그림 id는 he…)
+  ...HE_FX_ART,
 } satisfies Record<string, ArtDef>;
 
 export type FxArtId = keyof typeof FX_ART;
@@ -1209,11 +1235,13 @@ type TrailSpec = { kind: "trail"; art: FxArtId; step: number; life: number; moti
 type AuraSpec = {
   kind: "aura";
   /** tier* = 25번 프리미엄 외형 등급 연출 (꾸미기가 아니라 몸에 딸린다) */
-  motion: "orbit" | "snow" | "petals" | "cloud" | "notes" | "zzz" | "fall" | "float" | "steam" | "ring" | "tierFine" | "tierRare" | "tierLegend" | "champ" | "qFireflies" | "qNightfish" | "qCapeDust" | "qLamp" | "qSnowGlobe" | "qSnowPuff" | "qWishGlow" | "uSiren" | "gMist" | "mtMeteor" | "jwGold" | "fmSilver" | "nsRunway" | "nsPowder" | "nsLounge" | "nsYacht" | "nsChand" | "nsSpray" | ChairMotion | DeepMotion | XmasMotion | SeasonMotion;
+  motion: "orbit" | "snow" | "petals" | "cloud" | "notes" | "zzz" | "fall" | "float" | "steam" | "ring" | "tierFine" | "tierRare" | "tierLegend" | "champ" | "qFireflies" | "qNightfish" | "qCapeDust" | "qLamp" | "qSnowGlobe" | "qSnowPuff" | "qWishGlow" | "uSiren" | "gMist" | "mtMeteor" | "jwGold" | "fmSilver" | "nsRunway" | "nsPowder" | "nsLounge" | "nsYacht" | "nsChand" | "nsSpray" | "heAura" | "heFeet" | ChairMotion | DeepMotion | XmasMotion | SeasonMotion;
   art?: FxArtId;
   light?: boolean;
   /** champ = 레이스 1위 오라 테마 (RACE_AURA_THEME · 운영자 STAFF_THEME) */
   theme?: number;
+  /** 12/12 하이엔드 오라·발자국 아이템 id (heAura·heFeet — highEndFx.ts) */
+  he?: string;
 };
 /** runFlapMs = 11/22 달릴 때 파닥이는 빠르기 (작은 날개 — 없으면 flapMs 그대로) */
 type WingSpec = { kind: "wings"; art: FxArtId; flapMs: number; amp: number; runFlapMs?: number };
@@ -1302,8 +1330,13 @@ export const COSMETIC_FX: Readonly<Record<string, FxSpec>> = {
   ...SELECT_FX,
   // 11/29 셀렉트숍 펫 둘 (selectPets.ts — 말티즈는 네 방향 dirs, 백마는 타는 펫 horse)
   ...SELECT_PET_FX,
+  // 12/12 부티크 펫 18 (네 방향 dirs) · 탈것 12 (mount = 아이템 id) — boutiquePets
+  ...BOUTIQUE_PET_FX,
   // 12/5 달물결 심해 동료 물고기 (mateFish.ts — 칸 mate, 펫과 따로)
   ...MATE_FX,
+  // 12/12 하이엔드 오라 10 · 발자국 4 (highEndFx.ts — 마리나·트레일 부티크). 발자국도 지나온 자리를 기억하는 상태(HighEndFxSim)가 그린다
+  ...Object.fromEntries(HE_AURA_IDS.map((id) => [id, { kind: "aura", motion: "heAura", he: id, light: true } satisfies AuraSpec])),
+  ...Object.fromEntries(HE_FEET_IDS.map((id) => [id, { kind: "aura", motion: "heFeet", he: id, light: true } satisfies AuraSpec])),
 };
 
 /** 이 펫이 타는 펫이면 그 그림 종류 (아니면 null) */
@@ -1442,7 +1475,15 @@ export type FxInput = {
    * 오라(착용 오라·전용 오라)를 그릴 몸 자리. 주면 hidden 자세(수영·잠수·매달리기·해먹·눕기·욕조)에서도 오라를 그린다:
    * base = 발밑 줄(물이면 수면, 공중이면 몸 아래), top = 보이는 몸 꼭대기, dim = 밝기 배율(잠수 중엔 은은하게)
    */
-  aura?: { base: number; top: number; dim: number; wide?: number };
+  aura?: {
+    base: number;
+    top: number;
+    dim: number;
+    /** 가로로 넓히는 배율 (없으면 1). 12/12부터 타는 펫에 올라타도 넓히지 않는다 (원래 크기 그대로 — 운영자) */
+    wide?: number;
+    /** 12/12 타는 펫: 발밑 고리·바닥 빛을 base(탄 사람 발바닥)에서 이만큼 아래 탈것 발(땅)에 (auraFit auraFloorY). 몸 둘레 그림은 base·top 그대로 */
+    lift?: number;
+  };
   /**
    * 운영자 오라를 은은하게 (사냥 화면 — 사냥 장비가 가리지 않게): 몸 앞에 그리던 빛까지 모두 몸 뒤로 보내고 투명도에 이 값을 곱한다.
    * 없으면 그대로 (마을·집은 화려하게)
@@ -1453,6 +1494,8 @@ export type FxInput = {
    * 몸에 붙은 그림(날개·우산·풍선·연)은 원래 크기로 계산한 뒤 발밑(x, headY) 기준으로 이만큼 키운다 (몸 그림이 발밑 기준으로 커지는 것과 같게)
    */
   scale?: number;
+  /** 12/12 몸 폭 (px, auraFit AURA_BODY_W — 오라 본체를 몸 크기에 맞춘다). 없으면 sim이 setLook의 몸 id로 채운다 */
+  bodyW?: number;
 };
 
 /** 11/16 out[from..]을 (ax, ay) 기준으로 k배 (위치·크기) */
@@ -1466,6 +1509,9 @@ export function scaleCmds(out: FxCmd[], from: number, ax: number, ay: number, k:
   }
 }
 
+/** 12/12 발밑 고리·바닥 빛 자리를 auraFloorY로 직접 맞추는 오라 (타는 펫이면 탈것 발 — 나머지 오라는 step이 ground 층만 내린다) */
+const FLOOR_AWARE: ReadonlySet<string> = new Set(["champ", "chGold", "chEmber", "chStamp", "dpGlow", "dpInk", "dpDuo", "heAura"]);
+
 /** 몸에 붙은 연출의 기준 depth: 아바타 그림 depth (덮어쓴 값이 있으면 그것) */
 const bodyDepth = (f: Pick<FxInput, "y" | "depth">) => f.depth ?? f.y;
 
@@ -1478,11 +1524,13 @@ const TRAIL_BEHIND = 2;
 const BODY_HALF_W = 7;
 
 /** 흔적 그림이 몸 그림(발바닥 줄 위, 머리 꼭대기 아래, 몸 너비 안)과 겹치는지. 발바닥 줄 아래는 바닥이라 겹침이 아니다 */
-function overBody(c: FxCmd, a: { w: number; h: number }, f: Pick<FxInput, "x" | "headY" | "artTop" | "aura">): boolean {
+function overBody(c: FxCmd, a: { w: number; h: number }, f: Pick<FxInput, "x" | "headY" | "artTop" | "aura" | "bodyW">): boolean {
   const hw = (a.w * Math.abs(c.sx)) / 2;
   const top = c.y - a.h * Math.abs(c.sy) * c.oy;
   const bottom = top + a.h * Math.abs(c.sy);
-  return Math.abs(c.x - f.x) < BODY_HALF_W * (f.aura?.wide ?? 1) + hw && top < f.headY - 1 && bottom > f.headY - f.artTop;
+  // 12/12 몸 폭을 알면 그 폭으로 (넓은 몸 — 컵·튜브·왕)
+  const half = f.bodyW !== undefined ? Math.max(BODY_HALF_W, f.bodyW / 2) : BODY_HALF_W;
+  return Math.abs(c.x - f.x) < half * (f.aura?.wide ?? 1) + hw && top < f.headY - 1 && bottom > f.headY - f.artTop;
 }
 const PET_LAG_MS = 240;
 /** 12/5 동료 물고기: 몸 옆으로 이만큼 (시안 14px), 그림 맨 위에서 이만큼 아래 (머리 옆 눈높이) */
@@ -1605,6 +1653,11 @@ export class CosmeticFxSim {
   private readonly sel = new SelectSetSim();
   /** 특수 색 박자를 아바타마다 어긋나게 (DyeFxView salt와 같은 뜻) */
   private readonly salt = Math.floor(Math.random() * 1000);
+  /** 12/12 몸 폭 (setLook의 몸 id — 오라 본체 크기, auraFit) */
+  private bodyW = AURA_BODY_W_DEFAULT;
+  /** 12/12 하이엔드 오라·발자국 상태 (발자국은 지나온 자리를 기억한다) · 몸 반너비 */
+  private readonly he = new HighEndFxSim();
+  private heHalf = 8;
 
   /** 11/22 입은 아이템 색 (색 표기의 items). 날개는 그 색으로 다시 칠한 그림을 쓴다 */
   setDye(items: Readonly<Record<string, string>> | undefined): void {
@@ -1651,6 +1704,8 @@ export class CosmeticFxSim {
       .sort(([a], [b]) => Number(isRaceAura(b)) - Number(isRaceAura(a)));
     // 이 빌드가 모르는 새 펫만 왔으면 기본 펫으로 (아무것도 안 따라오는 것보다 낫다)
     if (!pets && look.some(isUnknownPetId)) next.push(["@pet", COSMETIC_FX[UNKNOWN_PET_STANDIN]]);
+    this.bodyW = auraBodyW(body);
+    this.heHalf = heHalfW(body);
     const tier = bodyFx(body);
     if (tier) next.push(["@body", tier]);
     // 31번 운영자 오라 (본인이 끄면 champ에 CHAMP_AURA_OFF). 운영자는 레이스 1위가 되지 않아 레이스 오라와 겹칠 일이 거의 없다
@@ -1690,6 +1745,7 @@ export class CosmeticFxSim {
     this.balY += dy;
     this.lastX += dx;
     this.lastY += dy;
+    this.he.shift(dx, dy);
     for (const p of this.parts) {
       p.x += dx;
       p.y += dy;
@@ -1718,6 +1774,8 @@ export class CosmeticFxSim {
       else if (s.kind === "aura" && s.motion === "bgLights") top = Math.max(top, artTop + BUNGEO_LIGHTS_UP + 1);
       // 11/29 셀렉트숍 「VIP 라운지」 한 벌: 머리 위 샹들리에 위로 이름표·칭호를 올린다 (운영자 11/29 — 한 벌일 때만)
       else if (s.kind === "aura" && s.motion === "nsLounge") top = Math.max(top, artTop + LOUNGE_LABEL_UP);
+      // 12/12 하이엔드 머리 위 오라(오로라·별자리): 띠 위로 이름표를 올린다 (highEndFx HE_LABEL_UP)
+      else if (s.kind === "aura" && s.motion === "heAura" && s.he && HE_LABEL_UP[s.he]) top = Math.max(top, artTop + HE_LABEL_UP[s.he]);
     }
     return top;
   }
@@ -1750,17 +1808,25 @@ export class CosmeticFxSim {
           this.trail(s, f, out);
           break;
         case "aura":
+          // 12/12 하이엔드 발자국은 지나온 자리를 기억해 발밑 땅에 찍는다 (몸 자리 맞추기·화면 밖 생략 없이 — 발자국 꾸미기와 같은 길)
+          if (s.motion === "heFeet") {
+            if (s.he) this.he.feet(s.he, f, !!f.still || isNight(f.now), bodyDepth(f), out);
+            break;
+          }
           if (f.aura) {
             // 모든 자세에서: 보이는 몸 자리에 맞춰 그린다 (물이면 수면 위, 공중이면 몸 아래로 따라간다, 타는 펫이면 펫까지 감싸게)
             const n = out.length;
-            this.aura(s, { ...f, headY: f.aura.base, artTop: Math.max(6, f.aura.base - f.aura.top) }, t, out);
+            this.aura(s, { ...f, headY: f.aura.base, artTop: Math.max(6, f.aura.base - f.aura.top), bodyW: f.bodyW ?? this.bodyW }, t, out);
             const wide = f.aura.wide ?? 1;
+            // 12/12 타는 펫: 바닥 그림(ground 층)은 탈것 발(땅)로 내린다 — 발밑 고리를 직접 맞추는 오라(FLOOR_AWARE)는 이미 그 자리
+            const lift = f.aura.lift && !FLOOR_AWARE.has(s.motion) ? f.aura.lift : 0;
             for (let i = n; i < out.length; i++) {
               if (f.aura.dim < 1) out[i].alpha *= f.aura.dim;
+              if (lift && out[i].layer === "ground") out[i].y += lift;
               // 착용 오라는 몸 둘레 거리를 넓힌다 (전용 오라는 champAura가 크기까지 맞춘다)
               if (wide !== 1 && s.motion !== "champ") out[i].x = Math.round(f.x + (out[i].x - f.x) * wide);
             }
-          } else if (!f.hidden) this.aura(s, f, t, out);
+          } else if (!f.hidden) this.aura(s, f.bodyW === undefined ? { ...f, bodyW: this.bodyW } : f, t, out);
           break;
       }
     }
@@ -2175,6 +2241,13 @@ export class CosmeticFxSim {
     const top = f.headY - f.artTop;
     const front = bodyDepth(f) + 0.2;
     switch (s.motion) {
+      case "heAura":
+        // 12/12 하이엔드 오라 (highEndFx.ts — 몸 반너비에 맞춘 컴팩트 크기, 궤도 뒤 = 몸 뒤). 화면 밖이면 그리지 않는다
+        if (s.he && !f.offscreen) this.he.aura(s.he, f, t, !!f.still || isNight(f.now), bodyDepth(f), this.heHalf, out);
+        break;
+      case "heFeet":
+        // 12/12 하이엔드 발자국은 step에서 따로 그린다
+        break;
       case "champ":
         if (!f.offscreen) {
           const n = out.length;
@@ -2210,7 +2283,9 @@ export class CosmeticFxSim {
         const legend = s.motion === "tierLegend";
         // 몸 뒤 은은한 빛 (숨 쉬듯)
         const breathe = f.reduced ? 0.8 : 0.7 + 0.3 * Math.sin(t / 900);
-        out.push(cmd("tierGlow", legend ? 1 : 0, bx, Math.round(f.headY - f.artTop * 0.45), { alpha: breathe, sx: 1 + 0.04 * breathe, sy: 1 + 0.04 * breathe, layer: "body", depth: bodyDepth(f) - 0.3, add: true }));
+        // 12/12 가로는 몸 폭 + 양쪽 4.5px (auraFit — 예전 26px 고정)
+        const gx = (auraCoreW(f.bodyW, f.scale ?? 1) + 2) / 26;
+        out.push(cmd("tierGlow", legend ? 1 : 0, bx, Math.round(f.headY - f.artTop * 0.45), { alpha: breathe, sx: gx * (1 + 0.04 * breathe), sy: 1 + 0.04 * breathe, layer: "body", depth: bodyDepth(f) - 0.3, add: true }));
         if (legend) {
           // 전설: 무지개 반짝이가 몸 둘레를 나선으로 돌며 피어오른다
           const n = 7;
@@ -2550,17 +2625,19 @@ export function softenBehind(out: FxCmd[], from: number, body: number, alpha: nu
 /**
  * 주간 랭킹 1위 오라 (착용 오라와 자리를 나눈다: 착용 오라는 머리 위·몸 둘레, 1위 오라는 발밑과 몸 뒤).
  * 몸을 덮지 않는다 — 몸과 겹치는 것은 모두 몸 뒤(body 층 depth 아래, 더해 그리기)로, 몸 바깥의 빛만 맨 위 빛 층(밤에도 보이게):
- *  ① 바닥 빛 + 회전·맥동하는 빛 고리 두 겹 (뒤쪽 반원은 몸 뒤, 앞쪽 반원은 발 앞 빛 층) + 가운데가 뚫린 후광 고리(구멍이 몸보다 크다)
+ *  ① 바닥 빛 + 회전·맥동하는 빛 고리 (뒤쪽 반원은 몸 뒤, 앞쪽 반원은 발 앞 빛 층) + 가운데가 뚫린 후광 고리(구멍이 몸보다 크다)
+ *     12/12 본체(바닥 빛·고리·후광)는 몸 폭 + 양쪽 3.5px로 컴팩트하게 (auraFit) — 대신 고리에서 물결 둘이 번갈아 바깥으로 퍼져 사라진다
  *  ② 빛기둥: 몸 뒤 가운데 큰 기둥 + 몸 둘레를 도는 기둥 넷 (앞을 지날 때는 사라진다)
  *  ③ 솟구치는 입자: 포인트 = 금화·반짝이, 사냥 = 불티·불꽃 혀, 낚시 = 물방울 분수·거품, 섞인 테마는 번갈아, 무지개는 셋 다 + 무지개 알갱이
- *  ④ 섬광: 2.6초마다 몸 뒤 빛살이 터지고 고리가 퍼진다
+ *     — 몸 가장자리에서 나와 오를수록 바깥으로 퍼지며 사라진다
+ *  ④ 섬광: 2.6초마다 몸 뒤 빛살이 터지고 고리·후광이 퍼진다
  * 움직임 줄이기면 시각 0의 모습 그대로(고리·기둥·바닥 빛만 은은하게)
  */
 function champAura(theme: number, f: FxInput, t: number, out: FxCmd[]): void {
   const start = out.length;
   const bx = Math.round(f.x);
-  // 발밑 줄 = 보이는 몸의 발 (점프·매달리기·놀이기구로 뜨면 몸 아래로 따라가고, 물이면 수면)
-  const fy = Math.round(f.headY);
+  // 발밑 줄 = 보이는 몸의 발 (점프·매달리기·놀이기구로 뜨면 몸 아래로 따라가고, 물이면 수면, 12/12 타는 펫이면 탈것 발)
+  const fy = Math.round(auraFloorY(f));
   const back = bodyDepth(f) - 0.4;
   const rainbow = theme === RAINBOW_THEME;
   const staff = theme === STAFF_THEME;
@@ -2569,70 +2646,84 @@ function champAura(theme: number, f: FxInput, t: number, out: FxCmd[]): void {
   // 타는 펫이면 펫과 사람 전체를 감싸게 가로로 넓힌다 (W), 세로는 조금만 (고리가 납작한 타원이라)
   const W = f.aura?.wide ?? 1;
   const WY = 1 + (W - 1) * 0.5;
+  // 12/12 본체 가로 = 몸 폭 + 양쪽 3.5px (바베큐로 커지면 그만큼) → 고리 배율
+  const bodyHalf = ((f.bodyW ?? AURA_BODY_W_DEFAULT) * (f.scale ?? 1)) / 2;
+  const core = auraCoreW(f.bodyW, f.scale ?? 1);
+  const rk = core / RING_W;
+  const rkx = rk * W;
+  const rky = rk * WY;
   // ① 바닥 빛 · 빛 고리
   // 땅에 서 있으면 바닥 층, 놀이기구·나무·점프로 몸이 떠 있으면 몸 바로 뒤 층 (바닥 층은 관람차·열기구 그림 아래에 깔려 안 보인다)
-  const lifted = f.y - f.headY > 3;
+  const lifted = f.y - fy > 3;
+  const gk = (core + 4) / 28;
   out.push(
-    cmd("champGlow", theme, bx, fy, { alpha: 0.7 + 0.3 * pulse, sx: (1 + 0.08 * pulse) * W, sy: (1 + 0.08 * pulse) * WY, layer: lifted ? "body" : "ground", add: true, depth: lifted ? back - 0.04 : 0 }),
+    cmd("champGlow", theme, bx, fy, { alpha: 0.7 + 0.3 * pulse, sx: gk * (1 + 0.06 * pulse) * W, sy: gk * (1 + 0.06 * pulse) * WY, layer: lifted ? "body" : "ground", add: true, depth: lifted ? back - 0.04 : 0 }),
   );
   const phase = calm ? 0 : Math.floor(t / 70) % RING_PHASES;
   const ring = theme * RING_PHASES + phase;
-  const rs = 1 + 0.05 * Math.sin(t / 180);
-  out.push(cmd("champRingBack", ring, bx, fy, { oy: 1, sx: rs * W, sy: rs * WY, alpha: 0.95, layer: "body", add: true, depth: back }));
-  out.push(cmd("champRingFront", ring, bx, fy, { oy: 0, sx: rs * W, sy: rs * WY, alpha: 0.95, layer: "light", depth: 0 }));
-  // 바깥 고리: 거꾸로 돌며 크게 숨 쉰다
-  const ring2 = theme * RING_PHASES + (RING_PHASES - 1 - phase);
-  const rs2 = 1.32 + 0.1 * (calm ? 0.5 : (Math.sin(t / 420) + 1) / 2);
-  out.push(cmd("champRingBack", ring2, bx, fy, { oy: 1, sx: rs2 * W, sy: rs2 * WY, alpha: 0.5, layer: "body", add: true, depth: back - 0.005 }));
-  out.push(cmd("champRingFront", ring2, bx, fy, { oy: 0, sx: rs2 * W, sy: rs2 * WY, alpha: 0.5, layer: "light", depth: 0 }));
-  // 후광 고리 (구멍이 몸보다 커서 빛 층에 그려도 몸을 덮지 않는다)
+  const rs = 1 + 0.04 * Math.sin(t / 180);
+  out.push(cmd("champRingBack", ring, bx, fy, { oy: 1, sx: rs * rkx, sy: rs * rky, alpha: 0.95, layer: "body", add: true, depth: back }));
+  out.push(cmd("champRingFront", ring, bx, fy, { oy: 0, sx: rs * rkx, sy: rs * rky, alpha: 0.95, layer: "light", depth: 0 }));
+  // 퍼지는 물결 둘: 고리에서 번갈아 태어나 바깥으로 퍼지며 흐려진다 (예전 크게 숨 쉬던 바깥 고리 대신)
+  for (let i = 0; i < 2; i++) {
+    const u = calm ? 0.35 + i * 0.3 : (t / 1500 + i * 0.5) % 1;
+    const st = Math.min(RIP_STEPS - 1, Math.floor(u * RIP_STEPS));
+    const al = (calm ? 0.45 : 0.75) * Math.pow(1 - u, 1.2) * Math.min(1, u * 6 + 0.2);
+    if (al < 0.04) continue;
+    const fr = theme * RIP_STEPS + st;
+    out.push(cmd("champRipBack", fr, bx, fy, { oy: 1, sx: rkx, sy: rky, alpha: al, flip: i === 1, layer: "body", add: true, depth: back - 0.005 }));
+    out.push(cmd("champRipFront", fr, bx, fy, { oy: 0, sx: rkx, sy: rky, alpha: al, flip: i === 1, layer: "light", depth: 0 }));
+  }
+  // 후광 고리 (구멍이 몸보다 커서 빛 층에 그려도 몸을 덮지 않는다): 구멍 가로 = 몸 반너비 + 2.5, 세로 = 몸 높이 반 + 4 (테는 그 바깥 2px 남짓)
   const midY = Math.round(f.headY - f.artTop * 0.5);
-  const hk = Math.max(1, (f.artTop / 2 + 2) / HALO_HOLE_RY);
-  out.push(cmd("champHalo", theme, bx, midY, { sx: hk * W * (1 + 0.04 * pulse), sy: hk * (1 + 0.04 * pulse), alpha: 0.55 + 0.35 * pulse, layer: "light", depth: 0 }));
+  const hkx = ((bodyHalf + 2.5) / HALO_HOLE_RX) * W;
+  const hky = (f.artTop / 2 + 4) / HALO_HOLE_RY;
+  out.push(cmd("champHalo", theme, bx, midY, { sx: hkx * (1 + 0.04 * pulse), sy: hky * (1 + 0.04 * pulse), alpha: 0.5 + 0.35 * pulse, layer: "light", depth: 0 }));
   // 12/5 다관왕(2관왕 금은 · 3관왕 무지개): 허리 높이에 고리 한 겹 더 — 발밑 고리와 거꾸로 돌며 천천히 위아래로.
   // 몸을 덮지 않게 두 반원 모두 몸 뒤에서 더해 그린다 (몸보다 넓어 양옆으로 고리가 보인다)
   if (theme === DUO_THEME || rainbow) {
     const wy = Math.round(f.headY - f.artTop * (0.42 + (calm ? 0 : 0.06 * Math.sin(t / 650))));
     const wring = theme * RING_PHASES + (RING_PHASES - 1 - phase);
-    const ws = 1.12 + 0.04 * (calm ? 0 : Math.sin(t / 300));
-    out.push(cmd("champRingBack", wring, bx, wy, { oy: 1, sx: ws * W, sy: ws * 0.8 * WY, alpha: 0.85, layer: "body", add: true, depth: back - 0.006 }));
-    out.push(cmd("champRingFront", wring, bx, wy, { oy: 0, sx: ws * W, sy: ws * 0.8 * WY, alpha: 0.85, layer: "body", add: true, depth: back - 0.006 }));
+    const ws = 1.08 + 0.04 * (calm ? 0 : Math.sin(t / 300));
+    out.push(cmd("champRingBack", wring, bx, wy, { oy: 1, sx: ws * rkx, sy: ws * 0.8 * rky, alpha: 0.85, layer: "body", add: true, depth: back - 0.006 }));
+    out.push(cmd("champRingFront", wring, bx, wy, { oy: 0, sx: ws * rkx, sy: ws * 0.8 * rky, alpha: 0.85, layer: "body", add: true, depth: back - 0.006 }));
   }
   // ④ 섬광: 고리가 크게 퍼지고 몸 뒤에서 빛살이 터진다
   const fp = calm ? 1 : ((t + (bx % 97) * 13) % CHAMP_FLASH_MS) / CHAMP_FLASH_MS;
   if (fp < CHAMP_FLASH_LEN) {
     const k = fp / CHAMP_FLASH_LEN;
-    const grow = 1 + k * 1.3;
-    out.push(cmd("champRingBack", ring, bx, fy, { oy: 1, sx: grow * W, sy: grow * WY, alpha: (1 - k) * 0.9, layer: "body", add: true, depth: back - 0.01 }));
-    out.push(cmd("champRingFront", ring, bx, fy, { oy: 0, sx: grow * W, sy: grow * WY, alpha: (1 - k) * 0.9, layer: "light", depth: 0 }));
-    out.push(cmd("champHalo", theme, bx, midY, { sx: hk * W * (1 + k * 0.9), sy: hk * (1 + k * 0.9), alpha: (1 - k) * 0.9, layer: "light", depth: 0 }));
-    const bs = (0.6 + k * 1.4) * WY;
+    const grow = 1 + k * 1.1;
+    out.push(cmd("champRingBack", ring, bx, fy, { oy: 1, sx: grow * rkx, sy: grow * rky, alpha: (1 - k) * 0.9, layer: "body", add: true, depth: back - 0.01 }));
+    out.push(cmd("champRingFront", ring, bx, fy, { oy: 0, sx: grow * rkx, sy: grow * rky, alpha: (1 - k) * 0.9, layer: "light", depth: 0 }));
+    out.push(cmd("champHalo", theme, bx, midY, { sx: hkx * (1 + k * 0.7), sy: hky * (1 + k * 0.5), alpha: (1 - k) * 0.85, layer: "light", depth: 0 }));
+    const bs = (0.5 + k * 1.1) * WY;
     out.push(cmd("champBurst", theme, bx, Math.round(f.headY - f.artTop * 0.5), { sx: bs, sy: bs, rot: k * 0.6, alpha: 1 - k, layer: "body", add: true, depth: back - 0.02 }));
   }
-  // ② 빛기둥: 가운데(몸 뒤) 하나 + 둘레를 도는 넷
+  // ② 빛기둥: 가운데(몸 뒤) 하나 + 둘레를 도는 넷 (고리 바로 위 — 몸 반너비 + 3.5)
   const ph = calm ? 1 : 0.8 + 0.2 * Math.sin(t / 400);
-  out.push(cmd("champPillar", theme, bx, fy + 1, { oy: 1, sx: 2.2 * W, sy: ph * (f.artTop + 12) / 34, alpha: 0.75, layer: "body", add: true, depth: back - 0.03 }));
+  out.push(cmd("champPillar", theme, bx, fy + 1, { oy: 1, sx: 2 * W, sy: ph * (f.artTop + 12) / 34, alpha: 0.75, layer: "body", add: true, depth: back - 0.03 }));
+  const pr = (core / 2) * W;
+  // 앞쪽 반원에서는 몸 옆으로 비켜 있을 때만 (몸 반너비 + 기둥 반너비 밖) 보이고 가운데로 올수록 사라진다
+  const thr = Math.min(0.95, ((bodyHalf + 2.5) * W) / pr);
   for (let i = 0; i < 4; i++) {
     const a = (calm ? 0 : t / 1700) + (i * Math.PI) / 2 + Math.PI / 4;
     const c = Math.cos(a);
     const z = Math.sin(a);
-    // 앞쪽 반원에서는 몸 옆으로 비켜 있을 때만 (몸 반너비 + 기둥 반너비 밖, |cos| ≥ 0.68) 보이고 가운데로 올수록 사라진다.
-    // 뒤쪽 반원은 몸 뒤라 그대로 보인다
-    const side = Math.min(1, Math.max(0, (Math.abs(c) - 0.68) / 0.22));
+    const side = Math.min(1, Math.max(0, (Math.abs(c) - thr) / Math.max(0.05, 1 - thr)));
     const vis = z < 0 ? 0.55 + 0.45 * Math.min(1, Math.abs(c) + 0.3) : side;
     if (vis < 0.05) continue;
-    const h = (0.55 + 0.35 * (calm ? 0.5 : (Math.sin(t / 300 + i * 1.9) + 1) / 2)) * (f.artTop + 16);
-    const x = bx + c * 15 * W;
-    out.push(cmd("champPillar", theme, Math.round(x), fy + Math.round(z * 3), { oy: 1, sy: h / 34, alpha: 0.85 * vis, layer: z < 0 ? "body" : "light", add: z < 0 || undefined, depth: z < 0 ? back - 0.02 : 0 }));
+    const h = (0.55 + 0.35 * (calm ? 0.5 : (Math.sin(t / 300 + i * 1.9) + 1) / 2)) * (f.artTop + 14);
+    const x = bx + c * pr;
+    out.push(cmd("champPillar", theme, Math.round(x), fy + Math.round(z * 2), { oy: 1, sx: 0.8, sy: h / 34, alpha: 0.85 * vis, layer: z < 0 ? "body" : "light", add: z < 0 || undefined, depth: z < 0 ? back - 0.02 : 0 }));
   }
-  // 몸 양옆에서 빠르게 솟는 빛줄기
+  // 몸 양옆에서 솟는 빛줄기: 고리 끝에서 나와 오를수록 바깥으로 비스듬히 퍼진다
   if (!calm)
     for (let i = 0; i < 4; i++) {
       const u = (t / 700 + i / 4 + h01(i, 41) * 0.3) % 1;
-      const sx = (i % 2 ? 1 : -1) * (10 + h01(i, 42) * 6) * W;
-      out.push(cmd("champStreak", theme, Math.round(bx + sx), Math.round(fy - 2 - u * (f.artTop + 20)), { oy: 0, alpha: Math.sin(Math.PI * u), layer: "light", depth: 0 }));
+      const sx = (i % 2 ? 1 : -1) * (core / 2 + h01(i, 42) * 2 + u * 7) * W;
+      out.push(cmd("champStreak", theme, Math.round(bx + sx), Math.round(fy - 2 - u * (f.artTop + 18)), { oy: 0, alpha: Math.sin(Math.PI * u), layer: "light", depth: 0 }));
     }
-  // ③ 솟구치는 입자
+  // ③ 솟구치는 입자 (몸 가장자리에서 나와 오를수록 바깥으로 퍼진다)
   // 운영자: 떠도는 넋 불빛(도깨비불)과 몸 뒤 검은 비단 연기 띠
   const kinds = staff
     ? ["soul", "smoke", "soul", "smoke"]
@@ -2641,24 +2732,24 @@ function champAura(theme: number, f: FxInput, t: number, out: FxCmd[]): void {
       : theme === DUO_THEME
         ? ["coin", "mote", "coin", "mote"]
         : (THEME_MIX[theme] ?? [0]).map((m) => (["coin", "ember", "drop"] as const)[m]);
-  const n = calm ? 4 : rainbow ? 16 : 13;
+  const n = calm ? 4 : rainbow ? 14 : 11;
   for (let i = 0; i < n && out.length - start < CHAMP_FX_MAX - 2; i++) {
     const kind = kinds[i % kinds.length];
     const speed = kind === "ember" ? 1300 : kind === "drop" ? 1600 : 2000;
     const u = calm ? (i + 0.5) / n : (t / speed + i / n + h01(i, 31) * 0.4) % 1;
     const ang = h01(i, 32) * Math.PI * 2 + (calm ? 0 : t / 2400);
-    const r = (7 + h01(i, 33) * 9) * W;
+    const r = (bodyHalf + 1 + h01(i, 33) * 3 + u * 8) * W;
     let x = bx + Math.cos(ang) * r;
-    let y = fy + Math.sin(ang) * 2.5;
-    const rise = f.artTop + 18;
+    let y = fy + Math.sin(ang) * 2;
+    const rise = f.artTop + 16;
     let art: FxArtId;
     let frame = 0;
     if (kind === "smoke") {
       // 검은 비단 같은 연기 띠: 몸 뒤에서 천천히 돌며 피어오른다 (보통 섞기, 늘 몸 뒤)
       const sa = ang + u * 1.8;
-      const sx = bx + Math.cos(sa) * r * 1.1;
+      const sx = bx + Math.cos(sa) * r;
       const sy = fy - 3 - u * rise * 0.7 + Math.sin(sa) * 2;
-      out.push(cmd("staffSmoke", i % 2, Math.round(sx), Math.round(sy), { alpha: 0.9 * Math.sin(Math.PI * u), sx: 1.4 + u * 1.2, sy: 1.2 + u * 0.5, flip: i % 2 === 0, layer: "body", depth: back - 0.015 }));
+      out.push(cmd("staffSmoke", i % 2, Math.round(sx), Math.round(sy), { alpha: 0.9 * Math.sin(Math.PI * u), sx: 1.2 + u * 1.1, sy: 1.1 + u * 0.5, flip: i % 2 === 0, layer: "body", depth: back - 0.015 }));
       continue;
     }
     if (kind === "soul") {
@@ -2669,7 +2760,7 @@ function champAura(theme: number, f: FxInput, t: number, out: FxCmd[]): void {
       frame = Math.floor(t / 180 + i) % 2;
     } else if (kind === "drop") {
       // 분수처럼 솟았다가 바깥으로 떨어진다
-      x += Math.cos(ang) * u * 6;
+      x += Math.cos(ang) * u * 5;
       y -= 4 * (rise * 0.75) * u * (1 - u);
       art = i % 3 === 0 ? "bubble" : "champDrop";
       frame = art === "bubble" ? i % 2 : 0;
@@ -2740,7 +2831,8 @@ function questAura(motion: "qFireflies" | "qNightfish" | "qCapeDust" | "qLamp" |
     case "qNightfish": {
       // 몸 뒤 달빛 (숨 쉬듯)
       const breathe = calm ? 0.85 : 0.75 + 0.25 * Math.sin(t / 1100);
-      out.push(cmd("qMoonGlow", 0, bx, Math.round(f.headY - f.artTop * 0.5), { alpha: (night ? 0.95 : 0.55) * breathe, layer: "body", depth: bodyDepth(f) - 0.3, add: true }));
+      // 12/12 가로는 몸 폭 + 양쪽 5.5px (auraFit — 예전 28px 고정)
+      out.push(cmd("qMoonGlow", 0, bx, Math.round(f.headY - f.artTop * 0.5), { sx: (auraCoreW(f.bodyW, f.scale ?? 1) + 4) / 28, alpha: (night ? 0.95 : 0.55) * breathe, layer: "body", depth: bodyDepth(f) - 0.3, add: true }));
       // 발밑에서 퍼지는 물결 고리 셋
       for (let i = 0; i < 3; i++) {
         const u = calm ? (i + 0.5) / 3 : (t / 2600 + i / 3) % 1;
@@ -2994,6 +3086,9 @@ function raceAuraIcon(theme: number): Grid {
 
 /** 따로 그리는 F8 꾸미기의 16×16 아이콘 (해당 없으면 null) */
 export function fxIconGrid(id: string): Grid | null {
+  // 12/12 하이엔드 오라·발자국 (highEndFx — 작은 유령 둘레에 그 연출을 그려 줄인 그림)
+  const he = heFxIcon(id);
+  if (he) return he;
   const g = new Grid(16, 16);
   switch (id) {
     case "st_meteor":
@@ -3216,27 +3311,43 @@ export function fxIconGrid(id: string): Grid | null {
     case "pet_paca":
     case "pet_polar":
     case "xm_sleigh":
-    case "ns_horse": {
-      // 24×22 옆모습을 16×16에 줄여 담는다 (칸마다 가장 가까운 픽셀)
-      const a = FX_ART[(COSMETIC_FX[id] as PetSpec).art];
-      const src = a.build();
-      // 11/26 위 여백(artPad — 뿔 끝·머리 꼭대기 테만 있는 줄)은 빼고 줄여 아이콘 크기는 예전 그대로
-      const top = "pad" in a ? a.pad.top : 0;
-      const h = a.h - top;
-      const k = Math.max(a.w / 16, h / 15);
-      const ox = Math.floor((16 - a.w / k) / 2);
-      for (let y = 0; y < 16; y++)
-        for (let x = 0; x < 16; x++) {
-          const sx = Math.floor((x - ox + 0.5) * k);
-          const sy = Math.floor((y - (16 - h / k) + 0.5) * k);
-          if (sx < 0 || sy < 0 || sx >= a.w || sy >= h) continue;
-          const v = src.px[(sy + top) * src.w + sx];
-          if ((v & 255) > 0) g.px[y * 16 + x] = v;
-        }
-      return g;
-    }
+    case "ns_horse":
+      return rideIconGrid(id);
     default:
-      // 11/15: 말랑 꾸미기 묶음 (시트 그림·따로 그리는 연출 둘 다) · 11/17 동물원 새 펫
-      return mateIconGrid(id) ?? cuteIconGrid(id) ?? petPackIconGrid(id) ?? xmasIconGrid(id) ?? themeIconGrid(id) ?? seasonFxIconGrid(id) ?? breedIconGrid(id) ?? selectFxIconGrid(id) ?? selectPetIconGrid(id);
+      // 11/15: 말랑 꾸미기 묶음 (시트 그림·따로 그리는 연출 둘 다) · 11/17 동물원 새 펫 · 12/12 부티크 펫(탈것은 옆모습을 줄여 담는다)
+      return (
+        mateIconGrid(id) ??
+        cuteIconGrid(id) ??
+        petPackIconGrid(id) ??
+        xmasIconGrid(id) ??
+        themeIconGrid(id) ??
+        seasonFxIconGrid(id) ??
+        breedIconGrid(id) ??
+        selectFxIconGrid(id) ??
+        selectPetIconGrid(id) ??
+        boutiquePetIconGrid(id) ??
+        (isBoutiqueRide(id) ? rideIconGrid(id) : null)
+      );
   }
+}
+
+/** 타는 펫 아이콘: 옆모습(24~40×22)을 16×16에 줄여 담는다 (칸마다 가장 가까운 픽셀) */
+function rideIconGrid(id: string): Grid {
+  const g = new Grid(16, 16);
+  const a = FX_ART[(COSMETIC_FX[id] as PetSpec).art];
+  const src = a.build();
+  // 11/26 위 여백(artPad — 뿔 끝·머리 꼭대기 테만 있는 줄)은 빼고 줄여 아이콘 크기는 예전 그대로
+  const top = "pad" in a ? a.pad.top : 0;
+  const h = a.h - top;
+  const k = Math.max(a.w / 16, h / 15);
+  const ox = Math.floor((16 - a.w / k) / 2);
+  for (let y = 0; y < 16; y++)
+    for (let x = 0; x < 16; x++) {
+      const sx = Math.floor((x - ox + 0.5) * k);
+      const sy = Math.floor((y - (16 - h / k) + 0.5) * k);
+      if (sx < 0 || sy < 0 || sx >= a.w || sy >= h) continue;
+      const v = src.px[(sy + top) * src.w + sx];
+      if ((v & 255) > 0) g.px[y * 16 + x] = v;
+    }
+  return g;
 }

@@ -1,7 +1,7 @@
 import { isShopListed, ITEMS, itemById, permanentPrice, PERMANENT_MULTIPLIER, type ItemKind } from "@tomb/protocol";
 import { pickDiscount } from "../champPerks";
 import { gameWeek } from "../gameDay";
-import { FURNITURE, furnitureById, isExclusiveFurniture } from "../housing/catalog";
+import { FURNITURE, furnitureById, isExclusiveFurniture, PRICE_UP_1212_MUL } from "../housing/catalog";
 import { discountedPrice } from "../titles";
 
 // 11/17 「유령선 특가 장터」 순수 규칙 (서버·화면 공용 — 시험은 ghostShip.test).
@@ -88,8 +88,8 @@ export const GHOST_SALE_RATE = 0.3;
 export const GHOST_DEAL_RATE = 0.5;
 /** 「비싼 꾸미기」 하나는 꼭 (영구 소장값 이 값 이상) */
 export const GHOST_PRICEY = 1000;
-/** 파격가 후보: 꾸미기는 영구 소장값 1,000P 이상, 가구는 300P 이상 */
-const DEAL_FURNITURE_MIN = 300;
+/** 파격가 후보: 꾸미기는 영구 소장값 1,000P 이상, 가구는 300P 이상 (12/12 가구 값 ×4에 맞춰 1,200P — 후보는 예전 그대로) */
+const DEAL_FURNITURE_MIN = 300 * PRICE_UP_1212_MUL;
 /** 가구 장터에 나오는 갈래 (바닥·벽지·외관은 빼요 — 놓는 가구만) */
 const FURNITURE_CATS = new Set(["furniture", "living", "dev", "nature", "mood", "sea"]);
 

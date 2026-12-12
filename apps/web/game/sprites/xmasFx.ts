@@ -2,6 +2,7 @@ import type { FxArtId, FxCmd, FxInput, FxSpec } from "./cosmeticFx";
 import { DIR } from "@tomb/protocol";
 import { Grid } from "./pixel";
 import { xmasGearIcon } from "./xmasGear";
+import { auraCoreW } from "./auraFit";
 
 // 12월 크리스마스 이벤트 한정 꾸미기 중 "아바타 시트 밖에 따로 그리는 것" (썰매 방울 걸음 · 눈송이 오라 · 꼬마 루돌프)
 // + 시트 그림에 덧붙는 빛 (눈꽃 왕관 결정 반짝 · 지팡이 사탕 별빛).
@@ -214,7 +215,9 @@ export function xmasAura(motion: XmasMotion, f: FxInput, t: number, d: XmasDraw)
       // 발밑 서리 고리 (숨 쉬듯) + 커다란 눈 결정 다섯이 기울어진 고리를 따라 천천히 돌며 제자리에서 빙그르르
       // + 작은 눈송이가 머리 위에서 내리고, 앞쪽 결정에 가끔 반짝
       const breathe = calm ? 0.8 : 0.7 + 0.3 * Math.sin(t / 1100);
-      d.push("xmFrost", 0, Math.round(bx), Math.round(f.headY + 1), { alpha: 0.75 * breathe, layer: "ground", depth: 0 });
+      // 12/12 서리 고리 가로는 몸 폭 + 양쪽 3.5px까지 (auraFit — 26px보다 넓히지는 않는다)
+      const fk = Math.min(1, auraCoreW(f.bodyW, f.scale ?? 1) / 26);
+      d.push("xmFrost", 0, Math.round(bx), Math.round(f.headY + 1), { sx: fk, sy: fk, alpha: 0.75 * breathe, layer: "ground", depth: 0 });
       const n = 5;
       for (let i = 0; i < n; i++) {
         const a = (calm ? 0.4 : t / 2600) + (i * Math.PI * 2) / n;

@@ -59,7 +59,7 @@ describe("12/10 귀항 자동 항해 길찾기", () => {
           );
         }
       }
-  });
+  }, 60_000);
 
   it("길은 끊기지 않고(구간 끝 = 다음 시작) 지금 자리에서 시작해 마리나 들어가는 자리를 지나 칸 자리에서 끝난다", () => {
     const dock = yachtDock(2, "party", 3)!;
@@ -109,9 +109,10 @@ describe("12/10 귀항 자동 항해 길찾기", () => {
     }
   });
 
-  it("양식장 너머(남동쪽)에서 1번 칸으로 — 양식장을 뚫지 않고 돌아간다", () => {
+  // 12/12 둥근 양식장이 남쪽으로 커져 남동쪽 물은 양식장 아래 물길(물높이 1424) 동쪽 끝으로
+  it("양식장 너머(양식장 아래 물길 동쪽 끝)에서 1번 칸으로 — 양식장을 뚫지 않고 돌아간다", () => {
     const dock = yachtDock(1, "modern", 3)!;
-    const from: YachtPose = { x: 1620, y: 1180, f: 1 };
+    const from: YachtPose = { x: 1500, y: 1424, f: 1 };
     expect(yachtCoastOk(dock.g, from)).toBe(true);
     const legs = yachtHomePlan(dock.g, from, yachtDockPose(dock), 1, 3)!;
     walk(
@@ -158,7 +159,7 @@ describe("12/10 귀항 자동 항해 따라가기 (빠르기·시간)", () => {
     const dock = yachtDock(5, "modern", 2)!;
     const home = yachtDockPose(dock);
     const near = yachtHomePlan(dock.g, { x: 1200, y: 1148, f: -1 }, home, 5, 2)!;
-    const far = yachtHomePlan(dock.g, { x: 1650, y: 1300, f: -1 }, home, 5, 2)!;
+    const far = yachtHomePlan(dock.g, { x: 1500, y: 1424, f: -1 }, home, 5, 2)!;
     const tn = yachtNavDuration(near);
     const tf = yachtNavDuration(far);
     expect(tf).toBeGreaterThan(tn + 5);
@@ -205,8 +206,8 @@ describe("12/10 귀항 자동 항해 따라가기 (빠르기·시간)", () => {
 
   it("지금 자리가 고정물에 걸쳐 멈춰 있어도(예전 자리) 가까운 빈 칸으로 빠져나가 길을 찾는다", () => {
     const dock = yachtDock(6, "modern", 1)!;
-    // 바위 바로 옆에 걸친 자리
-    const from: YachtPose = { x: 1606, y: 1262, f: 1 };
+    // 바위 바로 옆에 걸친 자리 (12/12 바위를 양식장 남동쪽 아래 물길 끝으로 옮겨)
+    const from: YachtPose = { x: 1560, y: 1424, f: 1 };
     expect(yachtCoastOk(dock.g, from)).toBe(false);
     expect(yachtHullRect(dock.g, from).w).toBeGreaterThan(0);
     expect(yachtHomePlan(dock.g, from, yachtDockPose(dock), 6, 1)).not.toBeNull();

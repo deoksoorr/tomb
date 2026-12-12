@@ -18,6 +18,8 @@ export type StaffPerson = {
   /** 실내(집 안·사냥터 …)에 들어가 있다 → 순간이동할 수 없다 */
   inside?: true;
   place?: AwayPlace;
+  /** 12/12 요트에 타 있다(정박 중 갑판 포함) → 순간이동할 수 없다 (먼바다 좌표로 가 맵 끝에 박히던 것) */
+  yacht?: true;
 };
 
 /** 실시간 서버 → 웹 (/internal/people 응답 한 줄). visitorId는 웹이 나를 빼는 데만 쓰고 브라우저에는 넘기지 않는다 */
@@ -35,13 +37,17 @@ export const STAFF_TP_GONE_MSG = "그 사람을 찾지 못했어요. 목록을 �
 /** 도착 안내 */
 export const STAFF_TP_ARRIVED = "순간이동했어요!";
 
-/** 받는 사람(운영자)에게만: tp를 받지 않았다. inside = 상대가 실내, gone = 없다, far = 고른 자리가 너무 멀다·맵에 못 간다 */
-export type StaffTpDenyWhy = "inside" | "gone" | "far";
+/** 요트에 타 있어 갈 수 없을 때 안내 (운영자) */
+export const STAFF_TP_YACHT_MSG = "요트에 타 있어서 갈 수 없어요.";
+
+/** 받는 사람(운영자)에게만: tp를 받지 않았다. inside = 상대가 실내, gone = 없다, far = 고른 자리가 너무 멀다·맵에 못 간다, yacht = 12/12 상대가 요트에 타 있다 */
+export type StaffTpDenyWhy = "inside" | "gone" | "far" | "yacht";
 
 /** tpNo 이유 → 안내 문구 */
 export function staffTpDenyText(why: StaffTpDenyWhy): string {
   if (why === "inside") return STAFF_TP_INSIDE_MSG;
   if (why === "gone") return STAFF_TP_GONE_MSG;
+  if (why === "yacht") return STAFF_TP_YACHT_MSG;
   return "그 자리로 갈 수 없어요. 잠시 뒤 다시 해 주세요.";
 }
 

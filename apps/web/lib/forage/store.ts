@@ -271,6 +271,13 @@ export class MemoryForageStore implements ForageStore {
   private bagStatMap = new Map<string, Partial<Record<BagStatField, number>>>();
 
   /** 12/10 지금 가방 한도 (동기 — 선물·긴급 의뢰 메모리 저장소도 본다) */
+  /** 12/12 선물 받기(MemoryGifts — 가방 넓히기)가 부른다. 최고 단계는 받기가 먼저 본다 */
+  bagLvNow(acct: string): number {
+    return this.bagLvs.get(acct) ?? 0;
+  }
+  giveBagLvNow(acct: string, n: number): void {
+    if (n > 0) this.bagLvs.set(acct, Math.min(BAG_LEVEL_MAX, (this.bagLvs.get(acct) ?? 0) + n));
+  }
   bagMaxNow(acct: string): number {
     return bagMaxOf(this.bagLvs.get(acct) ?? 0);
   }

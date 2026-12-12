@@ -37,6 +37,7 @@ const VIEWS = [
   ["right", "side", false],
   ["up", "up", false],
 ] as const;
+// 12/12 하이엔드 외형 6종(BOUTIQUE_BODIES)까지 모든 몸 (운영자 규칙: 코디는 모든 몸 × 방향 × 프레임 잘림 0)
 const BODIES = AVATAR_BODIES.map((b) => b.id);
 const W2 = new Set(SELECT_WAVE2_IDS);
 const SHEET2 = Object.keys(SELECT_ITEMS).filter((id) => W2.has(id));

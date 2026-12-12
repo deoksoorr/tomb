@@ -44,6 +44,10 @@ STYLE = {
     "party": dict(wall=[0xffffff, 0xf2f4f6, 0xd8dde2, 0xb2b8c0], roof=[0xdaf4f4, 0xc4e8ea, 0x9ccfd4], cush=[0xffffff, 0xeef0f4, 0xb8c0cc], captain=[0x5a5e6a, 0x33363e, 0x1d1f24]),
 }
 
+# 12/12 동쪽 손그림 표식 (scripts/gen-yacht-marks.ts → marks.json): 낚시 깃발 기둥·고물 깃대를 손그림과 같은 갑판 자리에 세운다.
+# bake.py가 채운다 — 키 = 디자인+단계 → { "hb": [x, y, w, h], id: (x, y, z) } (그림 좌표 · 갑판 위 높이)
+MARKS = {}
+
 VS = 8   # 고물 뒤 여유 (발판·선외기)
 VB = 6   # 뱃머리 앞 여유
 SIDE = 5  # 좌우 여유
@@ -262,8 +266,23 @@ class Boat:
             self.boxes.append((int(lx0), int(lx1), u0, u1, zfn))
         return m
 
+    def art_mark(self, mid):
+        """12/12 손그림 표식 → (lx, u, 갑판 z, 높이) — 없으면 None"""
+        mk = MARKS.get(f"{self.design}{self.tier}")
+        if not mk or mid not in mk:
+            return None
+        hb = mk["hb"]
+        x, y, z = mk[mid]
+        lx = x - hb[0]
+        li = max(0, min(self.Lh - 1, int(round(lx))))
+        CY = hb[1] + (self.D - 1) / 2
+        return lx, self.U(y - CY + self.lift(li)), self.zt(li), z
+
     def flagpole(self, lx, u, z0, hgt=16, frame=0):
-        """고물 깃대 (깃발은 화면이 선박용품 깃발 그림을 꼭대기에 얹는다 — flag_top)"""
+        """고물 깃대 (깃발은 화면이 선박용품 깃발 그림을 꼭대기에 얹는다 — flag_top). 12/12 손그림 표식이 있으면 그 자리·높이 (갑판 가운데)"""
+        mk = self.art_mark("staff")
+        if mk:
+            lx, u, z0, hgt = mk[0], int(round(mk[1])), mk[2], mk[3]
         M = self.M
         pole = M.mat(lambda c: STEEL[0] if c.face == "top" else toned(STEEL, c.tone, 1), snow=False)
         M.fill(self.V(lx), self.V(lx), u, u, z0, z0 + hgt, pole)
@@ -288,7 +307,7 @@ class Boat:
     def fish_spots(self, seats, hb):
         """갑판 낚시 자리 (옆모습 seats 그대로): 매트 · 꽂힌 낚싯대 · 주황 낚시 깃발 — 앞·뒷모습·돌기에도 보이게"""
         M = self.M
-        for (sx, sy, fc) in seats:
+        for si, (sx, sy, fc) in enumerate(seats):
             facing = ("down", "right", "up", "left")[fc]
             v0, u0, z0 = self.art_to_model(sx, sy, hb)
             lx0 = sx - hb[0]
@@ -342,6 +361,10 @@ class Boat:
                 ru = self.uc + sgn * (self.hw(ri) - 1.2)
                 fu = self.uc + sgn * (self.hw(fi) - 1.0)
                 out = sgn
+            # 12/12 깃발 기둥은 손그림 표식 자리 그대로 (동쪽 그림 = 원본 — 16각 어디서나 같은 갑판 자리)
+            mk = self.art_mark(f"f{si}")
+            if mk:
+                fl, fu = mk[0], mk[1]
             ri = max(0, min(self.Lh - 1, int(rl)))
             fi = max(0, min(self.Lh - 1, int(fl)))
             zr = self.zt(ri)
@@ -357,7 +380,7 @@ class Boat:
             M.setp(b[0], b[1], b[2] - 1, tipm)
             M.setp(a[0] + 2.5, a[1] + out * 1.5, a[2] + 9, band)
             # 주황 낚시 깃발 (기둥 16 · 깃발 8×6 — 가로질러 55° 비스듬히: 앞·뒷모습·옆 모두 폭이 보인다)
-            zf = self.zt(fi)
+            zf = mk[2] if mk else self.zt(fi)
             pole = M.mat(lambda c: STEEL[0] if c.face == "top" else toned(STEEL, c.tone, 1), snow=False)
             M.fill(self.V(fl), self.V(fl), fu, fu, zf, zf + 17, pole)
             topm = M.mat(lambda c: STEEL[0], snow=False)
@@ -371,7 +394,7 @@ class Boat:
             for i in range(1, 9):
                 for sub in (0, 0.5):
                     t = i + sub - 0.5
-                    dv = -math.cos(ang) * t
+                    dv = math.cos(ang) * t  # 12/12 손그림처럼 뱃머리 쪽으로 (옆모습 0°와 같은 쪽 — 돌 때 천이 뒤집히지 않게)
                     du = dirn * math.sin(ang) * t
                     for j in range(6):
                         if i == 8 and j in (0, 5):
@@ -419,6 +442,12 @@ def captain_chair(b, lx, uoff, z0):
     cp = st["captain"]
     m = b.M.mat(lambda c: (cp[0] if c.fedge else cp[1]) if c.face == "top" else toned(cp, c.tone, 1))
     u = b.U(uoff)
+    # 12/12 손그림 선장 의자 자리 (등받이 가운데 줄 · 높이) 그대로 — 16각 어디서나 같은 갑판 자리
+    mk = b.art_mark("helm")
+    if mk:
+        lx = int(round(mk[0] - 0.5))
+        u = int(round(mk[1]))
+        z0 = mk[2] + mk[3] - 9
     b.M.fill(b.V(lx), b.V(lx + 3), u - 2, u + 2, z0, z0 + 3, m)
     b.M.fill(b.V(lx), b.V(lx), u - 2, u + 2, z0 + 3, z0 + 9, m)
     mp = b.M.mat(lambda c: STEEL[2])

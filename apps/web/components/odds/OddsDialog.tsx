@@ -212,7 +212,7 @@ export default function OddsDialog({ section, onClose }: { section: OddsSection;
             </li>
             {/* 11/22 물고기 크기 등급 (catalog GRADE_U·GRADE_MULT) */}
             <li>
-              직접 낚은 물고기는 크기가 그 종의 위 {Math.round((1 - GRADE_U[1]) * 100)}%면 대물, 위 {Math.round((1 - GRADE_U[2]) * 100)}%면 월척이에요. 대물은 {GRADE_MULT[1]}배, 월척은 {GRADE_MULT[2]}배 값에 팔려요. 자동 낚시는 늘 보통이고, 12월 14일부터는 대물 크기도 나오지 않아요(양식장 빼고).
+              직접 낚은 물고기는 크기가 그 종의 위 {Math.round((1 - GRADE_U[1]) * 100)}%면 대물, 위 {Math.round((1 - GRADE_U[2]) * 100)}%면 월척이에요. 대물은 {GRADE_MULT[1]}배, 월척은 {GRADE_MULT[2]}배 값에 팔려요. 자동 낚시는 늘 보통이고, 12월 14일부터는 대물 크기도 나오지 않아요(요트·양식장 빼고).
             </li>
             <li>채집은 {f.gatherDouble} 확률로 같은 것이 2개 나와요. 갯벌 파기는 늘 1개예요.</li>
             <li>긴급 의뢰 축제 동안은 희귀 이상이 {f.festBoost} 더 잘 나와요.</li>

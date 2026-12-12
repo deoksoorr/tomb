@@ -50,17 +50,20 @@ describe("11/19 계절 한정 세트 시트 그림 (15가지 몸)", () => {
     expect(lookKey(["su_sunrise", "ic_hotpack", "rs_day3", "fr_rime", "ye_raccoon", "su_goat", "ic_penguin", "fr_snowbun", "rs_planner", "fr_icename"])).toBe("");
     expect(lookKey(["ye_tipsy"])).toBe("ye_tipsy");
     // 11/28 셀렉트숍 코디까지 늘어 (처음 그 몸으로 그릴 때 줄임 단계를 미리 정하는 warm 포함) 여러 파일을 같이 돌리면 5초를 넘긴다
-  }, 60_000);
+    // 12/12 하이엔드 코디 70점이 더해져 여러 파일을 같이 돌리면 1분을 넘긴다
+  }, 180_000);
 
   it("모자는 프레임 맨 위 줄에 닿지 않고, 앞모습에서 모자가 정수리를 덮는다", () => {
     for (const id of ["sc_earflap", "si_elfhat", "of_antenna", "gk_moonwreath", "sm_jobawi", "vc_heartband", "sp_buckethat", "sd_headband", "sd_flag", "ye_tiehead", "su_beanie", "rs_band", "ic_earmuff", "fr_icicle", "su_pack", "ye_tambo"])
       for (const b of AVATAR_BODIES) {
-        expect(avatarArtTop(b.id, [id]), `${id} ${b.id}`).toBeLessThan(AV_H - 1);
+        // 12/12 레인저 사슴 유령은 맨몸의 뿔 끝 등급 테가 맨 위 줄에 닿는다 (모자를 써도 그보다 높아지지 않으면 된다)
+        expect(avatarArtTop(b.id, [id]), `${id} ${b.id}`).toBeLessThanOrEqual(Math.max(AV_H - 2, avatarArtTop(b.id, [])));
         for (const view of ["down", "side", "up"] as const)
           for (const col of [0, 1, 12, 13]) {
             const g = avatarFrameGrid(b.id, view, col, COLOR, [id]);
+            const bare = avatarFrameGrid(b.id, view, col, COLOR, []);
             let top = 0;
-            for (let x = 0; x < AV_W; x++) if (g.filled(x, 0)) top++;
+            for (let x = 0; x < AV_W; x++) if (g.filled(x, 0) && g.get(x, 0) !== bare.get(x, 0)) top++;
             expect(top, `${id} ${b.id} ${view} ${col}`).toBe(0);
           }
       }

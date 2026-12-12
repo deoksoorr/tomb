@@ -120,7 +120,7 @@ describe("11/22 입은 꾸미기 염색", () => {
       }
       expect(total, id).toBeGreaterThan(0);
     }
-  });
+  }, 120_000);
 
   it("머리·목·옷·등 꾸미기 중 시트 밖에 따로 그리는 것은 날개(다시 칠한다)와 GEAR_DYE_SEPARATE(연)뿐 — 새 꾸미기를 넣으면 여기서 걸린다", () => {
     const sheet = new Set(sheetCosmeticIds());

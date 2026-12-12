@@ -20,6 +20,15 @@ export class MemoryYachtBagStore implements YachtBagStore {
   async get(yachtId: string) {
     return Object.fromEntries(this.bags.get(yachtId) ?? []);
   }
+  /** 12/12 선물 받기(MemoryGifts)가 부른다 — 기다림 없이 바로 (상한은 받기가 먼저 본다) */
+  haveNow(yachtId: string, itemId: string): number {
+    return this.bags.get(yachtId)?.get(itemId) ?? 0;
+  }
+  giveNow(yachtId: string, itemId: string, n: number): void {
+    let m = this.bags.get(yachtId);
+    if (!m) this.bags.set(yachtId, (m = new Map()));
+    m.set(itemId, (m.get(itemId) ?? 0) + n);
+  }
   async add(yachtId: string, itemId: string, max: number) {
     let m = this.bags.get(yachtId);
     if (!m) this.bags.set(yachtId, (m = new Map()));

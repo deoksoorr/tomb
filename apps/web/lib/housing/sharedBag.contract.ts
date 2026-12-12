@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { afterAll, expect, it } from "vitest";
 import { campSizeBonus, HOUSING_CHANNELS, SEA_FLOOR, SEA_STARTER, SEA_WALL, type CampHomeKind, type HouseZone } from "./catalog";
 import { SEA_STARTER_KEEP, type HousePair, type HouseStore } from "./store";
+import { memQueueAdd, memQueueAll } from "../store/giftQueue";
 
 // 11/16 공용 가구 가방 계약: MemoryHouseStore·RedisHouseStore가 똑같이 지켜야 하는 동작 (sharedBag.test.ts가 두 구현에 돌린다).
 // raw가 있으면(Redis) 옛 집마다 가방 → 공용 가방 옮기기도 본다. seen = Redis 정리 Lua가 읽는 주인 접속 기록 심기
@@ -355,5 +356,22 @@ export function sharedBagContract(kit: BagKit) {
     expect((await store.village(ch, "camp")).some((h) => h.lot === 16)).toBe(false);
     const again = pairOf();
     expect(await store.create({ id: again.camp, owner: "w", name: "x", intro: "", ownerName: "x", tier: "small", ch, lot: 16, now: 1, zone: "camp", camp: { kind: "rural", yard: 1 } })).toEqual({ lot: 16 });
+  });
+
+  it("12/12 선물 대기 칸: 대기 칸에서 하나씩 빼며 넣고, 대기 칸이 비면 no_gift (동시에 셋이 둘만), 상한이면 대기 칸은 그대로", async () => {
+    const { pair } = await both();
+    const q = `gifts:houseq:test_${pair.village}`;
+    const put = async (id: string, n: number) => (kit.raw ? void (await kit.raw().hset(q, { [id]: String(n) })) : memQueueAdd(q, id, n));
+    const left = async (id: string) => (kit.raw ? Number((await kit.raw().hget(q, id)) ?? 0) : (memQueueAll(q)[id] ?? 0));
+    await put("pot", 2);
+    const r = await Promise.all([0, 1, 2].map(() => store.addItem(pair, "village", "pot", 20, q)));
+    expect(r.filter((x) => x === "ok")).toHaveLength(2);
+    expect(r.filter((x) => x === "no_gift")).toHaveLength(1);
+    expect((await view(pair, "village")).have.pot).toBe(2);
+    expect(await left("pot")).toBe(0);
+    await put("desk", 1);
+    expect(await store.addItem(pair, "village", "desk", 0, q)).toBe("max");
+    expect(await left("desk")).toBe(1);
+    if (kit.raw) await kit.raw().del(q);
   });
 }

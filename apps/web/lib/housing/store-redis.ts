@@ -492,14 +492,19 @@ const INV_LUA = `${POOL_FN}${POOL_MERGE}
 return {redis.call('HGETALL', KEYS[1]), redis.call('HGETALL', KEYS[2]), redis.call('HGETALL', KEYS[4]), redis.call('HGETALL', KEYS[5]), redis.call('HGETALL', KEYS[6]), redis.call('HGETALL', KEYS[7])}
 `;
 
-// KEYS: 가방 7개, meta(이 집)  ARGV: seaSlot, itemId, max
-// 가구는 공용 가방에, 집에 딸린 물건은 이 집 가방에
+// KEYS: 가방 7개, meta(이 집), [12/12 선물 대기 칸]  ARGV: seaSlot, itemId, max
+// 가구는 공용 가방에, 집에 딸린 물건은 이 집 가방에. 대기 칸 키가 있으면 거기서 1개를 빼며 넣는다 (없으면 -2 — 선물이 두 번 들어가지 않게)
 const ADD_ITEM_LUA = `${POOL_FN}
 if redis.call('EXISTS', KEYS[8]) == 0 then return -1 end
 ${POOL_MERGE}
 local bag = KEYS[1]
 if OWN[ARGV[2]] then bag = KEYS[2] end
 if num(bag, ARGV[2]) >= tonumber(ARGV[3]) then return 0 end
+if KEYS[9] then
+  local q = tonumber(redis.call('HGET', KEYS[9], ARGV[2]) or '0')
+  if q < 1 then return -2 end
+  if q == 1 then redis.call('HDEL', KEYS[9], ARGV[2]) else redis.call('HINCRBY', KEYS[9], ARGV[2], -1) end
+end
 redis.call('HINCRBY', bag, ARGV[2], 1)
 return 1
 `;
@@ -1082,10 +1087,10 @@ export class RedisHouseStore implements HouseStore {
     return (await this.redis.set(HK.reclaimLock, "1", { nx: true, px: ttlMs })) !== null;
   }
 
-  async addItem(pair: HousePair, zone: HouseZone, itemId: string, max: number) {
+  async addItem(pair: HousePair, zone: HouseZone, itemId: string, max: number, gift?: string) {
     const { keys, sea } = this.poolKeys(pair, zone);
-    const r = Number(await this.redis.eval<string[], number>(ADD_ITEM_LUA, [...keys, HK.meta(pairIds(pair, zone).self)], [sea, itemId, String(max)]));
-    return r < 0 ? ("no_house" as const) : r === 0 ? ("max" as const) : ("ok" as const);
+    const r = Number(await this.redis.eval<string[], number>(ADD_ITEM_LUA, [...keys, HK.meta(pairIds(pair, zone).self), ...(gift ? [gift] : [])], [sea, itemId, String(max)]));
+    return r === -2 ? ("no_gift" as const) : r < 0 ? ("no_house" as const) : r === 0 ? ("max" as const) : ("ok" as const);
   }
 
   async takeItem(pair: HousePair, zone: HouseZone, itemId: string) {

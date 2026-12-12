@@ -1,5 +1,5 @@
 import type { Box } from "../logic/bounce";
-import { DIR, SEA_JET_MIN_Y, SEA_JETSKI_SPEED, SEA_KAYAK_SEAT_GAP, SEA_KAYAK_SPEED, SEA_TUBE_SPEED, seaJetWater, seaKayakWater, seaRideBlocked, seaRideBoxBlocked, seaTubeWater, tideLineY, type DirId } from "@tomb/protocol";
+import { DIR, SEA_JET_MIN_Y, SEA_JETSKI_SPEED, SEA_KAYAK_SEAT_GAP, SEA_KAYAK_SPEED, SEA_TUBE_SPEED, seaJetWater, seaKayakWater, seaRideBlocked, seaFarmRideBlocked, seaFarmRingNormal, seaRideBoxBlocked, seaTubeWater, tideLineY, type DirId } from "@tomb/protocol";
 
 // 11/16 r13 바다 놀거리 움직임 (순수 — 시험은 seaRideLogic.test).
 //  - 튜브: 방향키로 천천히 노 젓기 (헤엄보다 느려요), 물결이 살짝 밀어요. 모래에 닿으면 내려요(land), 선착장·바위·배에는 살짝 멈춰요
@@ -14,6 +14,17 @@ function blockedFace(vx: number, vy: number, bx: boolean, by: boolean): RideStep
   if (!bx && !by) return undefined;
   const useX = bx && (!by || Math.abs(vx) >= Math.abs(vy));
   return useX ? { nx: -Math.sign(vx), ny: 0, vx, vy } : { nx: 0, ny: -Math.sign(vy), vx, vy };
+}
+
+/**
+ * 12/12 운영자 「부딪히면 다 튕겨 나가야」: 둥근 양식장 둘레에 막혔으면 원 바깥 방향으로 튕긴다 (축 방향이면 비스듬히 들이받을 때 둘레를 따라 미끄러지듯 튕겼다).
+ * 입구 마루·다리·관리선(상자)은 축 방향 그대로
+ */
+function farmFace(hit: RideStep["hit"], m: { x: number; y: number }, nx: number, ny: number): RideStep["hit"] {
+  // 몸 상자(카약 34px 반 폭 17)까지 넉넉히 — 막힌 게 양식장 쪽일 때만
+  if (!hit || !seaFarmRideBlocked(nx, ny, 22)) return hit;
+  const n = seaFarmRingNormal(m.x, m.y);
+  return n ? { ...hit, nx: n.x, ny: n.y } : hit;
 }
 
 /** 튜브가 빨라지는·멈추는 시간 (ms) */
@@ -116,7 +127,7 @@ export function stepJet(m: RideMotion, input: RideInput, dtMs: number): RideStep
     if (!by) m.y = ny;
     else m.vy = ny < SEA_JET_MIN_Y ? 0 : m.vy * -0.25;
     // 12/11 얕은 물은 튕기지 않고 서요 (물가 쪽 축은 빼요)
-    if (!out.shallow || bx) out.hit = blockedFace(vx0, vy0, bx, by && ny >= SEA_JET_MIN_Y);
+    if (!out.shallow || bx) out.hit = farmFace(blockedFace(vx0, vy0, bx, by && ny >= SEA_JET_MIN_Y), m, nx, ny);
   }
   m.dir = turnClear(m, rideFacing(m.vx, m.vy, m.dir), (d) => jetWaterAt(m.x, m.y, d));
   return out;
@@ -159,7 +170,7 @@ export function stepKayak(m: RideMotion, input: RideInput, dtMs: number, level: 
     const by = !water(m.x, ny);
     if (!by) m.y = ny;
     else m.vy *= -0.2;
-    out.hit = blockedFace(vx0, vy0, bx, by);
+    out.hit = farmFace(blockedFace(vx0, vy0, bx, by), m, nx, ny);
   }
   m.dir = turnClear(m, rideFacing(m.vx, m.vy, m.dir), (d) => kayakWaterAt(m.x, m.y, level, d));
   return out;

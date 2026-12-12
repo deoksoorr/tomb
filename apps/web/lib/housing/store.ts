@@ -27,6 +27,7 @@ import type { ReportBy } from "../reports";
 import { emptyLayout, itemCount, liftWindowSkins, normalizeExterior } from "./layout";
 import type { PlantState } from "./plants";
 import { keepState, stateSigs, type HouseState } from "./states";
+import { memQueueTake } from "../store/giftQueue";
 import type { GuestEntry, HouseExterior, HouseLayout, PublicHouse } from "./types";
 
 // 하우징 저장소. 포인트는 여기서 다루지 않는다 (공용 spendPoints/earnPoints → lib/housing/points.ts).
@@ -276,8 +277,11 @@ export interface HouseStore {
   settleVilla(id: string, villa: boolean): Promise<boolean | null>;
   /** 11/26 여러 집의 요약 (없는 집은 null) */
   brief(ids: readonly string[]): Promise<(HouseBrief | null)[]>;
-  /** 가방에 1개: 가구·바닥·벽지는 공용 가방, 외관은 그 집 가방 (그 가방에서 max 이상이면 "max", 그 집이 없으면 "no_house") */
-  addItem(pair: HousePair, zone: HouseZone, itemId: string, max: number): Promise<"ok" | "max" | "no_house">;
+  /**
+   * 가방에 1개: 가구·바닥·벽지는 공용 가방, 외관은 그 집 가방 (그 가방에서 max 이상이면 "max", 그 집이 없으면 "no_house").
+   * 12/12 gift = 선물 대기 칸 키 (lib/store/giftQueue): 그 칸에서 같은 연산으로 1개를 빼며 넣는다 (대기 칸에 없으면 "no_gift" — 두 번 들어가지 않게)
+   */
+  addItem(pair: HousePair, zone: HouseZone, itemId: string, max: number, gift?: string): Promise<"ok" | "max" | "no_house" | "no_gift">;
   /** 두 집 어디에도 놓이지 않은 1개를 뺀다 (되팔기, takeFrom). 이 집에 다 놓였으면 "placed", 남은 게 다른 집에 놓였으면 "away", 없으면 "none" */
   takeItem(pair: HousePair, zone: HouseZone, itemId: string): Promise<"ok" | "placed" | "away" | "none">;
   /**
@@ -686,13 +690,14 @@ export class MemoryHouseStore implements HouseStore {
     });
   }
 
-  async addItem(pair: HousePair, zone: HouseZone, itemId: string, max: number) {
+  async addItem(pair: HousePair, zone: HouseZone, itemId: string, max: number, gift?: string) {
     const h = this.houses.get(pairIds(pair, zone).self);
     if (!h) return "no_house" as const;
     this.mergeSkins(pair);
     const bag = isHouseOwnItem(itemId) ? h.inv : this.pool(pair);
     const n = bag.get(itemId) ?? 0;
     if (n >= max) return "max" as const;
+    if (gift && !memQueueTake(gift, itemId, 1)) return "no_gift" as const;
     bag.set(itemId, n + 1);
     return "ok" as const;
   }

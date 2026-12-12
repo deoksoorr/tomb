@@ -1,10 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ITEMS, itemById, XMAS_BOX_ID, type ItemDef } from "@tomb/protocol";
-import { FOOD_IDS, foodBasePrice, foodName, isBurntId, MYSTERY_FOOD, recipeOfFood } from "@/lib/cooking/catalog";
-import { CAT_LABEL, LIFE_CATS, SPECIES } from "@/lib/forage/catalog";
-import { GIFT_FOOD, GIFT_MAT, giftCountMax, giftItemLabel, giftKindLabel } from "@/lib/giftKinds";
+import { itemById } from "@tomb/protocol";
+import { giftCountMax, giftDefaultTerm, giftItemLabel, giftItemText, giftKindLabel, giftTermRule } from "@/lib/giftKinds";
 import type { GiftOnlinePreview } from "@/lib/giftOnline";
 import { ApiRequestError, errorMessage } from "@/lib/api";
 import { BALANCE_CAP } from "@/lib/economy";
@@ -12,16 +10,14 @@ import {
   GIFT_MAX_COUNT,
   GIFT_MAX_ITEMS,
   GIFT_MAX_TARGETS,
-  GIFT_TERMS,
-  giftHasTerm,
-  isGiftTerm,
+  GIFT_TERM_DAYS_MAX,
+  giftTermDays,
   type GiftItem,
   type GiftTerm,
 } from "@/lib/types";
 import type { AdminAccountRow } from "@/app/api/admin/accounts/search/route";
-import { effectLabel, KIND_LABELS } from "../account/items";
-import { SLOT_NAMES, SLOT_ORDER } from "../account/wardrobe";
 import GiftItemIcon from "../account/GiftItemIcon";
+import { GIFT_CATS, GIFT_PICKS } from "./giftPickList";
 import { cx } from "../ui/cx";
 import ui from "./AdminUi.module.css";
 import { adminApi } from "./adminApi";
@@ -50,46 +46,13 @@ const when = (ms: number) => {
 /** 한 줄 개수 (재료는 99, 요리는 20까지 — lib/giftKinds giftCountMax) */
 const clampCount = (n: number, itemId: string) =>
   Math.max(1, Math.min(giftCountMax(itemId, GIFT_MAX_COUNT), Math.floor(n) || 1));
-const lineText = (i: GiftItem) =>
-  `${giftItemLabel(i.itemId)} ${i.term ? `(${GIFT_TERMS[i.term].label})` : `×${i.count}`}`;
+const lineText = (i: GiftItem) => giftItemText(i);
 /** 여러 명이면 「첫 사람 외 n명」 */
 const manyText = (first: string, count: number) =>
   count > 1 ? `${first} 외 ${count - 1}명` : first;
 
-/** 아이템 묶음: 캐릭터 꾸미기는 부위별, 나머지는 종류별 (실제 카탈로그에 있는 것만, 운영자 전용 꾸미기는 뺀다).
- *  12월 이벤트 한정(크리스마스 선물상자·세트)은 맨 앞 「12월 이벤트」 묶음에 따로 (선물상자가 맨 앞) */
-const SHOP_ITEMS = ITEMS.filter((i) => !i.staff).sort((a, b) => Number(b.id === XMAS_BOX_ID) - Number(a.id === XMAS_BOX_ID));
-/** 12/2 별자리·골목·셀렉트숍 전용 (관리자 선물로만 — 상점·다른 길엔 안 나온다) */
-const isLimited = (i: ItemDef) => !!(i.stargaze || i.alley || i.select || i.story);
-const groupOf = (i: ItemDef) =>
-  isLimited(i) ? "limited" : i.event ? "event" : i.kind === "cosmetic" && i.slot ? `cosmetic:${i.slot}` : i.kind;
-/** 고를 수 있는 것 한 장: id = 선물 아이템 id (재료 "mat:…", 요리 "food:…") */
-type Pick = { id: string; name: string; desc: string; sub: string; group: string };
-const PICKABLE: Pick[] = [
-  ...SHOP_ITEMS.map((i) => ({ id: i.id, name: i.name, desc: i.desc, sub: `${i.price.toLocaleString("ko-KR")}P · ${effectLabel(i)}`, group: groupOf(i) })),
-  ...SPECIES.map((sp) => ({ id: `${GIFT_MAT}${sp.id}`, name: sp.name, desc: sp.desc, sub: `${CAT_LABEL[sp.cat]} · ${"★".repeat(sp.rarity)} · ${sp.price}P`, group: `mat:${sp.cat}` })),
-  ...FOOD_IDS.map((id) => {
-    const r = recipeOfFood(id);
-    const tag = id === MYSTERY_FOOD ? "정체불명" : isBurntId(id) ? "탄 요리" : "요리";
-    return { id: `${GIFT_FOOD}${id}`, name: foodName(id), desc: r?.name ?? "", sub: `${tag} · ${foodBasePrice(id)}P`, group: isBurntId(id) ? "food:burnt" : "food" };
-  }),
-];
-const GROUPS: { key: string; label: string }[] = [
-  ...(SHOP_ITEMS.some((i) => i.event && !isLimited(i)) ? [{ key: "event", label: "12월 이벤트" }] : []),
-  ...SLOT_ORDER.filter((s) =>
-    SHOP_ITEMS.some((i) => !isLimited(i) && i.kind === "cosmetic" && i.slot === s),
-  ).map((s) => ({ key: `cosmetic:${s}`, label: `꾸미기·${SLOT_NAMES[s]}` })),
-  ...[
-    ...new Set(
-      SHOP_ITEMS.filter((i) => !isLimited(i) && i.kind !== "cosmetic" && !i.event).map((i) => i.kind),
-    ),
-  ].map((k) => ({ key: k, label: KIND_LABELS[k] ?? k })),
-  ...(SHOP_ITEMS.some(isLimited) ? [{ key: "limited", label: "전용(별자리·골목·셀렉트숍)" }] : []),
-  ...LIFE_CATS.filter((c) => SPECIES.some((sp) => sp.cat === c)).map((c) => ({ key: `mat:${c}`, label: `재료·${CAT_LABEL[c]}` })),
-  { key: "food", label: "요리" },
-  { key: "food:burnt", label: "요리·탄 요리" },
-];
-const TERM_KEYS = Object.keys(GIFT_TERMS).filter(isGiftTerm);
+/** 12/12 날 수 고르기 기본값·빠른 고르기 */
+const DAY_PRESETS = [1, 3, 7, 14, 30] as const;
 
 /** 11번 선물 탭: 대상 → 쪽지 → 포인트 → 아이템 고르기 → 확인하고 보내기, 아래에 발송 기록 */
 export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: Props) {
@@ -115,7 +78,13 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
   const [note, setNote] = useState("");
   const [points, setPoints] = useState(0);
   const [lines, setLines] = useState<Line[]>([]);
-  const [group, setGroup] = useState(GROUPS[0]?.key ?? "");
+  const [cat, setCat] = useState(GIFT_CATS[0]?.key ?? "");
+  const [group, setGroup] = useState(GIFT_CATS[0]?.groups[0]?.key ?? "");
+  const catDef = GIFT_CATS.find((c) => c.key === cat) ?? GIFT_CATS[0];
+  const pickCat = (key: string) => {
+    setCat(key);
+    setGroup(GIFT_CATS.find((c) => c.key === key)?.groups[0]?.key ?? "");
+  };
   const [itemQuery, setItemQuery] = useState("");
   const [busy, setBusy] = useState(false);
   /** 확인을 누른 때의 보낼 내용 (내용이 바뀌면 확인이 풀린다) */
@@ -175,10 +144,10 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
   const shown = useMemo(() => {
     const q = itemQuery.trim().toLowerCase();
     if (q)
-      return PICKABLE.filter((i) =>
-        `${i.name} ${i.desc} ${i.id}`.toLowerCase().includes(q),
-      );
-    return PICKABLE.filter((i) => i.group === group);
+      return GIFT_PICKS.filter((i) =>
+        `${i.name} ${i.desc} ${i.sub} ${i.id}`.toLowerCase().includes(q),
+      ).slice(0, 120);
+    return GIFT_PICKS.filter((i) => i.group === group);
   }, [itemQuery, group]);
 
   const full = lines.length >= GIFT_MAX_ITEMS;
@@ -193,9 +162,11 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
                 ? { ...l, count: clampCount(l.count + 1, l.itemId) }
                 : l,
             );
+      // 12/12 이용권으로 못 보내는 물건(대여·펫·한정 꾸미기)은 담을 때 기간부터 (영구가 되면 영구, 아니면 7일)
+      const term = giftDefaultTerm(itemId);
       return prev.length >= GIFT_MAX_ITEMS
         ? prev
-        : [...prev, { itemId, count: 1 }];
+        : [...prev, term ? { itemId, count: 1, term } : { itemId, count: 1 }];
     });
   const patchLine = (itemId: string, patch: Partial<Line>) =>
     setLines((prev) =>
@@ -500,25 +471,42 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
           <input
             type="search"
             className={ui.input}
-            placeholder="아이템·재료·요리 이름으로 찾기"
+            placeholder="이름으로 모든 갈래에서 찾기 (꾸미기·외형·칭호·가구·요트·사냥…)"
             value={itemQuery}
             onChange={(e) => setItemQuery(e.target.value)}
             aria-label="아이템 검색"
           />
           {!itemQuery.trim() && (
-            <div className={g.tabs} role="group" aria-label="아이템 종류">
-              {GROUPS.map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  className={cx(ui.button, g.tab)}
-                  aria-pressed={group === t.key}
-                  onClick={() => setGroup(t.key)}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <>
+              <div className={g.tabs} role="group" aria-label="아이템 갈래">
+                {GIFT_CATS.map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    className={cx(ui.button, g.tab, g.catTab)}
+                    aria-pressed={cat === t.key}
+                    onClick={() => pickCat(t.key)}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              {catDef && catDef.groups.length > 1 && (
+                <div className={g.tabs} role="group" aria-label="묶음">
+                  {catDef.groups.map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      className={cx(ui.button, g.tab)}
+                      aria-pressed={group === t.key}
+                      onClick={() => setGroup(t.key)}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
           )}
           {shown.length === 0 ? (
             <p className={ui.hint}>맞는 아이템이 없어요.</p>
@@ -535,12 +523,14 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
                     disabled={full && !picked}
                     onClick={() => addItem(i.id)}
                     title={i.desc}
+                    data-gift-id={i.id}
                   >
                     <span className={g.icon}>
                       <GiftItemIcon itemId={i.id} size={32} />
                     </span>
                     <span className={g.name}>{i.name}</span>
                     <span className={g.sub}>{i.sub}</span>
+                    {itemQuery.trim() && <span className={g.where}>{GIFT_CATS.find((c) => c.key === i.cat)?.label}</span>}
                   </button>
                 );
               })}
@@ -556,7 +546,9 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
             <ul className={g.cart}>
               {lines.map((l) => {
                 const def = itemById(l.itemId);
-                const termable = giftHasTerm(l.itemId);
+                const rule = giftTermRule(l.itemId);
+                const days = l.term ? giftTermDays(l.term) : null;
+                const mode = !l.term ? "ticket" : l.term === "perm" ? "perm" : "days";
                 return (
                   <li key={l.itemId} className={g.cartLine}>
                     <GiftItemIcon itemId={l.itemId} size={24} />
@@ -566,30 +558,53 @@ export default function GiftsPanel({ toast, onAuthLost, preset, onPresetUsed }: 
                         {def ? `${def.price.toLocaleString("ko-KR")}P` : (giftKindLabel(l.itemId) ?? "")}
                       </span>
                     </span>
-                    {termable && (
+                    {rule && (
                       <select
                         className={cx(ui.input, g.termSelect)}
-                        value={l.term ?? ""}
-                        aria-label="기간"
+                        value={mode}
+                        aria-label="받는 방식"
                         onChange={(e) =>
                           patchLine(l.itemId, {
-                            term: isGiftTerm(e.target.value)
-                              ? e.target.value
-                              : undefined,
+                            term: e.target.value === "perm" ? "perm" : e.target.value === "days" ? "7d" : undefined,
                             count: 1,
                           })
                         }
                       >
-                        <option value="">기본 24시간 (가방 이용권)</option>
-                        {TERM_KEYS.map((t) => (
-                          <option key={t} value={t}>
-                            {GIFT_TERMS[t].label}
-                            {t === "perm" ? " 소장" : " (바로 옷장에)"}
-                          </option>
-                        ))}
+                        {rule.ticket && <option value="ticket">기본 24시간 (가방 이용권)</option>}
+                        {rule.days && <option value="days">기간 (날 수 · 바로 옷장에)</option>}
+                        {rule.perm && <option value="perm">영구 소장</option>}
                       </select>
                     )}
-                    {!l.term && (
+                    {days !== null && (
+                      <span className={g.days}>
+                        {DAY_PRESETS.map((d) => (
+                          <button
+                            key={d}
+                            type="button"
+                            className={cx(ui.button, g.stepBtn, g.dayBtn)}
+                            aria-pressed={days === d}
+                            onClick={() => patchLine(l.itemId, { term: `${d}d` })}
+                          >
+                            {d}일
+                          </button>
+                        ))}
+                        <input
+                          className={cx(ui.input, g.countInput)}
+                          type="number"
+                          min={1}
+                          max={GIFT_TERM_DAYS_MAX}
+                          value={days}
+                          aria-label="날 수"
+                          onChange={(e) =>
+                            patchLine(l.itemId, {
+                              term: `${Math.max(1, Math.min(GIFT_TERM_DAYS_MAX, Math.floor(Number(e.target.value) || 1)))}d`,
+                            })
+                          }
+                        />
+                        <span className={g.sub}>일</span>
+                      </span>
+                    )}
+                    {!l.term && giftCountMax(l.itemId, GIFT_MAX_COUNT) > 1 && (
                       <span className={g.stepper}>
                         <button
                           type="button"

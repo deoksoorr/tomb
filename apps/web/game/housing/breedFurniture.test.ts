@@ -1,6 +1,6 @@
 import { DIR } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
-import { FURNITURE, furnitureById, tierById } from "@/lib/housing/catalog";
+import { FURNITURE, furnitureById, PRICE_UP_1212_MUL, tierById } from "@/lib/housing/catalog";
 import { buildOccupancy, footprint, nextRotation, SPIN_R0 } from "@/lib/housing/layout";
 import { roomPlan } from "@/lib/housing/rooms";
 import { buyFurniture } from "@/lib/housing/service";
@@ -47,8 +47,10 @@ describe("품종 펫 가구 카탈로그", () => {
     expect(BREED.map((f) => f.id).sort()).toEqual(Object.keys(want).sort());
     expect([...BREED_FURN_IDS].sort()).toEqual(Object.keys(want).sort());
     for (const f of BREED) {
-      expect([f.price, f.use], f.id).toEqual(want[f.id]);
-      expect(f.score, f.id).toBe(f.price / 20);
+      // 12/12 값만 ×4 (PRICE_UP_1212_MUL), 점수는 표 값 ÷ 20 그대로
+      const [base, use] = want[f.id];
+      expect([f.price, f.use], f.id).toEqual([base * PRICE_UP_1212_MUL, use]);
+      expect(f.score, f.id).toBe(base / 20);
       expect([f.w, f.h, f.spin, f.category, f.petShop], f.id).toEqual([1, 1, true, "living", "mungnyang"]);
       expect(artUp(f.id), f.id).toBe(BREED_FURN_UP);
     }

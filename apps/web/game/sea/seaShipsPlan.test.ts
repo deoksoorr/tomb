@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SEA_FARM_X0, SEA_HEIGHT, SEA_JET_MIN_Y, SEA_TUBES, SEA_WIDTH, TIDE_LOW_Y } from "@tomb/protocol";
+import { SEA_HEIGHT, SEA_JET_MIN_Y, SEA_ROCKS, SEA_TUBES, SEA_WIDTH, TIDE_LOW_Y } from "@tomb/protocol";
 import { SHIP_LANE_Y0, SHIP_SLOT_MS, shipPassOf, shipsAt, squidBoatsAt, squidCount } from "./seaShipsPlan";
 
 // 11/16 r15 먼바다 풍경 계획 (그림·소리만)
@@ -42,8 +42,8 @@ describe("seaShipsPlan", () => {
         expect(q.y).toBeLessThan(SEA_HEIGHT);
         expect(q.x).toBeGreaterThan(0);
         expect(q.x).toBeLessThan(SEA_WIDTH);
-        // 12/9 양식장 서쪽으로만 (배 반폭 25)
-        expect(q.x + 25).toBeLessThan(SEA_FARM_X0);
+        // 12/12 남동쪽 바위섬 서쪽으로만 (배 반폭 25)
+        expect(q.x + 25).toBeLessThan(Math.min(...SEA_ROCKS.filter((r) => !r.small && r.y > 1300).map((r) => r.x - r.rx)));
       }
       for (let a = 0; a < b.length; a++) for (let c = a + 1; c < b.length; c++) expect(Math.abs(b[a].x - b[c].x)).toBeGreaterThan(40);
     }

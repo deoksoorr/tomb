@@ -19,6 +19,7 @@ import { encode } from "./redis";
 import {
   ACTIVITY_KEEP,
   DORMANT_MS,
+  NAME_HIST_KEEP,
   ECON_TTL_SEC,
   PRESENCE_CATCHUP_MAX_TICKS,
   PRESENCE_CATCHUP_WINDOW_MS,
@@ -26,8 +27,10 @@ import {
   PRESENCE_TICK_MS,
   PRESENCE_TICK_SLACK_MS,
   spendCategory,
+  type NameChangeBy,
   type NameChangeResult,
   type NameClaimResult,
+  type NameHistEntry,
   type VisitResult,
   type AccountReadOpts,
   type AccountAppearance,
@@ -777,12 +780,23 @@ local function take(acct, names, key, id, ownerAcct)
   redis.call('HSET', acct, 'nameKey', key)
   redis.call('HDEL', acct, 'nameDup', 'renameRequired')
 end
+-- 12/12 닉네임 변경 이력: 이름이 실제로 바뀔 때만 한 줄 (최신 먼저 ${NAME_HIST_KEEP}개). from이 없으면(false) 칸을 빼고, adminName은 관리자일 때만
+local function histPush(hist, at, from, to, by, adminName)
+  if from == to then return end
+  local e = {at = tonumber(at), to = to, by = by}
+  if from then e['from'] = from end
+  if adminName and adminName ~= '' then e['adminName'] = adminName end
+  redis.call('LPUSH', hist, cjson.encode(e))
+  redis.call('LTRIM', hist, 0, ${NAME_HIST_KEEP - 1})
+end
 `;
 
 // 이름 등록 (이름이 없거나 휴면 재설정 중일 때). 1 = 등록(또는 이미 이 이름), 0 = 다른 계정이 씀, 2 = 이미 이름이 있음, -9 = 다시 시도
-// KEYS: acct, names, ownerAcct  ARGV: id, name, key, expected, now, dormantMs, onlyEmpty('1' = 휴면 재설정도 하지 않음)
+// KEYS: acct, names, ownerAcct, nameHist  ARGV: id, name, key, expected, now, dormantMs, onlyEmpty('1' = 휴면 재설정도 하지 않음)
+// 12/12 이력: 이름이 없던 계정 = init, 휴면 뒤 다시 정함 = self
 const CLAIM_NAME_LUA = `${NAME_FNS}
-if redis.call('HGET', KEYS[1], 'name') and (ARGV[7] == '1' or redis.call('HGET', KEYS[1], 'renameRequired') ~= '1') then
+local old = redis.call('HGET', KEYS[1], 'name')
+if old and (ARGV[7] == '1' or redis.call('HGET', KEYS[1], 'renameRequired') ~= '1') then
   if redis.call('HGET', KEYS[1], 'nameKey') == ARGV[3] then return 1 end
   return 2
 end
@@ -790,6 +804,7 @@ local c = canTake(KEYS[2], ARGV[3], ARGV[1], ARGV[4], KEYS[3], tonumber(ARGV[5])
 if c ~= 1 then return c end
 take(KEYS[1], KEYS[2], ARGV[3], ARGV[1], KEYS[3])
 redis.call('HSET', KEYS[1], 'name', ARGV[2], 'seenAt', ARGV[5])
+histPush(KEYS[4], ARGV[5], old, ARGV[2], old and 'self' or 'init', '')
 return 1
 `;
 
@@ -825,7 +840,7 @@ return 1
 
 // 닉네임 변경: 쿨다운 → 중복 → (두 번째부터) 비용 차감 → 이름 색인·이름·시각·횟수.
 // {-2, 다음 가능 시각} | {-3, 0}(다른 계정이 쓰는 이름) | {-9, 0}(점유자가 바뀜, 다시 시도) | {-1, 0}(포인트 부족) | {비용, 0}
-// KEYS: acct, ledger, econ, names, ownerAcct  ARGV: name, now, price, cooldownMs, entryJson, key, expected, dormantMs, id
+// KEYS: acct, ledger, econ, names, ownerAcct, nameHist  ARGV: name, now, price, cooldownMs, entryJson, key, expected, dormantMs, id, by(self|admin), adminName
 const NAME_LUA = `${NAME_FNS}
 local now = tonumber(ARGV[2])
 local changed = tonumber(redis.call('HGET', KEYS[1], 'nameChangedAt') or '0')
@@ -844,6 +859,7 @@ if cost > 0 then
   redis.call('EXPIRE', KEYS[3], ${ECON_TTL_SEC})
 end
 take(KEYS[1], KEYS[4], ARGV[6], ARGV[9], KEYS[5])
+histPush(KEYS[6], now, redis.call('HGET', KEYS[1], 'name'), ARGV[1], ARGV[10], ARGV[11])
 redis.call('HSET', KEYS[1], 'name', ARGV[1], 'nameChangedAt', now)
 redis.call('HINCRBY', KEYS[1], 'nameChanges', 1)
 return {cost, 0}
@@ -1543,7 +1559,21 @@ export class RedisAccounts implements AccountStore {
     return Number(await this.redis.eval<string[], number>(SEEN_LUA, [K.acct(id)], [String(at)]));
   }
 
-  async changeName(id: string, name: string, now: number, price: number, cooldownMs: number): Promise<NameChangeResult> {
+  async nameHistory(id: string): Promise<NameHistEntry[]> {
+    const raw = await this.redis.lrange(K.nameHist(id), 0, NAME_HIST_KEEP - 1);
+    return raw.flatMap((r) => {
+      try {
+        const e = (typeof r === "string" ? JSON.parse(r) : r) as Partial<NameHistEntry>;
+        if (typeof e.at !== "number" || typeof e.to !== "string") return [];
+        const by = e.by === "admin" || e.by === "init" ? e.by : "self";
+        return [{ at: e.at, from: typeof e.from === "string" ? e.from : null, to: e.to, by, ...(by === "admin" && e.adminName ? { adminName: String(e.adminName) } : {}) }];
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  async changeName(id: string, name: string, now: number, price: number, cooldownMs: number, by?: NameChangeBy): Promise<NameChangeResult> {
     const entry = JSON.stringify({ at: now, amount: -price, reason: "name" });
     const key = nameKey(name);
     const econ = await econKeyFor(id, kstDay(now));
@@ -1552,7 +1582,7 @@ export class RedisAccounts implements AccountStore {
       id,
       async (expected, ownerAcct) =>
         (
-          await this.redis.eval<string[], [number, number]>(NAME_LUA, [K.acct(id), K.ledger(id), econ, K.names, ownerAcct], [
+          await this.redis.eval<string[], [number, number]>(NAME_LUA, [K.acct(id), K.ledger(id), econ, K.names, ownerAcct, K.nameHist(id)], [
             name,
             String(now),
             String(price),
@@ -1562,6 +1592,8 @@ export class RedisAccounts implements AccountStore {
             expected,
             String(DORMANT_MS),
             id,
+            by ? "admin" : "self",
+            by?.admin ?? "",
           ])
         ).map(Number),
       ([c]) => c === -9,
@@ -1598,7 +1630,7 @@ export class RedisAccounts implements AccountStore {
       id,
       async (expected, ownerAcct) =>
         Number(
-          await this.redis.eval<string[], number>(CLAIM_NAME_LUA, [K.acct(id), K.names, ownerAcct], [
+          await this.redis.eval<string[], number>(CLAIM_NAME_LUA, [K.acct(id), K.names, ownerAcct, K.nameHist(id)], [
             id,
             name,
             key,

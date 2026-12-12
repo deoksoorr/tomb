@@ -2,6 +2,7 @@ import { DIR } from "@tomb/protocol";
 import { BAND_PAPER_UP, crownRows, DUO_CUP_DX, duoPlateUp } from "./chairGear";
 import type { FxArtId, FxCmd, FxInput, FxSpec } from "./cosmeticFx";
 import { Grid, mix, vnoise, type Color } from "./pixel";
+import { AURA_BODY_W_DEFAULT, auraCoreW, auraFloorY, rippleHalves } from "./auraFit";
 
 // 11/20 「회장님 독대」 주간 1위 보상 연출 (상점에 없고 1위가 한 주 빌려 입는다 — protocol CHAIR_REWARD).
 // 그림(CHAIR_FX_ART)은 cosmeticFx FX_ART에, 규칙(CHAIR_FX·CHAIR_GEAR_FX)은 COSMETIC_FX·GEAR_EXTRA_FX에 섞이고,
@@ -100,22 +101,24 @@ function flameCols(
   if (o.rim) g.outline(cD, false, 150);
 }
 
-/** 몸 뒤 금빛 햇살 (긴 빛살·짧은 빛살 번갈아 16갈래, 4단계 회전) */
-const raysBuild = frames(56, 56, 4, (g, ph) => {
+/** 몸 뒤 금빛 햇살 40×40 (긴 빛살·짧은 빛살 번갈아 16갈래, 4단계 회전 — 12/12 56 → 40 컴팩트) */
+const RAYS_W = 40;
+const raysBuild = frames(RAYS_W, RAYS_W, 4, (g, ph) => {
   const N = 16;
-  for (let y = 0; y < 56; y++)
-    for (let x = 0; x < 56; x++) {
-      const dx = x + 0.5 - 28;
-      const dy = y + 0.5 - 28;
+  const c = RAYS_W / 2;
+  for (let y = 0; y < RAYS_W; y++)
+    for (let x = 0; x < RAYS_W; x++) {
+      const dx = x + 0.5 - c;
+      const dy = y + 0.5 - c;
       const r = Math.hypot(dx, dy);
       const u = ((Math.atan2(dy, dx) / (Math.PI * 2) + 1) * N + ph / 4) % N;
       const i = Math.floor(u);
-      const len = i % 2 ? 20 : 27.5;
-      if (r > len || r < 7) continue;
+      const len = i % 2 ? 14 : 19.5;
+      if (r > len || r < 5) continue;
       const across = Math.abs((u % 1) - 0.5) * 2;
-      const wdt = i % 2 ? 0.3 : 0.42;
+      const wdt = i % 2 ? 0.32 : 0.44;
       if (across > wdt) continue;
-      const kr = Math.min(1, (r - 7) / 6) * Math.pow(1 - r / len, 0.9);
+      const kr = Math.min(1, (r - 5) / 5) * Math.pow(1 - r / len, 0.8);
       const ka = 1 - across / wdt;
       const v = kr * (0.45 + 0.55 * ka);
       if (v < 0.06) continue;
@@ -144,9 +147,12 @@ function holed(build: () => Grid, w: number, n: number, cx: number, cy: number, 
   };
 }
 
-/** 금 인장 고리 반쪽 (back = 위쪽 반원 → 몸 뒤, front = 아래쪽 반원 → 발 앞). 프레임 = 8단계 회전: 바깥 금 띠의 빛 마디 16개 · 안쪽 띠는 거꾸로 · 사이에 다이아 8개 */
-const SEAL_W = 48;
-const SEAL_H = 16;
+/**
+ * 금 인장 고리 반쪽 (back = 위쪽 반원 → 몸 뒤, front = 아래쪽 반원 → 발 앞). 프레임 = 8단계 회전: 바깥 금 띠의 빛 마디 12개 · 안쪽 띠는 거꾸로 · 사이에 다이아 8개,
+ * 바깥 띠를 흰 금 빛이 한 바퀴 훑는다. 12/12 48×16 → 26×10 컴팩트 (그리는 쪽에서 몸 폭 + 양쪽 3.5px로 맞춘다)
+ */
+const SEAL_W = 26;
+const SEAL_H = 10;
 function sealHalf(half: "back" | "front"): () => Grid {
   return frames(SEAL_W, SEAL_H / 2, 8, (g, ph) => {
     const cx = SEAL_W / 2;
@@ -160,25 +166,27 @@ function sealHalf(half: "back" | "front"): () => Grid {
         const d = Math.hypot(dx, dy);
         if (d > 1.03) continue;
         const ang = Math.atan2(dy, dx) / (Math.PI * 2) + 0.5;
-        if (d > 0.86) {
-          const dash = (ang * 16 + ph / 8) % 1 < 0.45;
-          g.set(x, oy, dash ? GOLD_HI : GOLD, dash ? 250 : 185);
-        } else if (d > 0.76) {
-          const stud = (ang * 8 - ph / 16 + 1) % 1 < 0.09;
-          g.set(x, oy, stud ? 0xffffff : GOLD_MID, stud ? 240 : 60);
-        } else if (d > 0.64) {
-          const dash = (ang * 10 - ph / 8 + 1) % 1 < 0.3;
-          g.set(x, oy, dash ? GOLD_HI : GOLD_MID, dash ? 220 : 120);
-        } else g.set(x, oy, GOLD, 34);
+        if (d > 0.8) {
+          const dash = (ang * 12 + ph / 8) % 1 < 0.45;
+          const shine = (ang - ph / 8 + 2) % 1 < 0.1;
+          g.set(x, oy, shine ? 0xffffff : dash ? GOLD_HI : GOLD, shine || dash ? 250 : 190);
+        } else if (d > 0.62) {
+          const stud = (ang * 8 - ph / 16 + 1) % 1 < 0.12;
+          g.set(x, oy, stud ? 0xffffff : GOLD_MID, stud ? 245 : 70);
+        } else if (d > 0.46) {
+          const dash = (ang * 8 - ph / 8 + 1) % 1 < 0.35;
+          g.set(x, oy, dash ? GOLD_HI : GOLD_MID, dash ? 220 : 110);
+        } else g.set(x, oy, GOLD, 40);
       }
     }
   });
 }
 
 /** 불꽃 고리 (발밑 타원 테두리에서 불 혀가 솟는다). 위쪽 반(+ 불 혀 자리 7줄)과 아래쪽 반으로 나눠 굽는다 — 6장 */
-const FR_W = 48;
-const FR_RY = 7;
-const FR_UP = 8;
+// 12/12 48 → 26 컴팩트 (그리는 쪽에서 몸 폭 + 양쪽 3.5px)
+const FR_W = 26;
+const FR_RY = 4;
+const FR_UP = 6;
 function fireRing(half: "back" | "front"): () => Grid {
   const hh = half === "back" ? FR_UP + FR_RY : FR_RY + 2;
   return frames(FR_W, hh, 6, (g, ph) => {
@@ -201,7 +209,7 @@ function fireRing(half: "back" | "front"): () => Grid {
       if (Math.abs(dx) > 0.98) continue;
       const rimY = cy + (half === "back" ? -1 : 1) * FR_RY * Math.sqrt(1 - dx * dx);
       const n = vnoise(x * 1.3, ph * 2.1, 1.7, half === "back" ? 11 : 12);
-      const th = Math.round(half === "back" ? 2 + 6 * n * n : 1 + 3 * n * n);
+      const th = Math.round(half === "back" ? 1 + 5 * n * n : 1 + 2 * n * n);
       for (let j = 0; j < th; j++) {
         const y = Math.round(rimY) - j;
         if (y < 0 || y >= hh) continue;
@@ -231,13 +239,14 @@ const CRIM_D = 0xc8203a;
 const GOLD_FIRE: readonly [Color, Color, Color, Color, Color] = [0xfffbe0, GOLD_HI, GOLD, 0xff6a2a, CRIM_D];
 
 /**
- * 결재 인장 반쪽 (발밑 큰 원판 64×20 — 노멀 금 인장 고리 48보다 크다. back = 위쪽 반 + 불 혀 자리 → 몸 뒤, front = 아래쪽 반 → 발 앞).
+ * 결재 인장 반쪽 (발밑 원판 30×10 — 12/12 64×20에서 컴팩트. back = 위쪽 반 + 불 혀 자리 → 몸 뒤, front = 아래쪽 반 → 발 앞).
  * 바깥에서 안으로: 금 띠(눈금 32개가 돈다) · 진홍 띠(흰 금 글자 마디 8개가 거꾸로) · 가는 금 선 · 새김 살 12개 · 금 원 · 은은한 금빛 바닥.
  * 테두리에서 금·진홍 불 혀가 솟는다 (뒤쪽은 높게, 앞쪽은 낮게). 8단계 회전
  */
-const DS_W = 64;
-const DS_RY = 10;
-const DS_UP = 7;
+// 12/12 64×20 → 30×10 컴팩트 (그리는 쪽에서 몸 폭 + 양쪽 3.5px)
+const DS_W = 30;
+const DS_RY = 5;
+const DS_UP = 5;
 function duoSeal(half: "back" | "front"): () => Grid {
   const hh = half === "back" ? DS_UP + DS_RY : DS_RY + 2;
   return frames(DS_W, hh, 8, (g, ph) => {
@@ -252,17 +261,17 @@ function duoSeal(half: "back" | "front"): () => Grid {
         const d = Math.hypot(dx, dy);
         if (d > 1.02) continue;
         const ang = Math.atan2(dy, dx) / (Math.PI * 2) + 0.5;
-        if (d > 0.91) {
-          const tick = (ang * 32 + ph / 8) % 1 < 0.34;
+        if (d > 0.84) {
+          const tick = (ang * 14 + ph / 8) % 1 < 0.4;
           g.set(x, y, tick ? GOLD_HI : GOLD, tick ? 250 : 190);
-        } else if (d > 0.8) {
-          const stud = (ang * 8 - ph / 16 + 1) % 1 < 0.1;
+        } else if (d > 0.68) {
+          const stud = (ang * 8 - ph / 16 + 1) % 1 < 0.13;
           g.set(x, y, stud ? 0xfffbe0 : CRIM, stud ? 250 : 170);
-        } else if (d > 0.74) g.set(x, y, GOLD_MID, 150);
-        else if (d > 0.48) {
-          const spoke = (ang * 12 + ph / 8) % 1 < 0.16;
+        } else if (d > 0.6) g.set(x, y, GOLD_MID, 150);
+        else if (d > 0.4) {
+          const spoke = (ang * 8 + ph / 8) % 1 < 0.2;
           g.set(x, y, spoke ? GOLD : GOLD_MID, spoke ? 125 : 36);
-        } else if (d > 0.4) g.set(x, y, GOLD_HI, 140);
+        } else if (d > 0.3) g.set(x, y, GOLD_HI, 140);
         else g.set(x, y, GOLD, 52);
       }
     // 테두리 불 혀: 금 혀 · 불 혀가 뭉텅이로 번갈아
@@ -271,7 +280,7 @@ function duoSeal(half: "back" | "front"): () => Grid {
       if (Math.abs(dx) > 0.96) continue;
       const rimY = cy + (half === "back" ? -1 : 1) * DS_RY * Math.sqrt(1 - dx * dx);
       const n = vnoise(x * 1.2, ph * 2.2, 1.6, half === "back" ? 31 : 32);
-      const th = Math.round(half === "back" ? 1 + 6 * n * n : 1 + 2.5 * n * n);
+      const th = Math.round(half === "back" ? 1 + 4.5 * n * n : 1 + 1.5 * n * n);
       const gold = vnoise(x, 3, 3, 33) > 0.5;
       for (let j = 0; j < th; j++) {
         const y = Math.round(rimY) - j;
@@ -284,23 +293,25 @@ function duoSeal(half: "back" | "front"): () => Grid {
   });
 }
 
-/** 몸 뒤 햇살 64×64 (20갈래: 긴 금 빛살 · 짧은 진홍 불 빛살 번갈아, 4단계 회전) */
-const duoRaysBuild = frames(64, 64, 4, (g, ph) => {
-  const N = 20;
-  for (let y = 0; y < 64; y++)
-    for (let x = 0; x < 64; x++) {
-      const dx = x + 0.5 - 32;
-      const dy = y + 0.5 - 32;
+/** 몸 뒤 햇살 44×44 (16갈래: 긴 금 빛살 · 짧은 진홍 불 빛살 번갈아, 4단계 회전 — 12/12 64 → 44 컴팩트) */
+const DUO_RAYS_W = 44;
+const duoRaysBuild = frames(DUO_RAYS_W, DUO_RAYS_W, 4, (g, ph) => {
+  const N = 16;
+  const c = DUO_RAYS_W / 2;
+  for (let y = 0; y < DUO_RAYS_W; y++)
+    for (let x = 0; x < DUO_RAYS_W; x++) {
+      const dx = x + 0.5 - c;
+      const dy = y + 0.5 - c;
       const r = Math.hypot(dx, dy);
       const u = ((Math.atan2(dy, dx) / (Math.PI * 2) + 1) * N + ph / 4) % N;
       const i = Math.floor(u);
       const gold = i % 2 === 0;
-      const len = gold ? 31 : 23;
-      if (r > len || r < 8) continue;
+      const len = gold ? 21.5 : 15.5;
+      if (r > len || r < 5.5) continue;
       const across = Math.abs((u % 1) - 0.5) * 2;
-      const wdt = gold ? 0.42 : 0.36;
+      const wdt = gold ? 0.44 : 0.38;
       if (across > wdt) continue;
-      const v = Math.min(1, (r - 8) / 6) * Math.pow(1 - r / len, 0.85) * (0.45 + 0.55 * (1 - across / wdt));
+      const v = Math.min(1, (r - 5.5) / 5) * Math.pow(1 - r / len, 0.8) * (0.45 + 0.55 * (1 - across / wdt));
       if (v < 0.06) continue;
       const col = gold ? (v > 0.5 ? GOLD_HI : v > 0.25 ? GOLD : GOLD_MID) : v > 0.5 ? 0xffa040 : v > 0.25 ? 0xff5a2a : CRIM_D;
       g.set(x, y, col, Math.round(215 * Math.min(1, v * 1.3)));
@@ -353,18 +364,7 @@ const BIG_STAMP_ART = [
   "dIIIIIIIIId",
 ];
 /** 결재 인주 자국 11×10 (0 붉은 인주 · 1 금빛): 둥근 테 안에 네모 도장 글 */
-const DUO_IMPRINT_ART = [
-  "...ooooo...",
-  ".oo.....oo.",
-  ".o.iiiii.o.",
-  "o..i.i.i..o",
-  "o..iiiii..o",
-  "o..i.i.i..o",
-  "o..iiiii..o",
-  ".o.......o.",
-  ".oo.....oo.",
-  "...ooooo...",
-];
+const DUO_IMPRINT_ART = ["...ooooo...", ".oo.....oo.", ".o.iiiii.o.", "o..i.i.i..o", "o..iiiii..o", "o..i.i.i..o", "o..iiiii..o", ".o.......o.", ".oo.....oo.", "...ooooo..."];
 /** 결재 서류 6×8 (금 집게 · 글줄 · 붉은 결재 도장) — 팔랑이는 네 장: 앞 · 기울게 · 날 · 뒷면 */
 const DOC_ART = [
   ["..HG..", "PPPPPq", "PkkkPq", "PPPPPq", "PkkPPq", "PPPRRq", "PPPRrq", "qqqqqq"],
@@ -373,27 +373,72 @@ const DOC_ART = [
   ["..GH..", ".qPPP.", ".qPPP.", ".qPPP.", ".qPPP.", ".qPPP.", ".qPPP.", ".qqqq."],
 ];
 
+/** 밤 햇살 테(빛 층)의 몸 자리 구멍 반지름 — 그리는 쪽에서 구멍이 몸(반너비 · 반높이)보다 크게 배율을 고른다 */
+const RAYS_HOLE_RX = 8.5;
+const RAYS_HOLE_RY = 13;
+/** 12/12 금빛 후광 (chHalo): 바깥 반지름 · 몸 자리 구멍 반지름 */
+const CH_HALO_RX = 10.5;
+const CH_HALO_RY = 20;
+const CH_HALO_HOLE_RX = 8.5;
+const CH_HALO_HOLE_RY = 16;
+/** 퍼지는 물결 (chRip) */
+const CH_RIP_W = 50;
+const CH_RIP_STEPS = 6;
+const CH_RIP_COLS: readonly ((ang: number) => readonly [Color, Color])[] = [
+  () => [GOLD, 0xfffbe0],
+  () => [0xe8d4a8, 0xffffff],
+  () => [0xf0a080, 0xffe4cc],
+  (a) => ((a * 6) % 1 < 0.5 ? [FIRE_R, FIRE_Y] : [FIRE_O, FIRE_W]),
+  (a) => ((a * 6) % 1 < 0.5 ? [CRIM, GOLD_HI] : [GOLD, 0xfffbe0]),
+];
+
 export const CHAIR_FX_ART = {
   /** 몸 뒤 빛 26×36 (0 금 · 1 주홍, 더해 그린다) */
   chGlow: { w: 26, h: 36, frames: 2, build: frames(26, 36, 2, glow) },
-  /** 발밑 빛 56×18 (0 금 · 1 주홍) */
+  /** 발밑 빛 32×11 (0 금 · 1 주홍 — 12/12 56×18에서 컴팩트) */
   chGround: {
-    w: 56,
-    h: 18,
+    w: 32,
+    h: 11,
     frames: 2,
-    build: frames(56, 18, 2, (g, f) => {
-      g.ellipse(28, 9, 28, 9, f ? 0xc8301a : 0xd89a28, 40);
-      g.ellipse(28, 9, 20, 6.5, f ? 0xff5a1e : 0xffc040, 64);
-      g.ellipse(28, 9, 11, 3.5, f ? 0xffa040 : 0xfff0a0, 90);
+    build: frames(32, 11, 2, (g, f) => {
+      g.ellipse(16, 5.5, 16, 5.5, f ? 0xc8301a : 0xd89a28, 44);
+      g.ellipse(16, 5.5, 11.5, 4, f ? 0xff5a1e : 0xffc040, 66);
+      g.ellipse(16, 5.5, 6.5, 2.2, f ? 0xffa040 : 0xfff0a0, 92);
     }),
   },
-  /** 금 인장 고리 뒤쪽 반(몸 뒤)·앞쪽 반(발 앞) 48×8, 8단계 회전 */
+  /**
+   * 12/12 금빛 후광 22×40 (가운데가 몸보다 크게 뚫린 금 테 — 빛 층에 그려도 몸을 덮지 않는다). 8단계: 흰 보석 마디 넷이 테를 따라 돈다.
+   * 그리는 쪽에서 가로는 몸 반너비 + 4, 세로는 몸 높이 반 + 3.5로 맞춘다
+   */
+  chHalo: {
+    w: CH_HALO_RX * 2,
+    h: CH_HALO_RY * 2,
+    frames: 8,
+    build: frames(CH_HALO_RX * 2, CH_HALO_RY * 2, 8, (g, ph) => {
+      for (let y = 0; y < CH_HALO_RY * 2; y++)
+        for (let x = 0; x < CH_HALO_RX * 2; x++) {
+          const dx = x + 0.5 - CH_HALO_RX;
+          const dy = y + 0.5 - CH_HALO_RY;
+          const out = Math.hypot(dx / CH_HALO_RX, dy / CH_HALO_RY);
+          const hole = Math.hypot(dx / CH_HALO_HOLE_RX, dy / CH_HALO_HOLE_RY);
+          if (out > 1 || hole < 1) continue;
+          const k = Math.min(1, (hole - 1) * 4) * Math.min(1, (1 - out) * 5);
+          const ang = Math.atan2(dy, dx) / (Math.PI * 2) + 0.5;
+          const gem = (ang * 4 + ph / 8) % 1 < 0.07;
+          const band = (ang * 16 - ph / 8 + 2) % 1 < 0.5;
+          g.set(x, y, gem ? 0xffffff : band ? GOLD_HI : GOLD, Math.round((gem ? 250 : 150) * k));
+        }
+    }),
+  },
+  /** 12/12 발밑에서 퍼져 나가는 물결 (고리 전체 한 장 — 몸 뒤. 색 = 0 금 · 1 샴페인 · 2 로즈 골드 · 3 불꽃 · 4 진홍 금, 6단계로 커진다) */
+  chRip: { w: CH_RIP_W, h: (Math.ceil(24 * 0.36) + 1) * 2, frames: CH_RIP_COLS.length * CH_RIP_STEPS, build: () => rippleHalves("full", CH_RIP_W, CH_RIP_STEPS, 13, 24, 0.36, CH_RIP_COLS) },
+  /** 금 인장 고리 뒤쪽 반(몸 뒤)·앞쪽 반(발 앞) 26×5, 8단계 회전 */
   chSealBack: { w: SEAL_W, h: SEAL_H / 2, frames: 8, build: sealHalf("back") },
   chSealFront: { w: SEAL_W, h: SEAL_H / 2, frames: 8, build: sealHalf("front") },
-  /** 몸 뒤 금빛 햇살 56×56 (긴 빛살·짧은 빛살 번갈아 16갈래, 4단계 회전 — 가운데는 몸에 가린다) */
-  chRays: { w: 56, h: 56, frames: 4, build: () => raysBuild() },
+  /** 몸 뒤 금빛 햇살 40×40 (긴 빛살·짧은 빛살 번갈아 16갈래, 4단계 회전 — 가운데는 몸에 가린다) */
+  chRays: { w: RAYS_W, h: RAYS_W, frames: 4, build: () => raysBuild() },
   /** 밤에 빛 층에 한 번 더 그리는 햇살 (몸 자리가 뚫렸다) */
-  chRaysRim: { w: 56, h: 56, frames: 4, build: holed(() => raysBuild(), 56, 4, 28, 30, 10, 17) },
+  chRaysRim: { w: RAYS_W, h: RAYS_W, frames: 4, build: holed(() => raysBuild(), RAYS_W, 4, RAYS_W / 2, RAYS_W / 2 + 1.5, RAYS_HOLE_RX, RAYS_HOLE_RY) },
   /** 빛기둥 5×40 (아래·위로 흐려지는 금빛 세로 빛) */
   chShaft: {
     w: 5,
@@ -467,7 +512,14 @@ export const CHAIR_FX_ART = {
         g.set(3, 3 - d, c, a);
         g.set(3, 3 + d, c, a);
       }
-      if (f === 1) for (const [x, y] of [[2, 2], [4, 2], [2, 4], [4, 4]] as const) g.set(x, y, GOLD_HI, 150);
+      if (f === 1)
+        for (const [x, y] of [
+          [2, 2],
+          [4, 2],
+          [2, 4],
+          [4, 4],
+        ] as const)
+          g.set(x, y, GOLD_HI, 150);
     }),
   },
   /** 「+연봉」 금빛 글자 23×11 */
@@ -533,27 +585,27 @@ export const CHAIR_FX_ART = {
       return g;
     },
   },
-  /** 발밑 빛 72×24 — 은은한 보랏빛 테 · 진홍 · 금빛 안 */
+  /** 발밑 빛 36×12 (12/12 72×24에서 컴팩트) — 은은한 보랏빛 테 · 진홍 · 금빛 안 */
   chDuoGround: {
-    w: 72,
-    h: 24,
+    w: 36,
+    h: 12,
     frames: 1,
     build: () => {
-      const g = new Grid(72, 24);
-      g.ellipse(36, 12, 36, 12, 0x7a48c8, 34);
-      g.ellipse(36, 12, 28, 9, CRIM_D, 44);
-      g.ellipse(36, 12, 19, 6, 0xe0b040, 66);
-      g.ellipse(36, 12, 10, 3.2, 0xfff0a0, 90);
+      const g = new Grid(36, 12);
+      g.ellipse(18, 6, 18, 6, 0x7a48c8, 36);
+      g.ellipse(18, 6, 14, 4.6, CRIM_D, 48);
+      g.ellipse(18, 6, 9.5, 3.1, 0xe0b040, 70);
+      g.ellipse(18, 6, 5, 1.7, 0xfff0a0, 92);
       return g;
     },
   },
-  /** 결재 인장 뒤쪽 반(몸 뒤 — 불 혀 자리 포함)·앞쪽 반(발 앞) 64칸, 8단계 회전 */
+  /** 결재 인장 뒤쪽 반(몸 뒤 — 불 혀 자리 포함)·앞쪽 반(발 앞) 30칸, 8단계 회전 */
   chDuoSealBack: { w: DS_W, h: DS_UP + DS_RY, frames: 8, build: duoSeal("back") },
   chDuoSealFront: { w: DS_W, h: DS_RY + 2, frames: 8, build: duoSeal("front") },
-  /** 몸 뒤 금·진홍 햇살 64×64 (4단계 회전 — 가운데는 몸에 가린다) */
-  chDuoRays: { w: 64, h: 64, frames: 4, build: () => duoRaysBuild() },
+  /** 몸 뒤 금·진홍 햇살 44×44 (4단계 회전 — 가운데는 몸에 가린다) */
+  chDuoRays: { w: DUO_RAYS_W, h: DUO_RAYS_W, frames: 4, build: () => duoRaysBuild() },
   /** 밤에 빛 층에 한 번 더 그리는 햇살 (몸 자리가 뚫렸다) */
-  chDuoRaysRim: { w: 64, h: 64, frames: 4, build: holed(() => duoRaysBuild(), 64, 4, 32, 34, 10, 17) },
+  chDuoRaysRim: { w: DUO_RAYS_W, h: DUO_RAYS_W, frames: 4, build: holed(() => duoRaysBuild(), DUO_RAYS_W, 4, DUO_RAYS_W / 2, DUO_RAYS_W / 2 + 1.5, RAYS_HOLE_RX, RAYS_HOLE_RY) },
   /** 빛기둥 9×64 (가운데 흰 금 → 금 → 바깥 진홍, 위로 갈수록 흐려진다) */
   chDuoPillar: {
     w: 9,
@@ -587,25 +639,28 @@ export const CHAIR_FX_ART = {
     h: 3,
     frames: 6,
     build: frames(3, 3, 6, (g, f) => {
-      const [core, arm] = ([
-        [0xffffff, GOLD_HI],
-        [GOLD_HI, GOLD],
-        [GOLD, GOLD_MID],
-        [FIRE_Y, FIRE_O],
-        [FIRE_O, FIRE_R],
-        [FIRE_R, CRIM_D],
-      ] as const)[f];
+      const [core, arm] = (
+        [
+          [0xffffff, GOLD_HI],
+          [GOLD_HI, GOLD],
+          [GOLD, GOLD_MID],
+          [FIRE_Y, FIRE_O],
+          [FIRE_O, FIRE_R],
+          [FIRE_R, CRIM_D],
+        ] as const
+      )[f];
       g.set(1, 1, core);
-      for (const [x, y] of [[1, 0], [0, 1], [2, 1], [1, 2]] as const) g.set(x, y, arm, f % 3 === 0 ? 190 : 140);
+      for (const [x, y] of [
+        [1, 0],
+        [0, 1],
+        [2, 1],
+        [1, 2],
+      ] as const)
+        g.set(x, y, arm, f % 3 === 0 ? 190 : 140);
     }),
   },
   /** 결재 서류 6×8 (팔랑이는 네 장) */
-  chDuoDoc: {
-    w: 6,
-    h: 8,
-    frames: 4,
-    build: frames(6, 8, 4, (g, f) => rows(g, DOC_ART[f], { P: 0xfbf6e8, q: 0xd8ccb0, k: 0x8a8478, R: INK_R, r: INK_D, H: GOLD_HI, G: GOLD })),
-  },
+  chDuoDoc: { w: 6, h: 8, frames: 4, build: frames(6, 8, 4, (g, f) => rows(g, DOC_ART[f], { P: 0xfbf6e8, q: 0xd8ccb0, k: 0x8a8478, R: INK_R, r: INK_D, H: GOLD_HI, G: GOLD })) },
   /** 큰 금 결재 도장 13×16 (외곽선 포함 — 「쿵」 찍는 도장) */
   chDuoStamp: {
     w: 13,
@@ -619,12 +674,7 @@ export const CHAIR_FX_ART = {
     },
   },
   /** 결재 인주 자국 11×10 (0 붉은 인주 · 1 금빛 — 땅에 납작하게 sy로 눌러 그린다) */
-  chDuoImprint: {
-    w: 11,
-    h: 10,
-    frames: 2,
-    build: frames(11, 10, 2, (g, f) => rows(g, DUO_IMPRINT_ART, f ? { o: GOLD_HI, i: GOLD } : { o: INK_R, i: INK_D })),
-  },
+  chDuoImprint: { w: 11, h: 10, frames: 2, build: frames(11, 10, 2, (g, f) => rows(g, DUO_IMPRINT_ART, f ? { o: GOLD_HI, i: GOLD } : { o: INK_R, i: INK_D })) },
   /** 도장이 찍힌 자리 물결 36×12 (바깥 진홍 · 안 금 두 겹 타원 테) */
   chDuoRipple: {
     w: 36,
@@ -653,8 +703,7 @@ export const CHAIR_FX_ART = {
       for (let r = 0; r < 16; r++) {
         const a = (r * Math.PI) / 8;
         const len = r % 2 ? 14 : 20;
-        for (let d = 4; d <= len; d++)
-          g.set(Math.round(20 + Math.cos(a) * d), Math.round(20 + Math.sin(a) * d), d < 8 ? 0xffffff : r % 2 ? 0xff6a3a : GOLD_HI, Math.round(250 * (1 - d / (len + 1))));
+        for (let d = 4; d <= len; d++) g.set(Math.round(20 + Math.cos(a) * d), Math.round(20 + Math.sin(a) * d), d < 8 ? 0xffffff : r % 2 ? 0xff6a3a : GOLD_HI, Math.round(250 * (1 - d / (len + 1))));
       }
       return g;
     },
@@ -731,7 +780,13 @@ export const CHAIR_FX_ART = {
     build: frames(3, 3, 3, (g, f) => {
       const c = [FIRE_Y, FIRE_O, FIRE_R][f];
       g.set(1, 1, f === 0 ? 0xffffff : c);
-      for (const [x, y] of [[1, 0], [0, 1], [2, 1], [1, 2]] as const) g.set(x, y, c, f === 0 ? 170 : 110);
+      for (const [x, y] of [
+        [1, 0],
+        [0, 1],
+        [2, 1],
+        [1, 2],
+      ] as const)
+        g.set(x, y, c, f === 0 ? 170 : 110);
     }),
   },
   /** 타는 사직서 조각 5×4 (오르며 차례로: 끝이 타는 종이 · 말려 드는 종이 · 시커멓게 탄 조각 · 흩어지는 재) */
@@ -829,150 +884,243 @@ export function chairAura(motion: ChairMotion, f: FxInput, t: number, d: ChairDr
   return emberAura(f, t, d);
 }
 
+/** 12/12 오라 본체 크기 (auraFit): 몸 반너비 · 본체 가로(몸 폭 + 양쪽 3.5px) */
+function fitOf(f: FxInput): { bh: number; core: number } {
+  const k = f.scale ?? 1;
+  return { bh: ((f.bodyW ?? AURA_BODY_W_DEFAULT) * k) / 2, core: auraCoreW(f.bodyW, k) };
+}
+
+/** 밤 햇살 테(빛 층) 배율: 기본 배율 base에서, 몸 자리 구멍이 몸(반너비 bh · 반높이)보다 늘 크게 */
+function rimScale(base: number, bh: number, artTop: number): [number, number] {
+  return [Math.max(base, (bh + 3) / RAYS_HOLE_RX), Math.max(base, (artTop / 2 + 4) / RAYS_HOLE_RY)];
+}
+
+/**
+ * 발밑에서 퍼져 나가는 물결 n개 (고리 전체 한 장 — 몸 뒤에 더해 그린다: 앞쪽 반원은 발 아래라 몸과 겹치지 않는다).
+ * 본체 크기에서 태어나 바깥으로 퍼지며 흐려진다. col(회차) = 색 (chRip 색 묶음 — 회차마다 바꾸면 색이 흐른다)
+ */
+function ripples(d: ChairDraw, bx: number, fy: number, core: number, W: number, t: number, period: number, n: number, col: (round: number) => number, alpha: number, depth: number): void {
+  const k = core / 26;
+  for (let i = 0; i < n; i++) {
+    const p = t / period + i / n;
+    const u = p % 1;
+    const al = alpha * Math.pow(1 - u, 1.1) * Math.min(1, u * 5 + 0.25);
+    if (al < 0.04) continue;
+    const st = Math.min(CH_RIP_STEPS - 1, Math.floor(u * CH_RIP_STEPS));
+    const fr = col(Math.floor(p)) * CH_RIP_STEPS + st;
+    d.push("chRip", fr, bx, fy, { sx: k * W, sy: k * (1 + (W - 1) * 0.5), alpha: al, flip: i % 2 === 1, layer: "body", add: true, depth });
+  }
+}
+
+/**
+ * 연봉 인상 금박 오라 (12/12 컴팩트 + 더 화려하게): 본체(발밑 빛·금 인장·몸 뒤 빛)는 몸 폭 + 양쪽 3.5px,
+ * 금 인장은 흰 금 빛이 훑으며 돌고, 금 · 샴페인 · 로즈 골드 물결이 번갈아 퍼져 나가며 색이 흐른다.
+ * ₩ 금화는 발치에서 나선으로 돌며 바깥으로 퍼져 솟고, 금박·↑·별이 반짝, 3.6초마다 「+연봉」이 터지며 인장 충격파가 퍼진다
+ */
 function goldAura(f: FxInput, t: number, d: ChairDraw): void {
   const calm = f.reduced || !!f.still;
   const bx = f.x;
-  const fy = Math.round(f.headY);
+  // 12/12 타는 펫이면 발밑 고리·바닥 빛은 탈것 발(땅)에 (auraFloorY)
+  const fy = Math.round(auraFloorY(f));
   const back = d.depth - 0.3;
   const k = d.night ? 1 : 0.8;
   const W = f.aura?.wide ?? 1;
+  const { bh, core } = fitOf(f);
   const pulse = calm ? 0.85 : 0.78 + 0.22 * Math.sin(t / 600);
   const midY = Math.round(f.headY - f.artTop * 0.5);
-  const lifted = f.y - f.headY > 3;
-  // ① 몸 뒤 금빛 햇살 (천천히 돈다) · 몸 뒤 빛
-  const rs = Math.max(0.85, (f.artTop + 12) / 46);
+  const lifted = f.y - fy > 3;
+  // ① 몸 뒤 금빛 햇살 (천천히 돌며 숨 쉰다) · 몸 뒤 빛
+  const rs = Math.max(0.78, (f.artTop + 10) / 36) * (calm ? 1 : 0.95 + 0.07 * Math.sin(t / 700));
   const rf = calm ? 0 : Math.floor(t / 240) % 4;
   d.push("chRays", rf, bx, midY - 2, { sx: rs * W, sy: rs, alpha: (0.5 + 0.3 * pulse) * k, layer: "body", add: true, depth: back - 0.03 });
-  // 밤: 몸 자리가 뚫린 햇살을 빛 층에 한 번 더 (어둠 속에서도 환하게)
-  if (d.night) d.push("chRaysRim", rf, bx, midY - 2, { sx: rs * W, sy: rs, alpha: 0.45 + 0.2 * pulse, layer: "light", depth: 0 });
-  const gs = Math.max(0.85, (f.artTop + 8) / 34);
-  d.push("chGlow", 0, bx, midY + 2, { sx: (1 + 0.05 * pulse) * W, sy: gs * (1 + 0.05 * pulse), alpha: 0.75 * k * pulse, layer: "body", add: true, depth: back });
-  // ② 발밑 빛 + 금 인장 고리 (뒤쪽 반은 몸 뒤, 앞쪽 반은 발 앞 빛 층)
-  d.push("chGround", 0, bx, fy, { sx: W, sy: 1 + (W - 1) * 0.5, alpha: k * (0.65 + 0.35 * pulse), layer: lifted ? "body" : "ground", add: true, depth: lifted ? back - 0.04 : 0 });
-  const ph = calm ? 0 : Math.floor(t / 85) % 8;
-  const ss = (1 + 0.03 * Math.sin(t / 300)) * W;
-  d.push("chSealBack", ph, bx, fy, { oy: 1, sx: ss, sy: ss, alpha: 0.95, layer: "body", add: true, depth: back + 0.01 });
-  d.push("chSealFront", ph, bx, fy, { oy: 0, sx: ss, sy: ss, alpha: 0.95, layer: "light", depth: 0 });
-  // ③ 양옆 빛기둥 (몸 뒤, 번갈아 숨 쉰다)
-  for (let i = 0; i < 2; i++) {
-    const h = (0.72 + 0.28 * (calm ? 0.5 : (Math.sin(t / 520 + i * 2.6) + 1) / 2)) * (f.artTop + 16);
-    d.push("chShaft", 0, bx + (i ? 1 : -1) * 15, fy - 1, { oy: 1, sy: h / 40, alpha: 0.7 * k, layer: "body", add: true, depth: back - 0.02 });
+  // 밤: 몸 자리가 뚫린 햇살을 빛 층에 한 번 더 (어둠 속에서도 환하게 — 구멍은 늘 몸보다 크다)
+  if (d.night) {
+    const [rx, ry] = rimScale(rs, bh, f.artTop);
+    d.push("chRaysRim", rf, bx, midY - 2, { sx: rx * W, sy: ry, alpha: 0.45 + 0.2 * pulse, layer: "light", depth: 0 });
   }
-  // ④ 「+연봉」: 3.6초마다 머리 옆에서 글자가 톡 튀어 오르고, 뒤에서 섬광 · 발밑 고리가 퍼진다 (번갈아 왼쪽·오른쪽)
+  const gs = Math.max(0.85, (f.artTop + 8) / 34);
+  d.push("chGlow", 0, bx, midY + 2, { sx: (core / 26) * (1 + 0.05 * pulse) * W, sy: gs * (1 + 0.05 * pulse), alpha: 0.75 * k * pulse, layer: "body", add: true, depth: back });
+  // ② 발밑 빛 + 금 인장 고리 (뒤쪽 반은 몸 뒤, 앞쪽 반은 발 앞 빛 층) — 몸 폭 + 양쪽 3.5px
+  const gk = (core + 6) / 32;
+  d.push("chGround", 0, bx, fy, { sx: gk * W, sy: gk * (1 + (W - 1) * 0.5), alpha: k * (0.65 + 0.35 * pulse), layer: lifted ? "body" : "ground", add: true, depth: lifted ? back - 0.04 : 0 });
+  const ph = calm ? 0 : Math.floor(t / 85) % 8;
+  const sk = core / SEAL_W;
+  const ss = (1 + 0.03 * Math.sin(t / 300)) * sk;
+  d.push("chSealBack", ph, bx, fy, { oy: 1, sx: ss * W, sy: ss, alpha: 0.95, layer: "body", add: true, depth: back + 0.01 });
+  d.push("chSealFront", ph, bx, fy, { oy: 0, sx: ss * W, sy: ss, alpha: 0.95, layer: "light", depth: 0 });
+  // 금빛 후광: 흰 보석 마디가 테를 따라 돈다 (구멍은 늘 몸보다 크다 — 빛 층이어도 몸을 덮지 않는다)
+  const hx = ((bh + 2.5) / CH_HALO_HOLE_RX) * W;
+  const hy = (f.artTop / 2 + 4) / CH_HALO_HOLE_RY;
+  d.push("chHalo", calm ? 0 : Math.floor(t / 110) % 8, bx, midY, {
+    sx: hx * (1 + 0.04 * pulse),
+    sy: hy * (1 + 0.04 * pulse),
+    alpha: (d.night ? 0.95 : 0.85) * (0.75 + 0.25 * pulse),
+    layer: "light",
+    depth: 0,
+  });
+  // ④ 「+연봉」: 3.6초마다 머리 옆에서 글자가 톡 튀어 오르고, 뒤에서 섬광 · 발밑 인장이 크게 퍼진다 (번갈아 왼쪽·오른쪽)
   const ru = calm ? 1 : ((t + (Math.round(bx) % 89) * 17) % RAISE_MS) / RAISE_MS;
-  if (ru < 0.42) {
+  const raising = ru < 0.42;
+  // ③ 퍼지는 물결 둘: 금 → 샴페인 → 로즈 골드로 색이 흘러간다 (「+연봉」 충격파가 퍼지는 동안은 쉰다)
+  if (!raising || ru > 0.21) ripples(d, bx, fy, core, W, calm ? 700 : t, 1700, 2, (r) => ((r % 3) + 3) % 3, d.night ? 0.85 : 0.7, back - 0.06);
+  // 양옆 빛기둥 (몸 뒤, 인장 끝에서 번갈아 숨 쉰다)
+  for (let i = 0; i < 2; i++) {
+    const h = (0.72 + 0.28 * (calm ? 0.5 : (Math.sin(t / 520 + i * 2.6) + 1) / 2)) * (f.artTop + 14);
+    d.push("chShaft", 0, bx + (i ? 1 : -1) * (core / 2 - 1), fy - 1, { oy: 1, sx: 0.8, sy: h / 40, alpha: 0.7 * k, layer: "body", add: true, depth: back - 0.02 });
+  }
+  if (raising) {
     const v = ru / 0.42;
     const sideX = Math.floor(t / RAISE_MS) % 2 ? 1 : -1;
-    const tx = Math.round(bx + sideX * 13);
+    const tx = Math.round(bx + sideX * (bh + 6));
     const ty = Math.round(f.headY - f.artTop + 3 - v * 9);
     const pop = 1 + 0.35 * Math.max(0, 1 - v / 0.12);
     const al = v < 0.08 ? v / 0.08 : v > 0.7 ? (1 - v) / 0.3 : 1;
     d.push("chBurst", 0, tx, ty, { sx: 0.7 + v * 0.9, sy: 0.7 + v * 0.9, rot: v * 0.5, alpha: (1 - v) * 0.9, layer: "body", add: true, depth: d.depth + 0.45 });
     d.push("chRaise", 0, tx, ty, { sx: pop, sy: pop, alpha: al, layer: "body", depth: d.depth + 0.5 });
     if (d.night) d.push("chRaise", 0, tx, ty, { sx: pop, sy: pop, alpha: al * 0.35, layer: "light", depth: 0 });
+    // 금빛 별 셋이 인장에서 바깥 위로 터져 퍼진다 (물결이 쉬는 동안)
+    if (v < 0.5)
+      for (let i = 0; i < 3; i++) {
+        const w = v / 0.5;
+        const a = Math.PI * [1.06, 1.2, 1.88][i] + (h01(Math.floor(t / RAISE_MS), 60 + i) - 0.5) * 0.2;
+        const r = bh + 2 + w * 14;
+        const sx = Math.round(bx + Math.cos(a) * r * W);
+        const sy = Math.round(fy - 2 + Math.sin(a) * (3 + w * 12));
+        const over = Math.abs(sx - bx) < bh * W + 3 && sy > fy - f.artTop - 3 && sy < fy + 2;
+        d.push("chStar", w < 0.4 ? 1 : 2, sx, sy, over ? { alpha: 1 - w * 0.8, layer: "body", add: true, depth: back - 0.01 } : { alpha: 1 - w * 0.8, layer: "light", depth: 0 });
+      }
     if (v < 0.5) {
-      const gr = (1 + v * 1.4) * W;
-      d.push("chSealBack", ph, bx, fy, { oy: 1, sx: gr, sy: gr, alpha: (1 - v * 2) * 0.85, layer: "body", add: true, depth: back - 0.01 });
-      d.push("chSealFront", ph, bx, fy, { oy: 0, sx: gr, sy: gr, alpha: (1 - v * 2) * 0.85, layer: "light", depth: 0 });
+      const gr = (1 + v * 2) * sk;
+      d.push("chSealBack", ph, bx, fy, { oy: 1, sx: gr * W, sy: gr, alpha: (1 - v * 2) * 0.9, layer: "body", add: true, depth: back - 0.01 });
+      d.push("chSealFront", ph, bx, fy, { oy: 0, sx: gr * W, sy: gr, alpha: (1 - v * 2) * 0.9, layer: "light", depth: 0 });
     }
   }
-  // ⑤ ₩ 금화 일곱: 몸 둘레 나선으로 빙글 돌며 솟는다
-  for (let i = 0; i < 7; i++) {
-    const u = calm ? (i + 0.5) / 7 : (t / 2800 + i / 7 + h01(i, 9) * 0.05) % 1;
-    const a = i * 0.9 + u * 5.2 + (calm ? 0 : t / 1500);
+  // ⑤ ₩ 금화 다섯: 발치에서 몸 둘레 나선으로 돌며 솟고, 오를수록 바깥으로 퍼진다
+  for (let i = 0; i < 5; i++) {
+    const u = calm ? (i + 0.5) / 5 : (t / 2800 + i / 5 + h01(i, 9) * 0.05) % 1;
+    const a = i * 1.26 + u * 5.2 + (calm ? 0 : t / 1500);
     const z = Math.sin(a);
-    const x = bx + Math.cos(a) * (12 - 3 * u);
+    const x = bx + Math.cos(a) * (bh + 2 + 8 * u) * W;
     const y = fy - 2 - u * (f.artTop + 14) + z * 2;
     const fr = calm ? i % 4 : Math.floor(t / 85 + i * 1.3) % 4;
     d.push("chCoin", fr, Math.round(x), Math.round(y), d.around(z, { alpha: Math.sin(Math.PI * u) ** 0.5 }, d.night));
   }
-  // ⑥ 금박 조각 다섯: 느린 나선으로 팔랑이며 떠오른다
-  for (let i = 0; i < 5; i++) {
-    const u = (t / 3400 + i / 5 + h01(i, 1) * 0.08) % 1;
-    const a = i * 1.26 + u * 2.4 + t / 5200;
+  // ⑥ 금박 조각 셋: 느린 나선으로 팔랑이며 떠올라 바깥으로 흩어진다
+  for (let i = 0; i < 3; i++) {
+    const u = (t / 3400 + i / 3 + h01(i, 1) * 0.08) % 1;
+    const a = i * 2.1 + u * 2.4 + t / 5200;
     const z = Math.sin(a);
-    const x = bx + Math.cos(a) * (8 + 4 * u) + Math.sin(t / 500 + i) * 0.8;
+    const x = bx + Math.cos(a) * (bh + 1 + 7 * u) * W + Math.sin(t / 500 + i) * 0.8;
     const y = f.headY - 3 - u * (f.artTop + 8) + z;
     const fr = calm ? i % 4 : Math.floor(t / 150 + i * 1.7) % 4;
     d.push("chLeaf", fr, Math.round(x), Math.round(y), d.around(z, { alpha: Math.sin(u * Math.PI) ** 0.7 }, d.night));
   }
-  // ⑦ ↑ 화살표 둘: 양 어깨 앞에서 곧게 솟는다 (번갈아)
-  for (let i = 0; i < 2; i++) {
-    const u = (t / 2400 + i * 0.5) % 1;
-    const x = bx + (i ? 1 : -1) * 9;
-    const y = f.headY - f.artTop * 0.35 - u * 14;
-    const al = Math.min(1, Math.min(1, u * 4) * (1 - u) * 1.6);
-    const tw = !calm && Math.floor(t / 130 + i * 3) % 5 === 0 ? 1 : 0;
-    d.push("chArrow", tw, Math.round(x), Math.round(y), { alpha: al, layer: d.night ? "light" : "body", depth: d.depth + 0.2 });
-  }
-  // ⑧ 반짝 별 넷: 몸 둘레 여기저기서 반짝 켜졌다 꺼진다
+  // ⑦ ↑ 화살표 둘: 양 어깨 옆에서 곧게 솟는다 (번갈아 — 「+연봉」이 터지는 동안은 쉰다)
+  if (!raising)
+    for (let i = 0; i < 2; i++) {
+      const u = (t / 2400 + i * 0.5) % 1;
+      const x = bx + (i ? 1 : -1) * (bh + 2.5) * W;
+      const y = f.headY - f.artTop * 0.35 - u * 14;
+      const al = Math.min(1, Math.min(1, u * 4) * (1 - u) * 1.6);
+      const tw = !calm && Math.floor(t / 130 + i * 3) % 5 === 0 ? 1 : 0;
+      d.push("chArrow", tw, Math.round(x), Math.round(y), { alpha: al, layer: d.night ? "light" : "body", depth: d.depth + 0.2 });
+    }
+  // ⑧ 반짝 별 셋: 몸 둘레 여기저기서 반짝 켜졌다 꺼진다 (몸 가장자리 바로 바깥)
   if (!calm)
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       const per = 900 + i * 170;
       const n = Math.floor(t / per + i * 0.37);
       const u = (t / per + i * 0.37) % 1;
       const a = h01(n, 20 + i) * Math.PI * 2;
-      const r = 11 + h01(n, 30 + i) * 6;
+      const r = bh + 3 + h01(n, 30 + i) * 6;
       const tw = Math.sin(Math.PI * u);
-      d.push("chStar", tw > 0.75 ? 1 : tw > 0.4 ? 2 : 0, Math.round(bx + Math.cos(a) * r), Math.round(midY - 3 + Math.sin(a) * (f.artTop * 0.5 + 2)), { alpha: tw, layer: "light", depth: 0 });
+      const sx = Math.round(bx + Math.cos(a) * r * W);
+      const sy = Math.round(midY - 3 + Math.sin(a) * (f.artTop * 0.5 + 2));
+      // 몸 그림 위면 몸 뒤로 (몸을 덮지 않는다)
+      const over = Math.abs(sx - bx) < bh * W + 3 && sy > fy - f.artTop - 3 && sy < fy + 2;
+      d.push("chStar", tw > 0.75 ? 1 : tw > 0.4 ? 2 : 0, sx, sy, over ? { alpha: tw, layer: "body", add: true, depth: back - 0.01 } : { alpha: tw, layer: "light", depth: 0 });
     }
 }
 
+/**
+ * 사직서 불씨 오라 (12/12 컴팩트 + 더 화려하게): 본체(몸 뒤 불꽃 망토 · 발밑 불꽃 고리 · 발밑 빛)는 몸 폭 + 양쪽 3.5px,
+ * 발밑에서 불꽃 물결이 퍼져 나가고, 불씨는 발치에서 회오리로 돌며 오를수록 바깥으로 흩어지며 식는다.
+ * 타는 사직서 조각이 말려 재가 되고, 3초마다 불길이 확 치솟아 불씨가 사방으로 튄다
+ */
 function emberAura(f: FxInput, t: number, d: ChairDraw): void {
   const calm = f.reduced || !!f.still;
   const bx = f.x;
-  const fy = Math.round(f.headY);
+  // 12/12 타는 펫이면 발밑 고리·바닥 빛은 탈것 발(땅)에 (auraFloorY)
+  const fy = Math.round(auraFloorY(f));
   const back = d.depth - 0.3;
   const k = d.night ? 1 : 0.8;
   const W = f.aura?.wide ?? 1;
-  const lifted = f.y - f.headY > 3;
+  const { bh, core } = fitOf(f);
+  const lifted = f.y - fy > 3;
   // 불꽃 일렁임 + 3초마다 불길이 확 치솟는다
   const flick = calm ? 0.85 : 0.74 + 0.13 * Math.sin(t / 110) + 0.13 * Math.sin(t / 47 + 1.3);
   const fu = calm ? 1 : ((t + (Math.round(bx) % 83) * 19) % FLARE_MS) / FLARE_MS;
   const flare = fu < 0.22 ? Math.sin((Math.PI * fu) / 0.22) : 0;
   const midY = Math.round(f.headY - f.artTop * 0.5);
-  // ① 몸 뒤 불꽃 망토 · 주홍빛
+  // ① 몸 뒤 불꽃 망토 · 주홍빛 (망토 폭 = 본체 + 4)
   const ms = Math.max(0.8, (f.artTop + 12) / 40);
+  const mx = (core + 4) / 30;
   const mf = calm ? 0 : Math.floor(t / 105) % 4;
-  const mo = { oy: 1, sx: ms * (1 + 0.15 * flare) * W, sy: ms * (1 + 0.45 * flare) };
+  const mo = { oy: 1, sx: mx * (1 + 0.15 * flare) * W, sy: ms * (1 + 0.45 * flare) };
   d.push("chMantle", mf, bx, fy + 1, { ...mo, alpha: Math.min(1, (0.75 + 0.2 * flick) * k + 0.3 * flare), layer: "body", add: true, depth: back - 0.02 });
-  // 밤: 몸 자리가 뚫린 불꽃 망토를 빛 층에 한 번 더
-  if (d.night) d.push("chMantleRim", mf, bx, fy + 1, { ...mo, alpha: Math.min(1, 0.4 + 0.15 * flick + 0.4 * flare), layer: "light", depth: 0 });
+  // 밤: 몸 자리가 뚫린 불꽃 망토를 빛 층에 한 번 더 (구멍이 몸 반너비 + 3 · 몸 높이 + 4보다 작으면 그만큼 키워 몸을 덮지 않는다)
+  if (d.night) d.push("chMantleRim", mf, bx, fy + 1, { ...mo, sx: Math.max(mo.sx, ((bh + 3) / 9.5) * W), sy: Math.max(mo.sy, (f.artTop + 4) / 27), alpha: Math.min(1, 0.4 + 0.15 * flick + 0.4 * flare), layer: "light", depth: 0 });
   const gs = Math.max(0.85, (f.artTop + 8) / 34);
-  d.push("chGlow", 1, bx, midY, { sx: (1 + 0.06 * flick) * W, sy: gs * (1 + 0.06 * flick), alpha: k * flick, layer: "body", add: true, depth: back });
-  // ② 발밑 빛 + 불꽃 고리
-  d.push("chGround", 1, bx, fy, { sx: W, sy: 1 + (W - 1) * 0.5, alpha: k * (0.6 + 0.4 * flick), layer: lifted ? "body" : "ground", add: true, depth: lifted ? back - 0.04 : 0 });
+  d.push("chGlow", 1, bx, midY, { sx: (core / 26) * (1 + 0.06 * flick) * W, sy: gs * (1 + 0.06 * flick), alpha: k * flick, layer: "body", add: true, depth: back });
+  // ② 발밑 빛 + 불꽃 고리 (몸 폭 + 양쪽 3.5px)
+  const gk = (core + 6) / 32;
+  d.push("chGround", 1, bx, fy, { sx: gk * W, sy: gk * (1 + (W - 1) * 0.5), alpha: k * (0.6 + 0.4 * flick), layer: lifted ? "body" : "ground", add: true, depth: lifted ? back - 0.04 : 0 });
   const rf = calm ? 0 : Math.floor(t / 95) % 6;
-  const rsx = (1 + 0.12 * flare) * W;
-  d.push("chFireBack", rf, bx, fy, { oy: 1, sx: rsx, sy: 1 + 0.3 * flare, alpha: 0.95, layer: "body", add: true, depth: back + 0.01 });
-  d.push("chFireFront", rf, bx, fy, { oy: 0, sx: rsx, alpha: 0.95, layer: "light", depth: 0 });
-  // ③ 불씨 회오리 열둘: 발치에서 몸 둘레를 빠르게 돌며 솟고, 오를수록 좁아지고 식는다
-  for (let i = 0; i < 12; i++) {
-    const u = calm ? (i + 0.5) / 12 : (t / 1900 + i / 12 + h01(i, 2) * 0.1) % 1;
+  const rk = core / FR_W;
+  const rsx = (1 + 0.12 * flare) * rk * W;
+  d.push("chFireBack", rf, bx, fy, { oy: 1, sx: rsx, sy: rk * (1 + 0.3 * flare), alpha: 0.95, layer: "body", add: true, depth: back + 0.01 });
+  d.push("chFireFront", rf, bx, fy, { oy: 0, sx: rsx, sy: rk, alpha: 0.95, layer: "light", depth: 0 });
+  // ③ 불꽃 물결: 발밑 고리에서 퍼져 나간다 (불길이 치솟을 때 하나 더 — 충격파)
+  ripples(d, bx, fy, core, W, calm ? 500 : t, 1400, 1, () => 3, d.night ? 0.85 : 0.7, back - 0.06);
+  if (flare > 0) {
+    const v = fu / 0.22;
+    d.push("chRip", 3 * CH_RIP_STEPS + Math.min(CH_RIP_STEPS - 1, Math.floor(v * CH_RIP_STEPS)), bx, fy, {
+      sx: (core / 26) * W,
+      sy: core / 26,
+      alpha: (1 - v) * 0.95,
+      flip: true,
+      layer: "body",
+      add: true,
+      depth: back - 0.065,
+    });
+  }
+  // ④ 불씨 회오리 열: 발치에서 몸 둘레를 빠르게 돌며 솟고, 오를수록 바깥으로 흩어지며 식는다
+  for (let i = 0; i < 10; i++) {
+    const u = calm ? (i + 0.5) / 10 : (t / 1900 + i / 10 + h01(i, 2) * 0.1) % 1;
     const a = i * 2.4 + u * 7 + (calm ? 0 : t / 700);
     const z = Math.sin(a);
-    const x = bx + Math.cos(a) * (13 - 7 * u) + (calm ? 0 : Math.sin(t / 160 + i * 2) * 0.8);
+    const x = bx + Math.cos(a) * (bh + 2 + 8 * u) * W + (calm ? 0 : Math.sin(t / 160 + i * 2) * 0.8);
     const y = fy - 1 - u * (f.artTop + 18) + z * 1.5;
     const fr = u < 0.35 ? 0 : u < 0.7 ? 1 : 2;
     d.push("chEmber", fr, Math.round(x), Math.round(y), d.around(z, { alpha: Math.min(1, (1 - u) * 1.6) }, true));
   }
-  // ④ 타는 사직서 조각 넷: 흔들리며 떠올라 말리고 까맣게 타서 재로 흩어진다
+  // ⑤ 타는 사직서 조각 넷: 흔들리며 떠올라 말리고 까맣게 타서 재로 흩어진다
   for (let i = 0; i < 4; i++) {
     const u = calm ? (i + 0.3) / 4 : (t / 4200 + i / 4 + h01(i, 5) * 0.1) % 1;
     const a = i * 1.7 + u * 2.2 + (calm ? 0 : t / 6000);
     const z = Math.sin(a);
-    const x = bx + Math.cos(a) * (10 + 2 * u) + (calm ? 0 : Math.sin(t / 600 + i) * 1.5);
+    const x = bx + Math.cos(a) * (bh + 3 + 4 * u) * W + (calm ? 0 : Math.sin(t / 600 + i) * 1.5);
     const y = fy - 6 - u * (f.artTop + 10);
     const fr = Math.min(3, Math.floor(u * 4.2));
     // 재(마지막 장)는 흐릿하게 흩어진다
     d.push("chPaper", fr, Math.round(x), Math.round(y), d.around(z, { alpha: Math.min(1, Math.sin(u * Math.PI) * 1.6) * (fr === 3 ? 0.5 : 1), flip: i % 2 === 1 }));
   }
-  // ⑤ 불길 치솟음: 불씨 여섯이 사방으로 튄다
+  // ⑥ 불길 치솟음: 불씨 여섯이 사방으로 튄다
   if (flare > 0)
     for (let i = 0; i < 6; i++) {
       const v = fu / 0.22;
       const a = (i / 6) * Math.PI * 2 + h01(Math.floor(t / FLARE_MS), i) * 0.8;
-      const x = bx + Math.cos(a) * (10 + v * 12);
+      const x = bx + Math.cos(a) * (bh + 3 + v * 12) * W;
       const y = midY + Math.sin(a) * (f.artTop * 0.45 + 2 + v * 8) - v * 6;
       d.push("chEmber", v < 0.5 ? 0 : 1, Math.round(x), Math.round(y), { sx: 1.3, sy: 1.3, alpha: 1 - v * 0.7, layer: "light", depth: 0 });
     }
@@ -1046,13 +1194,17 @@ const DUO_SPARKS = 6;
 function stampAura(f: FxInput, t: number, d: ChairDraw): void {
   const calm = f.reduced || !!f.still;
   const bx = f.x;
-  const fy = Math.round(f.headY);
+  // 12/12 타는 펫이면 발밑 고리·바닥 빛은 탈것 발(땅)에 (auraFloorY)
+  const fy = Math.round(auraFloorY(f));
   const back = d.depth - 0.3;
   const k = d.night ? 1 : 0.85;
   const W = f.aura?.wide ?? 1;
   const WY = 1 + (W - 1) * 0.5;
+  // 12/12 본체(발밑 빛 · 결재 인장 · 몸 뒤 빛)는 몸 폭 + 양쪽 3.5px
+  const { bh, core } = fitOf(f);
+  const sk = core / DS_W;
   const midY = Math.round(f.headY - f.artTop * 0.5);
-  const lifted = f.y - f.headY > 3;
+  const lifted = f.y - fy > 3;
   const floor = lifted ? "body" : "ground";
   const floorDepth = lifted ? back - 0.04 : 0;
   const breathe = calm ? 0.85 : 0.8 + 0.2 * Math.sin(t / 650);
@@ -1066,11 +1218,19 @@ function stampAura(f: FxInput, t: number, d: ChairDraw): void {
 
   // ① 몸 뒤 빛 · 햇살 · 빛기둥 (쿵 하면 확 밝아진다)
   const gs = Math.max(0.9, (f.artTop + 8) / 34);
-  d.push("chDuoGlow", 0, bx, midY + 2, { sx: W * (1 + 0.15 * flash), sy: gs * (1 + 0.1 * flash), alpha: Math.min(1, 0.85 * k * breathe + 0.4 * flash), layer: "body", add: true, depth: back });
-  const rs = Math.max(0.9, (f.artTop + 14) / 46) * (1 + 0.18 * flash);
+  d.push("chDuoGlow", 0, bx, midY + 2, {
+    sx: ((core + 4) / 30) * W * (1 + 0.15 * flash),
+    sy: gs * (1 + 0.1 * flash),
+    alpha: Math.min(1, 0.85 * k * breathe + 0.4 * flash),
+    layer: "body",
+    add: true,
+    depth: back,
+  });
+  const rs = Math.max(0.8, (f.artTop + 10) / 38) * (1 + 0.18 * flash);
   const rf = calm ? 0 : Math.floor(t / 220) % 4;
   d.push("chDuoRays", rf, bx, midY - 2, { sx: rs * W, sy: rs, alpha: Math.min(1, (0.5 + 0.3 * breathe) * k + 0.4 * flash), layer: "body", add: true, depth: back - 0.03 });
-  if (d.night) d.push("chDuoRaysRim", rf, bx, midY - 2, { sx: rs * W, sy: rs, alpha: Math.min(1, 0.45 + 0.2 * breathe + 0.35 * flash), layer: "light", depth: 0 });
+  const [rimX, rimY] = rimScale(rs, bh, f.artTop);
+  if (d.night) d.push("chDuoRaysRim", rf, bx, midY - 2, { sx: rimX * W, sy: rimY, alpha: Math.min(1, 0.45 + 0.2 * breathe + 0.35 * flash), layer: "light", depth: 0 });
   const pillar = calm ? 1 : 0.85 + 0.15 * Math.sin(t / 480);
   d.push("chDuoPillar", 0, bx, fy + 1, { oy: 1, sx: W, sy: (pillar * (f.artTop + 34)) / 64, alpha: Math.min(1, (d.night ? 0.85 : 0.6) + 0.3 * flash), layer: "body", add: true, depth: back - 0.04 });
   // 밤: 이름표 위부터 하늘로 빛기둥 (빛 층 — 몸·이름표와 겹치지 않게 그 위에서 시작)
@@ -1078,16 +1238,20 @@ function stampAura(f: FxInput, t: number, d: ChairDraw): void {
 
   // ② 발밑 빛 + 결재 인장 (뒤쪽 반은 몸 뒤, 앞쪽 반은 발 앞 빛 층)
   // 낮: 밝은 바닥에 더해 그리면 분홍빛으로 바래서 인장은 제 색(금·진홍)으로 칠한다. 밤: 더해 그려 어둠 속에 빛난다
-  d.push("chDuoGround", 0, bx, fy, { sx: W, sy: WY, alpha: Math.min(1, (d.night ? 0.7 + 0.3 * breathe : 0.45 + 0.15 * breathe) + 0.3 * flash), layer: floor, add: true, depth: floorDepth });
+  const gk = (core + 6) / 36;
+  d.push("chDuoGround", 0, bx, fy, { sx: gk * W, sy: gk * WY, alpha: Math.min(1, (d.night ? 0.7 + 0.3 * breathe : 0.45 + 0.15 * breathe) + 0.3 * flash), layer: floor, add: true, depth: floorDepth });
   const sp = calm ? 0 : Math.floor(t / 90) % 8;
-  const ss = (calm ? 1 : 1 + 0.025 * Math.sin(t / 320)) * (1 + 0.06 * flash);
+  const ss = (calm ? 1 : 1 + 0.025 * Math.sin(t / 320)) * (1 + 0.06 * flash) * sk;
   const sealO = { sx: ss * W, sy: ss * WY };
   d.push("chDuoSealBack", sp, bx, fy, { ...sealO, oy: 1, alpha: d.night ? 0.95 : 0.9, layer: "body", add: d.night || undefined, depth: back + 0.01 });
   d.push("chDuoSealFront", sp, bx, fy, d.night ? { ...sealO, oy: 0, alpha: 0.95, layer: "light", depth: 0 } : { ...sealO, oy: 0, alpha: 0.9, layer: floor, depth: floorDepth + 0.001 });
 
+  // 퍼지는 금·진홍 물결 (도장 충격파가 퍼지는 동안은 쉰다)
+  if (calm || hv < 0 || hv >= 0.5) ripples(d, bx, fy, core, W, calm ? 600 : t, 1600, 1, () => 4, d.night ? 0.9 : 0.75, back - 0.06);
+
   // ③ 금빛 빗줄기 (몸 뒤)
   const rr = Math.max(0.9, (f.artTop + 18) / 50);
-  d.push("chDuoRain", calm ? 3 : Math.floor(t / 65) % 8, bx, fy + 2, { oy: 1, sx: rr * W, sy: rr, alpha: 0.9 * k, layer: "body", add: true, depth: back - 0.02 });
+  d.push("chDuoRain", calm ? 3 : Math.floor(t / 65) % 8, bx, fy + 2, { oy: 1, sx: ((core + 10) / DR_W) * W, sy: rr, alpha: 0.9 * k, layer: "body", add: true, depth: back - 0.02 });
 
   // ④ 금·진홍 불씨: 몸 둘레 나선으로 솟는다 (짝수 = 금빛이 식으며 금으로, 홀수 = 불씨가 주황 → 진홍)
   const nSpark = calm ? 4 : DUO_SPARKS;
@@ -1095,7 +1259,7 @@ function stampAura(f: FxInput, t: number, d: ChairDraw): void {
     const u = calm ? (i + 0.5) / nSpark : (t / 2300 + i / nSpark + h01(i, 101) * 0.06) % 1;
     const a = i * 2.1 + u * 5.6 + (calm ? 0 : t / 1400);
     const z = Math.sin(a);
-    const x = bx + Math.cos(a) * (14 - 5 * u) * W + (calm ? 0 : Math.sin(t / 170 + i * 2) * 0.7);
+    const x = bx + Math.cos(a) * (bh + 2 + 8 * u) * W + (calm ? 0 : Math.sin(t / 170 + i * 2) * 0.7);
     const y = fy - 2 - u * (f.artTop + 20) + z * 2;
     const fr = (i % 2 ? 3 : 0) + Math.min(2, Math.floor(u * 3));
     d.push("chDuoSpark", fr, Math.round(x), Math.round(y), d.around(z, { sx: 1.2, sy: 1.2, alpha: Math.min(1, Math.sin(Math.PI * u) * 1.5) }, true));
@@ -1106,20 +1270,22 @@ function stampAura(f: FxInput, t: number, d: ChairDraw): void {
     const a = (calm ? 0.5 : t / 2100) + (i * Math.PI * 2) / 3;
     const c = Math.cos(a);
     const z = Math.sin(a);
-    const vis = z < 0 ? 1 : Math.min(1, Math.max(0, (Math.abs(c) - 0.62) / 0.2));
+    const dr = bh + 5;
+    const thr = (bh + 3) / dr;
+    const vis = z < 0 ? 1 : Math.min(1, Math.max(0, (Math.abs(c) - thr) / (1 - thr)));
     if (vis < 0.05) continue;
-    const x = bx + c * 15 * W;
+    const x = bx + c * dr * W;
     const y = midY + 2 + z * 3 + (calm ? 0 : Math.sin(t / 380 + i * 2) * 1.5);
     const fr = calm ? 0 : Math.floor(t / 150 + i * 3) % 4;
     d.push("chDuoDoc", fr, Math.round(x), Math.round(y), { ...d.around(z, { alpha: vis }), rot: calm ? 0 : Math.sin(t / 300 + i) * 0.25 });
   }
 
   // ⑥ 큰 결재 도장 쿵 (번갈아 왼쪽·오른쪽 — 인장 위에 찍힌다)
-  const sx0 = Math.round(bx + sideX * 19 * W);
+  const sx0 = Math.round(bx + sideX * (core / 2 + 7) * W);
   if (calm) {
     // 멈춘 그림(미리보기·움직임 줄이기): 찍힌 금빛 결재 자국 + 몸 뒤 은은한 섬광 (가장 화려한 한 장면)
     d.push("chDuoImprint", 1, sx0, fy + 1, { sx: 1.1, sy: 0.6, alpha: 0.85, layer: floor, depth: floorDepth + 0.002 });
-    d.push("chDuoFlash", 0, bx, midY, { sx: 1.3 * W, sy: 1.3, alpha: 0.5, layer: "body", add: true, depth: back - 0.05 });
+    d.push("chDuoFlash", 0, bx, midY, { sx: 0.9 * W, sy: 0.9, alpha: 0.5, layer: "body", add: true, depth: back - 0.05 });
     return;
   }
   if (su < SLAM_HIT + 0.08) {
@@ -1140,7 +1306,7 @@ function stampAura(f: FxInput, t: number, d: ChairDraw): void {
     if (hv < 0.5) {
       const v = hv / 0.5;
       // 충격파: 결재 인장이 크게 퍼진다 · 찍힌 자리 물결
-      const gr = 1 + v * 0.8;
+      const gr = (1 + v * 1.3) * sk;
       d.push("chDuoSealBack", sp, bx, fy, { oy: 1, sx: gr * W, sy: gr * WY, alpha: (1 - v) * 0.8, layer: "body", add: true, depth: back - 0.005 });
       d.push("chDuoSealFront", sp, bx, fy, { oy: 0, sx: gr * W, sy: gr * WY, alpha: (1 - v) * 0.8, layer: "light", depth: 0 });
       d.push("chDuoRipple", 0, sx0, fy + 1, { sx: 0.5 + v * 1.1, sy: 0.5 + v * 1.1, alpha: (1 - v) * 0.9, layer: floor, add: true, depth: floorDepth + 0.003 });
@@ -1174,7 +1340,7 @@ function stampAura(f: FxInput, t: number, d: ChairDraw): void {
     // 도장이 내려오는 동안: 반짝 별 하나가 빗줄기 사이에서 켜졌다 꺼진다
     const u = su / SLAM_HIT;
     const tw = Math.sin(Math.PI * u);
-    d.push("chStar", tw > 0.75 ? 1 : 2, Math.round(bx - sideX * 12 * W), Math.round(midY - f.artTop * 0.3), { alpha: tw * 0.9, layer: "light", depth: 0 });
+    d.push("chStar", tw > 0.75 ? 1 : 2, Math.round(bx - sideX * (bh + 5) * W), Math.round(midY - f.artTop * 0.3), { alpha: tw * 0.9, layer: "light", depth: 0 });
   }
 }
 
@@ -1230,7 +1396,13 @@ function duoCrownShine(f: FxInput, t: number, d: ChairDraw): void {
     if (tw < 0.05) continue;
     const x = Math.round(f.x + Math.cos(a) * (half + 4 * k));
     const y = Math.round(rowY(n - 3) + z * 2 * k);
-    d.push("chStar", tw > 0.85 ? 2 : 0, x, y, z < 0 ? { sx: k, sy: k, alpha: tw * 0.7, layer: "body", add: true, depth: d.depth - 0.05 } : { sx: k, sy: k, alpha: tw, layer: "light", depth: d.depth + 0.25 });
+    d.push(
+      "chStar",
+      tw > 0.85 ? 2 : 0,
+      x,
+      y,
+      z < 0 ? { sx: k, sy: k, alpha: tw * 0.7, layer: "body", add: true, depth: d.depth - 0.05 } : { sx: k, sy: k, alpha: tw, layer: "light", depth: d.depth + 0.25 },
+    );
   }
 }
 
@@ -1284,46 +1456,39 @@ function iconOn(c0: Color, c1: Color, art: Grid, line: Color): Grid {
 /** 금빛 위에 큰 ↑ 화살표 + ₩ 금화 셋 */
 function goldIcon(): Grid {
   const a = new Grid(16, 16);
-  rows(a, [
-    "",
-    "",
-    "",
-    ".......hh",
-    "......hggl",
-    ".....hggggl",
-    "....hgggggll",
-    ".......gl",
-    ".......gl",
-    ".......gl",
-    ".......gl",
-    ".......gl",
-    ".......ll",
-  ], { h: 0xffffff, g: GOLD, l: GOLD_LO });
-  for (const [x, y] of [[1, 3], [11, 8], [1, 10]] as const) rows(a, [".hg.", "hwgl", "gwwl", ".ml."], { h: GOLD_HI, g: GOLD, m: GOLD_MID, l: GOLD_LO, w: 0xfffbe0 }, x, y);
+  rows(a, ["", "", "", ".......hh", "......hggl", ".....hggggl", "....hgggggll", ".......gl", ".......gl", ".......gl", ".......gl", ".......gl", ".......ll"], { h: 0xffffff, g: GOLD, l: GOLD_LO });
+  for (const [x, y] of [
+    [1, 3],
+    [11, 8],
+    [1, 10],
+  ] as const)
+    rows(a, [".hg.", "hwgl", "gwwl", ".ml."], { h: GOLD_HI, g: GOLD, m: GOLD_MID, l: GOLD_LO, w: 0xfffbe0 }, x, y);
   const g = iconOn(0xe8a020, 0xfff2b0, a, 0x6a4a10);
-  for (const [x, y] of [[13, 2], [3, 1], [14, 13]] as const) g.set(x, y, 0xffffff);
+  for (const [x, y] of [
+    [13, 2],
+    [3, 1],
+    [14, 13],
+  ] as const)
+    g.set(x, y, 0xffffff);
   return g;
 }
 
 /** 주홍빛 위에 타는 사직서 조각 + 불씨 */
 function emberIcon(): Grid {
   const a = new Grid(16, 16);
-  rows(a, [
-    "",
-    "",
-    "",
-    "",
-    ".......cce",
-    "......cppPe",
-    ".....cppkpPe",
-    "....epppkkpP",
-    ".....ppkkppP",
-    "......pppPP",
-    ".......ppP",
-  ], { p: 0xf4ead0, P: 0xd8c8a8, c: CHAR, e: FIRE_O, k: 0x9a8a70 });
+  rows(a, ["", "", "", "", ".......cce", "......cppPe", ".....cppkpPe", "....epppkkpP", ".....ppkkppP", "......pppPP", ".......ppP"], { p: 0xf4ead0, P: 0xd8c8a8, c: CHAR, e: FIRE_O, k: 0x9a8a70 });
   const g = iconOn(0xc83a1a, 0xffb050, a, 0x3a1a10);
   // 불씨는 외곽선 없이 밝게
-  for (const [x, y, c] of [[3, 3, FIRE_Y], [12, 2, FIRE_O], [13, 6, FIRE_Y], [2, 9, FIRE_R], [12, 12, FIRE_O], [7, 1, FIRE_Y], [4, 12, FIRE_O]] as const) g.set(x, y, c);
+  for (const [x, y, c] of [
+    [3, 3, FIRE_Y],
+    [12, 2, FIRE_O],
+    [13, 6, FIRE_Y],
+    [2, 9, FIRE_R],
+    [12, 12, FIRE_O],
+    [7, 1, FIRE_Y],
+    [4, 12, FIRE_O],
+  ] as const)
+    g.set(x, y, c);
   return g;
 }
 
@@ -1340,12 +1505,40 @@ function stampIcon(): Grid {
       else a.set(x, y, 0xfff0b0);
     }
   // 인장 뒤 테두리 불 혀
-  for (const [x, y, c] of [[2, 8, FIRE_Y], [2, 9, FIRE_O], [1, 9, FIRE_R], [3, 8, FIRE_O], [3, 7, FIRE_R], [13, 8, FIRE_Y], [13, 9, FIRE_O], [14, 9, FIRE_R], [12, 8, FIRE_O], [12, 7, FIRE_R]] as const) a.set(x, y, c);
+  for (const [x, y, c] of [
+    [2, 8, FIRE_Y],
+    [2, 9, FIRE_O],
+    [1, 9, FIRE_R],
+    [3, 8, FIRE_O],
+    [3, 7, FIRE_R],
+    [13, 8, FIRE_Y],
+    [13, 9, FIRE_O],
+    [14, 9, FIRE_R],
+    [12, 8, FIRE_O],
+    [12, 7, FIRE_R],
+  ] as const)
+    a.set(x, y, c);
   // 큰 금 도장 (루비 꼭지 · 진홍 띠 · 붉은 인주 면) — 인장 가운데로 쿵
-  rows(a, ["..hg..", ".hRRg.", "..hg..", "..hg..", ".hggl.", "hggggl", "crRRrc", "hggggl", "mggggl", "dIIIId"], { h: GOLD_HI, g: GOLD, m: GOLD_MID, l: GOLD_LO, R: 0xf0384e, r: CRIM_D, c: 0x8a1020, I: INK_R, d: INK_D }, 5, 2);
+  rows(
+    a,
+    ["..hg..", ".hRRg.", "..hg..", "..hg..", ".hggl.", "hggggl", "crRRrc", "hggggl", "mggggl", "dIIIId"],
+    { h: GOLD_HI, g: GOLD, m: GOLD_MID, l: GOLD_LO, R: 0xf0384e, r: CRIM_D, c: 0x8a1020, I: INK_R, d: INK_D },
+    5,
+    2,
+  );
   const g = iconOn(CRIM_D, 0xfff0b0, a, 0x3a1008);
   // 불씨 · 반짝 (외곽선 없이 밝게)
-  for (const [x, y, c] of [[2, 9, FIRE_Y], [13, 9, FIRE_Y], [8, 0, 0xffffff], [2, 2, 0xffffff], [13, 1, GOLD_HI], [1, 5, FIRE_O], [14, 4, FIRE_Y], [12, 3, 0xffffff]] as const) g.set(x, y, c);
+  for (const [x, y, c] of [
+    [2, 9, FIRE_Y],
+    [13, 9, FIRE_Y],
+    [8, 0, 0xffffff],
+    [2, 2, 0xffffff],
+    [13, 1, GOLD_HI],
+    [1, 5, FIRE_O],
+    [14, 4, FIRE_Y],
+    [12, 3, 0xffffff],
+  ] as const)
+    g.set(x, y, c);
   return g;
 }
 

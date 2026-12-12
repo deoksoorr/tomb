@@ -64,6 +64,7 @@ import {
   CAMP_STREAM_HALF_W,
   CAMP_STREAM_TOP,
   CAMP_TRADER_STALL,
+  boutiqueBoothColliders,
   CAMP_VENDING_ROW,
   CAMP_VIEW_BRIDGE,
   CAMP_VIEW_BRIDGE_X,
@@ -945,6 +946,8 @@ export function campStaticColliders(): Rect[] {
     // 11/30 약초 텃밭 울타리 (protocol workZones)
     ...workColliders("camp"),
     ...CAMP_NPCS.map(npcCollider).filter((r): r is Rect => r !== null),
+    // 12/12 「트레일 부티크」 부스·상인 (protocol boutiqueBooth)
+    ...boutiqueBoothColliders("camp"),
     ...CAMP_TREES.map(treeCollider),
   ];
 }

@@ -133,7 +133,7 @@ describe("12/11 갑판 걷는 칸 (15척)", () => {
         for (let i = 0; i < all.length; i += 97) {
           const from = yachtToWorld(dk, all[i].x, all[i].y);
           for (const dir of DIRS) {
-            const r = walk(dk, from, [dk.flip ? -dir[0] : dir[0], dir[1]], 90, step);
+            const r = walk(dk, from, [dk.flip ? -dir[0] : dir[0], dk.flip ? -dir[1] : dir[1]], 90, step);
             expect(r.off, `${d}${t} 칸${b} 밖`).toBe(0);
             expect(r.maxJump, `${d}${t} 칸${b} 튐 ${all[i].x},${all[i].y} → ${dir}`).toBeLessThanOrEqual(step + YACHT_DECK_SNAP + 0.01);
           }
@@ -225,8 +225,10 @@ describe("12/11 일어선 자리에서 바로 걸어 나가기 (15척)", () => {
             const inward = i >= 0 && i < g.n.length && g.n[i] >= 0 && ay >= g.n[i] && ay <= g.s[i];
             if (!inward) continue;
             const from = yachtToWorld(dk, st.x, st.y);
+            // 12/12 서쪽은 실제로 돌린 배 — 그림의 오른쪽·아래는 화면의 왼쪽·위
             const wdx = dk.flip ? -dx : dx;
-            const r = walk(dk, from, [wdx, dy], 6, 1.5);
+            const wdy = dk.flip ? -dy : dy;
+            const r = walk(dk, from, [wdx, wdy], 6, 1.5);
             const a1 = yachtToArt(dk, r.p.x, r.p.y);
             const prog = (a1.x - st.x) * dx + (a1.y - st.y) * dy;
             if (prog < 7) stuck.push(`${d}${t} 칸${b} ${st.what}(${st.x},${st.y}) ${dx},${dy} → ${prog.toFixed(1)}`);

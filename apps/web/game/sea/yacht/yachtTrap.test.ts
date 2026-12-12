@@ -13,6 +13,7 @@ import {
   yachtSeatSpots,
   yachtTrapArtPoint,
   yachtTrapPoint,
+  yachtFlipY,
   yachtToWorld,
 } from "@tomb/protocol";
 import type { MapConcept } from "@/lib/mapConcept";
@@ -112,9 +113,12 @@ describe("12/10 요트 트랩 · 상호작용 자리", () => {
           if (!onPier || !onDeck || !towardPier) bad.push(`${b.n}번 ${d}${t} 트랩 x ${tx0}~${tx1} 손가락 ${f.x0}~${f.x1} 선체 ${hx0}~${hx1}`);
           // 트랩 E 자리는 갑판 위 (트랩 안쪽 끝 가까이)
           const tp = yachtTrapPoint(dock);
-          if (Math.abs(tp.y - (dock.oy + g.board.y)) > 0.01) bad.push(`${b.n}번 ${d}${t} 트랩 E 자리 y`);
-          // 낚시 자리(월드)와도 안 겹친다
-          for (const s of yachtSeatSpots(dock)) if (Math.hypot(s.x - tp.x, s.y - tp.y) < YACHT_FISH_R + YACHT_TRAP_R) bad.push(`${b.n}번 ${d}${t} ${s.id}`);
+          // 12/12 서쪽 칸은 실제로 180° 돌린 배 — 오르는 곳 y도 배 가운데 줄 기준으로 뒤집힌 자리 (서쪽 옆모습 그림 board와 같다)
+          const by = dock.flip ? yachtFlipY(g, g.board.x, g.board.y) : g.board.y;
+          if (Math.abs(tp.y - (dock.oy + by)) > 0.01) bad.push(`${b.n}번 ${d}${t} 트랩 E 자리 y`);
+          // 낚시 자리(월드)와도 안 겹친다. 서쪽은 고물 끝 1px 들림(갑판 휨 — 트랩 자리만 그 안)이 화면에서 두 번 들어가 2px까지 가까워진다 (3D 거리는 같다)
+          const slack = dock.flip ? 2 : 0;
+          for (const s of yachtSeatSpots(dock)) if (Math.hypot(s.x - tp.x, s.y - tp.y) < YACHT_FISH_R + YACHT_TRAP_R - slack) bad.push(`${b.n}번 ${d}${t} ${s.id}`);
         }
     expect(bad).toEqual([]);
   });

@@ -62,6 +62,7 @@ export const K = {
   passSweep: "graves:passSweep",
   ledger: (id: string) => `acct:${id}:ledger`, // LIST 최근 포인트 사용 기록 {at, amount, reason}, 최대 100개
   activity: (id: string) => `acct:${id}:activity`, // LIST 내 소식 JSON, 최신 먼저 최대 50개
+  nameHist: (id: string) => `acct:${id}:nameHist`, // 12/12 LIST 닉네임 변경 이력 JSON {at, from?, to, by, adminName?}, 최신 먼저 최대 50개 (NAME_HIST_KEEP)
   econ: (day: string) => `econ:${day}`, // HASH earn:{source}/spend:{분류}/refund → 그날 합계 (90일)
   econStaff: (day: string) => `econstaff:${day}`, // HASH econ과 같은 필드, 운영자 계정 활동만 (관리자 경제 통계에서 뺀 것, 90일)
   earnIp: (ipHash: string, day: string) => `earnip:${ipHash}:${day}`, // HASH source → 그 IP 합계. 2일 TTL // ZSET 신고 기록이 있는 묘비 → 지금 세는 신고 수 (관리자 목록용)
@@ -102,6 +103,9 @@ export const K = {
   giftState: (id: string) => `gifts:st:${id}`, // HASH 선물 id → "c:{받은 시각}"(받음) | "d"(지움), `w:{선물 id}` → 지갑에 들어간 포인트(지갑 전용으로 받은 표시). 31일 TTL
   giftLog: "gifts:log", // LIST 관리자 발송 기록 JSON, 최신 먼저 최대 200개
   giftClaims: "gifts:claims", // HASH 선물 id → 받은 계정 수
+  giftPearls: (id: string) => `rpg:${id}:giftPr`, // STRING 12/12 선물로 받아 아직 캐릭터(dp.pr)에 옮기지 않은 심해 진주 (받기 Lua가 더하고 lib/rpg/store takeGiftPearls가 캐릭터와 한 번에 옮긴다)
+  giftRpgQ: (id: string) => `rpg:${id}:giftQ`, // HASH 12/12 선물로 받아 아직 캐릭터에 옮기지 않은 사냥 물건 (g:장비·p:물약·m:재료·sg:세트 장비·sl 인장·fs 비늘 → 개수 — 받기 Lua가 더하고 lib/rpg/store takeGiftQueue가 캐릭터와 한 번에 뺀다)
+  giftHouseQ: (id: string) => `gifts:houseq:${id}`, // HASH 12/12 선물로 받아 아직 집 가방에 넣지 않은 가구 id → 개수 (받기 Lua가 더하고 housing addItem이 한 개씩 넣으며 같은 Lua에서 뺀다)
 
   // ── 23번 확성기 (lib/store/megaphone.ts) ──
   // ── 주간 랭킹 1위 보상 (lib/weeklyChamp) ──

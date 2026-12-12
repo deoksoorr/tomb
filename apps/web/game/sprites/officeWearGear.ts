@@ -1,7 +1,7 @@
 import type { GearM, GearView } from "./avatarGear";
 import { Grid, type Color } from "./pixel";
 import { bodyTier } from "@tomb/protocol";
-import { bigBody, FIT_X0, FIT_X1, FIT_Y1, iconOf, objectBody, safe, SAFE_TOP, type SsItem } from "./seasonSetKit";
+import { bigBody, FIT_X0, FIT_X1, FIT_Y1, iconOf, NB_NUDGES, nbArgs, nudgeM, objectBody, safe, SAFE_TOP, type SsItem } from "./seasonSetKit";
 
 // 11/29 잡화점 「옷」 겨울 출근룩 여섯 벌 (protocol items.ts wo_* — 일반 상점 24시간·영구 ×4, 능력치 없음, 염색 기본).
 // 시안(~/Desktop/목요일작업/겨울출근룩시안 00~08, 검사스크립트/gear.ts)을 그대로 옮겼다 — 운영자 11/29 그대로 승인.
@@ -65,15 +65,50 @@ function adapt<A extends unknown[]>(fn: (...a: A) => void, key = "", opt: { laye
     // 손 칸 그림은 빈 레이어에 맨 나중에 그려 얹는다 → 왕관 외형 담비털 망토(나중에 퍼지는 몸통 덧그림)와 상관없다
     KING = !opt.layer && a.includes("king");
     TIER = a.some((v) => typeof v === "string" && bodyTier(v) !== null) ? 1 : 0;
+    const s0 = CLIP.soft;
+    let ok = false;
     for (let s = STICKY.get(sk) ?? 0; s <= 10; s++) {
       g.px.set(snap);
       CLIP.drops.length = d0;
+      CLIP.soft = s0;
       const v0 = CLIP.viol;
       SH = s;
       fn(...a);
-      if (CLIP.viol === v0) break;
+      if (CLIP.viol === v0) {
+        ok = true;
+        break;
+      }
     }
     if (SH > (STICKY.get(sk) ?? 0)) STICKY.set(sk, SH);
+    // 12/12 하이엔드 외형: 줄여도 걸리거나 작은 장식 한 점이 칸 끝 빈칸이라 빠지면 그 프레임만 1px 옮겨 다시 (seasonSetKit NB_NUDGES).
+    //  옮겨도 안 되면 줄인 그림 그대로
+    if ((!ok || CLIP.soft > s0) && nbArgs(a)) {
+      const keep = { px: g.px.slice(), drops: CLIP.drops.slice(d0), soft: CLIP.soft, sh: SH, viol: CLIP.viol };
+      let hit = false;
+      for (const [dx, dy] of NB_NUDGES) {
+        if (hit) break;
+        const b = [...a] as unknown as A;
+        (b as unknown[])[2] = nudgeM(a[2] as GearM, dx, dy);
+        for (let s = 0; s <= 10 && !hit; s++) {
+          g.px.set(snap);
+          CLIP.drops.length = d0;
+          CLIP.soft = s0;
+          const v0 = CLIP.viol;
+          SH = s;
+          fn(...b);
+          hit = CLIP.viol === v0 && CLIP.soft === s0;
+        }
+      }
+      if (hit) CLIP.viol = keep.viol;
+      else if (ok) {
+        g.px.set(keep.px);
+        CLIP.drops.length = d0;
+        CLIP.drops.push(...keep.drops);
+        CLIP.soft = keep.soft;
+        SH = keep.sh;
+        CLIP.viol = keep.viol;
+      }
+    }
     SH = 0;
     BIG = false;
     KING = false;
@@ -520,7 +555,8 @@ function cheBack(g0: Grid, v: V, m: GearM, fb: FB, layer: "back" | "front", _hem
     s.set(span(w, n + 3)[1] - 2, n + 3, BTN_K);
     for (let k = 0; k < low - n - 2; k++) s.set(cx - 1 + Math.round(k * 0.7), n + 1 + k, CHE.deep);
   } else {
-    for (let y = n + 2; y <= low; y++) if (y <= tb || g0.filled(cx - 1, y)) g.set(cx - 1, y, y >= low - 1 ? CHE.deep : CHE.lo);
+    // 칸 끝 두 줄(y 25·26)은 몸 위에만 (하이엔드 사슴 외형 그네 자리처럼 몸이 짧으면 앞단 줄 끝 한 칸을 뺀다)
+    for (let y = n + 2; y <= low; y++) if ((y <= tb && y < FIT_Y1 - 1) || g0.filled(cx - 1, y)) g.set(cx - 1, y, y >= low - 1 ? CHE.deep : CHE.lo);
     const sx = span(w, n + 1)[1] - 2;
     for (let k = 0; k < low - n - 3; k++) if (sx - k !== cx - 1) s.set(sx - k, n + 1 + k, CHE.deep);
   }

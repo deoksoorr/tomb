@@ -49,6 +49,8 @@ export type DressOpts = {
   furnV?: Readonly<Record<string, string>>;
   /** 미리보기: 이 칸에 이 물건을 입혀 본다 (상점) */
   tryOn?: { id: string; dye?: Color } | null;
+  /** 12/12 서쪽 옆모습 (배를 실제로 180° 돌린 그림 — yachtArt west). 장면이 좌우 뒤집어 놓는다 */
+  west?: boolean;
 };
 
 /** 갑판에 놓인 가구 하나 (그림 좌표 — 요트 그림 왼쪽 위가 원점) */
@@ -70,6 +72,8 @@ export type DressFurn = {
   /** 차지 칸 (그림 좌표 상자) */
   box: { x: number; y: number; w: number; h: number };
   lights: YachtLight[];
+  /** 12/12 서쪽 옆모습 그림(실제로 돌린 배 — L틀)에 놓은 가구면 동쪽 그림 자리·방향 (돌기 그림·서버 자리표는 동쪽 좌표) */
+  e?: { fx: number; fy: number; dir: YfDir };
 };
 
 export type Dressed = {
@@ -130,6 +134,8 @@ export function placeFurn(
   concept: MapConcept,
   v = "",
   dye?: Color,
+  /** 12/12 서쪽 그림 (동쪽 갑판 y → L틀 갑판 y — yachtArt ry) */
+  ry?: (x: number, y: number) => number,
 ): DressFurn | null {
   const row = yachtShopRow(p.i);
   if (!row || row.kind !== "furniture") return null;
@@ -137,12 +143,16 @@ export function placeFurn(
   if (!c0) return null;
   const { w, h } = deckFootprint(row, p.r);
   const G = DECK_CELL_PX;
-  const dir = (row.dirs === 4 ? p.r & 3 : 0) as YfDir;
+  const dirE = (row.dirs === 4 ? p.r & 3 : 0) as YfDir;
+  // 12/12 서쪽: 배를 실제로 돌린 L틀 — 앞(0) ↔ 뒤(2)만 바뀐다 (왼쪽·오른쪽은 장면이 좌우 뒤집으며 바뀜)
+  const dir = (ry && row.dirs === 4 && (dirE === 0 || dirE === 2) ? 2 - dirE : dirE) as YfDir;
   // 천 색: 미리보기(dye) > 칠한 색(p.c — 특수색은 바탕 색만) > 기본
   const cloth = row.dye ? (dye ?? dyeColor(p.c)) : undefined;
   const f = yachtShopFurniture(row.id as YachtShopFurnId, dir, { concept, v, ...(cloth !== undefined ? { dye: cloth } : {}) });
   const fx = c0.x + (w * G) / 2;
-  const fy = c0.y + h * G - 1;
+  const fyE = c0.y + h * G - 1;
+  // 서쪽: 차지 칸의 북쪽 끝(평면)이 돌린 뒤 남쪽 끝 = 발 줄
+  const fy = ry ? ry(fx, c0.y + c0.lift) - c0.lift : fyE;
   return {
     u: p.u,
     row,
@@ -154,8 +164,9 @@ export function placeFurn(
     fx,
     fy,
     lift: c0.lift,
-    box: { x: c0.x, y: c0.y, w: w * G, h: h * G },
+    box: { x: c0.x, y: fy - h * G + 1, w: w * G, h: h * G },
     lights: f.lights.map((l) => ({ ...l, x: l.x + fx - f.ax, y: l.y + fy - f.ay })),
+    ...(ry ? { e: { fx, fy: fyE, dir: dirE } } : {}),
   };
 }
 
@@ -166,7 +177,7 @@ export function dressYacht(i: DressInput, o: DressOpts = {}): Dressed {
   const gear = { ...(i.gear ?? {}) };
   const tryRow = o.tryOn ? yachtShopRow(o.tryOn.id) : undefined;
   if (tryRow && tryRow.kind !== "furniture" && tryRow.kind !== "paint") (gear as Record<string, string>)[tryRow.kind] = tryRow.id;
-  const art2 = yachtArt(i.tier, { design: i.design, concept, sails: "furled", ...dressColors(i) });
+  const art2 = yachtArt(i.tier, { design: i.design, concept, sails: "furled", ...dressColors(i), ...(o.west ? { west: true } : {}) });
   const hullC = dyeColor(i.hull);
 
   // 무늬
@@ -220,7 +231,7 @@ export function dressYacht(i: DressInput, o: DressOpts = {}): Dressed {
   const furn: DressFurn[] = [];
   for (const p of deck) {
     if (strays.has(p.u)) continue;
-    const f = placeFurn(art2, cells, p, concept, o.furnV?.[p.u] ?? "");
+    const f = placeFurn(art2, cells, p, concept, o.furnV?.[p.u] ?? "", undefined, art2.west ? art2.ry : undefined);
     if (f) furn.push(f);
   }
   furn.sort((a, b) => a.fy + a.lift - (b.fy + b.lift));

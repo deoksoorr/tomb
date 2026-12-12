@@ -3,7 +3,7 @@
 import { BASE_RESHAPE_PRICE, dyeTargetName } from "@/lib/dye/rules";
 import { QUEST_BODY_REWARD, questRewardById } from "@/lib/forage/quests/catalog";
 import { useEffect, useState, type ReactNode } from "react";
-import { ALLEY_BODIES, alleyBody, BODY_TIER_INFO, bodyLabel, bodyTier, bodyUnlockPrice, DYE_PART_NAMES, DYE_PARTS, isStaffBody, ITEMS, PREMIUM_BODIES, premiumBody, QUEST_BODIES, questBody, SELECT_BODIES, STAFF_BODIES, STARTER_BODIES, type DyePart, type ItemDef } from "@tomb/protocol";
+import { ALLEY_BODIES, alleyBody, BOUTIQUE_BODIES, BODY_TIER_INFO, bodyLabel, bodyTier, bodyUnlockPrice, DYE_PART_NAMES, DYE_PARTS, isStaffBody, ITEMS, PREMIUM_BODIES, premiumBody, QUEST_BODIES, questBody, SELECT_BODIES, STAFF_BODIES, STARTER_BODIES, type DyePart, type ItemDef } from "@tomb/protocol";
 import { specDye, withDyePart } from "@/game/sprites/avatar";
 import { api, errorMessage } from "@/lib/api";
 import { dyeApi } from "@/lib/dye/client";
@@ -117,7 +117,7 @@ export default function StylePanel({ me, avatar, look, onNotice }: Props) {
   /** 그 몸으로 바꾸는 값: 기본 6종은 싸게, 해금 전 프리미엄은 선택권 값, 소장한 프리미엄·운영자 외형은 무료 */
   const bodyPrice = (id: string) => (premiumBody(id) || questBody(id) || alleyBody(id) ? (unlocked(id) ? 0 : (bodyUnlockPrice(id) ?? 0)) : id === myBody ? 0 : BASE_RESHAPE_PRICE);
   // 11/22 붕어빵 수레 한정 외형은 산 뒤에만 보인다 (사기 전엔 목록에도 없다 — 이스터에그). 11/30 셀렉트숍 외형도 (빠져 있어 수레에서만 바꿨다)
-  const ownedBodies = [...STARTER_BODIES, ...PREMIUM_BODIES.filter((b) => unlocked(b.id)), ...QUEST_BODIES.filter((b) => unlocked(b.id)), ...ALLEY_BODIES.filter((b) => unlocked(b.id)), ...SELECT_BODIES.filter((b) => unlocked(b.id))];
+  const ownedBodies = [...STARTER_BODIES, ...PREMIUM_BODIES.filter((b) => unlocked(b.id)), ...QUEST_BODIES.filter((b) => unlocked(b.id)), ...ALLEY_BODIES.filter((b) => unlocked(b.id)), ...SELECT_BODIES.filter((b) => unlocked(b.id)), ...BOUTIQUE_BODIES.filter((b) => unlocked(b.id))];
   const lockedBodies = PREMIUM_BODIES.filter((b) => !unlocked(b.id));
   // 11/15 수집 의뢰 외형: 도장 교환소에서만 받는다 (선택권으로 살 수 없다 — 받기 전엔 미리 보기만)
   const lockedQuestBodies = QUEST_BODIES.filter((b) => !unlocked(b.id));

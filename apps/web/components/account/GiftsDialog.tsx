@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { GIFT_TERMS, type GiftItem } from "@/lib/types";
+import type { GiftItem } from "@/lib/types";
 import { errorMessage } from "@/lib/api";
 import { giftsStore, useGifts } from "@/lib/hooks/useGifts";
 import { meStore, useMe } from "@/lib/hooks/useMe";
@@ -12,14 +12,14 @@ import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
 import { EmptyHero, InfoCard, Shortcuts, TipList } from "../ui/InfoBlocks";
 import TodayFacts from "../overlay/TodayFacts";
-import { giftItemLabel } from "@/lib/giftKinds";
+import { giftItemText as giftLineText } from "@/lib/giftKinds";
 import GiftItemIcon from "./GiftItemIcon";
 import ui from "../ui/ui.module.css";
 import styles from "./GiftsDialog.module.css";
 
 const DAY = 86_400_000;
-/** 선물 아이템 한 줄: 기간 선물은 "밀짚모자 (7일)", 기본은 "밀짚모자 ×2" */
-const giftItemText = (i: GiftItem) => `${giftItemLabel(i.itemId)} ${i.term ? `(${GIFT_TERMS[i.term].label})` : `×${i.count}`}`;
+/** 선물 아이템 한 줄: 기간 선물은 "밀짚모자 (7일)", 진주는 "심해 진주 22개", 기본은 "밀짚모자 ×2" */
+const giftItemText = (i: GiftItem) => giftLineText(i);
 const dateText = (t: number) => {
   const d = new Date(t + 9 * 3_600_000); // KST
   return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`;
@@ -210,7 +210,8 @@ export default function GiftsDialog({ onClose, onOpenCalendar }: { onClose: () =
             tips={[
               "점검이나 오류로 불편했던 날에는 마을 관리인이 사과 선물을 보내요.",
               "이벤트·명절·업데이트 기념 선물이 오기도 해요.",
-              "받은 포인트는 바로 내 포인트에, 아이템은 가방에 들어가요.",
+              "받은 포인트는 바로 내 포인트에, 아이템은 가방에 들어가요. 가구는 집 가방, 요트 물건은 요트 보관함, 사냥 물건은 사냥 가방으로 가요.",
+              "가방·보관함에 자리가 모자라면 받지 않고 그대로 남아요. 자리를 비우고 다시 받아 주세요.",
               "받은 선물 기록도 30일 동안 여기에 남아요. [받은 선물 지우기]로 한 번에 지울 수 있어요.",
             ]}
           />

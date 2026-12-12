@@ -34,6 +34,16 @@ export type PeerWhere = { ch: number; sid: number; x: number; y: number; /** 11/
 export type PeerYacht = { b: number; nm: string; n: number; own?: true; sea?: true; /** 12/10 항해 중 닻을 내려 멈춤 (선상 그릴·낚시 — yachts 표 sl.anc와 같은 값) */ anc?: true; /** 12/10 먼바다에 나가 있음 (0 어장 밖 · 1 어장 위에 닻 · 2 큰 어군 위에 닻 — 웹 낚시가 먼바다 표를 고른다, protocol openSea) */ os?: 0 | 1 | 2 };
 
 /**
+ * 12/12 운영자 「요트 타고 먼바다로 갔을 때 … 아예 막아버려」: 친구가 요트에 타 있으면(정박 중 갑판 포함) 친구한테 가기·운영자 순간이동을 막는다.
+ * 화면(친구 창·운영자 명단·장면)과 서버(웹 친구 위치·실시간 tp)가 같은 문구
+ */
+export const FRIEND_ON_YACHT_MSG = "친구가 요트에 타 있어서 갈 수 없어요.";
+/** 폰(터치) 안내 띠는 짧게 — 한 줄에 들어가게 */
+export const FRIEND_ON_YACHT_SHORT = "친구가 요트에 타 있어 못 가요.";
+/** 친구한테 가기 막힘 안내: 터치면 짧게 */
+export const friendOnYachtMsg = (touch: boolean): string => (touch ? FRIEND_ON_YACHT_SHORT : FRIEND_ON_YACHT_MSG);
+
+/**
  * 친구 퇴장 알림 유예: 연결이 끊기거나 채널을 나간 뒤 이 안에 다시 들어오면(새로고침·채널 이동·잠깐 끊김) 알리지 않는다
  */
 export const FRIEND_LEAVE_GRACE_MS = 5_000;

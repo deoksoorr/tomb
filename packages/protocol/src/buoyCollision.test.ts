@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SEA_FARM_W } from "./seaFarm";
 import { SEA_BUOY_BOXES, SEA_BUOYS, SEA_CHANNEL_BUOYS, TIDE_LOW_Y, seaBuoySwimBox, seaColliders, seaJetWater, seaKayakWater, seaRideBoxBlocked, seaTubeWater } from "./sea";
 import { MARINA_BERTHS } from "./seaMarina";
 import { YACHT_DECK_DESIGNS, yachtDock, yachtGeom, type YachtDeckTier } from "./yachtDeck";
@@ -63,10 +64,11 @@ describe("12/11 요트 ↔ 부표", () => {
 
   it("서버: 부표를 뚫는 자리는 받지 않는다 (한 번에 멀리 뛰어넘기도) · 이미 걸쳐 있으면 덜 걸치는 쪽만", () => {
     const g = yachtGeom("runabout", 1)!;
-    const b = SEA_CHANNEL_BUOYS[0];
+    // 12/12 물길 부표 한 쌍을 없애 등대 서쪽 빨간 부표(1326,730)로
+    const B = SEA_BUOY_BOXES[2];
     const w = yachtWetRect(g, { x: 0, y: 0, f: 1 });
     // 부표 서쪽에서 동쪽으로 (선체 앞 끝이 부표 바로 앞)
-    const from: YachtPose = { x: b.x - 6 - (w.x + w.w) - 2, y: b.y + 8, f: 1 };
+    const from: YachtPose = { x: B.x - (w.x + w.w) - 2, y: B.y + B.h + 9, f: 1 };
     expect(yachtNoGoAt(g, from, 5)).toBeNull();
     expect(yachtAcceptPose(g, from, { ...from, x: from.x + 6 }, 100, undefined, 5)).toBeNull();
     expect(yachtAcceptPose(g, from, { ...from, x: from.x + 140 }, 1_500, undefined, 5)).toBeNull();
@@ -119,7 +121,8 @@ describe("12/11 연안 금지 구역 좁히기", () => {
 
   it("양식장은 판 둘레 3px만 (예전 24)", () => {
     const farm = YACHT_NO_GO.find((z) => z.id === "farm")!.r;
-    expect(farm.w).toBe(402 + 6);
+    // 12/12 둥근 양식장 — 겉 상자 + 3 (판정은 모양 그대로 seaFarmRectHit)
+    expect(farm.w).toBe(SEA_FARM_W + 6);
   });
 });
 
@@ -152,7 +155,8 @@ describe("12/11 자동 귀항 6칸 — 새로 열린 물(옛 수영 구역 남�
         const r = rng(berth.n * 7 + tier);
         const from: YachtPose[] = [];
         for (let i = 0; from.length < 5 && i < 20_000; i++) {
-          const p: YachtPose = { x: Math.round(940 + r() * 800), y: Math.round(640 + r() * 160), f: r() < 0.5 ? 1 : -1 };
+          // 12/12 둥근 양식장 입구 마루 동쪽(등대 데크·입구 마루·양식장 둘레·맵 끝에 둘러싸인 물)은 배가 드나들 길이 없어 뺀다 — x 1380 서쪽만
+          const p: YachtPose = { x: Math.round(940 + r() * 440), y: Math.round(640 + r() * 160), f: r() < 0.5 ? 1 : -1 };
           if (yachtCoastOk(dock.g, p)) from.push(p);
         }
         for (const b of buoys)

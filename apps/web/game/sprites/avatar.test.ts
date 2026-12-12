@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { AVATAR_BODIES, isNameSlot, ITEMS, STATE_NAMES } from "@tomb/protocol";
+import { AVATAR_BODIES, BOUTIQUE_BODIES, isNameSlot, ITEMS, STATE_NAMES } from "@tomb/protocol";
 import { avatarColorSpec, isDyedSpec, AV_ACT_ANIM, AV_ALIASES, AV_ANIM, AV_COLS, AV_H, AV_W, avatarArtTop, avatarFrameGrid, BODY_BASE, BODY_METRICS, bodyOf, gearOf, lookKey, SPRITE_COSMETICS, waterSink } from "./avatar";
 import { EMOTE_ICONS, emoteGrid } from "./emotes";
 import { lighten, mix, parseHex } from "./pixel";
+
+const isBoutiqueBodyId = (id: string) => BOUTIQUE_BODIES.some((b) => b.id === id);
 
 describe("avatar sheet layout", () => {
   it("has an animation for every network state and acts, without overlapping columns", () => {
@@ -69,7 +71,9 @@ describe("wave / cheer hands (NEXT 38)", () => {
           expect(hands.length, `${b.id} ${view} ${col}`).toBeGreaterThanOrEqual(2);
           // 손은 서 있을 때 몸 그림 밖 (몸 위에 겹쳐 묻히지 않는다)
           // (반투명한 등급 외곽선 — 희귀 금·전설 무지개 — 은 몸이 아니다)
-          expect(hands.some(([x, y]) => (idle.get(x, y) & 255) < 255), `${b.id} ${view} ${col}`).toBe(true);
+          // 12/12 하이엔드 외형 6종은 손 자리에 실루엣 소품(해달 서핑보드·문어 다리 끝·사슴 귀와 뿔·곰 스틱·너구리 꼬리)이 있어
+          //  흔드는 손이 그 위에 밝게 겹친다 (손은 늘 맨 위 — 개수·움직임만 본다)
+          if (!isBoutiqueBodyId(b.id)) expect(hands.some(([x, y]) => (idle.get(x, y) & 255) < 255), `${b.id} ${view} ${col}`).toBe(true);
         }
         // 두 프레임 사이 손이 크게 움직인다 (최소 3px)
         const a = handPixels(b.id, view, W0)[0];

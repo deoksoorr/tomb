@@ -112,11 +112,12 @@ export const openSeaBigAt = (m: OpenSeaAutoMark | undefined, t: number): boolean
 
 /**
  * k번째 시도에 걸린 먼바다 물고기 (lib/forage/auto rollAutoCatch와 같은 열쇠·크기 규칙 — 같은 입력 → 같은 결과).
- * 12/10 12/14 주부터 걸린 것은 자동 낚시 표(전설 4종·만타가오리는 조건과 상관없이 아주 드물게 — openSeaAutoTable)로, 크기는 대물 선 아래에서만 (auto autoSize10)
+ * 12/10 12/14 주부터 걸린 것은 자동 낚시 표(전설 4종·만타가오리는 조건과 상관없이 아주 드물게 — openSeaAutoTable)로, 크기는 대물 선 아래에서만 (auto autoSize10).
+ * free = 12/12 요트 갑판 세션 — 대물 크기 제한 없음 (전설·만타 자동 표는 그대로)
  */
-export function rollOpenSeaCatch(seed: number, k: number, at: number, cond: Cond, big: boolean, capRare = 0): { id: string; size: number; at: number } {
+export function rollOpenSeaCatch(seed: number, k: number, at: number, cond: Cond, big: boolean, capRare = 0, free = false): { id: string; size: number; at: number } {
   const s = openSeaPick(cond, big, hash01(`auto|${seed}|${k}|sp`), 0, autoFishCapOn(at) ? "auto" : "base", capRare);
-  return { id: s.id, size: autoSize10(s, hash01(`auto|${seed}|${k}|sz`), at), at };
+  return { id: s.id, size: autoSize10(s, hash01(`auto|${seed}|${k}|sz`), at, free), at };
 }
 
 /** 먼바다 물고기 id인지 */

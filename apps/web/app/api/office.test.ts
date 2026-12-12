@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { prevWeek } from "@/lib/gameDay";
-import { FURNITURE, furnitureById, isExclusiveFurniture } from "@/lib/housing/catalog";
+import { FURNITURE, furnitureById, isExclusiveFurniture, PRICE_UP_1212_MUL } from "@/lib/housing/catalog";
 import { buyPlot, getHouseStore } from "@/lib/housing/service";
 import { OFFICE_FURN_IDS } from "@/lib/office/catalog";
 import type { OfficeBuyResult, OfficeStatus } from "@/lib/office/service";
@@ -77,7 +77,7 @@ describe("11/20 총무팀 문대리 — 서버", () => {
     const r = await buy(v, "partition");
     expect(r.status).toBe(200);
     const body = (await r.json()) as OfficeBuyResult;
-    expect(before - (await pts(v.id))).toBe(520);
+    expect(before - (await pts(v.id))).toBe(520 * PRICE_UP_1212_MUL); // 12/12 값 ×4
     expect(body.house).toBe(true);
     expect(body.got).toBe("파티션");
     expect(body.furn.find((f) => f.id === "partition")?.have).toBe(1);

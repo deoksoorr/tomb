@@ -1,7 +1,7 @@
 import type { GearM, GearView } from "./avatarGear";
 import { Grid, type Color } from "./pixel";
 import { bodyTier } from "@tomb/protocol";
-import { bigBody, eyes, FIT_X0, FIT_X1, FIT_Y1, halfAt, iconOf, objectBody, safe, SAFE_TOP, type SsItem } from "./seasonSetKit";
+import { bigBody, eyes, FIT_X0, FIT_X1, FIT_Y1, halfAt, iconOf, NB_NUDGES, nbArgs, nudgeM, objectBody, safe, SAFE_TOP, type SsItem } from "./seasonSetKit";
 
 // 11/28 비밀 수레 「밤의 셀렉트숍」 1차 코디 (protocol items.ts select — 판매처는 아직 없음). 시안(~/Desktop/목요일작업/셀렉트숍시안 01~03,
 // 검사스크립트/코디/art/gear.ts)을 그대로 옮겼다 — 운영자 11/28 승인 (퍼 코트는 은회색으로 한 톤 낮춤).
@@ -61,15 +61,50 @@ function adapt<A extends unknown[]>(fn: (...a: A) => void, key = "", opt: { laye
     // 손 칸 그림은 빈 레이어에 맨 나중에 그려 얹는다 → 왕관 외형 담비털 망토(나중에 퍼지는 몸통 덧그림)와 상관없다
     KING = !opt.layer && a.includes("king");
     TIER = a.some((v) => typeof v === "string" && bodyTier(v) !== null) ? 1 : 0;
+    const s0 = CLIP.soft;
+    let ok = false;
     for (let s = STICKY.get(sk) ?? 0; s <= 10; s++) {
       g.px.set(snap);
       CLIP.drops.length = d0;
+      CLIP.soft = s0;
       const v0 = CLIP.viol;
       SH = s;
       fn(...a);
-      if (CLIP.viol === v0) break;
+      if (CLIP.viol === v0) {
+        ok = true;
+        break;
+      }
     }
     if (SH > (STICKY.get(sk) ?? 0)) STICKY.set(sk, SH);
+    // 12/12 하이엔드 외형: 줄여도 걸리거나 작은 장식 한 점이 칸 끝 빈칸이라 빠지면 그 프레임만 1px 옮겨 다시 (seasonSetKit NB_NUDGES).
+    //  옮겨도 안 되면 줄인 그림 그대로
+    if ((!ok || CLIP.soft > s0) && nbArgs(a)) {
+      const keep = { px: g.px.slice(), drops: CLIP.drops.slice(d0), soft: CLIP.soft, sh: SH, viol: CLIP.viol };
+      let hit = false;
+      for (const [dx, dy] of NB_NUDGES) {
+        if (hit) break;
+        const b = [...a] as unknown as A;
+        (b as unknown[])[2] = nudgeM(a[2] as GearM, dx, dy);
+        for (let s = 0; s <= 10 && !hit; s++) {
+          g.px.set(snap);
+          CLIP.drops.length = d0;
+          CLIP.soft = s0;
+          const v0 = CLIP.viol;
+          SH = s;
+          fn(...b);
+          hit = CLIP.viol === v0 && CLIP.soft === s0;
+        }
+      }
+      if (hit) CLIP.viol = keep.viol;
+      else if (ok) {
+        g.px.set(keep.px);
+        CLIP.drops.length = d0;
+        CLIP.drops.push(...keep.drops);
+        CLIP.soft = keep.soft;
+        SH = keep.sh;
+        CLIP.viol = keep.viol;
+      }
+    }
     SH = 0;
     BIG = false;
     KING = false;

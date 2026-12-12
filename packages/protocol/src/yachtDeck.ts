@@ -3,7 +3,7 @@ import { MARINA_BERTHS, marinaBerth, type MarinaBerth } from "./seaMarina";
 import type { FishingSpot, SeatSlot } from "./world";
 import { YACHT_GEOM_RAW } from "./yachtDeckGeom";
 import type { YachtSailView } from "./yachtSail";
-import { yachtViewToArt, yachtViewToWorld } from "./yachtView";
+import { yachtFlipY, yachtViewToArt, yachtViewToWorld } from "./yachtView";
 
 export { YACHT_GEOM_RAW };
 
@@ -191,15 +191,20 @@ export function yachtDock(berthN: number, design: string, tier: number): YachtDo
   return { berth, g, flip, ox, oy };
 }
 
-/** 그림 좌표 → 월드 (12/10 앞·뒷모습·돌기면 돌린 자리) */
+/**
+ * 그림 좌표 → 월드 (12/10 앞·뒷모습·돌기면 돌린 자리).
+ * 12/12 서쪽(flip)은 배를 실제로 180° 돌린 자리: x는 좌우 뒤집고 y는 배 가운데 줄 기준으로 뒤집는다 (yachtFlipY — 서쪽 옆모습 그림과 같은 자리)
+ */
 export function yachtToWorld(d: YachtDock, ax: number, ay: number): { x: number; y: number } {
   if (d.ph) return yachtViewToWorld(d, d.ph, ax, ay);
-  return { x: d.flip ? d.ox + (d.g.w - 1 - ax) : d.ox + ax, y: d.oy + ay };
+  return d.flip ? { x: d.ox + (d.g.w - 1 - ax), y: d.oy + yachtFlipY(d.g, ax, ay) } : { x: d.ox + ax, y: d.oy + ay };
 }
 /** 월드 → 그림 좌표 */
 export function yachtToArt(d: YachtDock, wx: number, wy: number): { x: number; y: number } {
   if (d.ph) return yachtViewToArt(d, d.ph, wx, wy);
-  return { x: d.flip ? d.g.w - 1 - (wx - d.ox) : wx - d.ox, y: wy - d.oy };
+  if (!d.flip) return { x: wx - d.ox, y: wy - d.oy };
+  const x = d.g.w - 1 - (wx - d.ox);
+  return { x, y: yachtFlipY(d.g, x, wy - d.oy) };
 }
 
 /** 월드 (x,y)가 그 배 갑판의 걷는 자리인지 (발 자리) */
@@ -364,6 +369,7 @@ export const isYachtSeatId = (id: string): boolean => parseYachtSeatId(id) !== n
 export const YACHT_SEAT_IDS: readonly string[] = MARINA_BERTHS.flatMap((b) => Array.from({ length: YACHT_HELM_SEAT + 1 }, (_, i) => yachtSeatId(b.n, i)));
 
 const FACE_DIR: Record<"down" | "right" | "up" | "left", DirId> = { down: DIR.down, right: DIR.right, up: DIR.up, left: DIR.left };
+const FLIP_FACE = { down: "up", up: "down", right: "left", left: "right" } as const;
 /** 찌가 떨어지는 기본 거리 (Foraging CAST_DIST와 같다) */
 const CAST_MIN = 24;
 
@@ -373,9 +379,11 @@ export function yachtSeatSpots(d: YachtDock): YachtSeatSpot[] {
   const { g } = d;
   const hb = g.hb;
   return g.seats.map((s, i) => {
-    const edge = s.facing === "down" ? hb.y + hb.h - s.y : s.facing === "up" ? s.y - hb.y : s.facing === "right" ? hb.x + hb.w - s.x : s.x - hb.x;
     const w = yachtToWorld(d, s.x, s.y);
-    const face = d.flip && (s.facing === "right" || s.facing === "left") ? (s.facing === "right" ? "left" : "right") : s.facing;
+    // 12/12 서쪽은 실제로 돌린 배라 보는 쪽도 반대 (오른쪽 ↔ 왼쪽 · 아래 ↔ 위) — 화면 자리(돌린 y)에서 그쪽 선체 끝까지
+    const face = d.flip ? FLIP_FACE[s.facing] : s.facing;
+    const sy = d.flip ? yachtFlipY(g, s.x, s.y) : s.y;
+    const edge = face === "down" ? hb.y + hb.h - sy : face === "up" ? sy - hb.y : s.facing === "right" ? hb.x + hb.w - s.x : s.x - hb.x;
     return { id: yachtSeatId(d.berth.n, i), water: "sea", x: w.x, y: w.y, facing: FACE_DIR[face], cast: Math.max(CAST_MIN, edge + 6) };
   });
 }
@@ -386,6 +394,8 @@ export function yachtSeatSpots(d: YachtDock): YachtSeatSpot[] {
 export function yachtHelmSpot(d: YachtDock): YachtSeatSpot {
   const { g } = d;
   const w = yachtToWorld(d, g.helm.x, g.helm.y);
+  // 12/12 서쪽(돌린 배)은 키가 반대 뱃전 쪽이라 북쪽(위) 뱃전 너머로
+  if (d.flip) return { id: yachtSeatId(d.berth.n, YACHT_HELM_SEAT), water: "sea", x: w.x, y: w.y, facing: DIR.up, cast: Math.max(CAST_MIN, yachtFlipY(g, g.helm.x, g.helm.y) - g.hb.y + 6) };
   return { id: yachtSeatId(d.berth.n, YACHT_HELM_SEAT), water: "sea", x: w.x, y: w.y, facing: DIR.down, cast: Math.max(CAST_MIN, g.hb.y + g.hb.h - g.helm.y + 6) };
 }
 

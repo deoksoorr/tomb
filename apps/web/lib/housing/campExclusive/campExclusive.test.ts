@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CAMP_ONLY_IDS,
+  CAMP_PRICE_UP_1212_MUL,
   CAMP_STARTER,
   campOnlyBlock,
   FURNITURE,
@@ -78,13 +79,13 @@ const PREFIX: Record<CampHomeKind, string> = {
 };
 
 describe("11/27 캠핑장 전용 가구 — 카탈로그", () => {
-  it.each(KINDS)("%s: 확정 이름·칸·값 그대로 (전용 배수 없이), 점수 = 값 ÷ 20, id 접두사, 가구 8 · 바닥 3 · 벽지 3", (kind) => {
+  it.each(KINDS)("%s: 확정 이름·칸·값 (12/12 값만 ×2), 점수 = 표 값 ÷ 20, id 접두사, 가구 8 · 바닥 3 · 벽지 3", (kind) => {
     const defs = CAMP_ONLY_IDS[kind].map((id) => furnitureById(id)!);
-    expect(defs.map((d) => [d.name, d.w, d.h, d.price])).toEqual(TABLE[kind]);
+    expect(defs.map((d) => [d.name, d.w, d.h, d.price])).toEqual(TABLE[kind].map(([n, w, h, price]) => [n, w, h, price * CAMP_PRICE_UP_1212_MUL]));
     expect(SPECIAL_FURNITURE_PRICE_MUL).toBe(2);
     for (const d of defs) {
       expect(d.id.startsWith(PREFIX[kind]), d.id).toBe(true);
-      expect(d.score, d.id).toBe(d.price / 20);
+      expect(d.score, d.id).toBe(d.price / CAMP_PRICE_UP_1212_MUL / 20);
       expect(Number.isInteger(d.score), d.id).toBe(true);
       expect(d.campOnly, d.id).toBe(kind);
       expect(d.desc.length, d.id).toBeGreaterThan(8);

@@ -99,3 +99,16 @@ describe("staffTpPlan", () => {
     expect(findPerson(list, { ch: 1, sid: 6, name: "다른 사람" })).toBeUndefined();
   });
 });
+
+describe("12/12 요트에 탄 사람 (운영자 순간이동 막기)", () => {
+  const boat: InternalPerson = { visitorId: "y", ch: 1, sid: 7, name: "선장", x: 717, y: 988, map: "sea", yacht: true };
+  const p = staffPeopleOf([boat], "me")[0];
+  it("명단 줄에 yacht가 남고 줄에 바로 까닭이 보인다", () => {
+    expect(p).toMatchObject({ yacht: true });
+    expect(staffTpBlockedText(p)).toBe("요트에 타 있어 순간이동은 못 해요");
+  });
+  it("같은 채널·다른 채널 모두 막는다 (먼바다 좌표로 가지 않게)", () => {
+    expect(staffTpPlan(p, 1, "sea", 1)).toEqual({ do: "block", message: "선장님은 요트에 타 있어서 갈 수 없어요." });
+    expect(staffTpPlan(p, 2, "village", 1)).toMatchObject({ do: "block" });
+  });
+});

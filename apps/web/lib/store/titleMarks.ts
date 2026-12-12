@@ -15,6 +15,8 @@ import { env } from "../env";
 
 const INIT = "_";
 const annKey = (id: string) => `titles:ann:${id}`;
+/** 12/12 관리자 칭호 선물 받기 Lua가 같은 알림 기록에 넣는다 (lib/store/gifts.ts) */
+export const titleAnnKey = annKey;
 const seenKey = (id: string) => `titles:seen:${id}`;
 export const HOLDERS_KEY = "titles:holders";
 

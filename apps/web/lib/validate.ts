@@ -246,6 +246,8 @@ export const ShopBuySchema = z.object({
     .refine((id) => !itemById(id)?.alley, "수레에서만 살 수 있어요.")
     // 11/28 비밀 수레 「밤의 셀렉트숍」 한정도 상점으로는 못 산다
     .refine((id) => !itemById(id)?.select, "수레에서만 살 수 있어요.")
+    // 12/12 하이엔드 코디는 그 맵 부티크(마리나·트레일)에서 영구로만 판다 (lib/boutique)
+    .refine((id) => !itemById(id)?.boutique, "바닷가·캠핑장 상인에게서만 살 수 있어요.")
     // 11/28 폭죽은 상점에서 내렸다 (가진 것은 그대로 쏜다 — SHOP_KINDS)
     .refine((id) => itemById(id)?.kind !== "firework", "폭죽은 이제 팔지 않아요.")
     // 11/21 확성기는 「마을 소식」으로 바뀌어 더 팔지 않는다 (상점 목록에서도 빠짐)

@@ -1,6 +1,7 @@
 import { padArt, type ArtPad } from "./artPad";
 import { Grid, type Color } from "./pixel";
 import { HORSE_SEAT, HORSE_SIDE_SHIFT, HORSE_VIEWS, HORSE_W } from "./selectHorse";
+import { BOUTIQUE_RIDE_IDS, BOUTIQUE_RIDES, isBoutiqueRide, type BoutiqueRideId } from "./boutiquePets/rides";
 
 // 동물원 펫 그림 (타는 펫 3종 + 달빛 여우). 그림 규칙은 cosmeticFx.ts의 펫과 같다: 옆모습은 오른쪽을 본다(왼쪽은 좌우 반전).
 //
@@ -14,17 +15,20 @@ import { HORSE_SEAT, HORSE_SIDE_SHIFT, HORSE_VIEWS, HORSE_W } from "./selectHors
 export const MOUNT_W = 24;
 export const MOUNT_H = 22;
 export const MOUNT_FRAMES = 10;
-export type MountKind = "hound" | "goose" | "deer" | "carp" | "alpaca" | "polar" | "sleigh" | "horse";
+type BaseMountKind = "hound" | "goose" | "deer" | "carp" | "alpaca" | "polar" | "sleigh" | "horse";
+/** 12/12 부티크 탈것 12종은 아이템 id가 곧 그림 종류 (boutiquePets/rides — 시안 시트를 그대로 쓴다) */
+export type MountKind = BaseMountKind | BoutiqueRideId;
+const BR = BOUTIQUE_RIDE_IDS.map((id) => [id, BOUTIQUE_RIDES[id]] as const);
 /** 탄 사람의 발바닥이 오는 줄 (그림 맨 위에서) → 들어 올리는 높이 = MOUNT_H - 1 - 이 값 */
 /**
  * 11/17 옆모습에서 탈것을 보는 쪽(앞)으로 미는 칸 — 탄 사람이 탈것 가운데보다 뒤쪽에 앉아 보이게.
  * 루돌프 썰매는 앞에 루돌프가 있어 가운데에 앉으면 너무 앞으로 쏠려 보였다 (사용자 피드백)
  */
 // 11/29 금빛 갈기 백마: 앞으로 3칸 밀어 탄 사람이 안장 위에 앉고 목·머리가 앞으로 보이게 (selectHorse HORSE_SIDE_SHIFT)
-export const MOUNT_SIDE_SHIFT: Partial<Record<MountKind, number>> = { sleigh: 13, horse: HORSE_SIDE_SHIFT };
+export const MOUNT_SIDE_SHIFT: Partial<Record<MountKind, number>> = { sleigh: 13, horse: HORSE_SIDE_SHIFT, ...Object.fromEntries(BR.map(([id, d]) => [id, d.shift])) };
 // 11/19 월척 잉어 9 → 11: 몸이 얇고 낮아(등 맨 윗줄 8~9) 등 꼭대기에 앉히면 엉덩이가 등에 1~2줄만 걸쳐(걸으며 출렁이면 1줄) 둥둥 떠 보였다 (사용자 제보).
 // 몸통 안으로 옆모습 4줄·앞뒤 6줄 앉힌다 (더 내리면 얇은 몸이 탄 사람에 거의 가려진다. 앞·뒷모습 엉덩이는 머리·꼬리 덧그림 뒤로 들어간다)
-export const MOUNT_SEAT: Record<MountKind, number> = { hound: 10, goose: 11, deer: 9, carp: 11, alpaca: 10, polar: 9, sleigh: 15, horse: HORSE_SEAT };
+export const MOUNT_SEAT = { hound: 10, goose: 11, deer: 9, carp: 11, alpaca: 10, polar: 9, sleigh: 15, horse: HORSE_SEAT, ...(Object.fromEntries(BR.map(([id, d]) => [id, d.seat])) as Record<BoutiqueRideId, number>) } satisfies Record<MountKind, number>;
 /** 탄 사람을 들어 올리는 높이 (px) */
 export function mountLift(kind: MountKind): number {
   return MOUNT_H - 1 - MOUNT_SEAT[kind];
@@ -33,7 +37,8 @@ export function mountLift(kind: MountKind): number {
  * 11/19 발걸음이 없는 탈것 (물결 위를 미끄러지는 잉어) — 몸이 프레임마다 그대로라 탄 사람만 1px 출렁이면
  * 엉덩이가 등에서 떴다 붙었다 해 보인다 → 걸어도 탄 사람을 출렁이지 않는다
  */
-export const MOUNT_GLIDE: Partial<Record<MountKind, true>> = { carp: true };
+// 12/12 부티크 탈것 중 발 없이 미끄러지는 것 (돌고래·만타·범고래·검독수리 — 시안 glide)
+export const MOUNT_GLIDE: Partial<Record<MountKind, true>> = { carp: true, ...Object.fromEntries(BR.filter(([, d]) => d.glide).map(([id]) => [id, true as const])) };
 
 type Draw = (g: Grid, f: number) => void;
 /** under = 외곽선을 두르지 않고 몸 밑에 까는 것 (월척 잉어의 물결 — 옆·앞·뒷모습에만) */
@@ -986,7 +991,7 @@ function padded(draw: Draw): Draw {
   };
 }
 
-const VIEWS: Record<MountKind, Views> = {
+const VIEWS: Record<BaseMountKind, Views> = {
   hound: { side: houndSide, front: houndFront, back: houndBack, frontOver: houndHeadFront, backOver: houndBackBody, line: HOUND.line },
   goose: { side: gooseSide, front: gooseFront, back: gooseBack, frontOver: (g) => gooseNeckFront(g), backOver: gooseBackBody, line: GOOSE.line },
   deer: { side: deerSide, front: deerFront, back: deerBack, frontOver: (g) => deerHeadFront(g), backOver: deerBackBody, line: DEER.line },
@@ -1011,14 +1016,16 @@ const VIEWS: Record<MountKind, Views> = {
 
 /** 타는 펫 시트 (MOUNT_W × MOUNT_H × mountFrames(kind)) */
 export function mountSheet(kind: MountKind): Grid {
-  return sheet(VIEWS[kind]);
+  return isBoutiqueRide(kind) ? BOUTIQUE_RIDES[kind].build() : sheet(VIEWS[kind]);
 }
 /** 타는 펫 시트 프레임 수 (기본 10장 + 덧붙인 멈춤·동작 + 옆모습 덧그림) */
 export function mountFrames(kind: MountKind): number {
+  if (isBoutiqueRide(kind)) return BOUTIQUE_RIDES[kind].frames;
   return MOUNT_FRAMES + (VIEWS[kind].extra?.length ?? 0) + (VIEWS[kind].sideOver ? 1 : 0);
 }
 /** 타는 펫 프레임 너비 (루돌프 썰매만 넓다) */
 export function mountW(kind: MountKind): number {
+  if (isBoutiqueRide(kind)) return BOUTIQUE_RIDES[kind].w;
   return VIEWS[kind].w ?? MOUNT_W;
 }
 /**
@@ -1026,10 +1033,12 @@ export function mountW(kind: MountKind): number {
  * 여백을 두고 외곽선으로 닫는다 (artPad). 발밑(oy 1)·가운데(ox 0.5) 기준이라 탄 사람 자리·높이는 그대로
  */
 export function mountArtDef(kind: MountKind, pad: Partial<ArtPad>) {
-  return padArt({ w: mountW(kind), h: MOUNT_H, frames: mountFrames(kind), build: () => mountSheet(kind) }, VIEWS[kind].line, OUTLINE_A, pad);
+  const line = isBoutiqueRide(kind) ? BOUTIQUE_RIDES[kind].line : VIEWS[kind].line;
+  return padArt({ w: mountW(kind), h: MOUNT_H, frames: mountFrames(kind), build: () => mountSheet(kind) }, line, OUTLINE_A, pad);
 }
 /** 옆모습에서 탄 사람 앞에 덧그리는 프레임 (없으면 null) */
 export function mountSideOver(kind: MountKind): number | null {
+  if (isBoutiqueRide(kind)) return BOUTIQUE_RIDES[kind].sideOver ?? null;
   const v = VIEWS[kind];
   return v.sideOver ? MOUNT_FRAMES + (v.extra?.length ?? 0) : null;
 }

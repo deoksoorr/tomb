@@ -46,7 +46,7 @@ import {
   seaFarmRideBlocked,
   seaFarmRideExit,
 } from "./sea";
-import { SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0 } from "./seaFarm";
+import { SEA_FARM_C, SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0, seaFarmSolid } from "./seaFarm";
 import { STATE } from "./types";
 
 // 11/16 r13 바다 놀거리 (튜브·제트스키)
@@ -167,10 +167,12 @@ describe("sea rides", () => {
 // 12/10 운영자 「보트 타고 양식장 뚫어 버리는데?」 → 양식장 그림 사각형(+ 여유)에는 튜브·제트스키·카약이 못 들어간다 (양식장 크기는 seaFarm 상수를 따라간다)
 describe("12/10 양식장은 놀거리가 못 들어간다", () => {
   const F = { x0: SEA_FARM_X0, y0: SEA_FARM_Y0, x1: SEA_FARM_X0 + SEA_FARM_W, y1: SEA_FARM_Y0 + SEA_FARM_H };
-  it("양식장 그림 사각형 안 어디든 튜브·제트스키·카약이 뜰 수 없는 물 (물때 상관없이)", () => {
+  // 12/12 둥근 양식장: 그림 모양(바깥 원 · 입구 마루·다리 · 관리선) 안 어디든
+  it("양식장 모양 안 어디든 튜브·제트스키·카약이 뜰 수 없는 물 (물때 상관없이)", () => {
     for (let x = F.x0 - 8; x <= F.x1 + 8; x += 4)
       for (let y = F.y0 - 8; y <= F.y1 + 8; y += 4)
         for (const level of [0, 0.5, 1]) {
+          if (!seaFarmSolid(x, y, 8)) continue;
           expect(seaRideBlocked(x, y, 7), `${x},${y}`).toBe(true);
           expect(seaTubeWater(x, y, level)).toBe(false);
           expect(seaKayakWater(x, y, level)).toBe(false);
@@ -178,7 +180,7 @@ describe("12/10 양식장은 놀거리가 못 들어간다", () => {
         }
   });
   it("여유는 작다: 둘레에서 조금만 떨어지면 다시 다닌다", () => {
-    const y = Math.round((F.y0 + F.y1) / 2);
+    const y = SEA_FARM_C.y;
     const out = F.x0 - 10 - SEA_FARM_RIDE_MARGIN - 4;
     expect(seaJetWater(out, y)).toBe(true);
     expect(seaTubeWater(out, y, 1)).toBe(true);

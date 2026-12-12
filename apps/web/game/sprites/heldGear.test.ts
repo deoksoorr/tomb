@@ -52,20 +52,23 @@ describe("손 꾸미기 크게 (heldGear)", () => {
           if (n < MIN_VISIBLE) weak.push(`${id} ${b.id}/${view}: ${n}`);
         }
     expect(weak).toEqual([]);
-  });
+    // 12/12 하이엔드 코디 손 14점이 더해져 5초를 넘긴다
+  }, 60_000);
 
   it("뒷모습은 몸 뒤 — 몸 칸은 그대로, 반대편(왼쪽) 손 자리에만 삐져나온다", () => {
     const bad: string[] = [];
     for (const id of SHEET_HAND)
-      // 고양이 탈은 손 꾸미기를 들면 서류 가방을 내려놓는다 (뒷모습 왼쪽 가방 칸이 바뀐다)
-      for (const b of AVATAR_BODIES.filter((b) => b.id !== "catmask"))
+      // 고양이 탈은 손 꾸미기를 들면 서류 가방을 내려놓는다 (뒷모습 왼쪽 가방 칸이 바뀐다). 12/12 트레커 반달곰 유령도 등산 스틱을 내려놓는다
+      for (const b of AVATAR_BODIES.filter((b) => b.id !== "catmask" && b.id !== "bear"))
         for (const col of [0, 3, 12, 13]) {
           const plain = avatarFrameGrid(b.id, "up", col, COLOR);
           const worn = avatarFrameGrid(b.id, "up", col, COLOR, [id]);
+          // 12/12 서핑 해달·다이버 문어 유령은 뒷모습 실루엣이 뼈대(동글이·이불)보다 좁은 줄이 있어 큰 손 꾸미기(뜰채 고리·망원경 끝)가 가운데 한 칸(x 10)까지 몸 뒤로 비쳐 보인다
+          const mid = b.id === "otter" || b.id === "octo" ? AV_W / 2 + 1 : AV_W / 2;
           for (const [x, y] of changed(plain, worn)) {
             const was = plain.get(x, y);
             // 몸(외곽선 안쪽) 칸이 바뀌었거나, 오른쪽 절반에 무언가 생겼다
-            if (((was & 255) === 255 && plain.filled(x - 1, y) && plain.filled(x + 1, y) && plain.filled(x, y - 1) && plain.filled(x, y + 1)) || x >= AV_W / 2) {
+            if (((was & 255) === 255 && plain.filled(x - 1, y) && plain.filled(x + 1, y) && plain.filled(x, y - 1) && plain.filled(x, y + 1)) || x >= mid) {
               bad.push(`${id} ${b.id}/${col} (${x},${y})`);
               break;
             }
@@ -116,5 +119,5 @@ describe("손 꾸미기 크게 (heldGear)", () => {
     for (const id of SHEET_HAND)
       for (const b of AVATAR_BODIES)
         for (const col of [2, 3, 4, 5, 12, 13]) expect(changed(avatarFrameGrid(b.id, "down", col, COLOR), avatarFrameGrid(b.id, "down", col, COLOR, [id])).length, `${id} ${b.id} ${col}`).toBeGreaterThan(MIN_VISIBLE - 6);
-  });
+  }, 60_000);
 });

@@ -14,6 +14,8 @@ import { MemoryStore } from "./memory";
 import { MEGA_FEED_TTL_MS } from "@tomb/protocol";
 import { MEGA_KEEP, MemoryMegaphone, pinList, RedisMegaphone, type MegaphoneStore } from "./megaphone";
 import type { AccountStore } from "./types";
+import { MemoryRpgStore, RedisRpgStore, rk, type RpgStore } from "../rpg/store";
+import { deepGain } from "../deep/state";
 
 // 11번 선물함·23번 확성기 저장소 계약 (RedisGifts/RedisMegaphone은 Redis 환경변수가 있을 때 같은 시나리오)
 
@@ -381,6 +383,58 @@ describe.skipIf(!redisEnv)("RedisGifts 재료·요리 (실제 Redis, 개발용 D
       async cleanup(ids, giftIds) {
         const keys = (await Promise.all(ids.map((id) => raw.keys(`acct:${id}*`)))).flat();
         keys.push(...ids.flatMap((id) => [K.giftsTo(id), K.giftState(id), forageKeys.bag(id), ck.food(id)]));
+        await raw.del(...keys);
+        await raw.hdel(K.giftClaims, ...giftIds);
+      },
+    };
+  }));
+
+// 12/12 심해 진주 선물: 받기는 한 번만(쌓는 칸에 더함), 그다음 takeGiftPearls가 캐릭터 dp.pr로 옮긴다 (두 번 옮기지 않는다)
+function giftPearlContract(make: () => { gifts: GiftStore; rpg: RpgStore; cleanup(ids: string[], giftIds: string[]): Promise<void> }) {
+  it("진주 22개 선물: 동시에 두 번 눌러도 한 번만 받고, 옮기면 진주가 22개 늘고, 다시 옮겨도 그대로", async () => {
+    const { gifts, rpg, cleanup } = make();
+    const who = `t-${nanoid(10)}`;
+    const g = gift({ target: who, items: [{ itemId: "deep:pearl", count: 22 }] });
+    try {
+      await rpg.update(who, (s) => ({ state: { ...s, dp: deepGain(s.dp, 5) }, result: null }));
+      await gifts.send(g);
+      const results = await Promise.all([gifts.claim(who, g.id, T0 - 1, T0 + 5), gifts.claim(who, g.id, T0 - 1, T0 + 5)]);
+      expect(results.filter((r) => r.ok)).toHaveLength(1);
+      expect(results.find((r) => !r.ok)).toEqual({ ok: false, reason: "done" });
+      const takes = await Promise.all([rpg.takeGiftPearls(who), rpg.takeGiftPearls(who)]);
+      expect(takes.reduce((a, b) => a + b, 0)).toBe(22);
+      expect((await rpg.get(who)).dp?.pr).toBe(27);
+      expect(await rpg.takeGiftPearls(who)).toBe(0);
+      expect(await gifts.claim(who, g.id, T0 - 1, T0 + 9)).toEqual({ ok: false, reason: "done" });
+      expect((await rpg.get(who)).dp?.pr).toBe(27);
+    } finally {
+      await cleanup([who], [g.id]);
+    }
+  });
+}
+
+describe("MemoryGifts 심해 진주", () =>
+  giftPearlContract(() => {
+    const graves = new MemoryStore();
+    const accounts = new MemoryAccounts(() => graves);
+    const rpg = new MemoryRpgStore();
+    const deps: GiftBagDeps = {
+      bag: { have: () => 0, total: () => 0, give: () => {} },
+      food: { have: () => 0, total: () => 0, give: () => {} },
+      pearl: (a, n) => rpg.pendGiftPearlsNow(a, n),
+    };
+    return { gifts: new MemoryGifts(() => accounts, () => deps), rpg, cleanup: async () => {} };
+  }));
+
+describe.skipIf(!redisEnv)("RedisGifts 심해 진주 (실제 Redis, 개발용 DB에서만)", () =>
+  giftPearlContract(() => {
+    const raw = new Redis({ ...redisEnv!, automaticDeserialization: false });
+    return {
+      gifts: new RedisGifts(redisEnv!),
+      rpg: new RedisRpgStore(redisEnv!),
+      async cleanup(ids, giftIds) {
+        const keys = (await Promise.all(ids.map((id) => raw.keys(`acct:${id}*`)))).flat();
+        keys.push(...ids.flatMap((id) => [K.giftsTo(id), K.giftState(id), K.giftPearls(id), rk.char(id)]));
         await raw.del(...keys);
         await raw.hdel(K.giftClaims, ...giftIds);
       },

@@ -106,6 +106,12 @@ export function lifeSlotAt(kind: OpenSeaLifeKind, seed: number, now: number): Op
  */
 export function openSeaBoatStern(dk: YachtDock): { stern: Pt; back: Pt } {
   const hb = dk.g.hb;
+  // 12/12 옆모습: 물높이 줄은 갑판 자리가 아니라 그림 자리 그대로 (서쪽은 좌우만 — 갑판 가로 뒤집기를 넣으면 갑판 휨만큼 기운다)
+  if (!dk.ph) {
+    const wy = dk.oy + hb.y + hb.h - 1;
+    const sx = dk.flip ? dk.ox + (dk.g.w - 1 - hb.x) : dk.ox + hb.x;
+    return { stern: { x: sx, y: wy }, back: { x: dk.flip ? 1 : -1, y: 0 } };
+  }
   // 옆모습은 물높이(선체 아래 끝), 돌린 모습은 배 가운데 줄 (그림 y는 갑판 폭 방향이라 선체 아래 끝을 넣으면 옆으로 비껴 나간다)
   const cy = dk.ph ? yachtToArt(dk, yachtViewPivot(dk).x, yachtViewPivot(dk).y).y : hb.y + hb.h - 1;
   const stern = yachtToWorld(dk, hb.x, cy);

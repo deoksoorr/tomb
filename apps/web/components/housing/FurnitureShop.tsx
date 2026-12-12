@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { animFrames } from "@/game/housing/art";
 import { errorMessage } from "@/lib/api";
 import { useMediaQuery } from "@/lib/hooks/useMedia";
 import { meStore, useMe } from "@/lib/hooks/useMe";
 import { AWAY_MSG, SKIN_AWAY_MSG, CATEGORY_LABELS, FURNITURE, houseUseNote, MAX_OWN_PER_ITEM, sellPrice, type FurnitureCategory, type FurnitureDef } from "@/lib/housing/catalog";
+import { shopGroups } from "@/lib/housing/aptSkins";
 import { housingApi } from "@/lib/housing/client";
 import { rotateMode } from "@/lib/housing/layout";
 import type { MyHouseResponse } from "@/lib/housing/types";
@@ -21,13 +22,19 @@ import shop from "../shop/ShopDialog.module.css";
 import styles from "./housing.module.css";
 import { fmt, FurnitureStage, FurnitureThumb } from "./parts";
 
+/** 12/12 운영자 「바닥이랑 벽지 탭을 분리」: 갈래 "skin"(바닥·벽지)은 가구점에서 [바닥]·[벽지] 두 탭으로 보여 준다 */
+type ShopTab = Exclude<FurnitureCategory, "skin"> | "floor" | "wall";
+const TAB_LABELS: Record<ShopTab, string> = { ...CATEGORY_LABELS, floor: "바닥", wall: "벽지" };
 /** 갈래 탭 순서: 가구·사무실·자연·분위기·생활·바닷가 세트·바닥·벽지·외관(담장 등) */
-const CATS: FurnitureCategory[] = ["furniture", "dev", "nature", "mood", "living", "sea", "skin", "exterior"];
+const CATS: ShopTab[] = ["furniture", "dev", "nature", "mood", "living", "sea", "floor", "wall", "exterior"];
 /** 11/16 포구 오두막: 외관 탭은 없다 (오두막 겉모습은 포구 부동산에서 고른다). 바닷가 세트부터 보여 준다 */
-const SEA_CATS: FurnitureCategory[] = ["sea", "furniture", "dev", "nature", "mood", "living", "skin"];
+const SEA_CATS: ShopTab[] = ["sea", "furniture", "dev", "nature", "mood", "living", "floor", "wall"];
 /** 11/26 캠핑장 집: 외관 탭 없이 (기본 가구는 가구점에 없다 — 갈래 "fixture"는 목록에 넣지 않는다) */
-const CAMP_CATS: FurnitureCategory[] = ["furniture", "dev", "nature", "mood", "living", "sea", "skin"];
-const COUNTS = Object.fromEntries(CATS.map((c) => [c, FURNITURE.filter((f) => f.category === c && !f.ghost && !f.petShop && !f.boriOnly && !f.officeShop && !f.campOnly && !f.pearl).length])) as Record<FurnitureCategory, number>;
+const CAMP_CATS: ShopTab[] = ["furniture", "dev", "nature", "mood", "living", "sea", "floor", "wall"];
+/** 가구점에서 파는 물건인지 (12/5 진주 수족관 · 11/17 유령선 한정 · 11/19 멍냥 분양소 · 11/20 분양사 보리 · 총무팀 문대리 · 11/27 캠핑장 전용은 그 창에서만) */
+const inShop = (f: FurnitureDef) => !f.ghost && !f.petShop && !f.boriOnly && !f.officeShop && !f.campOnly && !f.pearl;
+const inTab = (f: FurnitureDef, t: ShopTab) => (t === "floor" || t === "wall" ? f.category === "skin" && f.skin === t : f.category === t);
+const COUNTS = Object.fromEntries(CATS.map((c) => [c, FURNITURE.filter((f) => inShop(f) && inTab(f, c)).length])) as Record<ShopTab, number>;
 
 type Props = {
   my: MyHouseResponse;
@@ -74,8 +81,8 @@ export default function FurnitureShop({ my, placed, onMy, onClose, onTry }: Prop
   const zone = my.house?.zone ?? "village";
   // 11/26 캠핑장 집도 외관 탭이 없다 (겉모습은 캠핑장 분양 창의 넓히기·앞마당)
   const cats = zone === "sea" ? SEA_CATS : zone === "camp" ? CAMP_CATS : CATS;
-  const [cat, setCat] = useState<FurnitureCategory>(cats[0]);
-  const [picked, setPicked] = useState<Partial<Record<FurnitureCategory, string>>>({});
+  const [cat, setCat] = useState<ShopTab>(cats[0]);
+  const [picked, setPicked] = useState<Partial<Record<ShopTab, string>>>({});
   const [pending, setPending] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -98,7 +105,10 @@ export default function FurnitureShop({ my, placed, onMy, onClose, onTry }: Prop
   const houseDiscount = Math.max(foodOff, furnitureDiscount(equippedPerk(me).houseDiscount, me?.champ, chairShopDiscount(me?.chair, "furniture")));
   const cost = (f: FurnitureDef) => discountedPrice(f.price, houseDiscount);
 
-  const items = FURNITURE.filter((f) => f.category === cat && !f.ghost && !f.petShop && !f.boriOnly && !f.officeShop && !f.campOnly && !f.pearl); // 12/5 진주 수족관(수족관 문어)도 · 11/17 유령선 한정은 가구점에 없어요 · 11/19 멍냥 분양소 품종 펫 가구도 · 11/20 분양사 보리만 파는 강아지·고양이 가구도 · 총무팀 문대리 사무실 가구도 · 11/27 캠핑장 전용(그 종류 NPC)도
+  const items = FURNITURE.filter((f) => inShop(f) && inTab(f, cat));
+  // 12/12 바닥·벽지 탭: 「새로 나온 바닥(벽지)」 묶음(line "apt")을 먼저, 그 뒤 「기존 바닥(벽지)」 묶음
+  const groups = shopGroups(items);
+  if (groups.length > 1) items.splice(0, items.length, ...groups.flatMap((g) => g.items));
   const shown = items.find((f) => f.id === picked[cat]) ?? items[0];
   const frames = shown ? animFrames(shown.id) : 1;
 
@@ -130,7 +140,7 @@ export default function FurnitureShop({ my, placed, onMy, onClose, onTry }: Prop
     return () => clearInterval(t);
   }, [frames, reduced]);
 
-  function switchTab(c: FurnitureCategory) {
+  function switchTab(c: ShopTab) {
     setCat(c);
     listRef.current?.scrollTo({ top: 0 });
   }
@@ -299,37 +309,47 @@ export default function FurnitureShop({ my, placed, onMy, onClose, onTry }: Prop
               className={styles.tab}
               onClick={() => switchTab(c)}
             >
-              {CATEGORY_LABELS[c]}
+              {TAB_LABELS[c]}
               <span className={styles.fsTabCount}>{COUNTS[c]}</span>
             </button>
           ))}
         </div>
         <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${cat}`} className={styles.fsPanel}>
           {shown && detail(shown)}
-          <ul ref={listMore} className={cx(styles.fsGrid, "more-fade")} aria-label={`${CATEGORY_LABELS[cat]} 목록`}>
-            {items.map((f) => {
-              const owned = (my.inventory[f.id] ?? 0) + (my.away?.[f.id] ?? 0);
-              return (
-                <li key={f.id}>
-                  <button
-                    type="button"
-                    className={styles.fsTile}
-                    aria-pressed={shown?.id === f.id}
-                    title={`${f.name} — ${f.desc}`}
-                    aria-label={`${f.name}, ${cost(f)}포인트, 꾸밈 +${f.score}${owned > 0 ? `, ${owned}개 가짐` : ""}`}
-                    onClick={() => setPicked((p) => ({ ...p, [cat]: f.id }))}
-                  >
-                    <FurnitureThumb itemId={f.id} ext={!!f.ext} />
-                    <span className={styles.fsTileName}>{f.name}</span>
-                    <span className={styles.fsTilePrice}>
-                      {cost(f) < f.price && <s className={styles.fsOldPrice}>{fmt(f.price)}P</s>}
-                      {fmt(cost(f))}P
-                      {owned > 0 && <span className={styles.fsBadge}>{f.ext ? "가짐" : `×${owned}`}</span>}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
+          <ul ref={listMore} className={cx(styles.fsGrid, "more-fade")} aria-label={`${TAB_LABELS[cat]} 목록`}>
+            {groups.map((g) => (
+              <Fragment key={g.key}>
+                {groups.length > 1 && (
+                  <li className={styles.fsGroup}>
+                    <span className={styles.fsGroupTitle}>{g.title}</span>
+                  </li>
+                )}
+                {g.items.map((f) => {
+                  const owned = (my.inventory[f.id] ?? 0) + (my.away?.[f.id] ?? 0);
+                  return (
+                    <li key={f.id}>
+                      <button
+                        type="button"
+                        className={styles.fsTile}
+                        aria-pressed={shown?.id === f.id}
+                        title={`${f.name} — ${f.desc}`}
+                        aria-label={`${f.name}, ${cost(f)}포인트, 꾸밈 +${f.score}${owned > 0 ? `, ${owned}개 가짐` : ""}`}
+                        onClick={() => setPicked((p) => ({ ...p, [cat]: f.id }))}
+                      >
+                        <FurnitureThumb itemId={f.id} ext={!!f.ext} />
+                        <span className={styles.fsTileName}>{f.name}</span>
+                        <span className={styles.fsTilePrice}>
+                          {cost(f) < f.price && <s className={styles.fsOldPrice}>{fmt(f.price)}P</s>}
+                          {fmt(cost(f))}P
+                          {f.premium && <span className={styles.fsPremium}>고급</span>}
+                          {owned > 0 && <span className={styles.fsBadge}>{f.ext ? "가짐" : `×${owned}`}</span>}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </Fragment>
+            ))}
           </ul>
         </div>
         <p className={styles.notice} role="status">

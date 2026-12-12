@@ -12,25 +12,23 @@ export const YACHT_FLIP_DELAY_MS = 90;
 
 /**
  * 배마다 보이는 장 상태: step −4 뒷모습 … 0 옆 … 4 앞모습 · vf 보이는 뱃머리(1 동 · −1 서) · turnAt 다음 장 시각 · flipAt 운전 방향이 바뀐 때(0 = 같음) · fast 좌우 돌기 중
- * ch = 그리는 모형 쪽 (1 원래 · −1 거울 — 없으면 vf). 옆모습에 있을 때만 vf로 맞추고, 돌기 동안은 그대로 둔다 (yachtSeenView)
  */
-export type YachtTurnState = { step: number; vf: 1 | -1; turnAt: number; flipAt: number; fast: boolean; ch?: 1 | -1 };
+export type YachtTurnState = { step: number; vf: 1 | -1; turnAt: number; flipAt: number; fast: boolean };
 
 /**
- * 12/11 운영자 「360도 돌리면 분홍 천막이 왼쪽 오른쪽 왔다갔다」·「좌→위→우 / 좌→아래→우 … 흐름대로 안 가고 좌우 반전」:
- * 서쪽 옆모습은 동쪽 옆모습의 거울(갑판 사람·가구 자리도 거울 — 옛 규칙 그대로)이라, 예전처럼 앞·뒷모습에서 vf를 뒤집으면 그 장에서 그림이 거울로 바뀌어
- * 비대칭 구조물(천막·선실·키·의자)이 화면 좌우로 통째로 튀었다. 이제 돌기 동안은 출발한 옆모습 쪽 모형(ch)을 그대로 실제로 돌린다
- * (원래 모형이 서쪽으로 가면 앞·뒷모습 너머 p·q 장 — 반대 옆 쪽 그림). 거울 ↔ 원래는 반대 옆모습에 닿는 그 장에서만 바뀐다
- * (옆모습끼리는 천막이 갑판 먼 쪽 ↔ 가까운 쪽으로 옮겨 보일 뿐 좌우로 뒤집히지 않는다).
- * 돌려주는 것: f = 그림 뒤집힘(−1 거울 — 갑판 자리·가구도 이것으로) · ph = 돌린 각(도, −180 초과 ~ 180 이하 — protocol yachtDockAt·yachtViewToWorld에 그대로)
+ * 보이는 장: f = 보이는 뱃머리 쪽(vf — 1 동 · −1 서) · ph = 돌린 각 (step × 22.5°).
+ * 12/12 운영자 「요트 모양 바뀐 거 하나도 없잖아」: 서쪽(f −1)은 이제 거울이 아니라 배를 실제로 180° 돌린 자리라 (protocol yachtViewToWorld · 서쪽 옆모습 그림 yachtArt west)
+ * (−1, a)는 원래 모형을 (180 − a)°로 본 것과 같다 — 돌기 동안 모형을 바꿀 일이 없어 12/11의 ch(그리는 모형 쪽)는 쓰지 않는다.
+ * 실제로 보는 각 A = f 1 ? ph : 180 − ph (0 동쪽 옆 · 90 앞모습 · 180 서쪽 옆 · 270 뒷모습)
  */
-export function yachtSeenView(s: Pick<YachtTurnState, "step" | "vf" | "ch">): { f: 1 | -1; ph: number } {
-  const ch = s.ch ?? s.vf;
-  const a = s.step * YACHT_TURN_STEP_DEG;
-  if (ch === s.vf) return { f: ch, ph: a };
-  // 거울 쪽이 반대 방향을 보는 중 = 그 모형을 (180 − a)° 돌린 장
-  const ph = 180 - a;
-  return { f: ch, ph: ph > 180 ? ph - 360 : ph };
+export function yachtSeenView(s: Pick<YachtTurnState, "step" | "vf">): { f: 1 | -1; ph: number } {
+  return { f: s.vf, ph: s.step * YACHT_TURN_STEP_DEG };
+}
+
+/** 실제로 보는 각 (도, 0 이상 360 미만) — f·ph (yachtSeenView)에서 */
+export function yachtSeenAngle(f: 1 | -1, ph: number): number {
+  const a = f === 1 ? ph : 180 - ph;
+  return ((a % 360) + 360) % 360;
 }
 
 export type YachtTurnInput = {
@@ -50,11 +48,7 @@ export type YachtTurnInput = {
 
 /** 한 프레임 (상태를 바꾼다) */
 export function yachtTurnTick(s: YachtTurnState, a: YachtTurnInput): void {
-  const was0 = s.step === 0;
-  const ch0 = s.ch ?? s.vf;
   tick(s, a);
-  // 옆모습에 있었거나 닿으면(옆모습에서 바로 뒤집은 것 포함) 그리는 모형 쪽을 보이는 뱃머리에 맞추고, 돌기 동안은 그대로
-  s.ch = was0 || s.step === 0 ? s.vf : ch0;
 }
 
 function tick(s: YachtTurnState, a: YachtTurnInput): void {

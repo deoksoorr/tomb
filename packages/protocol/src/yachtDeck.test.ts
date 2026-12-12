@@ -40,14 +40,17 @@ describe("12/9 요트 갑판 자리표", () => {
             expect(marinaBerthAt(s.x, s.y)).toBe(b.n);
             // 찌는 선체 밖 (그림 선체 상자 밖)
             const step = s.facing === 0 ? [0, 1] : s.facing === 3 ? [0, -1] : s.facing === 1 ? [-1, 0] : [1, 0];
-            const bob = yachtToArt(dock, s.x + step[0] * s.cast, s.y + step[1] * s.cast);
+            // 12/12 화면(월드)에서 선체 상자 밖 — 서쪽(돌린 배)도 선체 상자 자리는 같다 (좌우만 거울)
+            const bx = s.x + step[0] * s.cast;
+            const by = s.y + step[1] * s.cast;
             const hb = dock.g.hb;
-            const inside = bob.x >= hb.x && bob.x < hb.x + hb.w && bob.y >= hb.y && bob.y < hb.y + hb.h;
+            const x0 = dock.flip ? dock.ox + (dock.g.w - 1) - (hb.x + hb.w - 1) : dock.ox + hb.x;
+            const inside = bx >= x0 && bx < x0 + hb.w && by >= dock.oy + hb.y && by < dock.oy + hb.y + hb.h;
             expect(inside, `${s.id} ${d}${t} bob outside hull`).toBe(false);
           }
         }
   });
-  it("서쪽 칸은 좌우를 뒤집는다 · 그림 ↔ 월드 되돌리기", () => {
+  it("서쪽 칸은 배를 180° 돌린 자리 (좌우 + 갑판 가로) · 그림 ↔ 월드 되돌리기", () => {
     const w = MARINA_BERTHS.find((b) => b.side === "W")!;
     const dock = yachtDock(w.n, "modern", 2)!;
     expect(dock.flip).toBe(true);

@@ -1,6 +1,7 @@
 import { SEA_HEIGHT, SEA_WIDTH } from "./sea";
 import type { YachtDeckTier, YachtGeom } from "./yachtDeck";
-import { YACHT_NO_GO, YACHT_QUICK_LANE_Y, YACHT_SAIL_SPEED, YACHT_SWIM_EDGE_Y, YACHT_VY_MUL, yachtCoastBoxNoGo, yachtCoastStart, yachtHullRect, yachtOpenBerth, yachtQuickRoute, yachtBerthsUnder, yachtWetObstacleAt, type YachtPose } from "./yachtSail";
+import { seaFarmRectHit } from "./seaFarm";
+import { YACHT_NO_GO, YACHT_QUICK_LANE_Y, YACHT_SAIL_SPEED, YACHT_SWIM_EDGE_Y, YACHT_VY_MUL, yachtCoastBoxNoGo, yachtCoastStart, yachtHullRect, yachtWetRect, yachtOpenBerth, yachtQuickRoute, yachtBerthsUnder, yachtWetObstacleAt, type YachtPose } from "./yachtSail";
 import type { YachtFace } from "./yachtView";
 
 // 12/10 운영자 「연안에서 귀항하기를 누르면 부둣가로 천천히 가게 해 줘, 순간이동하지 말고. 맵에서 위치를 그쪽으로 배만 이동하게」
@@ -126,7 +127,28 @@ export function yachtNavOk(g: YachtGeom, x: number, y: number, o: Orient, avoid:
   const r = yachtHullRect(g, poseOf(x, y, o));
   if (!boxOk(r, avoid, berthN, allow)) return false;
   // 12/11 부표·매어 둔 놀거리는 물에 닿는 선체 그림 상자로 (뱃머리가 어느 쪽이든 — 길 위 자리마다 뱃머리가 다르다). 길찾기는 빨리 — 선체 상자를 물 닿는 선체 최대 여유만큼 넓혀 본다
-  return !yachtWetObstacleAt(wetPad(r));
+  // 12/12 둥근 양식장도 물 닿는 선체 상자로 (운전 판정 yachtNoGoAt와 같이 — 뱃머리 난간만큼만 넓힌 상자)
+  return !yachtWetObstacleAt(wetPad(r)) && !seaFarmRectHit(farmPad(g, o, r));
+}
+/**
+ * 12/12 양식장용: 선체 상자 → 그 배의 물 닿는 선체 그림 상자(뱃머리 양쪽 다)만큼 넓힌 상자 — 운전 판정(yachtNoGoAt 물 닿는 선체)과 같은 크기.
+ * wetPad(모든 배 최대)로 보면 작은 배가 양식장과 바위 사이 물에서 길을 못 찾는다
+ */
+const farmPadMemo = new WeakMap<YachtGeom, Map<Orient, [number, number, number, number]>>();
+function farmPad(g: YachtGeom, o: Orient, r: Rect): Rect {
+  let m = farmPadMemo.get(g);
+  if (!m) farmPadMemo.set(g, (m = new Map()));
+  let d = m.get(o);
+  if (!d) {
+    const h = yachtHullRect(g, poseOf(0, 0, o));
+    d = [0, 0, 0, 0];
+    for (const f of [1, -1] as const) {
+      const w = yachtWetRect(g, poseOf(0, 0, o, f));
+      d = [Math.max(d[0], h.x - w.x), Math.max(d[1], h.y - w.y), Math.max(d[2], w.x + w.w - (h.x + h.w)), Math.max(d[3], w.y + w.h - (h.y + h.h))];
+    }
+    m.set(o, d);
+  }
+  return { x: r.x - d[0], y: r.y - d[1], w: r.w + d[0] + d[2], h: r.h + d[1] + d[3] };
 }
 /** 선체 상자 → 물에 닿는 선체가 들어갈 만큼 넓힌 상자 (5종×3단계 뱃머리 난간·고물 발판 최대 14 · 아래 2 · 앞뒤모습 위 7 — 넉넉히) */
 const wetPad = (r: Rect): Rect => ({ x: r.x - 16, y: r.y - 8, w: r.w + 32, h: r.h + 11 });
@@ -145,7 +167,7 @@ function sweepOk(g: YachtGeom, ax: number, ay: number, bx: number, by: number, o
     const u = union(prev, r);
     if (!boxOk(u, avoid, berthN, allow)) return false;
     // 12/11 부표·매어 둔 놀거리는 물에 닿는 선체 그림 상자로 (넓힌 상자)
-    if (yachtWetObstacleAt(wetPad(u))) return false;
+    if (yachtWetObstacleAt(wetPad(u)) || seaFarmRectHit(farmPad(g, o, u))) return false;
     prev = r;
   }
   return true;

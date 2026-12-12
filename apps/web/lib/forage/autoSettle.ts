@@ -3,7 +3,7 @@ import { forgetTitlesOnBigFish } from "../titlesServer";
 import { kstDay, kstWeek } from "../store/accounts";
 import { isStaff } from "../staff";
 import { getFishRank } from "./fishRank";
-import { fishRankOpen } from "./fishRankRule";
+import { autoBigFree, fishRankOpen } from "./fishRankRule";
 import {
   autoCatchTimes,
   autoChanceAt,
@@ -154,6 +154,8 @@ async function grantRange(store: ForageStore, acct: string, s: AutoSession, from
   const force = gearForced(acct, "sunken");
   const farm = seaFarmOfSpot(s.spot) !== null;
   const capRare = captainBonus(!!s.cap, !!s.os).rare;
+  // 12/12 운영자 「양식장 + 요트에서 대물 제한 풀어」: 요트 갑판 자동 낚시(정박·연안·먼바다)는 대물 크기 제한 없이 (양식장은 원래 farmFish가 제한 없음)
+  const free = autoBigFree(s.spot);
   autoCatchTimes(s, from, to).forEach((t, i) => {
     const k = from + i;
     if (!autoHit(s.seed, k, autoChanceAt(s, t))) {
@@ -163,13 +165,13 @@ async function grantRange(store: ForageStore, acct: string, s: AutoSession, from
     const cond = conditionsAt(t);
     // 12/9 양식장 좌대 자리는 양식장 물고기 표 (시간·날씨 조건 없음 — lib/forage/farmFish)
     // 12/10 먼바다 자동 낚시(세션 os)는 먼바다 표 (그 시각 큰 어군 위였으면 큰 어군 표 — lib/forage/openSea)
-    // 12/10 운영자 「A+B로 가자」: 12/14 주부터 걸린 것은 크기가 대물 선 아래에서만, 먼바다 전설 4종·만타가오리는 조건과 상관없이 아주 드물게 (양식장 표는 그대로 — fishRankRule autoFishCapOn)
+    // 12/10 운영자 「A+B로 가자」: 12/14 주부터 걸린 것은 크기가 대물 선 아래에서만(12/12 요트 갑판 빼고), 먼바다 전설 4종·만타가오리는 조건과 상관없이 아주 드물게 (양식장 표는 그대로 — fishRankRule autoFishCapOn)
     // 12/10 요트 선장 세션(cap)은 희귀 + (정박·연안 5% · 먼바다 10% — lib/yacht/captain)
     const c = farm
       ? rollFarmCatch(s.seed, k, t)
       : s.os
-        ? rollOpenSeaCatch(s.seed, k, t, cond, openSeaBigAt(s.os, t), capRare)
-        : rollAutoCatch(s.seed, k, s.water, t, cond, capRare);
+        ? rollOpenSeaCatch(s.seed, k, t, cond, openSeaBigAt(s.os, t), capRare, free)
+        : rollAutoCatch(s.seed, k, s.water, t, cond, capRare, free);
     if (!c) return;
     const pick = force ? hash01(`auto|${s.seed}|${k}|gp`) : rollAutoSunken(s.seed, k);
     const alt = pick !== null ? sunkenFallbackFish(s.water, cond, hash01(`auto|${s.seed}|${k}|alt`), speciesById(c.id)!, true) : null;

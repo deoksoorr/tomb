@@ -1,6 +1,6 @@
 import { DIR } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
-import { FURNITURE, furnitureById, isExclusiveFurniture, SPECIAL_FURNITURE_PRICE_MUL, tierById } from "@/lib/housing/catalog";
+import { FURNITURE, furnitureById, isExclusiveFurniture, PRICE_UP_1212_MUL, SPECIAL_FURNITURE_PRICE_MUL, tierById } from "@/lib/housing/catalog";
 import { footprint, nextRotation, SPIN_R0 } from "@/lib/housing/layout";
 import { roomPlan } from "@/lib/housing/rooms";
 import { buyFurniture } from "@/lib/housing/service";
@@ -52,13 +52,13 @@ describe("사무실 가구 카탈로그", () => {
     expect(OFFICE.map((f) => f.id)).toEqual(Object.keys(want));
     expect([...OFFICE_FURN_IDS]).toEqual(Object.keys(want));
     for (const f of OFFICE) {
-      // 11/20 문대리 가구는 시안 표 값의 2배 (SPECIAL_FURNITURE_PRICE_MUL), 점수는 표 값 ÷ 20 그대로
+      // 11/20 문대리 가구는 시안 표 값의 2배 (SPECIAL_FURNITURE_PRICE_MUL), 12/12 다시 ×4 (PRICE_UP_1212_MUL). 점수는 표 값 ÷ 20 그대로
       const [base, ...rest] = want[f.id];
-      expect([f.price, ...rest], f.id).toEqual([base * SPECIAL_FURNITURE_PRICE_MUL, ...rest]);
+      expect([f.price, ...rest], f.id).toEqual([base * SPECIAL_FURNITURE_PRICE_MUL * PRICE_UP_1212_MUL, ...rest]);
       expect(f.score, f.id).toBe(base / 20);
       expect([f.h, f.spin, f.category, f.officeShop], f.id).toEqual([1, true, "dev", true]);
-      expect(f.price, f.id).toBeGreaterThanOrEqual(260 * SPECIAL_FURNITURE_PRICE_MUL);
-      expect(f.price, f.id).toBeLessThanOrEqual(420 * SPECIAL_FURNITURE_PRICE_MUL);
+      expect(f.price, f.id).toBeGreaterThanOrEqual(260 * SPECIAL_FURNITURE_PRICE_MUL * PRICE_UP_1212_MUL);
+      expect(f.price, f.id).toBeLessThanOrEqual(420 * SPECIAL_FURNITURE_PRICE_MUL * PRICE_UP_1212_MUL);
       expect(isExclusiveFurniture(f), f.id).toBe(true);
       expect(!!f.light, f.id).toBe(f.id === "banker_lamp");
     }

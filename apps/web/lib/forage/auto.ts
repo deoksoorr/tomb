@@ -347,24 +347,26 @@ export function pickAuto(list: readonly Species[], rand: number, capRare = 0): S
 
 /**
  * k번째 시도에 걸린 물고기: 그 시각의 조건으로, 시드 + 번호로 결정적으로 (같은 입력 → 같은 결과). 걸렸는지는 autoHit.
- * 크기는 직접 낚을 때와 같은 분포(rollSize10) — 12/14 주부터는 대물 선 아래에서만 (autoSize10). 내 도감 최대 기록과 12/14 주부터 최대어 순위에 들어간다
+ * 크기는 직접 낚을 때와 같은 분포(rollSize10) — 12/14 주부터는 대물 선 아래에서만 (autoSize10 — 12/12 요트 갑판은 빼고). 내 도감 최대 기록과 12/14 주부터 최대어 순위에 들어간다
  */
 /** 11/26 자동 낚시로 낚일 수 있는 것 (그 물·조건에서 — 캠핑장 희귀 이상 새 물고기 directOnly는 빼요) */
 export const autoCandidates = (water: FishWater, cond: Cond): Species[] => candidates("fish", WATER_WHERES[water], cond, (s) => !s.directOnly);
 
-export function rollAutoCatch(seed: number, k: number, water: FishWater, at: number, cond: Cond = conditionsAt(at), capRare = 0) {
+/** free = 12/12 요트 갑판 자동 낚시 (대물 크기 제한 없음 — fishRankRule autoBigFree) */
+export function rollAutoCatch(seed: number, k: number, water: FishWater, at: number, cond: Cond = conditionsAt(at), capRare = 0, free = false) {
   const s = pickAuto(autoCandidates(water, cond), hash01(`auto|${seed}|${k}|sp`), capRare);
   if (!s) return null;
-  return { id: s.id, size: autoSize10(s, hash01(`auto|${seed}|${k}|sz`), at), at };
+  return { id: s.id, size: autoSize10(s, hash01(`auto|${seed}|${k}|sz`), at, free), at };
 }
 
 /**
  * 12/10 운영자 「A+B로 가자」 B: 자동 낚시 크기 (cm×10). 12/14 주부터 걸린 것(fishRankRule autoFishCapOn)은 대물 선 아래에서만 —
  * 크기 분포에서 아래 GRADE_U[1](80%) 안에서 굴린다 (범위의 약 67% 지점까지). 반올림으로 대물 선에 닿지 않게 그 아래 정수로 자른다.
- * 그 전 시각은 예전처럼 rollSize10 그대로 (같은 난수 → 같은 크기). 양식장(lib/forage/farmFish rollFarmCatch)은 쓰지 않는다
+ * 그 전 시각은 예전처럼 rollSize10 그대로 (같은 난수 → 같은 크기). 양식장(lib/forage/farmFish rollFarmCatch)은 쓰지 않는다.
+ * free = 12/12 운영자 「양식장 + 요트에서 대물 제한 풀어」: 요트 갑판 자동 낚시(정박·연안·먼바다, 선장·손님)는 직접 낚시와 같은 분포 (rollSize10 그대로)
  */
-export function autoSize10(s: Species, rand: number, at: number): number {
-  if (!autoFishCapOn(at) || !s.size) return rollSize10(s, rand);
+export function autoSize10(s: Species, rand: number, at: number, free = false): number {
+  if (free || !autoFishCapOn(at) || !s.size) return rollSize10(s, rand);
   const v = rollSize10(s, rand * GRADE_U[1]);
   return Math.max(Math.round(s.size[0] * 10), Math.min(v, Math.ceil(gradeMin10(s, 1)) - 1));
 }
@@ -463,8 +465,13 @@ export const autoRankNote = (now = Date.now()): string =>
  * 12/10 운영자 「A+B로 가자」: 자동 낚시는 대물 크기가 안 나오고, 먼바다 전설·만타가오리는 아주 드물게 (fishRankRule autoFishCapOn · yacht/openSeaFish OPEN_SEA_AUTO_P).
  * 바다 자리(바닷가·요트 갑판 — 요트 갑판에서 먼바다로 나간다)에서만 먼바다 쪽을 붙인다. 바뀌기 전엔 그날부터라고
  */
-export function autoLimitNote(water: FishWater, now = Date.now(), sameDay = false): string {
-  const rule = `자동 낚시는 대물 크기가 나오지 않${water === "sea" ? "고, 먼바다 전설과 만타가오리는 아주 드물게 잡혀요." : "아요."}`;
+export function autoLimitNote(water: FishWater, now = Date.now(), sameDay = false, yacht = false): string {
+  // 12/12 운영자 「양식장 + 요트에서 대물 제한 풀어」: 요트 갑판은 대물 크기도 나온다 (먼바다 전설·만타 안내만), 그 밖은 「요트·양식장 빼고」
+  const rule = yacht
+    ? autoFishCapOn(now)
+      ? "요트에서는 자동 낚시도 대물 크기가 나오고, 먼바다 전설과 만타가오리는 아주 드물게 잡혀요."
+      : "먼바다 전설과 만타가오리가 자동으로도 아주 드물게 잡혀요."
+    : `자동 낚시는 대물 크기가 나오지 않${water === "sea" ? "고(요트·양식장 빼고), 먼바다 전설과 만타가오리는 아주 드물게 잡혀요." : "아요(요트·양식장 빼고)."}`;
   // sameDay = 앞 문장이 이미 날짜를 말했으면 「그날부터」
   return autoFishCapOn(now) ? rule : `${sameDay ? "그날" : FISH_RANK_OPEN_TEXT}부터 ${rule}`;
 }
@@ -479,10 +486,10 @@ export const autoEndText = (caught: number): string => (caught > 0 ? `자동 낚
  * 11/28 [자동 낚시 켜기] 도움말 (운영자: 짧게, 초 숫자 없이). 캠핑장 물이면 희귀 물고기 안내를 최대어 안내와 한 문장으로 묶는다
  * (11/26 캠핑장 희귀 이상 새 물고기는 직접 낚시로만 — catalog directOnly)
  */
-export function autoTip(water: FishWater, raft: boolean, now = Date.now()): string {
+export function autoTip(water: FishWater, raft: boolean, now = Date.now(), yacht = false): string {
   const head = `자리를 비워도 접속해 있는 동안 자동으로 낚아요.${raft ? ` 좌대에서는 ${RAFT_SPEED_TEXT}예요.` : ""}`;
-  // 12/10 자동 낚시 크기·먼바다 전설 안내 한 줄을 끝에 (autoLimitNote). 바다 물 좌대 = 양식장 — 크기 상한이 없어 빼요
-  const limit = water === "sea" && raft ? "" : ` ${autoLimitNote(water, now, !isCampWater(water))}`;
+  // 12/10 자동 낚시 크기·먼바다 전설 안내 한 줄을 끝에 (autoLimitNote). 바다 물 좌대 = 양식장 — 크기 상한이 없어 빼요. 12/12 요트 갑판(yacht)은 요트 문구로
+  const limit = water === "sea" && raft ? "" : ` ${autoLimitNote(water, now, !isCampWater(water), yacht)}`;
   if (!isCampWater(water)) return `${head} ${autoRankNote(now)}${limit}`;
   const where = raft ? "좌대 밖에서 " : "";
   // 12/14 주부터 최대어 순위는 자동도 들어가 캠핑장 희귀 물고기 안내만 남는다

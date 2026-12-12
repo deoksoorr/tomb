@@ -7,7 +7,7 @@ import { dirFacing, type DressFurn, type Dressed } from "./yachtDress";
 
 // 12/9 마리나 정박 요트에 선박용품을 얹는다 (Phaser — game/sea/marina/SeaMarina placeBoat가 부른다).
 // 무늬(hull 위·front 위) · 깃발·만선기 줄(rig 위) · 이름판 + 배 이름(front 위) · 갑판 가구(사람과 같은 발 y 정렬).
-// 서쪽 칸(flip)은 그림을 통째로 좌우 뒤집는다 — 가구·깃발·무늬는 setFlipX, 이름판 글자는 뒤집지 않는다.
+// 서쪽 칸(flip)은 배를 실제로 180° 돌린 그림(L틀 — yachtArt west · dressYacht west)을 좌우 뒤집어 놓는다 — 가구·깃발·무늬는 setFlipX, 이름판 글자는 뒤집지 않는다.
 // 가구 상호작용 자리(spots): 앉기·눕기는 좌석 체계(protocol yachtFurnSeat — 남에게도 그 자세로 보인다), 켜기·종 치기 같은 건 내 화면 연출.
 
 export type DressPlace = { ox: number; oy: number; flip: boolean };
@@ -205,10 +205,12 @@ export function placeDress(
     const k = `${key}-f-${f.row.id}-${f.dir}${f.c ? `-${f.c.slice(1)}` : ""}${furnV[f.u] ? "-v" : ""}`;
     // 발 y 정렬 (사람과 같은 깊이 — 사람 자리도 그려지는 y라 윗층 가구도 그려지는 발 y로). 앉는 가구는 furnDepths 규칙
     const dz = furnDepths(f);
-    const o = img(k, g, f.x, f.y, p.oy + dz.body);
+    // 12/12 서쪽(돌린 배) 그림은 높은 구조물이 갑판 깊이 띠로 사람·가구와 섞이므로 윗층 가구는 평면 깊이(발 y + 높이)로 — 서 있는 지붕 띠보다 앞
+    const up = a.west ? f.lift : 0;
+    const o = img(k, g, f.x, f.y, p.oy + dz.body + up);
     furn.set(f.u, o);
     if (dz.front) {
-      const fr = img(`${k}-front${dz.front.rows}`, bottomRows(g, f.fy - f.y - dz.front.rows + 1), f.x, f.y, p.oy + dz.front.depth);
+      const fr = img(`${k}-front${dz.front.rows}`, bottomRows(g, f.fy - f.y - dz.front.rows + 1), f.x, f.y, p.oy + dz.front.depth + up);
       frontOf.set(f.u, fr);
     }
   }

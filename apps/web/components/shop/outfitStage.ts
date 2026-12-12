@@ -1,6 +1,6 @@
-import { DIR, WALK_SPEED, type DirId } from "@tomb/protocol";
+import { DIR, petOfLook, WALK_SPEED, type DirId } from "@tomb/protocol";
 import { AV_ANIM, AV_COLS, AV_H, AV_W, avatarArtTop, BODY_METRICS, bodyOf, buildAvatarSheet, faceAnchor, handAnchor, lookKey, specDye } from "@/game/sprites/avatar";
-import { CosmeticFxSim, FX_ART, fxArtGrid, type FxCmd } from "@/game/sprites/cosmeticFx";
+import { COSMETIC_FX, CosmeticFxSim, FX_ART, fxArtGrid, type FxCmd } from "@/game/sprites/cosmeticFx";
 import { buildPartMask, drawDyeFx, glowTime, specSpecials } from "@/game/sprites/dyeFx";
 import * as fx from "@/game/sprites/fx";
 import { grassTile } from "@/game/sprites/ground";
@@ -198,6 +198,8 @@ export class OutfitStage {
   private fx = new CosmeticFxSim();
   private fxKey = "";
   private fxLast = 0;
+  /** 12/12 큰 펫(타는 펫)이 무대 밖으로 잘리지 않게 화면을 옆으로 미는 칸 */
+  private pan = 0;
 
   /**
    * 한 장면을 그린다. now: ms (performance.now), still: 움직임 줄이기 (첫 프레임에 멈춘 그림 + 걷기면 꽃 몇 송이를 미리 깔아 둔다)
@@ -257,10 +259,61 @@ export class OutfitStage {
       if (Math.abs(this.ax) + Math.abs(this.ay) > 4096) this.recenter();
     }
 
+    const body = bodyOf(l.body);
+    const m = BODY_METRICS[body];
+    // ── F8 연출 (우산·풍선·날개·발자국·오라·펫): 게임과 같은 CosmeticFxSim ──
+    // 몸도 함께: 프리미엄 외형 등급 연출 (빛·반짝이)
+    const fxKey = `${body}|${l.look.join(",")}|${l.champ ?? 0}|${l.staff ? 1 : 0}|${l.color}`;
+    if (fxKey !== this.fxKey) {
+      this.fxKey = fxKey;
+      this.fx.setLook(l.look, body, l.champ, l.staff);
+      // 11/22 염색한 날개 (색 표기의 아이템 색)
+      this.fx.setDye(specDye(l.color).items);
+    }
+    const fxCmds: FxCmd[] = [];
+    if (!this.fx.empty) {
+      const fdt = this.fxLast ? Math.min(100, Math.max(0, now - this.fxLast)) : 16;
+      this.fxLast = now;
+      this.fx.step(
+        {
+          now,
+          dt: fdt,
+          x: this.ax,
+          y: this.ay,
+          headY: this.ay,
+          dir,
+          moving: walking,
+          hidden: false,
+          artTop: avatarArtTop(body, l.look),
+          shoulder: m.shoulder,
+          hand: handAnchor(body, dirName(dir)),
+          // 11/19 입김 오라 입 자리
+          face: faceAnchor(body, dirName(dir)),
+          reduced: still,
+          still,
+          // 11/22 야광 날개도 몸의 야광 부위와 같은 때 빛난다
+          glow: stageGlow(l),
+        },
+        fxCmds,
+      );
+    }
+    // 12/12 큰 펫(타는 펫 — 너비 24~42)이 무대(72칸) 밖으로 잘리면 그만큼 화면을 옆으로 민다 (아바타는 무대 안에 남긴다)
+    let panTo = 0;
+    const petSpec = COSMETIC_FX[petOfLook(l.look) ?? ""];
+    if (petSpec?.kind === "pet")
+      for (const c of fxCmds) {
+        if (c.art !== petSpec.art || c.layer !== "body") continue;
+        const w = FX_ART[c.art].w * c.sx;
+        const left = c.x - this.ax + FX - w * c.ox;
+        if (left < 1) panTo = Math.max(panTo, 1 - left);
+        else if (left + w > STAGE_W - 1) panTo = Math.min(panTo, STAGE_W - 1 - left - w);
+      }
+    panTo = Math.max(-(FX - 12), Math.min(STAGE_W - 12 - FX, panTo));
+    this.pan = still ? panTo : this.pan + (panTo - this.pan) * 0.15;
     // 멈춘 그림은 시각 0의 모습
     const t = still ? 0 : now;
     // 월드 → 화면
-    const sx = (x: number) => Math.round(x - this.ax + FX);
+    const sx = (x: number) => Math.round(x - this.ax + FX + this.pan);
     const sy = (y: number) => Math.round(y - this.ay + FY);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -269,7 +322,7 @@ export class OutfitStage {
     ctx.imageSmoothingEnabled = false;
 
     // ── 바닥 (흐르는 풀밭 + 밤빛) ──
-    const gx = ((Math.round(-this.ax) % 64) + 64) % 64;
+    const gx = ((Math.round(-this.ax + this.pan) % 64) + 64) % 64;
     const gy = ((Math.round(-this.ay) % 64) + 64) % 64;
     for (let y = gy - 64; y < STAGE_H; y += 64) for (let x = gx - 64; x < STAGE_W; x += 64) ctx.drawImage(a.ground, x, y);
     ctx.fillStyle = "rgba(14, 16, 28, 0.38)";
@@ -289,8 +342,6 @@ export class OutfitStage {
     const anim = walking ? AV_ANIM.walk : AV_ANIM.idle;
     const frame = still ? 0 : Math.floor((t / 1000) * anim.fps) % anim.frames;
     const col = dir * AV_COLS + anim.col + frame;
-    const body = bodyOf(l.body);
-    const m = BODY_METRICS[body];
     const sprites: Sprite[] = [];
     // 46번 특수 색 부위: 몸 위에 가면을 색칠해 겹친다 (무지개·금빛 광택·반짝이·야광 — 야광은 liveGlow가 아니면 늘 켠다)
     const dyeFx = specSpecials(l.color);
@@ -341,41 +392,8 @@ export class OutfitStage {
       });
     }
 
-    // ── F8 연출 (우산·풍선·날개·발자국·오라·펫): 게임과 같은 CosmeticFxSim ──
-    // 몸도 함께: 프리미엄 외형 등급 연출 (빛·반짝이)
-    const fxKey = `${body}|${l.look.join(",")}|${l.champ ?? 0}|${l.staff ? 1 : 0}|${l.color}`;
-    if (fxKey !== this.fxKey) {
-      this.fxKey = fxKey;
-      this.fx.setLook(l.look, body, l.champ, l.staff);
-      // 11/22 염색한 날개 (색 표기의 아이템 색)
-      this.fx.setDye(specDye(l.color).items);
-    }
-    const fxCmds: FxCmd[] = [];
-    if (!this.fx.empty) {
-      const fdt = this.fxLast ? Math.min(100, Math.max(0, now - this.fxLast)) : 16;
-      this.fxLast = now;
-      this.fx.step(
-        {
-          now,
-          dt: fdt,
-          x: this.ax,
-          y: this.ay,
-          headY: this.ay,
-          dir,
-          moving: walking,
-          hidden: false,
-          artTop: avatarArtTop(body, l.look),
-          shoulder: m.shoulder,
-          hand: handAnchor(body, dirName(dir)),
-          // 11/19 입김 오라 입 자리
-          face: faceAnchor(body, dirName(dir)),
-          reduced: still,
-          still,
-          // 11/22 야광 날개도 몸의 야광 부위와 같은 때 빛난다
-          glow: stageGlow(l),
-        },
-        fxCmds,
-      );
+    // ── F8 연출 그리기 (시뮬레이션은 위에서 — 큰 펫 화면 밀기 때문에 먼저 돈다) ──
+    if (fxCmds.length) {
       for (const c of fxCmds) {
         if (c.layer === "ground") drawFx(ctx, c, sx(c.x), sy(c.y));
         else if (c.layer === "body") sprites.push({ depth: c.depth, draw: () => drawFx(ctx, c, sx(c.x), sy(c.y)) });
