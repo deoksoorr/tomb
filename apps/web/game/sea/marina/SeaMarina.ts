@@ -1,6 +1,6 @@
 import * as Phaser from "phaser";
 import { artTopOf } from "../yacht/artTop";
-import { MARINA_BERTHS, MARINA_COUNTER, MARINA_COUNTER_R, MARINA_OFFICE, MARINA_PROPS, MARINA_SHOP, MARINA_SHOP_COUNTER, yachtDock, yachtDockPose, yachtWetRect, type MarinaBerth, type Sid, type YachtDock } from "@tomb/protocol";
+import { MARINA_BERTHS, marinaBerthOpen, MARINA_COUNTER, MARINA_COUNTER_R, MARINA_OFFICE, MARINA_PROPS, MARINA_SHOP, MARINA_SHOP_COUNTER, yachtDock, yachtDockPose, yachtWetRect, type MarinaBerth, type Sid, type YachtDock } from "@tomb/protocol";
 import { bridge } from "../../bridge";
 import type { MapConcept } from "@/lib/mapConcept";
 import { DEPTH } from "../../config";
@@ -392,6 +392,8 @@ export class SeaMarina {
     this.postLights = [];
     const taken = new Set(this.cfg.map((b) => b.n));
     for (const b of MARINA_BERTHS) {
+      // 12/13 아직 분양하지 않는 칸(9번)은 말뚝 없이 빈 부잔교 (protocol MARINA_PROPS가 그 자리에 가로등)
+      if (!marinaBerthOpen(b.n) && !taken.has(b.n)) continue;
       const free = !taken.has(b.n);
       const p = postArt(b.n, this.concept, free);
       const key = this.canvasTex(`post${b.n}-${free ? 1 : 0}`, p.g);
@@ -448,6 +450,8 @@ export class SeaMarina {
     const ls = this.d.labelScale();
     for (const b of MARINA_BERTHS) {
       const cfg = this.cfg.find((q) => q.n === b.n);
+      // 12/13 아직 분양하지 않는 칸(9번)은 이름표 없이 (「분양 중」이 아니다)
+      if (!cfg && !marinaBerthOpen(b.n)) continue;
       const my = !!cfg && (cfg.mine === true || mine.has(b.n));
       const away = !!cfg && sea.has(b.n);
       const owner = cfg?.owner ?? "";

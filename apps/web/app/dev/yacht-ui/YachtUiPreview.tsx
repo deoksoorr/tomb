@@ -105,7 +105,7 @@ function BuyWindow() {
   return (
     <Dialog title="달물결 마리나" onClose={() => undefined}>
       <div className={styles.stack}>
-        <p className={styles.small}>달물결 마리나에 정박 칸이 채널마다 6칸 있어요. 요트는 채널마다 한 척씩, 지금 2채널의 빈 칸을 골라 분양받고 3단계까지 키워요.</p>
+        <p className={styles.small}>달물결 마리나에 정박 칸이 채널마다 8칸 있어요. 요트는 채널마다 한 척씩, 지금 2채널의 빈 칸을 골라 분양받고 3단계까지 키워요.</p>
         <div className={styles.warn} role="note">
           <strong>
             <span className={styles.warnTag}>주의</span>7일 동안 접속하지 않으면 요트도 칸에서 빠져요

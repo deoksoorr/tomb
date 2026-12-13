@@ -43,7 +43,7 @@ import { MemoryYachtStore } from "./store";
 // 12/9 요트 1차 (정박): 값표·그림 맞춤 · 분양(12/10 채널마다 한 척·두 번째 배 10배·같은 칸 경쟁) · 단계 · 디자인 · 이름 · 칸 옮기기(50%·7일) · 스스로 철거 없음(12/10) · 휴면(100%) · 염색권
 
 describe("요트 값표 (기획서 확정값)", () => {
-  it("단계 값 50,000 → +100,000 → +200,000, 탑승·낚시 자리 3/5/7, 칸 6", () => {
+  it("단계 값 50,000 → +100,000 → +200,000, 탑승·낚시 자리 3/5/7, 칸 8", () => {
     expect([1, 2, 3].map((t) => YACHT_TIERS[t as 1].price)).toEqual([50_000, 100_000, 200_000]);
     expect([1, 2, 3].map((t) => yachtValue(t as 1))).toEqual([50_000, 150_000, 350_000]);
     expect([1, 2, 3].map((t) => [YACHT_TIERS[t as 1].riders, YACHT_TIERS[t as 1].seats])).toEqual([
@@ -51,7 +51,8 @@ describe("요트 값표 (기획서 확정값)", () => {
       [5, 5],
       [7, 7],
     ]);
-    expect(MARINA_BERTH_COUNT).toBe(6);
+    // 12/13 마리나 7·8번 — 채널당 8칸 (9번은 자리만)
+    expect(MARINA_BERTH_COUNT).toBe(8);
     expect(yachtMoveFee(350_000)).toBe(175_000);
     expect(yachtMoveFee(50_000)).toBe(25_000);
     expect([1, 2, 3].map((t) => yachtDesignFee(t as 1))).toEqual([5_000, 15_000, 35_000]);
@@ -86,15 +87,17 @@ describe("요트 값표 (기획서 확정값)", () => {
     expect(HOMES_ZONES).toContain("marina");
   });
 
-  it("요청 검증: 칸 1~6, 디자인 5종, 배 이름 10자·금칙어", () => {
+  it("요청 검증: 칸 1~8 (12/13), 디자인 5종, 배 이름 10자·금칙어", () => {
     expect(YachtBuySchema.safeParse({ ch: 1, berth: 6, design: "party" }).success).toBe(true);
+    expect(YachtBuySchema.safeParse({ ch: 1, berth: 8, design: "party" }).success).toBe(true);
+    // 9번은 자리만 있고 아직 분양하지 않는다
+    expect(YachtBuySchema.safeParse({ ch: 1, berth: 9, design: "party" }).success).toBe(false);
     // 12/10 지금 채널이 꼭 있어야 (칸 옮기기는 옮길 배 채널 from까지)
     expect(YachtUpgradeSchema.safeParse({ to: 2 }).success).toBe(false);
     expect(YachtUpgradeSchema.safeParse({ ch: 3, to: 2 }).success).toBe(true);
     expect(YachtMoveSchema.safeParse({ ch: 2, berth: 1 }).success).toBe(false);
     expect(YachtMoveSchema.safeParse({ from: 1, ch: 2, berth: 1 }).success).toBe(true);
     expect(DyePickSchema.safeParse({ itemId: "q_dye_pick", part: yachtDyeTarget("hull", 4), color: "#112233" }).success).toBe(true);
-    expect(YachtBuySchema.safeParse({ ch: 1, berth: 7, design: "party" }).success).toBe(false);
     expect(YachtBuySchema.safeParse({ ch: 1, berth: 1, design: "sail" }).success).toBe(false);
     expect(YachtNameSchema.parse({ ch: 1, name: "  달빛   호 " }).name).toBe("달빛 호");
     expect(YachtNameSchema.safeParse({ ch: 1, name: "열한글자배이름입니다요" }).success).toBe(false);

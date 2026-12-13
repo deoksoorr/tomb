@@ -1,6 +1,6 @@
 import { SEA_CHANNEL_BUOYS, SEA_DECKS, SEA_FISHING_LEDGES, SEA_GHOST_BERTH, SEA_HEIGHT, SEA_JETSKIS, SEA_KAYAKS, SEA_PIER, SEA_ROCKS, SEA_WIDTH, TIDE_LOW_Y, SEA_BUOY_BOXES, seaBuoyHit } from "./sea";
 import { SEA_FARM_BOAT, SEA_FARM_C, SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0, seaFarmRectHit } from "./seaFarm";
-import { MARINA_AREA, MARINA_BERTHS, MARINA_POST_BOXES, MARINA_SLOT_LEN, MARINA_SPINE, marinaBerth } from "./seaMarina";
+import { MARINA_AREA, MARINA_BERTHS, MARINA_FINGERS, MARINA_PITCH, MARINA_POST_BOXES, MARINA_RESTS, MARINA_ROW0, MARINA_SLOT_LEN, MARINA_SPINE, marinaBerth } from "./seaMarina";
 import { OPEN_SEA_XMAS_BUOY_BOX, openSeaStart } from "./openSea";
 import { YACHT_GEOM_RAW, yachtToArt, yachtToWorld, type YachtDock, type YachtDeckTier, type YachtGeom } from "./yachtDeck";
 import { isYachtFace, yachtFacePhi, yachtFaceRect, type YachtFace } from "./yachtView";
@@ -296,14 +296,21 @@ export const YACHT_CHANNEL_BUOYS = SEA_CHANNEL_BUOYS;
  * 어느 배의 물길도 다른 칸의 시작 자리를 지나지 않는다 (시험 yachtMarinaRoutes.test — 6칸 × 15척, 가장 큰 선체 184×82 기준)
  * 12/12 둥근 양식장(가운데 1480,1108 · 반지름 222)이 남쪽으로 커져 2·3번 자리(물높이 1346)에 걸린다 → 양식장 아래 물길(물높이 1424 — 큰 배 길 바로 위)로.
  * 2·3번은 위(양식장)·아래(큰 배 길)가 막혀 옆으로만 넓다 (3번 동쪽은 바위) · 3번 빠른 출항 물길은 2번 시작 자리를 지난다 (양식장 아래 한 줄뿐 — 시험이 이 둘만 봐준다)
+ * 12/13 마리나 9칸(맵 아래로 160px): 9번(손가락 B 동쪽 넷째 줄)은 4~6번처럼 칸 줄 그대로 동쪽 x 1090 (6번처럼 16px 위 — 물높이 1392).
+ *  그 자리와 겹치던 1번은 아래로 (물높이 1346 → 1500 — 9번 시작 자리와 큰 배 길 사이 넓은 물).
+ *  7·8번(손가락 B 서쪽 셋째·넷째 줄)은 마리나 바로 아래 넓은 물(손가락 B 쉼터 아래 · 큰 배 길 위)에 나란히 — 마리나 아래 물길 한 줄을 같이 쓰는 1~3·8번
+ *  빠른 출항 물길이 이 둘을 지난다 (빠른 출항은 옛 저장·자동 항해가 막혔을 때만 — 시험이 이것만 봐준다)
  */
 export const YACHT_COAST_STARTS: readonly YachtPose[] = [
-  { x: 1110, y: 1346, f: 1 },
+  { x: 1110, y: 1500, f: 1 },
   { x: 1300, y: 1424, f: 1 },
   { x: 1496, y: 1424, f: 1 },
   { x: 1090, y: 1018, f: 1 },
   { x: 1090, y: 1148, f: 1 },
   { x: 1090, y: 1262, f: 1 },
+  { x: 560, y: 1556, f: 1 },
+  { x: 780, y: 1556, f: 1 },
+  { x: 1090, y: 1392, f: 1 },
 ];
 export function yachtCoastStart(berthN: number): YachtPose {
   const i = Math.max(0, Math.min(YACHT_COAST_STARTS.length - 1, berthN - 1));
@@ -447,6 +454,20 @@ function departLegs(base: YachtPose, berthN: number): { dx: number; dy: number; 
   const f = base.f;
   // 12/10 마리나 6칸: 4~6번(손가락 B 동쪽)은 칸 줄 그대로 동쪽으로 곧게 (칸 줄 사이에 물길 부표 — 비스듬히 가면 부표를 지난다)
   if (yachtOpenBerth(berthN)) return [{ dx: f, dy: 0, len: Infinity }];
+  // 12/13 3·7·8번: 마리나 안 빈 물길(yachtMarinaExit)을 따라 서쪽 빈 물까지 → 남쪽 물길까지 → 동쪽 (서쪽은 맵 끝이 가깝다)
+  const ex = yachtMarinaExit(base, berthN);
+  if (ex) {
+    const pts = [...ex.slice(0, -1), { x: ex[ex.length - 1].x, y: Math.max(base.y, YACHT_MARINA_EXIT_Y) }];
+    const legs: { dx: number; dy: number; len: number }[] = [];
+    for (let i = 1; i < pts.length; i++) {
+      const dx = pts[i].x - pts[i - 1].x;
+      const dy = pts[i].y - pts[i - 1].y;
+      const L = Math.hypot(dx, dy);
+      if (L > 0.01) legs.push({ dx: dx / L, dy: dy / L, len: L });
+    }
+    legs.push({ dx: 1, dy: 0, len: Infinity });
+    return legs;
+  }
   // 1~3번(윗줄): 뱃머리 쪽으로 칸을 빠져 → 빈 물을 따라 남쪽 물길까지 → 뱃머리 쪽 (물보라가 덮기 전에 남쪽 물길까지 가지 않는다)
   const out = 24;
   const south = Math.max(0, YACHT_MARINA_EXIT_Y - base.y);
@@ -534,8 +555,8 @@ export function yachtReturnPose(from: YachtPose, dock: YachtPose, berthN: number
 const QUICK_SPEED = 1300;
 const QUICK_DEPART_DUR: [number, number] = [0.5, 1.2];
 const QUICK_RETURN_DUR: [number, number] = [0.6, 1.2];
-/** 12/10 1~3번 칸이 마리나 아래를 지나는 물길 물높이 (가장 큰 선체도 마리나 둘레·시작 자리 줄과 안 닿고 큰 배 길 바로 위) */
-export const YACHT_QUICK_LANE_Y = 1430;
+/** 12/10 1~3번 칸이 마리나 아래를 지나는 물길 물높이 (가장 큰 선체도 마리나 둘레·시작 자리 줄과 안 닿고 큰 배 길 바로 위). 12/13 맵을 아래로 160px — 1430 → 1590 */
+export const YACHT_QUICK_LANE_Y = 1590;
 /** 바로 앞이 탁 트인 앞바다인 칸 (손가락 B 동쪽 4~6 — 뱃머리 쪽으로 미끄러져 나가면 연안) */
 export const yachtOpenBerth = (berthN: number): boolean => {
   const b = marinaBerth(berthN);
@@ -544,11 +565,43 @@ export const yachtOpenBerth = (berthN: number): boolean => {
 /** 마리나 아래 물길의 물높이 y (손가락 끝 쉼터 아래 · 지나가는 큰 배 길 위) */
 export const YACHT_MARINA_EXIT_Y = MARINA_AREA.y1 + 88;
 
+/**
+ * 12/13 마리나 9칸: 손가락 B 서쪽에 칸이 셋(3번 윗줄 · 7·8번 셋째·넷째 줄)이라 그 줄 배는 곧게 남쪽으로 못 빠진다 → 서쪽 빈 물길로.
+ *  - 서쪽 빈 물길 x = 손가락 A 쉼터 동쪽 끝 ~ 7·8번 칸 서쪽 끝 가운데 (배 가운데 — 가장 큰 선체 옆모습도 양쪽 25px 넘게 빈다)
+ *  - 3번은 칸에서 뱃머리 쪽(서쪽)으로 조금 → 바로 아래 빈 줄(둘째 줄 — 3번 배가 빠지는 길이라 칸을 두지 않았다)까지 내려가 → 서쪽 빈 물길 → 남쪽
+ *  - 7·8번은 칸에서 곧게 서쪽 빈 물길까지 → 남쪽
+ */
+export const YACHT_MARINA_POOL_X = Math.round((MARINA_RESTS[0].x1 + (MARINA_FINGERS[1].x0 - 1 - MARINA_SLOT_LEN)) / 2);
+/** 12/13 3번 칸 바로 아래 빈 줄(손가락 B 서쪽 둘째 줄) 물높이 — 위(2·3번 칸 배)·아래(7번 칸 배) 가운데 */
+export const YACHT_MARINA_BAND_Y = MARINA_ROW0 + MARINA_PITCH + 104;
+/** 같은 손가락·같은 쪽 아래 줄에 칸이 있는 윗줄 칸 · 그 아래 줄 칸 (손가락 B 서쪽 — 3·7·8번) */
+const poolBerth = (berthN: number): "top" | "low" | null => {
+  const b = marinaBerth(berthN);
+  if (!b || yachtOpenBerth(berthN)) return null;
+  if (b.row > 0) return "low";
+  return MARINA_BERTHS.some((o) => o.finger === b.finger && o.side === b.side && o.row > b.row) ? "top" : null;
+};
+/** 12/13 3·7·8번 칸 → 마리나 아래 물길(YACHT_QUICK_LANE_Y)까지 마리나 안 물길 (꺾이는 점들 — 마지막이 물길 위). 다른 칸은 null (예전 그대로) */
+export function yachtMarinaExit(home: YachtPose, berthN: number): YachtPose[] | null {
+  const k = poolBerth(berthN);
+  if (!k) return null;
+  const x = YACHT_MARINA_POOL_X;
+  if (k === "low") return [home, { x, y: home.y, f: home.f }, { x, y: YACHT_QUICK_LANE_Y, f: home.f }];
+  const a: YachtPose = { x: home.x + home.f * 24, y: home.y, f: home.f };
+  return [home, a, { x: a.x, y: YACHT_MARINA_BAND_Y, f: home.f }, { x, y: YACHT_MARINA_BAND_Y, f: home.f }, { x, y: YACHT_QUICK_LANE_Y, f: home.f }];
+}
+
 /** 빠른 출항 물길 (칸 자리 → 연안 시작 자리, 꺾이는 점들) */
 export function yachtQuickRoute(home: YachtPose, berthN: number): YachtPose[] {
   const end = yachtCoastStart(berthN);
   // 열린 칸: (12/10 6번은 칸 안에서 16px 위로 — 1~3번 시작 자리 줄과 띄운다) → 뱃머리 쪽으로 곧게 마리나 밖 → 연안 시작 자리
   if (yachtOpenBerth(berthN)) return [home, { x: home.x, y: end.y, f: home.f }, end];
+  // 12/13 3·7·8번: 서쪽 빈 물길로 마리나 아래 물길까지 → 시작 자리 쪽 → 시작 자리
+  const ex = yachtMarinaExit(home, berthN);
+  if (ex) {
+    const lx = ex[ex.length - 1].x;
+    return [...ex, { x: end.x, y: YACHT_QUICK_LANE_Y, f: end.x >= lx ? 1 : -1 }, end];
+  }
   // 손가락 끝 쉼터(손가락 양옆 18px)를 비키게 뱃머리 쪽으로 (12/10 1번 칸도 24 — 쉼터와 12px 띄우고 맵 끝까지 10px) → 남쪽으로 마리나 아래 물길 → 동쪽 → 시작 자리
   const slide = 24;
   const p1: YachtPose = { x: home.x + home.f * slide, y: home.y, f: home.f };

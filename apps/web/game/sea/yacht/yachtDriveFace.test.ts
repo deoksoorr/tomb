@@ -68,9 +68,10 @@ describe("운전 모습 규칙", () => {
   });
 
   it("「지나가는 배 길」 가까이에서 위로: 살짝 밀어 바로 돈다 (밀기 없으면 한참) · 한 걸음은 서버 속도 한도 안", () => {
-    const start = (): YachtMotion => ({ x: 1110, y: 1425, vx: 40, vy: 0, f: 1 });
-    expect(ok({ x: 1110, y: 1425, f: 1 })).toBe(true);
-    expect(ok({ x: 1110, y: 1425, f: 1, o: -1 })).toBe(false);
+    // 12/13 맵을 아래로 160px — 큰 배 길도 (1425 → 1585)
+    const start = (): YachtMotion => ({ x: 1110, y: 1585, vx: 40, vy: 0, f: 1 });
+    expect(ok({ x: 1110, y: 1585, f: 1 })).toBe(true);
+    expect(ok({ x: 1110, y: 1585, f: 1, o: -1 })).toBe(false);
     const plain = start();
     let tp = 0;
     while (!plain.o && tp < 3000) {

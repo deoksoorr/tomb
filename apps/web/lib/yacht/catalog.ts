@@ -1,5 +1,5 @@
 import { HOUSING_CHANNELS, isHousingChannel } from "../housing/catalog";
-import { MARINA_BERTH_COUNT as PROTOCOL_BERTH_COUNT } from "@tomb/protocol";
+import { MARINA_BERTH_OPEN } from "@tomb/protocol";
 
 // 12/9 달물결 마리나 요트 1차 (정박) 값·규칙표. 서버·화면이 같이 쓴다 — 그림(game/sea/yacht/yachtArt.ts)은 여기서 부르지 않는다 (서버 번들 가볍게).
 // 디자인 이름·가구 상한은 yachtArt와 같아야 한다 (catalog.test.ts가 그림 쪽 YACHT_DESIGNS·deckGrid.cap·seats와 맞춰 본다).
@@ -68,8 +68,8 @@ export const YACHT_FURNITURE_CAP: Record<YachtDesignId, Record<YachtTierId, numb
 };
 export const yachtFurnitureCap = (design: YachtDesignId, tier: YachtTierId): number => YACHT_FURNITURE_CAP[design][tier];
 
-/** 채널마다 정박 칸 수 (12/10 운영자 「6대까지만」 12 → 6 — 칸 자리는 protocol seaMarina) */
-export const MARINA_BERTH_COUNT = PROTOCOL_BERTH_COUNT;
+/** 채널마다 분양하는 정박 칸 수 (12/10 운영자 「6대까지만」 12 → 6, 12/13 8 — 칸 자리는 protocol seaMarina, 자리만 있는 9번은 protocol MARINA_BERTH_OPEN으로 연다) */
+export const MARINA_BERTH_COUNT = MARINA_BERTH_OPEN;
 export const isBerth = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= MARINA_BERTH_COUNT;
 /** 마리나가 있는 채널 (집 채널과 같다) */
 export const MARINA_CHANNELS = HOUSING_CHANNELS;

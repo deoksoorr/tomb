@@ -314,11 +314,12 @@ describe("sea map (11/16 달물결 포구)", () => {
   it("?m=sea goes to the sea only with the sea claim", async () => {
     expect(parseMap("sea")).toBe("sea");
     expect(parseMap("ocean")).toBe("village");
-    // 11/16 r12 바닷가 맵 높이 960 → 12/9 마리나 1536 (걷는 범위 y 60 ~ 1522 — 맨 아래는 먼바다)
+    // 11/16 r12 바닷가 맵 높이 960 → 12/9 마리나 1536 → 12/13 마리나 9칸 1696 (맨 아래는 먼바다)
     expect(parseSpawn("1200", "930", false, "sea")).toEqual({ x: 1200, y: 930 });
     expect(parseSpawn("1200", "990", false, "sea")).toEqual({ x: 1200, y: 990 });
-    expect(parseSpawn("1200", "1530", false, "sea")).toEqual({ x: 1200, y: 1530 });
-    expect(parseSpawn("1200", "1540", false, "sea")).toBeUndefined();
+    expect(parseSpawn("1200", "1540", false, "sea")).toEqual({ x: 1200, y: 1540 });
+    expect(parseSpawn("1200", "1690", false, "sea")).toEqual({ x: 1200, y: 1690 });
+    expect(parseSpawn("1200", "1700", false, "sea")).toBeUndefined();
     const exp = Math.floor(Date.now() / 1000) + 60;
     const base = { visitorId: "v_1234567890abcdef", name: "바다", color: AVATAR_COLORS[0], channel: 1, exp, look: [], body: "hood" };
     const withSea = await signJoinToken("secret", { ...base, sea: true });

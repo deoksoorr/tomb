@@ -8,13 +8,14 @@
 
 import type { MapConcept } from "@/lib/mapConcept";
 import { G } from "../farm/seaFarmArt";
-import { MARINA_BENCH_HALF, MARINA_BERTHS, MARINA_FINGERS, MARINA_HEAD, MARINA_PLAZA, MARINA_RESTS, MARINA_SPINE, MARINA_WALK, type MarinaBox as Box } from "@tomb/protocol";
+import { MARINA_BENCH_HALF, MARINA_BERTHS, marinaBerthOpen, MARINA_FINGERS, MARINA_HEAD, MARINA_PLAZA, MARINA_RESTS, MARINA_SPINE, MARINA_WALK, type MarinaBox as Box } from "@tomb/protocol";
 
 /** 바닥 판 그림 원점·크기 (월드 — 입구 판 위 ~ 손가락 끝 쉼터 아래, 서쪽 칸 ~ 동쪽 칸) */
 export const MARINA_X0 = 20;
 export const MARINA_Y0 = 440;
 export const MARINA_W = 920;
-export const MARINA_H = 920;
+// 12/13 손가락 B를 한 줄(130) 더 내려 쉼터 아래 끝이 1460 → 920 → 1050
+export const MARINA_H = 1050;
 
 type Rgb = number;
 const rgb = (c: Rgb) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
@@ -235,8 +236,8 @@ export function floorArt(concept: MapConcept): G {
   stain(plaza.x0, plaza.x1, plaza.y1, 1);
   stain(spine.x0, spine.x1, spine.y1, 2);
   for (const r of rests) stain(r.x0, r.x1, r.y1, 3);
-  // 계선주 (칸마다 손가락 가장자리 둘) + 배 쪽으로 늘어진 밧줄 (물에 반쯤)
-  for (const b of MARINA_BERTHS)
+  // 계선주 (칸마다 손가락 가장자리 둘) + 배 쪽으로 늘어진 밧줄 (물에 반쯤) — 12/13 아직 분양하지 않는 칸(9번)은 빈 부잔교 (계선주 없음)
+  for (const b of MARINA_BERTHS.filter((q) => marinaBerthOpen(q.n)))
     for (const c of b.cleats) {
       const cx = c.x - MARINA_X0;
       const cy = c.y - MARINA_Y0;

@@ -67,11 +67,13 @@ describe("12/9 요트 갑판 자리표", () => {
   });
   it("낚시 자리 id · 물 종류 (바닷가 물고기)", () => {
     // 12/10 갑판 자리 7 + 키 자리 낚시(7번 — 선장) 하나
-    expect(YACHT_SEAT_IDS).toHaveLength(6 * 8);
+    // 12/13 마리나 9칸 (분양은 8 — 자리표는 9칸 모두)
+    expect(YACHT_SEAT_IDS).toHaveLength(9 * 8);
     expect(YACHT_HELM_SEAT).toBe(7);
     expect(parseYachtSeatId("f_y6_6")).toEqual({ berth: 6, i: 6 });
     expect(parseYachtSeatId("f_y3_7")).toEqual({ berth: 3, i: 7 });
-    expect(parseYachtSeatId("f_y7_0")).toBeNull();
+    expect(parseYachtSeatId("f_y9_0")).toEqual({ berth: 9, i: 0 });
+    expect(parseYachtSeatId("f_y10_0")).toBeNull();
     expect(parseYachtSeatId("f_y3_8")).toBeNull();
     const d = yachtDock(3, "modern", 2)!;
     expect(yachtSeatSlot(d, YACHT_HELM_SEAT)).toMatchObject({ id: "f_y3_7", kind: "fish", x: yachtHelmSpot(d).x, y: yachtHelmSpot(d).y });

@@ -28,9 +28,10 @@ export const SEA_TITLE_EN = "Moonwave Harbor";
 export const SEA_COLS = 110;
 // 11/16 r12 사용자: 큰 모니터(2560×1440)에서도 멀리 볼 수 있게 맨 아래에 먼바다 띠만 더해요 (뭍·갯벌·물때 선은 그대로)
 // 12/9 달물결 마리나(요트 선착장)·양식장 이사: 아래로 먼바다 36줄(576px) 더 (뭍·갯벌·물때 선·위쪽 좌표는 그대로)
-export const SEA_ROWS = 96; // 11/16 r11: 60 → 48 (덜 길게), r12: 아래 먼바다 192px 더해 다시 60, 12/9 마리나 96
+// 12/13 마리나 7·8번(안2): 손가락 B를 한 줄 더 내리며 아래로 먼바다 10줄(160px) 더 (큰 배 길·마리나 아래 물길이 따라 내려간다 — 위쪽 좌표는 그대로)
+export const SEA_ROWS = 106; // 11/16 r11: 60 → 48 (덜 길게), r12: 아래 먼바다 192px 더해 다시 60, 12/9 마리나 96, 12/13 106
 export const SEA_WIDTH = SEA_COLS * 16; // 1760
-export const SEA_HEIGHT = SEA_ROWS * 16; // 1536
+export const SEA_HEIGHT = SEA_ROWS * 16; // 1696
 /** 12/9 넓히기 전 맵 높이 (뭍·얕은 바다 그림 바닥은 여기까지 — 그 아래는 먼바다 물 타일만) */
 export const SEA_OLD_HEIGHT = 960;
 /**

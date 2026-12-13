@@ -77,7 +77,9 @@ describe("12/10 연안 금지 구역", () => {
     expect(yachtNoGoAt(g3, { x: 1150, y: 800, f: 1 })).toBeNull();
     expect(yachtNoGoAt(g3, { x: 600, y: 1100, f: 1 })).toBe("marina");
     expect(yachtNoGoAt(g3, { x: 1550, y: 980, f: 1 })).toBe("farm");
-    expect(yachtNoGoAt(g3, { x: 1100, y: 1500, f: 1 })).toBe("lane");
+    // 12/13 맵을 아래로 160px — 큰 배 길도 (1500 → 1660)
+    expect(yachtNoGoAt(g3, { x: 1100, y: 1660, f: 1 })).toBe("lane");
+    expect(yachtNoGoAt(g3, { x: 1100, y: 1500, f: 1 })).toBeNull();
     expect(yachtNoGoAt(g3, { x: 60, y: 1400, f: 1 })).toBe("edge");
     expect(yachtNoGoAt(g3, { x: 1150, y: 1330, f: 1 })).toBeNull();
   });

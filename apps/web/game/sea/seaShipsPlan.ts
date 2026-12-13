@@ -81,8 +81,10 @@ export const SQUID_SEG_MS = 600_000;
 /**
  * 12/9 오징어잡이배 가운데가 갈 수 있는 가장 동쪽 (양식장 서쪽 끝 − 배 반폭 − 여유).
  * 12/12 둥근 양식장은 배 길(y 1432 아래)에 닿지 않아 — 남동쪽으로 옮긴 바위섬(배 길 바로 위) 서쪽 끝 − 배 반폭 25 − 여유 17
+ * 12/13 맵을 아래로 160px 넓혀 배 길이 바위섬(y 1400 둘레)에서 멀어졌다 → 배 길 가까이(위로 60px 안) 바위가 없으면 맵 동쪽 끝 − 반폭 − 여유까지
  */
-export const SQUID_X_MAX = Math.min(...SEA_ROCKS.filter((r) => !r.small && r.y > 1300).map((r) => r.x - r.rx)) - 42;
+const LANE_ROCKS = SEA_ROCKS.filter((r) => !r.small && r.y + r.ry > SHIP_LANE_Y0 - 80);
+export const SQUID_X_MAX = (LANE_ROCKS.length ? Math.min(...LANE_ROCKS.map((r) => r.x - r.rx)) : SEA_WIDTH) - 42;
 /** 12/9 오징어잡이배는 달물결 마리나(서쪽 x 24~922) 동쪽에서만 */
 export const SQUID_X_MIN = Math.ceil((MARINA_AREA.x1 + 38) / 10) * 10; // 960
 const SQUID_MOVE_MS = 90_000;

@@ -87,11 +87,12 @@ describe("12/10 귀항 자동 항해 길찾기", () => {
       const dock = yachtDock(b, "modern", 2)!;
       const home = yachtDockPose(dock);
       const e = yachtHomeEntry(b);
+      // 12/13 맵을 아래로 160px — 마리나 아래 물길도 (1430 → 1590)
       for (const from of [
-        { x: 300, y: 1430, f: -1 },
-        { x: 500, y: 1400, f: 1 },
-        { x: 700, y: 1430, f: -1 },
-        { x: 917, y: 1430, f: 1 },
+        { x: 300, y: 1590, f: -1 },
+        { x: 500, y: 1560, f: 1 },
+        { x: 700, y: 1590, f: -1 },
+        { x: 917, y: 1590, f: 1 },
       ] as YachtPose[]) {
         expect(yachtCoastOk(dock.g, from)).toBe(true);
         const legs = yachtHomePlan(dock.g, from, home, b, 2)!;

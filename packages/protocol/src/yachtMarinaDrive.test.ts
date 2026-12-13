@@ -2,26 +2,35 @@ import { describe, expect, it } from "vitest";
 import { MARINA_AREA, MARINA_BERTHS } from "./seaMarina";
 import { YACHT_DECK_DESIGNS, yachtDock, type YachtDeckTier } from "./yachtDeck";
 import { yachtHomePlan, yachtInMarina, yachtNavDuration, yachtNavStep, type YachtNavRun } from "./yachtHome";
-import { yachtAtBerth, yachtLeftBerth, stepYacht, yachtAcceptPose, yachtCoastBoxNoGo, yachtCoastOk, yachtCoastOkFor, yachtDockPose, yachtHopPose, yachtHullRect, yachtNoGoAt, YACHT_HOP_T, type YachtMotion, type YachtPose } from "./yachtSail";
+import { yachtQuickRoute, yachtOpenBerth, yachtAtBerth, yachtLeftBerth, stepYacht, yachtAcceptPose, yachtCoastBoxNoGo, yachtCoastOk, yachtCoastOkFor, yachtDockPose, yachtHopPose, yachtHullRect, yachtNoGoAt, YACHT_HOP_T, type YachtMotion, type YachtPose } from "./yachtSail";
 
 // 12/10 운영자 「부둣가에서 연안 출항할 때도 그냥 이동 바로 시작하는 거지, 빨리감기해서 내보내지 마」:
 // [연안 출항]은 칸 자리에서 바로 선장이 몬다 — 6칸 모두 직접 몰고 나갈 열린 쪽이 있고(1~3번 아래 · 4~6번 동쪽),
+// 12/13 9칸: 3번은 한 줄 내려가 서쪽 빈 물길 → 남쪽, 7·8번은 곧게 서쪽 빈 물길 → 남쪽, 9번은 동쪽 (닫힌 9번 칸도 자리·길은 본다)
 // 부잔교·말뚝·옆 칸(배)·마리나 몸통 위쪽 물에는 겹치지 않는다. 마리나 안에서 [귀항]하면 마리나 안 물로 칸까지.
 type Rect = { x: number; y: number; w: number; h: number };
 const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 const ALL = YACHT_DECK_DESIGNS.flatMap((d) => ([1, 2, 3] as const).map((t) => ({ d, t })));
 const AREA: Rect = { x: MARINA_AREA.x0, y: MARINA_AREA.y0, w: MARINA_AREA.x1 - MARINA_AREA.x0 + 1, h: MARINA_AREA.y1 - MARINA_AREA.y0 + 1 };
 
-/** 칸 n에서 몰고 나가기: 1~3번은 아래(+뱃머리 쪽 조금)로 마리나 아래 끝까지 → 동쪽, 4~6번은 동쪽. 마리나 밖으로 다 나오면 걸린 시간(초), 못 나오면 null */
+/**
+ * 칸 n에서 몰고 나가기: 4~6·9번은 동쪽, 나머지는 마리나 물길(빠른 출항 길 yachtQuickRoute의 마리나 아래 물길까지 꺾이는 점)을 방향키로 따라간 뒤 동쪽
+ * (1·2번 — 뱃머리 쪽 조금 → 남쪽 · 12/13 3번 — 한 줄 아래 → 서쪽 빈 물길 → 남쪽 · 7·8번 — 서쪽 빈 물길 → 남쪽). 마리나 밖으로 다 나오면 걸린 시간(초), 못 나오면 null
+ * 12/13 예전엔 1~3번을 「아래 + 뱃머리 쪽 조금」 비스듬히 몰았는데 7·8번 칸 배가 생겨 2번이 비스듬히 가면 7번 배에 닿는다 (곧게 남쪽으로 몰면 빈 물)
+ */
 function driveOut(n: number, d: (typeof ALL)[number]["d"], t: YachtDeckTier, check: (p: YachtPose) => void): number | null {
   const k = yachtDock(n, d, t)!;
   const home = yachtDockPose(k);
   const m: YachtMotion = { x: home.x, y: home.y, vx: 0, vy: 0, f: home.f };
-  const open = n >= 4;
-  let down = !open;
+  const open = yachtOpenBerth(n);
+  let way = open ? null : yachtQuickRoute(home, n).slice(1, -2);
+  let wi = 0;
   for (let i = 0; i < 2000; i++) {
-    if (down && (m.y > MARINA_AREA.y1 + 60 || (i > 20 && m.vy === 0))) down = false;
-    const input = down ? { ax: home.f * 0.35, ay: 1, run: false } : { ax: 1, ay: open ? 0 : 0.3, run: false };
+    while (way && wi < way.length - 1 && Math.hypot(way[wi].x - m.x, way[wi].y - m.y) < 6) wi++;
+    // 마리나 아래 물길로 내려가는 마지막 구간: 마리나 아래 끝을 넉넉히 지나면(또는 더 못 내려가면) 동쪽으로
+    if (way && wi === way.length - 1 && (m.y > MARINA_AREA.y1 + 60 || (i > 20 && m.vy === 0 && m.vx === 0))) way = null;
+    const w = way ? way[wi] : null;
+    const input = w ? { ax: Math.abs(w.x - m.x) > 3 ? Math.sign(w.x - m.x) : 0, ay: Math.abs(w.y - m.y) > 3 ? Math.sign(w.y - m.y) : 0, run: false } : { ax: 1, ay: open ? 0 : 0.3, run: false };
     stepYacht(m, input, 50, t, k.g, (p: YachtPose) => yachtCoastOkFor(n)(k.g, p));
     const p: YachtPose = m.o ? { x: m.x, y: m.y, f: m.f, o: m.o } : { x: m.x, y: m.y, f: m.f };
     check(p);
@@ -31,7 +40,7 @@ function driveOut(n: number, d: (typeof ALL)[number]["d"], t: YachtDeckTier, che
 }
 
 describe("칸에서 바로 몰고 나가기 (연안 출항)", () => {
-  it("정박 자리는 내 칸 기준 연안 운전에서 막히지 않는다 (6칸 × 15척)", () => {
+  it("정박 자리는 내 칸 기준 연안 운전에서 막히지 않는다 (9칸 × 15척)", () => {
     for (const b of MARINA_BERTHS)
       for (const { d, t } of ALL) {
         const k = yachtDock(b.n, d, t)!;
@@ -41,11 +50,11 @@ describe("칸에서 바로 몰고 나가기 (연안 출항)", () => {
       }
   });
 
-  it("6칸 모두 직접 몰고 마리나 밖으로 나간다 — 부잔교·말뚝·다른 칸·다른 칸 배에 안 겹침 (보통 속도)", () => {
+  it("9칸 모두 직접 몰고 마리나 밖으로 나간다 — 부잔교·말뚝·다른 칸·다른 칸 배에 안 겹침 (보통 속도)", () => {
     const slow: string[] = [];
     for (const b of MARINA_BERTHS)
       for (const { d, t } of ALL) {
-        // 다른 5칸에 가장 큰 배부터 아무 배나 서 있다 (칸 물 안이라 칸 상자로 막힌다) — 그 선체와도 겹치지 않는지
+        // 다른 8칸에 가장 큰 배부터 아무 배나 서 있다 (칸 물 안이라 칸 상자로 막힌다) — 그 선체와도 겹치지 않는지
         const others = MARINA_BERTHS.filter((o) => o.n !== b.n).flatMap((o) => ALL.map((q) => yachtHullRect(yachtDock(o.n, q.d, q.t)!.g, yachtDockPose(yachtDock(o.n, q.d, q.t)!))));
         const g = yachtDock(b.n, d, t)!.g;
         const sec = driveOut(b.n, d, t, (p) => {
@@ -54,7 +63,8 @@ describe("칸에서 바로 몰고 나가기 (연안 출항)", () => {
           expect(others.some((o) => hit(r, o)), `${b.n}번 ${d}${t} 옆 칸 배`).toBe(false);
         });
         expect(sec, `${b.n}번 ${d}${t} 못 나감`).not.toBeNull();
-        if (sec! > 20) slow.push(`${b.n}번 ${d}${t} ${sec}s`);
+        // 12/13 3번은 한 줄 아래 → 서쪽 빈 물길로 돌아 나가 길다 (1단계 보통 속도 21.5초 — 전속 Shift면 훨씬 짧다)
+        if (sec! > (b.n === 3 ? 24 : 20)) slow.push(`${b.n}번 ${d}${t} ${sec}s`);
       }
     expect(slow).toEqual([]);
   });

@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- 캔버스로 만든 dataURL 픽셀아트라 next/image 최적화가 필요 없다 */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { marinaBerth } from "@tomb/protocol";
+import { MARINA_BERTHS, marinaBerth, marinaBerthOpen } from "@tomb/protocol";
 import { errorMessage } from "@/lib/api";
 import { meStore } from "@/lib/hooks/useMe";
 import { RECLAIM_DAYS } from "@/lib/housing/catalog";
@@ -49,15 +49,21 @@ const waitText = (ms: number) => {
   const h = Math.max(1, Math.ceil(ms / HOUR));
   return h >= 24 ? `${Math.floor(h / 24)}일${h % 24 ? ` ${h % 24}시간` : ""}` : `${h}시간`;
 };
-/** 칸 위치 한 줄 (손가락 A·B · 서쪽·동쪽 — 12/10 6칸: 뒤 부잔교 동쪽은 셋이라 위·가운데·아래) */
+/** 한 쪽에 칸이 여럿일 때 위에서부터 (둘 · 셋 · 넷) */
+const ROW_WORDS: Record<number, readonly string[]> = { 2: ["위", "아래"], 3: ["위", "가운데", "아래"], 4: ["맨 위", "위에서 둘째", "위에서 셋째", "맨 아래"] };
+/**
+ * 칸 위치 한 줄 (손가락 A·B · 서쪽·동쪽 — 12/10 6칸: 뒤 부잔교 동쪽은 셋이라 위·가운데·아래).
+ * 12/13 8칸: 뒤 부잔교 서쪽도 셋(3·7·8번)이라 위·가운데·아래 — 분양하는 칸끼리 위에서부터 센다 (닫힌 9번은 빼고)
+ */
 const berthWhere = (n: number) => {
   const b = marinaBerth(n);
   if (!b) return "";
-  const many = b.finger === 1 && b.side === "E";
-  return `${b.finger === 0 ? "앞" : "뒤"} 부잔교 ${b.side === "W" ? "서쪽" : "동쪽"}${many ? ` ${["위", "가운데", "아래"][b.row]}` : ""}`;
+  const same = MARINA_BERTHS.filter((o) => o.finger === b.finger && o.side === b.side && marinaBerthOpen(o.n)).sort((p, q) => p.row - q.row);
+  const word = same.length > 1 ? ROW_WORDS[same.length]?.[same.findIndex((o) => o.n === n)] : undefined;
+  return `${b.finger === 0 ? "앞" : "뒤"} 부잔교 ${b.side === "W" ? "서쪽" : "동쪽"}${word ? ` ${word}` : ""}`;
 };
 
-/** 12/10 운영자 「채널당 6척 한정을 눈에 띄게, 빈 칸은 남은 칸 N/6」 — 칸 고르기 위 금색 작은 띠 (집 분양 창 주의 꼬리표·분양 단추 위 한 줄 모양) */
+/** 12/10 운영자 「채널당 6척 한정을 눈에 띄게, 빈 칸은 남은 칸 N/6」 (12/13 8척 — MARINA_BERTH_COUNT) — 칸 고르기 위 금색 작은 띠 (집 분양 창 주의 꼬리표·분양 단추 위 한 줄 모양) */
 function LimitBand({ marina }: { marina: MarinaResponse | null }) {
   const left = marina ? Math.max(0, MARINA_BERTH_COUNT - marina.yachts.length) : null;
   return (
@@ -98,7 +104,7 @@ function BuyPreview({ design, hull, accent, label }: { design: YachtDesignId; hu
   );
 }
 
-/** 정박 칸 카드 6장 (캠핑장 터 카드 LotCards — 빈 칸은 값, 찬 칸은 주인 · 그 배 그림). freePic = 빈 칸에 그릴 배 (고르는 중인 디자인) */
+/** 정박 칸 카드 8장 (12/13 6 → 8 · 캠핑장 터 카드 LotCards — 빈 칸은 값, 찬 칸은 주인 · 그 배 그림). freePic = 빈 칸에 그릴 배 (고르는 중인 디자인) */
 function berthCards(marina: MarinaResponse, mineId: string | null, price: number | null, freePic: LotCard["pic"]): LotCard[] {
   const by = new Map(marina.yachts.map((y) => [y.berth, y]));
   return Array.from({ length: MARINA_BERTH_COUNT }, (_, i) => i + 1).map((n) => {
