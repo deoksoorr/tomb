@@ -666,7 +666,7 @@ export const ITEMS: readonly ItemDef[] = [
     ["chair_aura_ember", "raceAura", "사직서 불씨 오라", "주홍빛 속에 불씨와 타다 남은 사직서 조각이 피어올라요. 회장님 독대(지옥) 주간 1위 전용.", 0],
     // 11/23 노멀·헬을 같은 사람이 모두 1위 하면 두 벌 대신 이 한 벌만 (CHAIR_REWARD.duo)
     ["chair_duo_crown", "head", "회장실 금장 명패 왕관", "회장실 책상 위 금장 명패를 이마에 두른 보랏빛 금관. 꼭대기 에메랄드가 반짝여요. 회장님 독대 노멀과 헬 2관왕 전용.", 0],
-    ["chair_aura_stamp", "raceAura", "결재 도장 금빛 소나기", "금빛 빗줄기 사이로 결재 도장이 살랑살랑 내려와 발밑에 꾹 찍혀요. 회장님 독대 노멀과 헬 2관왕 전용.", 0],
+    ["chair_aura_stamp", "raceAura", "결재 도장 금빛 소나기", "하늘에서 금빛 조명이 내려오고 금·진홍 빛살이 위로 퍼지며, 금화가 솟고 결재 도장이 발밑에 꾹 찍혀요. 회장님 독대 노멀과 헬 2관왕 전용.", 0],
   ]).map((it) => ({ ...it, chair: true as const })),
   // ── 12/5 「달물결 심해」 심해 레이스 주간 1위 보상 (값 0: 상점에 없고 1위가 한 주 빌려 입는다 — DEEP_RACE_REWARD). 그림 web game/sprites/deepRaceGear(머리)·deepRaceFx(오라) ──
   //    2관왕(심해 깊이·결재권자 피해량 모두 1위)은 두 벌 대신 dp_duo_crown · dp_aura_duo 한 벌만

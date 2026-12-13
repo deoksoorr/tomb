@@ -45,7 +45,7 @@ import {
 import { OpenSeaDecor, islandInView } from "./OpenSeaDecor";
 import { OPEN_SEA_LAND_WARM, OpenSeaLands } from "./OpenSeaLands";
 import { openSeaLandArt } from "./openSeaDecorArt";
-import { nearIsland, openSeaBoatStern, openSeaSternSprayOn } from "./openSeaDecorPlan";
+import { XMAS_SHIP_SIZE, inXmasLane, nearIsland, openSeaBoatStern, openSeaSternSprayOn, xmasShipsAt } from "./openSeaDecorPlan";
 import type { SeaYachtSail } from "./SeaYachtSail";
 import { YachtSound } from "./yachtSound";
 
@@ -53,7 +53,7 @@ import { YachtSound } from "./yachtSound";
 // 바닷가 장면(SeaScene) 안에서 맵을 바꾼다: 배가 먼바다 자리(OPEN_SEA, 월드 x ≥ 4096)로 넘어가면(출항 물보라가 다 덮인 순간 — 내 캐릭터가 그 자리에 있으면)
 // 카메라·물리 경계를 먼바다로 옮기고 이 그림을 켠다. 귀항 물보라가 덮여 배가 칸 앞으로 돌아가면(또는 선장이 떠나 부잔교로 옮겨지면) 바닷가로.
 //  - 물: 256 타일(네 방향 이음) + 1024 얼룩 겹 (축소 1.5에서 타일 반복이 줄무늬로 안 보이게) · 흰 물마루 · 구름 그림자(낮·노을) · 섬 14 · 해·달 반짝 길(노을·밤)
-//  - 겨울·크리스마스: 유빙 · 눈 · (크리스마스) 멀리 지나가는 불 켜진 배
+//  - 겨울·크리스마스: 유빙 · 눈 · (크리스마스) 뱃길을 지나가는 불 켜진 배 (월드 자리)
 //  - 어군 3단계: ① 화면 밖 = 가장자리 물새 표시(큰 어군은 금빛 판 + 반짝) · 작은 지도 금빛 점 ② 화면 안 = 물빛·물 끓음·물새 떼·튀는 물고기
 //    ③ 어장 위 = 배 밑 물고기 떼 그림자 · 금빛 테두리 · 칩·상황 버튼 「큰 어군 위」 표시 (SeaYachtSail ground — 12/10 닻은 멈추면 저절로)
 //  - 12/10 운영자 확정 A안 「같은 바다」: 같은 채널 다른 먼바다 요트도 바닷가처럼 그대로 (4방향·출렁임·물살·갑판 사람·이름표 — 마리나 그림·원격 아바타),
@@ -150,7 +150,8 @@ export class OpenSeaView {
   private caps: Cap[] = [];
   private floes: Cap[] = [];
   private flakes: { img: Phaser.GameObjects.Image; x: number; y: number; v: number }[] = [];
-  private xmas: Phaser.GameObjects.Image | null = null;
+  /** 12/13 크리스마스 지나가는 배 (뱃길마다 하나 — 월드 자리, openSeaDecorPlan xmasShipsAt) */
+  private xmasShips: Phaser.GameObjects.Image[] = [];
   private glitter: Phaser.GameObjects.Image | null = null;
   private stern: Phaser.GameObjects.Image | null = null;
   private names = new Map<string, Phaser.GameObjects.Text>();
@@ -240,8 +241,10 @@ export class OpenSeaView {
 
   private leave(): void {
     this.active = false;
-    for (const o of [this.water, this.patch, this.xmas, this.glitter, this.stern]) o?.destroy();
-    this.water = this.patch = this.xmas = this.glitter = this.stern = null;
+    for (const o of [this.water, this.patch, this.glitter, this.stern]) o?.destroy();
+    this.water = this.patch = this.glitter = this.stern = null;
+    for (const o of this.xmasShips) o.destroy();
+    this.xmasShips = [];
     for (const o of [...this.islands, ...this.clouds]) o.destroy();
     this.decor?.destroy();
     this.decor = null;
@@ -304,8 +307,8 @@ export class OpenSeaView {
       this.gfx.clear();
       for (const c of this.caps) c.img.destroy();
       this.caps = [];
-      this.xmas?.destroy();
-      this.xmas = null;
+      for (const o of this.xmasShips) o.destroy();
+      this.xmasShips = [];
       this.glitter?.destroy();
       this.glitter = null;
     }
@@ -455,6 +458,7 @@ export class OpenSeaView {
   /** 겨울·크리스마스: 떠다니는 유빙 · 눈 (그리고 크리스마스 밤엔 멀리 지나가는 불 켜진 배) */
   private drawWinter(v: Phaser.Geom.Rectangle, t: number, now: number): void {
     const snowy = isSnowy(this.concept);
+    const xmas = this.concept === "christmas";
     // 유빙: 300px 칸마다 35% (천천히 흐른다)
     let n = 0;
     if (snowy) {
@@ -466,6 +470,8 @@ export class OpenSeaView {
           const kind = Math.floor(hash(cx, cy, 12) * 4);
           // 12/10 섬(등대·난파선 등) 둘레엔 유빙을 두지 않는다 (섬 그림과 겹치지 않게)
           if (nearIsland(cx * C + hash(cx, cy, 13) * C + drift, cy * C + hash(cx, cy, 14) * C, 50)) continue;
+          // 12/13 크리스마스 판: 지나가는 배 뱃길 띠엔 유빙을 두지 않는다 (배가 유빙 위로 겹쳐 지나가지 않게 — 유빙은 가로로만 흘러 y가 그대로)
+          if (xmas && inXmasLane(cy * C + hash(cx, cy, 14) * C, 34)) continue;
           let f = this.floes[n];
           if (!f) {
             f = { img: this.s.add.image(0, 0, "__DEFAULT").setOrigin(0.5, 1).setDepth(D.floe), cell: "" };
@@ -502,17 +508,27 @@ export class OpenSeaView {
       }
       f.img.setPosition(Math.round(f.x), Math.round(f.y));
     }
-    // 크리스마스: 멀리(화면 위쪽) 천천히 지나가는 불 켜진 배
-    if (this.concept === "christmas" && v.width >= 240) {
+    // 크리스마스: 먼바다 뱃길을 천천히 지나가는 불 켜진 배 (월드 자리 — 12/13 예전엔 화면에 붙어 내 배를 따라오고 줌마다 튀었다)
+    if (this.concept === "christmas") {
       const lit = this.hour !== "day";
       const key = this.tex(`os-xmas-${lit ? 1 : 0}`, () => xmasShipArt(lit).grid);
-      if (!this.xmas) this.xmas = this.s.add.image(0, 0, key).setOrigin(0.5, 1).setDepth(D.xmas).setAlpha(0.92);
-      this.xmas.setTexture(key).setScale(v.width >= 600 ? 0.8 : 0.6);
-      const span = Math.max(1600, v.width + 400);
-      this.xmas.setPosition(Math.round(v.centerX + wrapC(t * 12, span)), Math.round(v.y + Math.min(150, v.height * 0.28)));
-    } else if (this.xmas) {
-      this.xmas.destroy();
-      this.xmas = null;
+      const ships = xmasShipsAt(t);
+      const padX = XMAS_SHIP_SIZE.w / 2 + 8;
+      ships.forEach((q, i) => {
+        let img = this.xmasShips[i];
+        if (!img) {
+          img = this.s.add.image(0, 0, key).setOrigin(0.5, 1).setDepth(D.xmas).setScale(0.8);
+          this.xmasShips.push(img);
+        }
+        const show = q.a > 0.01 && q.x > v.x - padX && q.x < v.right + padX && q.y > v.y && q.y - XMAS_SHIP_SIZE.h < v.bottom;
+        img.setVisible(show).setPosition(Math.round(q.x), Math.round(q.y + Math.sin(t * 0.9 + i * 1.7) * 0.6));
+        if (!show) return;
+        if (img.texture.key !== key) img.setTexture(key);
+        img.setFlipX(q.dir < 0).setAlpha(0.92 * q.a);
+      });
+    } else if (this.xmasShips.length) {
+      for (const o of this.xmasShips) o.destroy();
+      this.xmasShips = [];
     }
   }
   private flakeAt = 0;

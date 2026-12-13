@@ -1,5 +1,6 @@
 import * as Phaser from "phaser";
 import { DEPTH } from "../config";
+import { shakeSlack } from "./shakeSlack";
 
 // 어둠 레이어 + 빛 구멍.
 // 화면 크기의 1/4 해상도 RenderTexture에 어둠을 칠하고, 빛(부드러운 원형 브러시)을 ERASE로 한 번에 지운다.
@@ -27,6 +28,9 @@ export class Lighting {
   private readonly lights: Light[] = [];
   private n = 0;
   private view = new Phaser.Geom.Rectangle();
+  /** 12/13 카메라 흔들림 여유 (월드 px) — 흔들리는 동안 어둠을 이만큼 더 넓게 칠한다 (가장자리 띠가 밝아지지 않게, world/shakeSlack) */
+  private padX = 0;
+  private padY = 0;
   private darkness = 0;
   private color = DARK;
 
@@ -67,6 +71,9 @@ export class Lighting {
   /** 프레임 시작: 화면(월드 좌표)과 어둠 세기·색 (바깥은 시간대별 남색·보라 어둠, 실내는 기본색) */
   begin(view: Phaser.Geom.Rectangle, darkness: number, color: number = DARK): void {
     this.view.setTo(view.x, view.y, view.width, view.height);
+    const pad = shakeSlack(this.scene.cameras.main);
+    this.padX = pad.x;
+    this.padY = pad.y;
     this.darkness = darkness;
     this.color = color;
     this.n = 0;
@@ -76,7 +83,7 @@ export class Lighting {
   add(x: number, y: number, r: number, a: number): void {
     if (this.n >= MAX_LIGHTS || a <= 0.01 || r <= 0) return;
     const v = this.view;
-    if (x + r < v.x || x - r > v.right || y + r < v.y || y - r > v.bottom) return;
+    if (x + r < v.x - this.padX || x - r > v.right + this.padX || y + r < v.y - this.padY || y - r > v.bottom + this.padY) return;
     const l = this.lights[this.n++];
     l.x = x;
     l.y = y;
@@ -93,13 +100,18 @@ export class Lighting {
       return;
     }
     rt.setVisible(true);
-    rt.setPosition(cam.width / 2, cam.height / 2).setDisplaySize(cam.width / cam.zoom + 2, cam.height / cam.zoom + 2);
+    // 화면보다 1px씩 넓게 + 흔들리는 동안은 흔들림 폭만큼 더 (어둠 텍스처는 월드와 같이 흔들리고, 빛 구멍은 넓힌 칸에 맞춰 찍는다)
+    const dw = cam.width / cam.zoom + 2 + this.padX * 2;
+    const dh = cam.height / cam.zoom + 2 + this.padY * 2;
+    rt.setPosition(cam.width / 2, cam.height / 2).setDisplaySize(dw, dh);
     rt.clear();
     rt.fill(this.color, this.darkness);
     if (!this.n) return;
     const v = this.view;
-    const kx = this.rtW / v.width;
-    const ky = this.rtH / v.height;
+    const kx = this.rtW / (this.padX ? dw : v.width);
+    const ky = this.rtH / (this.padY ? dh : v.height);
+    const ox = this.padX ? v.x + v.width / 2 - dw / 2 : v.x;
+    const oy = this.padY ? v.y + v.height / 2 - dh / 2 : v.y;
     rt.beginDraw();
     for (let i = 0; i < this.n; i++) {
       const l = this.lights[i];
@@ -111,7 +123,7 @@ export class Lighting {
           break;
         }
       }
-      rt.batchDrawFrame(brushKey(d), undefined, (l.x - v.x) * kx - d / 2, (l.y - v.y) * ky - d / 2, l.a);
+      rt.batchDrawFrame(brushKey(d), undefined, (l.x - ox) * kx - d / 2, (l.y - oy) * ky - d / 2, l.a);
     }
     rt.endDraw(true);
   }

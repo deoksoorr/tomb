@@ -34,7 +34,7 @@ import {
   whaleSharkArt,
   xmasBuoyArt,
 } from "./openSeaDecorArt";
-import { FLOTSAM_CELL, OPEN_SEA_DEEPS, OPEN_SEA_LIFE, OPEN_SEA_REEFS, OPEN_SEA_XMAS_BUOY, flotsamIn, lifeSlotAt, nearIsland, type OpenSeaLifeKind, type OpenSeaLifeSlot } from "./openSeaDecorPlan";
+import { FLOTSAM_CELL, OPEN_SEA_DEEPS, OPEN_SEA_LIFE, OPEN_SEA_REEFS, OPEN_SEA_XMAS_BUOY, flotsamIn, inXmasLane, lifeSlotAt, nearIsland, type OpenSeaLifeKind, type OpenSeaLifeSlot } from "./openSeaDecorPlan";
 
 // 12/10 먼바다 꾸미기 (운영자 「먼바다도 너무 망망대해다, 맵도 좀 꾸며 줘야 함」 — 시안 ~/Desktop/목요일작업/먼바다꾸미기_1210).
 // OpenSeaView가 먼바다에 들어갈 때 만들고 나올 때 지운다. 섬(막는 것)은 OpenSeaView가 그리고, 여기는 안 막는 것만:
@@ -194,6 +194,8 @@ export class OpenSeaDecor {
       for (let cx = Math.floor(v.x / C) - 1; cx <= Math.ceil(v.right / C); cx++) {
         const f = flotsamIn(cx, cy, this.d.reduced ? 0 : t);
         if (!f || f.x < v.x - 40 || f.x > v.right + 40 || f.y < v.y - 30 || f.y > v.bottom + 30 || nearSchool(f.x, f.y)) continue;
+        // 12/13 크리스마스 판: 지나가는 배 뱃길 띠엔 두지 않는다 (흔들림 ±4 포함)
+        if (this.concept === "christmas" && inXmasLane(f.y, 22, 18)) continue;
         let img = this.flot[n];
         if (!img) {
           img = this.s.add.image(0, 0, "__DEFAULT").setOrigin(0.5, 1).setDepth(D.flotsam);
@@ -380,6 +382,8 @@ export class OpenSeaDecor {
     let ax = b.x;
     let ay = b.y;
     let ok = false;
+    // 12/13 크리스마스 판: 물 위로 나오는 생물(돌고래·고래·날치)은 지나가는 배 뱃길 띠를 비킨다 (새는 위, 고래상어는 물속이라 그대로)
+    const lane = this.concept === "christmas";
     for (let k = 0; k < 6 && !ok; k++) {
       const side = (k % 2 ? -slot.side : slot.side) as 1 | -1;
       const dy = (k < 2 ? slot.dy : -slot.dy) * hh * 0.75;
@@ -387,13 +391,13 @@ export class OpenSeaDecor {
         // 화면 가로질러 감: 화면 밖 한쪽에서 출발 — 기준 y만 정한다 (배와 위아래로 60px 넘게)
         ax = b.x;
         ay = b.y + (Math.abs(dy) < 60 ? Math.sign(dy || 1) * 60 : dy) + (k > 2 ? side * 40 : 0);
-        ok = !nearIsland(ax, ay, 60);
+        ok = !nearIsland(ax, ay, 60) && !(lane && slot.kind === "dolphin" && inXmasLane(ay + 13, 46));
       } else {
         // 제자리 (고래·날치): 배 옆 화면 안쪽
         // 화면 가장자리(작은 지도·버튼 자리)는 피해 가운데 쪽으로
         ax = b.x + side * hw * (0.3 + slot.dist * 0.3);
         ay = b.y + dy * 0.6;
-        ok = Math.hypot(ax - b.x, (ay - b.y) * 1.6) > 130 && !nearIsland(ax, ay, 70);
+        ok = Math.hypot(ax - b.x, (ay - b.y) * 1.6) > 130 && !nearIsland(ax, ay, 70) && !(lane && inXmasLane(ay + 10, 64));
       }
     }
     return { slot, ax, ay, objs: [], ok, seed: c.seed };

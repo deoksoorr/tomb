@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { OPEN_SEA, OPEN_SEA_ISLAND_SIZE, OPEN_SEA_ISLANDS, YACHT_DECK_DESIGNS, openSeaIslandRect, openSeaStart, yachtDock, yachtViewPivot } from "@tomb/protocol";
 import { DEEP_SIZE, REEF_SIZE, flotsamArt, openSeaLandArt, reefArt, whaleSharkArt, xmasBuoyArt, dolphinArt, whaleArt, DOLPHIN_W, DOLPHIN_FRAMES, WHALE_W, WHALE_FRAMES } from "./openSeaDecorArt";
-import { FLOTSAM_CELL, OPEN_SEA_DEEPS, OPEN_SEA_LIFE, OPEN_SEA_REEFS, OPEN_SEA_XMAS_BUOY, flotsamIn, lifeSlotAt, nearIsland, openSeaBoatStern, openSeaSternSprayOn } from "./openSeaDecorPlan";
+import { FLOTSAM_CELL, OPEN_SEA_DEEPS, OPEN_SEA_LIFE, OPEN_SEA_REEFS, OPEN_SEA_XMAS_BUOY, flotsamIn, lifeSlotAt, nearIsland, openSeaBoatStern, openSeaSternSprayOn, XMAS_SHIP_LANES, XMAS_SHIP_SIZE, XMAS_SHIP_SPEED, inXmasLane, xmasShipsAt } from "./openSeaDecorPlan";
 
 // 12/10 먼바다 꾸미기: 그림 크기 = 막는 상자 기준 크기 · 안 막는 꾸미기 자리 (섬·시작 자리와 안 겹침) · 지나가는 생물 차례
 
@@ -127,5 +127,59 @@ describe("12/11 먼바다 고물 물보라 · 플랑크톤 물살 자리 (위아
             expect(Math.abs(stern.x - pv.x), `${d}${t} 칸${b} ph${ph} 고물 x`).toBeLessThan(base.g.hb.h / 2);
           }
         }
+  });
+});
+
+// 12/13 운영자 「먼바다에서 흐린 배가 갑자기 흘러가는데 확대·축소하면 사라지고, 내 배랑 같이 움직여」 — 화면에 붙어 있던 크리스마스 배를 월드 뱃길로
+describe("크리스마스 지나가는 배 (월드 뱃길)", () => {
+  const T0 = 65_000_000;
+  it("자리는 시각만으로 정해진다 (카메라·줌 인자가 없다) · 1초에 빠르기만큼 뱃길 방향으로", () => {
+    const a = xmasShipsAt(T0);
+    const b = xmasShipsAt(T0 + 1);
+    expect(a).toHaveLength(XMAS_SHIP_LANES.length);
+    a.forEach((q, i) => {
+      expect(q.y).toBe(XMAS_SHIP_LANES[i].y);
+      const dx = b[i].x - q.x;
+      if (Math.abs(dx) < 100) expect(dx).toBeCloseTo(XMAS_SHIP_SPEED * q.dir, 5);
+    });
+  });
+  it("섬·땅에 걸리는 동안은 안 보인다 (a = 0) · 먼바다 끝에서도 0이라 반대편으로 넘어가는 게 안 보인다", () => {
+    const pad = XMAS_SHIP_SIZE.w / 2;
+    let seen = 0;
+    for (let t = T0; t < T0 + 600; t += 0.5)
+      for (const q of xmasShipsAt(t)) {
+        if (q.x < OPEN_SEA.x0 + 1 || q.x > OPEN_SEA.x0 + OPEN_SEA.w - 1) expect(q.a).toBe(0);
+        if (q.a > 0) {
+          seen++;
+          expect(nearIsland(q.x, q.y - 8, pad) || nearIsland(q.x, q.y - XMAS_SHIP_SIZE.h + 8, pad), `${q.x},${q.y}`).toBe(false);
+        }
+      }
+    expect(seen).toBeGreaterThan(1000);
+  });
+  it("흐려짐은 부드럽다 (0.5초에 a가 0.05 넘게 안 바뀜) · 시작 자리(배 몸 둘레)와 안 겹친다", () => {
+    let prev = xmasShipsAt(T0);
+    for (let t = T0 + 0.5; t < T0 + 600; t += 0.5) {
+      const cur = xmasShipsAt(t);
+      cur.forEach((q, i) => {
+        if (Math.abs(q.x - prev[i].x) < 100) expect(Math.abs(q.a - prev[i].a)).toBeLessThanOrEqual(0.05);
+      });
+      prev = cur;
+    }
+    for (let n = 1; n <= 12; n++) {
+      const s = openSeaStart(n);
+      for (const l of XMAS_SHIP_LANES) expect(Math.min(Math.abs(s.y - l.y), Math.abs(s.y - (l.y - XMAS_SHIP_SIZE.h)))).toBeGreaterThan(100);
+    }
+  });
+});
+
+describe("크리스마스 뱃길 띠 (유빙·떠다니는 것·생물이 비키는 띠)", () => {
+  it("배 그림(바닥 y − 높이 ~ y)과 겹치는 물건은 띠 안 · 여유 밖은 띠 밖", () => {
+    for (const l of XMAS_SHIP_LANES) {
+      expect(inXmasLane(l.y, 10)).toBe(true);
+      expect(inXmasLane(l.y - XMAS_SHIP_SIZE.h + 2, 10)).toBe(true);
+      expect(inXmasLane(l.y + 10 + 30, 30)).toBe(true); // 아래 물건 윗머리가 배 바닥 가까이
+      expect(inXmasLane(l.y + 30 + 15, 30)).toBe(false);
+      expect(inXmasLane(l.y - XMAS_SHIP_SIZE.h - 15, 30)).toBe(false);
+    }
   });
 });

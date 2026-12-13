@@ -2,12 +2,12 @@ import { yachtToWorld, type YachtDock } from "./yachtDeck";
 import { yachtDockAt, yachtWetRect, type YachtPose } from "./yachtSail";
 
 // 12/13 운영자 어업지도단속선 (단속정) 물대포·조명탄 — 서버(실시간 channel)·화면·시험이 같이 쓰는 숫자와 판정.
-// 운영자 확정: 물대포 = 뱃머리 방향 · 쿨타임 6초 · 피해·밀림 없음. 사람(걷기·헤엄·놀거리·좌대·양식장 낚시 자리)과 배(선체에 물 튐 + 갑판 위 사람 젖음) 모두 맞는다.
+// 운영자 확정: 물대포 = 뱃머리 방향 · 쿨타임 1초(12/13 6초 → 1초) · 피해·밀림 없음. 사람(걷기·헤엄·놀거리·좌대·양식장 낚시 자리)과 배(선체에 물 튐 + 갑판 위 사람 젖음) 모두 맞는다.
 //  맞으면 3초 젖은 효과(물방울) + 짧은 「첨벙」 (말풍선 없음, 낚시는 끊지 않는다 — 재미 연출만). 맞은 대상은 서버가 서버 위치로 정하고 채널 바닷가에 방송.
 //  조명탄 = 쿨타임 30초 · 하늘에서 터져 몇 초 주변을 밝힌다 (밤 특히) · 채널 방송.
 //  운영자 계정·어업지도단속선 선장·키 앞(정박·운전 중)에서만 — 서버가 다시 본다.
 
-export const PATROL_JET_COOL_MS = 6_000;
+export const PATROL_JET_COOL_MS = 1_000;
 export const PATROL_FLARE_COOL_MS = 30_000;
 /** 젖은 효과 (물방울) */
 export const PATROL_WET_MS = 3_000;

@@ -16,7 +16,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { ChannelCore, type ChannelHost, type JoinTicket } from "./channel";
 
-// 12/13 운영자 어업지도단속선: 운영자만 타고, 선장만 물대포(6초)·조명탄(30초)을 쏘며, 맞은 사람·배는 서버 위치로 정해 바닷가에 방송한다
+// 12/13 운영자 어업지도단속선: 운영자만 타고, 선장만 물대포(1초)·조명탄(30초)을 쏘며, 맞은 사람·배는 서버 위치로 정해 바닷가에 방송한다
 
 type Conn = { id: string; out: (string | ArrayBuffer)[] };
 const front = (b: number) => ({ ...marinaBerth(b)!.front });
@@ -65,7 +65,7 @@ describe("12/13 운영자 어업지도단속선", () => {
     expect(all(a, "yDeny").at(-1)?.why).toBe("none");
   });
 
-  it("정박한 채로 물대포: 뱃머리(서쪽) 앞 사람만 젖고, 바닷가 모두에게 방송 · 6초 쿨타임 · 조명탄", async () => {
+  it("정박한 채로 물대포: 뱃머리(서쪽) 앞 사람만 젖고, 바닷가 모두에게 방송 · 1초 쿨타임 · 조명탄", async () => {
     const { core, join } = setup();
     const op = join("op", front(PATROL_BERTH_N), true);
     core.message(op, boardPatrol("op"), 1500);
@@ -84,11 +84,11 @@ describe("12/13 운영자 어업지도단속선", () => {
     // 뱃머리 서쪽으로 쏜다 · 맞은 사람 쪽에 떨어진다
     expect(j.tx).toBeLessThan(j.x);
     expect(Math.abs(j.tx - (shot.from.x - 50))).toBeLessThan(2);
-    // 6초 안에 또 쏘면 거절 (남은 시간)
-    core.message(op, send({ t: "yJet" }), 5000);
+    // 쿨타임 안에 또 쏘면 거절 (남은 시간)
+    core.message(op, send({ t: "yJet" }), 3400);
     expect(all(dry, "yJet")).toHaveLength(1);
     expect(all(op, "yFxNo").at(-1)).toMatchObject({ k: "jet" });
-    expect(all(op, "yFxNo").at(-1)!.left).toBeGreaterThan(3000);
+    expect(all(op, "yFxNo").at(-1)!.left).toBeGreaterThan(0);
     core.message(op, send({ t: "yJet" }), 3000 + PATROL_JET_COOL_MS);
     expect(all(dry, "yJet")).toHaveLength(2);
     // 조명탄

@@ -122,3 +122,69 @@ export function openSeaBoatStern(dk: YachtDock): { stern: Pt; back: Pt } {
 
 /** 12/11 먼바다 고물 물보라(옆모습 그림)를 그릴 때: 옆모습으로 달릴 때만 (앞·뒷모습·돌기 중엔 돌린 그림 yachtTurnView wakeOf가 고물 물살을 그린다) */
 export const openSeaSternSprayOn = (dk: Pick<YachtDock, "ph"> | null | undefined, speed: number, reduced: boolean): boolean => !!dk && !dk.ph && speed >= 30 && !reduced;
+
+// ── 12/13 크리스마스 「지나가는 불 켜진 배」 ──
+// 운영자 「먼바다에서 일정 시야에 이게 갑자기 흘러가는데, 확대·축소하면 사라지네? 내 배랑 같이 움직여서 어색해」:
+// 예전엔 화면(카메라 시야) 위쪽에 붙여 그려 내 배를 따라다니고, 줌을 바꾸면 자리가 튀거나 화면 밖으로 밀려났다 →
+// 바다(월드) 뱃길 위를 천천히 가로지르는 배로. 채널 시각(t초)으로 같은 바다 사람끼리 같은 자리 · 줌과 상관없이 그 자리.
+// 뱃길은 섬·땅이 적은 줄 (먼바다 시작 자리 3줄 y 2050~2710과는 떨어지게). 섬·땅·먼바다 끝 가까이에선 흐려졌다가 지나면 다시 나타난다
+/** 뱃길 (먼바다 안 y — 배 그림 바닥 줄 · 1 = 서→동) */
+export const XMAS_SHIP_LANES: readonly { y: number; dir: 1 | -1; ph: number }[] = [
+  { y: OPEN_SEA.y0 + 1460, dir: 1, ph: 0.12 },
+  { y: OPEN_SEA.y0 + 1880, dir: -1, ph: 0.55 },
+  { y: OPEN_SEA.y0 + 2900, dir: 1, ph: 0.78 },
+  { y: OPEN_SEA.y0 + 3480, dir: -1, ph: 0.3 },
+  { y: OPEN_SEA.y0 + 4480, dir: 1, ph: 0.9 },
+];
+/** px/s (예전 화면 배와 같은 빠르기) */
+export const XMAS_SHIP_SPEED = 12;
+/** 그림 크기 (xmasShipArt 112×82 × 0.8) — 섬 둘레 검사에 쓴다 */
+export const XMAS_SHIP_SIZE = { w: 90, h: 66 } as const;
+/** 먼바다 끝 밖으로 나가는 길이 (여기서 반대편으로 넘어간다 — 끝에선 흐려져 있어 안 보인다) */
+const XMAS_EDGE = 120;
+/** 흐려지는 거리 (섬·땅 · 먼바다 끝) */
+const XMAS_FADE = 160;
+const XMAS_STEP = 16;
+let xmasBlocked: Uint8Array[] | null = null;
+/** 뱃길마다 x 칸(16px)이 섬·땅에 걸리는지 (그림 몸 둘레) */
+function xmasLaneBlocked(): Uint8Array[] {
+  if (xmasBlocked) return xmasBlocked;
+  const n = Math.ceil(OPEN_SEA.w / XMAS_STEP) + 1;
+  const pad = XMAS_SHIP_SIZE.w / 2 + 16;
+  xmasBlocked = XMAS_SHIP_LANES.map((l) => {
+    const b = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = OPEN_SEA.x0 + i * XMAS_STEP;
+      b[i] = nearIsland(x, l.y - 8, pad) || nearIsland(x, l.y - XMAS_SHIP_SIZE.h + 8, pad) ? 1 : 0;
+    }
+    return b;
+  });
+  return xmasBlocked;
+}
+/** 지금(t초) 배들: x·y = 그림 바닥 가운데(월드), a = 보이는 정도 0~1 (섬·땅·끝 가까이 흐려짐) */
+export function xmasShipsAt(t: number): { x: number; y: number; dir: 1 | -1; a: number }[] {
+  const blocked = xmasLaneBlocked();
+  const len = OPEN_SEA.w + XMAS_EDGE * 2;
+  const x1 = OPEN_SEA.x0 + OPEN_SEA.w;
+  const reach = Math.ceil(XMAS_FADE / XMAS_STEP);
+  return XMAS_SHIP_LANES.map((l, k) => {
+    const d = (((l.ph * len + t * XMAS_SHIP_SPEED) % len) + len) % len;
+    const x = l.dir > 0 ? OPEN_SEA.x0 - XMAS_EDGE + d : x1 + XMAS_EDGE - d;
+    let a = Math.max(0, Math.min(1, Math.min(x - OPEN_SEA.x0, x1 - x) / XMAS_FADE));
+    if (a > 0) {
+      const b = blocked[k];
+      const i0 = Math.round((x - OPEN_SEA.x0) / XMAS_STEP);
+      // 걸리는 칸까지 거리 (칸 가운데에서 반 칸 앞 — 미끄럽게 흐려지게)
+      for (let j = -reach - 1; j <= reach + 1 && a > 0; j++)
+        if (b[i0 + j]) a = Math.min(a, Math.max(0, Math.abs(x - (OPEN_SEA.x0 + (i0 + j) * XMAS_STEP)) - XMAS_STEP / 2) / XMAS_FADE);
+    }
+    return { x, y: l.y, dir: l.dir, a };
+  });
+}
+/**
+ * 12/13 운영자 「크리스마스 배가 유빙 위에 겹쳐 지나가 어색해」: 크리스마스 판에선 뱃길 띠에 물 위 물건(유빙·떠다니는 것·물 위로 나오는 생물)을 두지 않는다.
+ * 뱃길 y는 고정이라 시각과 상관없이 비켜 간다. y = 물건 바닥 줄(그림 아래 끝), h = 물건 높이, pad = 띠 위아래 여유
+ */
+export function inXmasLane(y: number, h: number, pad = 14): boolean {
+  return XMAS_SHIP_LANES.some((l) => y + pad > l.y - XMAS_SHIP_SIZE.h && y - h - pad < l.y);
+}

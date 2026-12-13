@@ -6,6 +6,7 @@ import { drawnAmbience, fireflyLevel, LevelBlender, levelsFor, recheckDelay, TRA
 import { isQuietHour, THUNDER_MIN_RAIN, thunderDelaySec, thunderFlash, thunderGapMs } from "./weatherMath";
 import { centerFade, gust, pulse, smooth01, wrapInto } from "./weatherNoise";
 import { WeatherSound } from "./WeatherSound";
+import { shakeOffset } from "./shakeSlack";
 import { charTintOf } from "./charTint";
 import type { WorldTintControl } from "./worldTint";
 import type { LightSpot } from "./WorldMap";
@@ -316,8 +317,10 @@ export class Atmosphere {
     }
     this.haze.setTint(L.hazeColor).setAlpha(L.haze).setVisible(L.haze > 0.005);
     // 어둠은 Lighting이 그린다 (빛 구멍을 뚫기 위해)
+    // 12/13 카메라가 흔들려도 비네트는 화면에 붙어 있게 (흔들린 만큼 거꾸로 — 가장자리 띠가 밝아지지 않게, world/shakeSlack)
+    const jolt = shakeOffset(cam);
     this.vignette
-      .setPosition(cam.width / 2, cam.height / 2)
+      .setPosition(cam.width / 2 - jolt.x, cam.height / 2 - jolt.y)
       .setDisplaySize(cam.width / cam.zoom + 2, cam.height / cam.zoom + 2)
       .setAlpha(0.12 + 0.5 * L.darkness);
 
