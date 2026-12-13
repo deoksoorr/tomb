@@ -146,6 +146,8 @@ export class SeaFarm {
   private board: RaftBoardEntry[] = [];
   private readonly zones = new Map<number, Phaser.GameObjects.Zone[]>();
   private readonly walls: Phaser.GameObjects.Zone[] = [];
+  /** 12/13 판 둘레 한 칸 막이 (오두막·관리선 빼고) — 판 위를 걷는 사람은 이 막이 대신 protocol seaFarmWalkFix로 붙잡는다 (SeaScene farmGuard) */
+  private readonly rimWalls = new Set<unknown>();
   private readonly labels = new Map<number, Phaser.GameObjects.Text>();
   private readonly rigs = new Map<number, Rig>();
   private promptKey = "";
@@ -355,7 +357,9 @@ export class SeaFarm {
         }
         if (wall && run < 0) run = i;
         if (!wall && run >= 0) {
-          this.walls.push(this.zone(X0 + run * CELL, Y0 + j * CELL, (i - run) * CELL, CELL));
+          const z = this.zone(X0 + run * CELL, Y0 + j * CELL, (i - run) * CELL, CELL);
+          this.walls.push(z);
+          this.rimWalls.add(z);
           run = -1;
         }
       }
@@ -601,6 +605,16 @@ export class SeaFarm {
     this.d.splash(lad.foot.x, lad.foot.y - 2);
   }
 
+  /** 사다리를 오르내리는 중 */
+  get climbing(): boolean {
+    return this.climb !== null;
+  }
+
+  /** 판 둘레 한 칸 막이인지 (12/13 판 위 걷는 사람은 부딪히지 않는다 — SeaScene farmGuard가 판 안에 붙잡는다) */
+  isRimWall(o: unknown): boolean {
+    return this.rimWalls.has(o);
+  }
+
   /** 헤엄치다 사다리 밑에서 E → 오른다 (했으면 true) */
   interact(now: number): boolean {
     const pl = this.d.player();
@@ -636,7 +650,8 @@ export class SeaFarm {
       if (pl.inWater && m.ay > 0.4) {
         const l = this.ladderAt(pl.x, pl.y, true);
         if (l) this.startClimb(l, true, now);
-      } else if (!pl.inWater && m.ay < -0.4) {
+      } else if (!pl.inWater && m.ay < -0.4 && m.ay < -0.9 * Math.hypot(m.ax, m.ay)) {
+        // 12/13 내려가기는 거의 똑바로 위로 갈 때만 (방향키 대각선·비스듬한 조이스틱으로 입구 마루 북쪽 가장자리를 비비며 지나가다 사다리로 내려가 물에 빠지지 않게)
         const l = this.ladderAt(pl.x, pl.y, false);
         if (l) this.startClimb(l, false, now);
       }
@@ -833,6 +848,7 @@ export class SeaFarm {
     this.zones.clear();
     for (const z of this.walls) drop(z);
     this.walls.length = 0;
+    this.rimWalls.clear();
     for (const i of this.artImgs) i.destroy();
     this.artImgs = [];
     this.sign.destroy();

@@ -32,6 +32,7 @@ import {
   SEA_CAMPFIRE,
   seaWet,
   onSeaFarmDeck,
+  seaFarmWalkFix,
   onSeaDeck,
   SEA_DECKS,
   seaDeckFootprints,
@@ -348,6 +349,8 @@ export class SeaScene extends Phaser.Scene {
   create(): void {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this);
     this.events.once(Phaser.Scenes.Events.DESTROY, this.cleanup, this);
+    // 12/13 양식장 판 가장자리: 물리가 몸 자리를 그림에 옮긴 바로 뒤(그리기 전 · 다음 프레임 헤엄·걷기 고르기 전)에 판 안으로 붙잡는다 — 끊기는 폰 한 프레임 여러 걸음도
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, this.farmGuard, this);
     // 버스 창밖 연출 아래에서 미리 만들 때(parked)는 프레임마다 조금씩 만들어요 (캠핑장과 같아요)
     const self = this as unknown as Record<string, unknown>;
     for (const k of ["map", "player", "rig", "atmos", "lighting", "expr", "meScreen", "riding", "seatHint", "forage"]) self[k] = undefined;
@@ -400,7 +403,8 @@ export class SeaScene extends Phaser.Scene {
     // 11/17 유령선 널빤지·갑판 위는 마른 자리
     // 12/9 양식장 판자 위도 마른 자리 (걷는다 — protocol onSeaFarmDeck)
     this.player.water = (x, y) => seaWet(x, y, this.tide) && !this.ghost?.walkable(x, y) && !onSeaFarmDeck(x, y) && !this.yacht?.walkable(x, y);
-    this.physics.add.collider(this.player.sprite, this.map.colliders);
+    // 12/13 양식장 판 위를 걷는 동안은 판 둘레 한 칸 막이와 부딪히지 않는다 (비비면 막이 칸 사이로 밀려 물로 빠졌다 — farmGuard가 판 모양으로 붙잡는다)
+    this.physics.add.collider(this.player.sprite, this.map.colliders, undefined, (_a, b) => !(this.farmWalk && this.farm?.isRimWall(b)));
     // 11/16 r17 사용자 "난간을 스치면 데크 안으로 튀어 들어가요" → 데크 밖(물·갯벌)에 있으면 데크 몸 전체와 부딪혀요 (데크 위면 난간만)
     // 12/11 순간이동(친구 [이동하기]·다시 접속 자리 등)으로 발이 데크 안에 들어온 프레임은 밀어내지 않는다 — 바로 뒤 deckGuard가 데크 쪽으로 다시 정한다
     // (예전엔 데크 가장자리 가까이로 옮겨지면 이 충돌이 먼저 돌아 물 쪽으로 밀어내 난간 틈에 끼었다)
@@ -2282,6 +2286,34 @@ export class SeaScene extends Phaser.Scene {
   }
 
   /**
+   * 12/13 운영자 「양식장 원형 테두리·창구 쪽 사각 마루 테두리에서 비비니까 바다로 그냥 내려가네」: 판 둘레 막이(4px 칸 계단)에 비스듬히 비비면
+   * 물리 엔진이 몸을 칸 사이로 밀어 물로 빠졌다 → 판 위를 걷는 사람은 둘레 막이 대신 판 모양(protocol seaFarmWalkFix — 실시간 서버와 같은 함수)으로
+   * 판 안 가장 가까운 자리에 붙잡는다 (가장자리를 따라 미끄러진다). 물로 내려가는 길은 사다리를 타는 동안뿐, 오르는 길도 그대로 사다리 하나
+   */
+  private farmWalk = false;
+  private readonly farmLast = { x: 0, y: 0 };
+  private farmGuard(): void {
+    const pl = this.player;
+    if (!pl || this.cleaned) return;
+    if (!this.farm || pl.inBoat || pl.sitting || pl.anchored || this.ghost?.aboard || this.yacht?.on) {
+      this.farmWalk = false;
+    } else {
+      const fix = seaFarmWalkFix(this.farmLast, pl, this.farm.climbing);
+      if (fix) {
+        // 자리만 옮기고 속도는 그대로 (reset이 멈추면 다음 물리 한 걸음을 쉬어 가장자리를 따라 미끄러지는 걸음이 반으로 느려진다)
+        const body = pl.sprite.body as Phaser.Physics.Arcade.Body;
+        const vx = body.velocity.x;
+        const vy = body.velocity.y;
+        body.reset(fix.x, fix.y);
+        body.velocity.set(vx, vy);
+      }
+      this.farmWalk = !pl.inWater && !this.farm.climbing && onSeaFarmDeck(pl.x, pl.y);
+    }
+    this.farmLast.x = pl.x;
+    this.farmLast.y = pl.y;
+  }
+
+  /**
    * 11/16 r17 사용자 "난간을 스치면 데크 안으로 튀어 들어가요" — 데크 안/밖을 기억해 두고(순간이동은 새로 정해요),
    * 머리(백사장 쪽)가 아닌 곳으로 데크 안팎이 바뀌면 바로 앞 자리로 되돌려요. 데크 밖이면 데크 몸 전체와 부딪혀요(deckBlocks)
    */
@@ -2602,6 +2634,7 @@ export class SeaScene extends Phaser.Scene {
   private cleanup(): void {
     if (this.cleaned) return;
     this.cleaned = true;
+    this.events.off(Phaser.Scenes.Events.POST_UPDATE, this.farmGuard, this);
     this.cookWalk?.destroy();
     this.cookWalk = null;
     this.building = null;

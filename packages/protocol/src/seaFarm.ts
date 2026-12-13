@@ -299,6 +299,94 @@ export function seaFarmPushOut(x: number, y: number, e: number): Pt {
   return { x: Math.round(best.x), y: Math.round(best.y) };
 }
 
+// ── 12/13 걷는 사람 가장자리 (운영자 「원형 테두리·창구 쪽 사각 마루 테두리에서 비비니까 바다로 그냥 내려가네」) ──
+// 판 둘레 막이(4px 칸 계단)에 비스듬히 비비면 물리 엔진이 몸을 칸 사이로 밀어 바깥 물로 빠졌다 → 판 위 걷는 사람은 둘레 막이 대신
+// 이 모양 함수로 판 안에 붙잡는다 (화면 SeaScene farmGuard · 실시간 서버 onMove 같은 함수). 물에서 오르는 길은 그대로 사다리 하나
+const near = (x: number, y: number, tx: number, ty: number, r: number): Pt => {
+  const d = Math.hypot(x - tx, y - ty);
+  if (d <= r) return { x, y };
+  return { x: tx + ((x - tx) / d) * r, y: ty + ((y - ty) / d) * r };
+};
+const clampBox = (b: Box, x: number, y: number): Pt => ({ x: Math.min(b.x1, Math.max(b.x0, x)), y: Math.min(b.y1, Math.max(b.y0, y)) });
+/** (x,y)에서 가장 가까운 양식장 판 위 자리 (판 위면 그대로) — 원 통로·좌대 판은 반지름 쪽으로, 입구 마루(둥근 모서리)·다리는 상자 안으로 */
+export function seaFarmDeckClamp(x: number, y: number): Pt {
+  if (seaFarmDeckAt(x, y)) return { x, y };
+  const E = 0.01;
+  const c: Pt[] = [];
+  const d = dist(x, y);
+  if (d > 0.01) {
+    const r = Math.min(RO - E, Math.max(RI + E, d));
+    c.push({ x: C.x + ((x - C.x) / d) * r, y: C.y + ((y - C.y) / d) * r });
+  }
+  for (const p of SEA_FARM_PADS) c.push(near(x, y, p.pc.x, p.pc.y, RP - E));
+  const L = SEA_FARM_LAND;
+  const lb = clampBox(L, x, y);
+  const cx = Math.min(L.x1 - 6, Math.max(L.x0 + 6, lb.x));
+  const cy = Math.min(L.y1 - 6, Math.max(L.y0 + 6, lb.y));
+  c.push(cx === lb.x || cy === lb.y ? lb : near(lb.x, lb.y, cx, cy, 6 - E));
+  c.push(clampBox(SEA_FARM_BRIDGE, x, y));
+  let best: Pt | null = null;
+  let bd = Infinity;
+  for (const q of c) {
+    const k = Math.hypot(q.x - x, q.y - y);
+    if (k < bd && seaFarmDeckAt(q.x, q.y)) {
+      bd = k;
+      best = q;
+    }
+  }
+  return best ?? { x, y };
+}
+/** 이보다 멀리 한 번에 옮겼으면 순간이동(친구 이동·다시 접속·서버 내려보내기)으로 보고 막지 않는다 */
+export const SEA_FARM_WALK_JUMP = 48;
+/** 걷는 사람 발밑 몸 상자 네 모서리 (발 기준 — 화면 Player 몸 상자 8×5, 발이 아래 가운데) */
+const BODY_K: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0, -5],
+  [-4, 0],
+  [4, 0],
+  [-4, -5],
+  [4, -5],
+];
+/** 12/13 발밑 몸 상자가 통째로 판 위인지 (예전 둘레 막이가 몸 상자를 멈추던 자리와 같게 — 몸 그림이 판 밖 물 위로 나오지 않게) */
+export const seaFarmWalkOk = (x: number, y: number): boolean => BODY_K.every(([dx, dy]) => seaFarmDeckAt(x + dx, y + dy));
+/** (x,y)에서 몸 상자가 판 위에 다 들어가는 가까운 발 자리 (판 밖 모서리를 판 안으로 밀어 넣기를 몇 번 — 못 찾으면 null) */
+function walkClamp(x: number, y: number): Pt | null {
+  let q = seaFarmDeckClamp(x, y);
+  for (let i = 0; i < 8; i++) {
+    if (seaFarmWalkOk(q.x, q.y)) return q;
+    let mx = 0;
+    let my = 0;
+    for (const [dx, dy] of BODY_K) {
+      const c = seaFarmDeckClamp(q.x + dx, q.y + dy);
+      const ex = c.x - (q.x + dx);
+      const ey = c.y - (q.y + dy);
+      if (Math.abs(ex) > Math.abs(mx)) mx = ex;
+      if (Math.abs(ey) > Math.abs(my)) my = ey;
+    }
+    q = { x: q.x + mx * 1.02, y: q.y + my * 1.02 };
+  }
+  return seaFarmWalkOk(q.x, q.y) ? q : null;
+}
+/**
+ * 12/13 판 위에 있던 걷는 사람이 판 밖(물)으로 나가려는 걸음이면 몸 상자가 판 안에 다 들어가는 가장 가까운 자리, 아니면 null (그대로).
+ * 사다리로 내려가는 걸음(ladder — 화면은 사다리를 타는 중, 서버는 사다리 칸)과 순간이동은 그대로. 좌대 판 안팎이 바뀌는 자리로는 붙이지 않는다(직전 자리)
+ */
+export function seaFarmWalkFix(prev: Pt, next: Pt, ladder: boolean): Pt | null {
+  if (seaFarmWalkOk(next.x, next.y) || !onSeaFarmDeck(prev.x, prev.y)) return null;
+  if (Math.hypot(next.x - prev.x, next.y - prev.y) > SEA_FARM_WALK_JUMP) return null;
+  if (ladder && (inSeaFarmLadderGap(next.x, next.y) || inSeaFarmLadderGap(prev.x, prev.y))) return null;
+  const pen = seaFarmPenAt(prev.x, prev.y);
+  const fits = (q: Pt | null): q is Pt => !!q && seaFarmWalkOk(q.x, q.y) && seaFarmPenAt(q.x, q.y) === pen;
+  // 가까운 판 안 자리 → 넘어간 축만 되돌리기 → 직전 자리 (좌대 목·마루 모서리처럼 밀어 넣기가 안 맞는 곳)
+  const q = walkClamp(next.x, next.y);
+  if (fits(q)) return q;
+  const ax = { x: next.x, y: prev.y };
+  if (fits(ax)) return ax;
+  const ay = { x: prev.x, y: next.y };
+  if (fits(ay)) return ay;
+  return { x: prev.x, y: prev.y };
+}
+
 /** 서버가 양식장 좌대에서 내려보낸 까닭 → 한 줄 안내 */
 export function farmOutText(n: number, why: RaftOutWhy): string {
   if (why === "end") return "입장권 시간이 끝나 양식장 좌대에서 내려왔어요.";

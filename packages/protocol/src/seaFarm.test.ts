@@ -33,6 +33,10 @@ import {
   seaFarmSolid,
   seaFarmSpotId,
   seaFarmSwimBlocked,
+  seaFarmDeckClamp,
+  seaFarmWalkFix,
+  SEA_FARM_WALK_JUMP,
+  seaFarmWalkOk,
 } from "./seaFarm";
 
 const C = SEA_FARM_C;
@@ -214,5 +218,93 @@ describe("달물결 양식장 (둥근 판)", () => {
     expect(old === null || onSeaFarmDeck(old.x, old.y)).toBe(true);
     expect(seaFarmMovedPos(800, 700)).toBeNull();
     expect(seaFarmMovedPos(SEA_FARM_LANDING.x, SEA_FARM_LANDING.y)).toBeNull();
+  });
+
+  it("12/13 가장자리 훑기: 판 위 걷는 사람은 원 둘레 안팎·좌대 판·입구 마루·다리 어느 가장자리를 어떤 각도·걸음으로 비벼도 판 밖으로 안 나가고 미끄러진다", () => {
+    // 가장자리 자리 (판 위 바로 안쪽) + 바깥 방향
+    const edges: { x: number; y: number; nx: number; ny: number }[] = [];
+    const add = (x: number, y: number, nx: number, ny: number) => {
+      if (!onSeaFarmDeck(x - nx * 3, y - ny * 3) || onSeaFarmDeck(x + nx * 4, y + ny * 4)) return;
+      // 몸 상자가 판 위에 다 들어가는 가장 바깥 자리에서 시작
+      for (let k = 0; k <= 12; k++) if (seaFarmWalkOk(x - nx * k, y - ny * k)) return void edges.push({ x: x - nx * k, y: y - ny * k, nx, ny });
+    };
+    for (let a = 0; a < 360; a += 3) {
+      const ux = Math.cos((a * Math.PI) / 180);
+      const uy = Math.sin((a * Math.PI) / 180);
+      add(C.x + ux * SEA_FARM_RO, C.y + uy * SEA_FARM_RO, ux, uy);
+      add(C.x + ux * SEA_FARM_RI, C.y + uy * SEA_FARM_RI, -ux, -uy);
+      for (const p of SEA_FARM_PADS) add(p.pc.x + ux * SEA_FARM_RP, p.pc.y + uy * SEA_FARM_RP, ux, uy);
+    }
+    const L = SEA_FARM_LAND;
+    const B = SEA_FARM_BRIDGE;
+    for (let x = L.x0 + 1; x < L.x1; x += 3) {
+      add(x, L.y0, 0, -1);
+      add(x, L.y1, 0, 1);
+    }
+    for (let y = L.y0 + 1; y < L.y1; y += 3) {
+      add(L.x0, y, -1, 0);
+      add(L.x1, y, 1, 0);
+    }
+    for (let y = B.y0; y <= B.y1; y += 2) {
+      add(B.x0, y, -1, 0);
+      add(B.x1, y, 1, 0);
+    }
+    expect(edges.length).toBeGreaterThan(400);
+    let slid = 0;
+    let tries = 0;
+    for (const e of edges)
+      for (const step of [1.2, 2.5, 7, 15])
+        for (const ang of [0, 30, -30, 60, -60, 85, -85]) {
+          const r = (ang * Math.PI) / 180;
+          const dx = (e.nx * Math.cos(r) - e.ny * Math.sin(r)) * step;
+          const dy = (e.nx * Math.sin(r) + e.ny * Math.cos(r)) * step;
+          let at = { x: e.x, y: e.y };
+          for (let k = 0; k < 12; k++) {
+            const next = { x: at.x + dx, y: at.y + dy };
+            at = seaFarmWalkFix(at, next, false) ?? next;
+            expect(onSeaFarmDeck(at.x, at.y)).toBe(true);
+            expect(seaFarmWalkOk(at.x, at.y)).toBe(true);
+          }
+          if (Math.abs(ang) >= 60) {
+            tries++;
+            if (Math.abs((at.x - e.x) * -e.ny + (at.y - e.y) * e.nx) > step) slid++;
+          }
+        }
+    // 비스듬히 비비면 대부분 가장자리를 따라 미끄러진다 (모서리·좌대 목 게이트 자리는 직전 자리에 선다)
+    expect(slid / tries).toBeGreaterThan(0.9);
+  });
+
+  it("12/13 걷는 사람 붙잡기: 판 밖·순간이동·사다리는 그대로, 좌대 판 안팎이 바뀌는 자리로는 붙이지 않는다", () => {
+    // 판 밖에서 시작(헤엄)하면 보지 않는다
+    expect(seaFarmWalkFix({ x: C.x, y: C.y + SEA_FARM_RO + 20 }, { x: C.x, y: C.y + SEA_FARM_RO + 22 }, true)).toBeNull();
+    // 순간이동
+    expect(seaFarmWalkFix({ x: C.x, y: C.y + SEA_FARM_RO - 5 }, { x: C.x, y: C.y + SEA_FARM_RO + SEA_FARM_WALK_JUMP + 1 }, false)).toBeNull();
+    // 바깥으로 한 걸음 → 둘레 바깥 가장자리
+    const q = seaFarmWalkFix({ x: C.x, y: C.y + SEA_FARM_RO - 2 }, { x: C.x + 3, y: C.y + SEA_FARM_RO + 6 }, false)!;
+    expect(seaFarmWalkOk(q.x, q.y)).toBe(true);
+    expect(Math.hypot(q.x - C.x, q.y - C.y)).toBeGreaterThan(SEA_FARM_RO - 1);
+    // 북쪽 가장자리(입구 마루 북변)는 몸 상자 높이만큼 안쪽에서 선다 (예전 막이와 같게 — 몸이 물 위로 안 나온다)
+    const n = seaFarmWalkFix({ x: SEA_FARM_LAND.x0 + 20, y: SEA_FARM_LAND.y0 + 8 }, { x: SEA_FARM_LAND.x0 + 22, y: SEA_FARM_LAND.y0 - 2 }, false)!;
+    expect(n.y).toBeGreaterThanOrEqual(SEA_FARM_LAND.y0 + 5);
+    // 사다리: 서버(사다리 칸)·화면(타는 중)만 물로 내려간다
+    const l = SEA_FARM_LADDERS[0];
+    expect(seaFarmWalkFix(l.top, { x: l.x, y: SEA_FARM_LAND.y0 - 4 }, true)).toBeNull();
+    expect(seaFarmWalkFix(l.top, { x: l.x, y: SEA_FARM_LAND.y0 - 4 }, false)).not.toBeNull();
+    // 가두리 쪽 가장자리 (좌대 목 게이트 둘레): 물 쪽으로 붙잡을 때 좌대 판 안팎이 바뀌지 않는다 (게이트는 입장권 막이가 따로 본다)
+    let near = 0;
+    for (const p of SEA_FARM_PADS)
+      for (let t = -40; t <= 40; t += 2)
+        for (let a = 0; a < 360; a += 15) {
+          const from = { x: p.gm.x + p.ux * 1 - p.uy * t, y: p.gm.y + p.uy * 1 + p.ux * t };
+          if (!onSeaFarmDeck(from.x, from.y)) continue;
+          const next = { x: from.x + Math.cos((a * Math.PI) / 180) * 9, y: from.y + Math.sin((a * Math.PI) / 180) * 9 };
+          const to = seaFarmWalkFix(from, next, false);
+          if (!to) continue;
+          near++;
+          expect(seaFarmPenAt(to.x, to.y)).toBe(seaFarmPenAt(from.x, from.y));
+          expect(onSeaFarmDeck(to.x, to.y)).toBe(true);
+        }
+    expect(near).toBeGreaterThan(100);
+    expect(seaFarmDeckClamp(C.x, C.y - SEA_FARM_RO + 10)).toEqual({ x: C.x, y: C.y - SEA_FARM_RO + 10 });
   });
 });

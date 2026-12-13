@@ -126,6 +126,7 @@ import {
   seaFarmRideExit,
   seaFarmSwimBlocked,
   seaFarmPushOut,
+  seaFarmWalkFix,
   seaMarinaRideBlocked,
   seaBuoyInside,
   inYachtWet,
@@ -1478,7 +1479,9 @@ export class ChannelCore<C extends object> {
     // 앉아 있는 동안 위치는 좌석 앵커에 고정한다 (움직이는 자리 — 조각배 — 는 보고된 위치를 따라간다)
     if (!p.seatId || held?.mobile) {
       // 11/26 다닐 수 있는 타원이 있는 자리(캠핑장 트램펄린 매트)는 그 밖으로 나가지 않는다
-      const to = held?.area ? clampToArea(held.area, m.x, m.y) : m;
+      let to: { x: number; y: number } = held?.area ? clampToArea(held.area, m.x, m.y) : m;
+      // 12/13 양식장 판 위를 걷던 사람은 판 밖(물)으로 걸어 나가지 못한다 — 판 안 가장 가까운 자리로 (화면 farmGuard와 같은 함수 · 사다리 칸·순간이동은 그대로, 헤엄 자세는 받는다)
+      if (!p.seatId && map === "sea" && !this.cfg.room && state !== STATE.swim && state !== STATE.dive) to = seaFarmWalkFix({ x: p.tx, y: p.ty }, to, true) ?? to;
       // 12/10 튜브·제트스키·카약은 양식장 둘레(그림 사각형 + 여유) 안으로 못 간다 — 화면은 더 바깥에서 막으니 그 안 자리는 받지 않는다 (그 자리에 둔다)
       // 12/10 헤엄·놀거리는 나가 있는 요트 선체 안으로, 놀거리는 마리나 판·정박 칸 물로 못 들어간다 (seaWaterBlocked — 그 자리에 둔다)
       if (!(held?.mobile && map === "sea" && p.seatId && seaRideSeat(p.seatId) && seaFarmRideBlocked(to.x, to.y, 0)) && !this.seaWaterBlocked(p, to, state, !!held?.mobile, now)) {

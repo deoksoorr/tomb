@@ -1,4 +1,4 @@
-import { AVATAR_COLORS, DIR, SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0, STATE, encodeEvent, encodeMove, onSeaFarmDeck, seaFarmExit, seaFarmRideBlocked, type C2S, type S2C, type StateId } from "@tomb/protocol";
+import { AVATAR_COLORS, DIR, SEA_FARM_C, SEA_FARM_LADDERS, SEA_FARM_RO, SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0, STATE, encodeEvent, encodeMove, onSeaFarmDeck, seaFarmExit, seaFarmRideBlocked, type C2S, type S2C, type StateId } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
 import { ChannelCore, type ChannelHost, type JoinTicket } from "./channel";
 
@@ -88,3 +88,27 @@ describe("12/10 양식장에서는 탈것 금지 (실시간 서버)", () => {
     expect(seaFarmRideBlocked(p.x, p.y, 0)).toBe(false);
   });
 });
+
+describe("12/13 양식장 판 위를 걷는 사람은 판 밖(물)으로 걸어 나가지 못한다 (실시간 서버 — 화면과 같은 seaFarmWalkFix)", () => {
+  const C = SEA_FARM_C;
+  it("둘레 바깥 가장자리 너머로 걷는 MOVE → 판 가장자리에 붙잡는다 (가장자리 따라 걸음은 그대로)", () => {
+    const { core, join } = setup();
+    const a = join("a", { x: C.x, y: C.y + SEA_FARM_RO - 4 });
+    core.message(a, move(C.x + 6, C.y + SEA_FARM_RO + 8), 100);
+    const p = core.peer(1)!;
+    expect(onSeaFarmDeck(p.x, p.y)).toBe(true);
+    expect(Math.hypot(p.x - C.x, p.y - C.y)).toBeGreaterThan(SEA_FARM_RO - 1);
+    expect(p.x).toBeGreaterThan(C.x + 3);
+  });
+  it("헤엄 자세·사다리 칸·순간이동은 그대로", () => {
+    const { core, join } = setup();
+    const l = SEA_FARM_LADDERS[0];
+    const a = join("a", l.top);
+    core.message(a, move(l.x, l.foot.y, STATE.walk), 100);
+    expect(core.peer(1)).toMatchObject({ x: l.x, y: l.foot.y });
+    const b = join("b", { x: C.x, y: C.y + SEA_FARM_RO - 4 });
+    core.message(b, move(C.x, C.y + SEA_FARM_RO + 6, STATE.swim), 100);
+    expect(core.peer(2)).toMatchObject({ x: C.x, y: C.y + SEA_FARM_RO + 6 });
+  });
+});
+
