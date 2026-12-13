@@ -37,6 +37,8 @@ const VIEW_GEO: Record<string, { D: number; S: number; sh: number; ss: number; n
   party1: { D: 34, S: 15, sh: 1, ss: 0.62, nf: 32, nb: 43 },
   party2: { D: 42, S: 18, sh: 1, ss: 0.62, nf: 45, nb: 58 },
   party3: { D: 48, S: 19, sh: 1, ss: 0.62, nf: 56, nb: 69 },
+  // 12/13 운영자 어업지도단속선 (1단계 한 장 — public/yacht-turn/patrol1.bin에서 잰 끝)
+  patrol1: { D: 30, S: 16, sh: 6, ss: 0.5, nf: 30, nb: 44 },
 };
 const vg = (g: Pick<YachtGeom, "key" | "hb">) => VIEW_GEO[g.key] ?? { D: Math.round(g.hb.h * 0.68), S: g.hb.h - Math.round(g.hb.h * 0.68), sh: 0, ss: 0.6, nf: g.hb.w * 0.3, nb: g.hb.w * 0.4 };
 

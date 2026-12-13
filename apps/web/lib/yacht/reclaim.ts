@@ -7,6 +7,7 @@ import { GIFT_KEEP_MS, type GiftRecord } from "../store/gifts";
 import { berthLabel } from "./catalog";
 import { YACHT_GIFT_FROM, yachtOwnerKey } from "./service";
 import type { YachtStore } from "./store";
+import { PATROL_OWNER } from "./patrol";
 
 // 12/9 오래 비운 요트 정리 — 집 휴면 정리(lib/housing/reclaim.ts)와 같은 규칙:
 //  - 주인이 RECLAIM_DAYS(7)일 넘게 들어오지 않으면 칸에서 뺀다 (마지막 접속 = seenAt·presenceAt·createdAt 중 가장 늦은 것, 운영자 계정은 빼지 않는다)
@@ -34,7 +35,8 @@ export async function sweepYachtReclaim(store: YachtStore, now = Date.now(), opt
   const cutoff = now - RECLAIM_MS;
   report.checked = all.length;
   for (const [i, y] of all.entries()) {
-    if (y.owner === staff || !awaySince(seen[i]?.lastSeenAt ?? 0, cutoff, since)) continue;
+    // 12/13 운영자 어업지도단속선(주인 PATROL_OWNER)은 휴면 정리하지 않는다
+    if (y.owner === staff || y.owner === PATROL_OWNER || !awaySince(seen[i]?.lastSeenAt ?? 0, cutoff, since)) continue;
     const [s] = await accounts.summaries([y.owner]);
     const label = berthLabel(y.ch, y.berth);
     const r = await store.reclaim(y.id, { owner: y.owner, tier: y.tier, ch: y.ch, points: y.paid, cutoff, since, lastSeenAt: s?.lastSeenAt ?? 0, label, now, pendingKey: yachtOwnerKey(y.owner) });

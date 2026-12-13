@@ -22,4 +22,4 @@ const placed = z.object({
   c: z.string().max(12).optional(),
 });
 export const YachtFurnDyeResetSchema = z.object({ ch, u: z.string().regex(/^[a-z0-9]{1,8}$/, "가구를 다시 골라 주세요."), reset: z.literal(true) });
-export const YachtDeckSchema = z.object({ ch, deck: z.array(placed).max(40, "가구가 너무 많아요."), base: z.number().int().optional() });
+export const YachtDeckSchema = z.object({ ch, deck: z.array(placed).max(40, "가구가 너무 많아요."), base: z.number().int().optional(), /** 12/13 운영자 어업지도단속선 갑판 */ patrol: z.literal(true).optional() });

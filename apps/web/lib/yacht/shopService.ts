@@ -8,6 +8,7 @@ import { YACHT_SHOP, yachtShopRow } from "./shopCatalog";
 import type { YachtRecord, YachtStore } from "./store";
 import type { DeckPlaced, PublicYacht } from "./types";
 import { YACHT_DYE_RESET_PRICE } from "./catalog";
+import { PATROL_OWNER, assertPatrolStaff, ensurePatrol } from "./patrol";
 
 // 12/9 선박용품점 서버 동작 (라우트 app/api/yacht/shop/*가 부른다). 요트 기록·값표는 lib/yacht/service (요트 작업자), 보관함은 lib/yacht/bag.
 //  - 사기: 요트가 있어야 산다 (없으면 구경만). 지금 파는 것만 (계절 한정은 그 철에만, 드롭 한정·기본은 안 판다). 결제 → 보관함 +1, 보관함이 가득이면 돌려준다.
@@ -44,10 +45,24 @@ function awayOf(list: readonly YachtRecord[], y: YachtRecord | null): Record<str
   return out;
 }
 
-export async function yachtShopStatus(store: YachtStore, bags: YachtBagStore, accountId: string, ch: number | null, now = Date.now(), points?: number): Promise<YachtShopStatus> {
-  const [list, bag, me] = await Promise.all([store.mine(accountId), bags.get(yachtOwnerKey(accountId)), points === undefined ? myBrief(accountId) : Promise.resolve({ points })]);
-  const y = yachtIn(list, ch);
+export async function yachtShopStatus(store: YachtStore, bags: YachtBagStore, accountId: string, ch: number | null, now = Date.now(), points?: number, patrol = false): Promise<YachtShopStatus> {
+  const [ships, bag, me] = await Promise.all([shipsOf(store, accountId, ch, patrol, now), bags.get(yachtOwnerKey(accountId)), points === undefined ? myBrief(accountId) : Promise.resolve({ points })]);
+  const { list, y } = ships;
   return { yacht: y ? toPublicYacht(y) : null, owns: list.length > 0, away: awayOf(list, y), bag, points: me.points, onSale: yachtOnSaleIds(now), now };
+}
+
+/**
+ * 12/13 꾸밀 배 고르기: 보통은 지금 채널의 내 배. patrol = 운영자 어업지도단속선 (운영자만 — 그 채널 기록이 없으면 만든다).
+ * 운영자의 가구는 내 요트들과 모든 채널 어업지도단속선 갑판에 놓인 것을 다 센다 (가구 하나는 한 배에만)
+ */
+async function shipsOf(store: YachtStore, accountId: string, ch: number | null, patrol: boolean, now: number): Promise<{ list: YachtRecord[]; y: YachtRecord | null }> {
+  const mine = await store.mine(accountId);
+  if (!patrol) return { list: mine, y: yachtIn(mine, ch) };
+  await assertPatrolStaff(accountId);
+  if (ch === null) throw new HttpError(400, "INVALID_INPUT", "채널 번호가 올바르지 않아요.");
+  const y = await ensurePatrol(store, ch, now);
+  const others = (await store.mine(PATROL_OWNER)).filter((p) => p.id !== y.id);
+  return { list: [...mine, ...others, y], y };
 }
 
 /** 선박용품점에서 하나 사기 → 요트 보관함 */
@@ -142,9 +157,8 @@ export async function resetYachtFurnDye(store: YachtStore, bags: YachtBagStore, 
 }
 
 /** 갑판 가구 배치 저장 (칸·겹침·상한·단계·보관함 검사 뒤 저장). base = 읽은 updatedAt */
-export async function saveYachtDeckChecked(store: YachtStore, bags: YachtBagStore, accountId: string, ch: number | null, deck: DeckPlaced[], base?: number, now = Date.now()): Promise<YachtShopStatus> {
-  const [list, all] = await Promise.all([store.mine(accountId), bags.get(yachtOwnerKey(accountId))]);
-  const y = yachtIn(list, ch);
+export async function saveYachtDeckChecked(store: YachtStore, bags: YachtBagStore, accountId: string, ch: number | null, deck: DeckPlaced[], base?: number, now = Date.now(), patrol = false): Promise<YachtShopStatus> {
+  const [{ list, y }, all] = await Promise.all([shipsOf(store, accountId, ch, patrol, now), bags.get(yachtOwnerKey(accountId))]);
   if (!y) throw noYachtHere(list.length > 0);
   // 12/10 다른 배 갑판에 놓인 가구는 빼고 센다 (가구 하나는 한 배에만)
   const bag = yachtBagFor(all, awayOf(list, y));
@@ -157,6 +171,14 @@ export async function saveYachtDeckChecked(store: YachtStore, bags: YachtBagStor
   });
   const bad = checkDeck(y.design, y.tier, deck, bag);
   if (bad) throw new HttpError(bad.code === "DECK_FULL" ? 400 : 409, bad.code, bad.message);
+  if (patrol) {
+    // 12/13 어업지도단속선 (운영자 계정의 내 요트가 아니라 saveYachtDeck 대신 같은 검사로 바로 저장)
+    if (new Set(deck.map((p) => p.u)).size !== deck.length) throw new HttpError(400, "INVALID_INPUT", "배치가 올바르지 않아요.");
+    const r = await store.saveDeck(y.id, deck, now, base);
+    if (r === "conflict") throw new HttpError(409, "CONFLICT", "다른 곳에서 갑판을 먼저 저장했어요. 다시 불러온 뒤 저장해 주세요.");
+    if (r === "no_yacht") throw new HttpError(409, "NO_YACHT", "어업지도단속선을 찾지 못했어요. 다시 열어 주세요.");
+    return yachtShopStatus(store, bags, accountId, y.ch, now, undefined, true);
+  }
   await saveYachtDeck(store, accountId, y.ch, deck, base, now);
   return yachtShopStatus(store, bags, accountId, y.ch, now);
 }

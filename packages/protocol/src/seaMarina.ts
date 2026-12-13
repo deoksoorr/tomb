@@ -63,9 +63,10 @@ export const MARINA_BERTH_OPEN = 8;
 export const marinaBerthOpen = (n: number): boolean => Number.isInteger(n) && n >= 1 && n <= Math.min(MARINA_BERTH_OPEN, MARINA_BERTH_COUNT);
 
 export type MarinaBerth = {
-  /** 칸 번호 1~9 (윗줄 손가락 A 서 1 · 동 2 · 손가락 B 서 3, 손가락 B 동쪽 4~6 — 위에서 아래로, 12/13 B 서쪽 셋째·넷째 줄 7·8 · B 동쪽 넷째 줄 9) */
+  /** 칸 번호 1~9 (윗줄 손가락 A 서 1 · 동 2 · 손가락 B 서 3, 손가락 B 동쪽 4~6 — 위에서 아래로, 12/13 B 서쪽 셋째·넷째 줄 7·8 · B 동쪽 넷째 줄 9) · 12/13 10 = 운영자 어업지도단속선 칸 (등대 데크 서쪽 계류 부잔교) */
   n: number;
-  finger: 0 | 1;
+  /** 손가락 A 0 · B 1 · 12/13 2 = 어업지도단속선 계류 부잔교 (마리나 밖) */
+  finger: 0 | 1 | 2;
   /** 손가락 왼쪽(W — 뱃머리 서쪽) · 오른쪽(E — 뱃머리 동쪽) */
   side: "W" | "E";
   row: MarinaRow;
@@ -80,6 +81,37 @@ export type MarinaBerth = {
   cleats: Pt[];
   /** 칸 앞 부잔교 (내 배 칸 앞에 서서 E — 타기·친구 [이동하기]가 데려다 주는 자리) */
   front: Pt;
+};
+
+// ── 12/13 운영자 어업지도단속선 (채널마다 운영자 계정에 한 척 — 분양·칸 수 한도·휴면 회수·칸 옮기기 없음) ──
+// 운영자 확정 시안 (~/Desktop/목요일작업/운영자항공모함_1213): 등대 데크(방파제 끝 SEA_BREAKWATER_TIP) 서쪽 끝 짧은 다리 + 계류 부잔교(24×80),
+// 뱃머리 서쪽 · 고물이 부잔교 쪽. 출항은 서쪽으로 빠져 남쪽 넓은 물, 귀항·먼바다 복귀는 칸 서쪽(PATROL_ENTRY)에서 고물부터.
+/** 어업지도단속선 칸 번호 (마리나 1~9번 다음) */
+export const PATROL_BERTH_N = 10;
+export const isPatrolBerth = (n: number): boolean => n === PATROL_BERTH_N;
+/** 계류 부잔교 (끝 포함 — 4px 난간 칸에 맞춤 · 남쪽 끝은 부표(1326, 730) 둘레 물을 비운다) · 등대 데크로 가는 짧은 다리 */
+export const PATROL_PONTOON: MarinaBox = { x0: 1336, x1: 1359, y0: 648, y1: 715 };
+export const PATROL_BRIDGE: MarinaBox = { x0: 1360, x1: 1375, y0: 668, y1: 687 };
+/** 걷는 판 (sea.ts SEA_DECKS에 들어간다 — 둘레 난간·마른 자리·탈것 막기) */
+export const PATROL_DECKS: readonly Rect[] = [PATROL_PONTOON, PATROL_BRIDGE].map((b) => ({ x: b.x0, y: b.y0, w: b.x1 - b.x0 + 1, h: b.y1 - b.y0 + 1 }));
+/** 칸 물높이 (선체 아래 끝) · 고물 끝 x (부잔교와 4px 띄움) */
+const PATROL_WATER_Y = 706;
+const PATROL_STERN_X = PATROL_PONTOON.x0 - 4;
+/** 어업지도단속선 칸 (마리나 칸 MARINA_BERTHS 밖 — marinaBerth(10)·MARINA_ALL_BERTHS로 찾는 판정·길·갑판 자리가 같이 쓴다. 분양 칸이 아니다: marinaBerthOpen false) */
+export const PATROL_BERTH: MarinaBerth = {
+  n: PATROL_BERTH_N,
+  finger: 2,
+  side: "W",
+  row: 0,
+  box: { x0: PATROL_STERN_X - 122, x1: PATROL_PONTOON.x0 - 1, y0: PATROL_WATER_Y - 58, y1: PATROL_WATER_Y + 6 },
+  sternX: PATROL_STERN_X,
+  waterY: PATROL_WATER_Y,
+  post: { x: PATROL_PONTOON.x0 + 3, y: PATROL_PONTOON.y0 + 3 },
+  cleats: [
+    { x: PATROL_PONTOON.x0 + 3, y: PATROL_WATER_Y - 44 },
+    { x: PATROL_PONTOON.x0 + 3, y: PATROL_WATER_Y + 4 },
+  ],
+  front: { x: PATROL_PONTOON.x0 + 8, y: PATROL_WATER_Y - 30 },
 };
 
 export const MARINA_BERTHS: readonly MarinaBerth[] = (() => {
@@ -108,6 +140,8 @@ export const MARINA_BERTHS: readonly MarinaBerth[] = (() => {
   }
   return out;
 })();
+/** 12/13 마리나 9칸 + 어업지도단속선 칸 (칸 번호로 찾는 곳 — 갑판 낚시 자리 id·칸 앞 타기·칸 물 안) */
+export const MARINA_ALL_BERTHS: readonly MarinaBerth[] = [...MARINA_BERTHS, PATROL_BERTH];
 
 /** 정박 칸 목록 (요트 분양·정박 그림이 같이 본다 — 칸 번호 1~9, 분양은 MARINA_BERTH_OPEN까지) */
 export function marinaBerths(): readonly MarinaBerth[] {
@@ -115,7 +149,7 @@ export function marinaBerths(): readonly MarinaBerth[] {
 }
 /** n번 칸 (없으면 undefined) */
 export function marinaBerth(n: number): MarinaBerth | undefined {
-  return MARINA_BERTHS[n - 1];
+  return MARINA_ALL_BERTHS[n - 1];
 }
 
 /** 마리나 사무소 (광장 북서쪽 — 벽 x0~x1, 받침 y) · 창구 (앞에 서서 E — 요트 분양 창) */
@@ -166,6 +200,8 @@ export const MARINA_PROPS: readonly MarinaProp[] = [
         .map((side): MarinaProp => ({ kind: "lamp", x: side === "W" ? f.x0 + 4 : f.x1 - 4, y: MARINA_ROW0 + row * MARINA_PITCH + 8 })),
     ),
   ),
+  // 12/13 어업지도단속선 계류 부잔교 북쪽 끝 가로등 (뱃머리 쪽 — 고물 계선주는 그림만)
+  { kind: "lamp", x: PATROL_PONTOON.x1 - 3, y: PATROL_PONTOON.y0 + 10 },
   // 손가락 끝 쉼터: 벤치 (바다 보는) · 화분 · 가로등
   ...MARINA_RESTS.flatMap((r): MarinaProp[] => [
     { kind: "bench", x: (r.x0 + r.x1) / 2, y: r.y1 - REST_BENCH_UP, facing: "down" },

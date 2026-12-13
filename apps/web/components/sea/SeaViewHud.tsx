@@ -7,7 +7,7 @@ import { useBridgeEvent, useBridgeValue } from "@/lib/hooks/useBridge";
 import { uiScale } from "@/lib/uiScale";
 import { cx } from "../ui/cx";
 import hc from "../overlay/HudChips.module.css";
-import { YachtInviteList } from "../yacht/YachtChip";
+import { YachtInviteList, usePatrolLeft } from "../yacht/YachtChip";
 import chip from "../yacht/YachtChip.module.css";
 import styles from "./SeaViewHud.module.css";
 import { type DockBtn, PC_ROW_MAX, pcYachtDock, yachtInviteLabel } from "./yachtDock";
@@ -18,7 +18,7 @@ function isEditable(t: EventTarget | null): boolean {
   return t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT";
 }
 
-const KEY_LABEL: Record<NonNullable<YachtAct["key"]>, string> = { E: "E", Q: "Q", Space: "Space" };
+const KEY_LABEL: Record<NonNullable<YachtAct["key"]>, string> = { E: "E", Q: "Q", Space: "Space", F: "F", G: "G" };
 
 /** 12/10 PC는 배에 타 있는 동안 늘 요트 버튼 묶음이 뜬다 (RetainHud가 이야기·첫 걸음 목록을 접을 때 같이 본다) */
 export function usePcYachtAboard(): boolean {
@@ -50,6 +50,8 @@ export default function SeaViewHud() {
   useBridgeEvent("map:changed", () => setFishing(false));
   const aboard = !touch && !fishing && chipSt && map === "sea" && (scene === undefined || scene === "world") ? chipSt : null;
   const [more, setMore] = useState(false);
+  // 12/13 운영자 어업지도단속선 물대포·조명탄 쿨타임 (남은 초)
+  const patrolLeft = usePatrolLeft(aboard?.patrol);
   // 12/10 PC [친구 초대]: 버튼 줄 바로 위에 접속 중인 친구 목록 (칩 목록과 같은 YachtInviteList)
   const [inviting, setInviting] = useState(false);
   let yacht: { acts: DockBtn[]; note?: string } | null;
@@ -58,10 +60,15 @@ export default function SeaViewHud() {
     //  ([상호작용] 자리 = 주된 행동 · 키 앞 [출항] 펼침 · [키 놓기]는 오른쪽 아래 버튼 무리(MobileControls), 나머지는 왼쪽 위 요트 칩)
     yacht = null;
   } else {
-    const d = pcYachtDock(aboard, acts0, () => {
-      setInviting(!inviting);
-      setMore(false);
-    });
+    const d = pcYachtDock(
+      aboard,
+      acts0,
+      () => {
+        setInviting(!inviting);
+        setMore(false);
+      },
+      patrolLeft,
+    );
     yacht = d.btns.length || d.note ? { acts: d.btns, note: d.note } : null;
   }
   // 한 줄 버튼 수 (화면이 좁아 오른쪽 아래 접속 보너스 창 등에 걸치면 아래 check가 줄인다)
@@ -234,12 +241,13 @@ export default function SeaViewHud() {
           {yacht.note && <span className={styles.note}>{yacht.note}</span>}
           {/* 12/10 PC [친구 초대]: 정박 중 선장만 (항해 중·꽉 차면 버튼이 흐리고 안내만) — 초대를 보내거나 다시 누르면 접힌다 */}
           {invOpen && aboard && (
-            <div className={cx(hc.pop, chip.pop, styles.invite)} role="group" aria-label="친구 초대">
+            <div className={cx(hc.pop, chip.pop, styles.invite)} role="group" aria-label={aboard.patrol ? "손님 초대" : "친구 초대"}>
               <div className={chip.head}>
                 <b>{yachtInviteLabel(aboard)}</b>
-                <span className={hc.muted}>접속 중인 친구</span>
+                {/* 12/13 운영자 어업지도단속선: 같은 채널 접속자 목록 */}
+                <span className={hc.muted}>{aboard.patrol ? "같은 채널 손님" : "접속 중인 친구"}</span>
               </div>
-              <YachtInviteList onDone={() => setInviting(false)} />
+              <YachtInviteList patrol={aboard.patrol !== undefined} onDone={() => setInviting(false)} />
             </div>
           )}
           {/* 12/10 PC [더보기 ▾]: 나머지는 같은 모양 버튼 줄로 위에 펼친다 */}

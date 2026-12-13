@@ -8,7 +8,7 @@
 
 import type { MapConcept } from "@/lib/mapConcept";
 import { G } from "../farm/seaFarmArt";
-import { MARINA_BENCH_HALF, MARINA_BERTHS, marinaBerthOpen, MARINA_FINGERS, MARINA_HEAD, MARINA_PLAZA, MARINA_RESTS, MARINA_SPINE, MARINA_WALK, type MarinaBox as Box } from "@tomb/protocol";
+import { MARINA_BENCH_HALF, MARINA_BERTHS, marinaBerthOpen, MARINA_FINGERS, MARINA_HEAD, MARINA_PLAZA, MARINA_RESTS, MARINA_SPINE, MARINA_WALK, PATROL_BRIDGE, PATROL_PONTOON, type MarinaBox as Box } from "@tomb/protocol";
 
 /** 바닥 판 그림 원점·크기 (월드 — 입구 판 위 ~ 손가락 끝 쉼터 아래, 서쪽 칸 ~ 동쪽 칸) */
 export const MARINA_X0 = 20;
@@ -165,6 +165,56 @@ function pile(g: G, x: number, y0: number, y1: number): void {
 }
 
 /** 부잔교 바닥 (그림 원점 = 월드 MARINA_X0·Y0) — 넓은 판: 판자 4px · 이음·못·나뭇결 · 앞 턱 · 물때 얼룩 · 흰 펜더 띠 · 뜸 · 계선주와 밧줄 */
+/**
+ * 12/13 운영자 어업지도단속선 계류 부잔교 + 등대 데크로 가는 짧은 다리 (protocol PATROL_PONTOON·PATROL_BRIDGE).
+ * 마리나 부잔교와 같은 판자·뜸·펜더 · 고물 쪽(서쪽) 계선주 둘과 밧줄 · 남쪽 끝 주황 고깔 · 「어업지도단속선」 남색 작은 팻말. 왼쪽 위 = (x0 − 4, y0 − 4)
+ */
+export function patrolDockArt(concept: MapConcept): { g: G; x: number; y: number } {
+  void concept;
+  const P = PATROL_PONTOON;
+  const B = PATROL_BRIDGE;
+  const x = P.x0 - 4;
+  const y = P.y0 - 4;
+  const w = B.x1 - x + 4;
+  const h = P.y1 - y + 8;
+  const g = new G(w, h);
+  const L = (b: Box): Box => ({ x0: b.x0 - x, x1: b.x1 - x, y0: b.y0 - y, y1: b.y1 - y });
+  const pon = L(P);
+  const br = L(B);
+  for (const [b, dx, dy] of [[pon, 3, 3], [br, 2, 3]] as const) for (let yy = b.y0 + dy; yy <= b.y1 + dy; yy++) for (let xx = b.x0 + dx; xx <= b.x1 + dx; xx++) g.blend(xx, yy, 0x0a2a38, 90);
+  vPlanks(g, pon, 41);
+  hPlanks(g, br, 42, false);
+  // 이음 쇠판 (부잔교 ↔ 다리)
+  g.rect(pon.x1 - 1, br.y0 + 2, 2, br.y1 - br.y0 - 3, IRON[2]);
+  // 펜더 (배가 닿는 서쪽 가장자리 — 흰 고무 · 남색 이음)
+  for (let yy = pon.y0 + 2; yy <= pon.y1 - 2; yy++) g.set(pon.x0 - 1, yy, (yy - pon.y0) % 9 === 0 ? NAVY[1] : 0xf2f4f6);
+  floats(g, pon.x0 + 2, pon.x1 - 1, pon.y1 + 1, 9, 7);
+  // 계선주 둘 + 배 쪽(서쪽)으로 늘어진 밧줄
+  for (const c of [{ x: P.x0 + 3, y: 662 }, { x: P.x0 + 3, y: 710 }]) {
+    const cx = c.x - x;
+    const cy = c.y - y;
+    cleat(g, cx, cy);
+    for (let k = 0; k < 6; k++) g.set(cx - 1 - k, cy + 1 + (k > 2 ? 1 : 0), k < 4 ? ROPE : ROPE_D);
+  }
+  // 남쪽 끝 주황 고깔 (흰 띠)
+  const kx = pon.x1 - 4;
+  const ky = pon.y1 - 3;
+  for (let r = 0; r < 6; r++) for (let d = -Math.floor(r / 2); d <= Math.floor(r / 2); d++) g.set(kx + d, ky - 5 + r, r === 2 ? 0xffffff : d < 0 ? 0xffa05a : 0xf47a22);
+  g.hl(kx - 3, kx + 3, ky + 1, 0x3a3e48);
+  // 남색 팻말 (다리 입구 북쪽 — 흰 닻 표시)
+  const sx = br.x0 + 2;
+  const sy = br.y0 - 9;
+  g.rect(sx, sy, 9, 7, NAVY[1]);
+  g.hl(sx, sx + 8, sy, NAVY[0]);
+  g.vl(sx + 4, sy + 1, sy + 5, 0xffffff);
+  g.hl(sx + 2, sx + 6, sy + 2, 0xffffff);
+  g.set(sx + 2, sy + 4, 0xffffff);
+  g.set(sx + 6, sy + 4, 0xffffff);
+  g.hl(sx + 3, sx + 5, sy + 5, 0xffffff);
+  g.vl(sx + 4, sy + 7, sy + 9, IRON[1]);
+  return { g, x, y };
+}
+
 export function floorArt(concept: MapConcept): G {
   const g = new G(MARINA_W, MARINA_H);
   const L = (b: Box): Box => ({ x0: b.x0 - MARINA_X0, x1: b.x1 - MARINA_X0, y0: b.y0 - MARINA_Y0, y1: b.y1 - MARINA_Y0 });

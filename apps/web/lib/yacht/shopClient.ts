@@ -9,9 +9,10 @@ const send = (data: unknown): RequestInit => ({ method: "POST", headers: { "cont
 
 export const yachtShopApi = {
   /** 12/10 ch = 지금 채널 (그 채널의 내 배 — 보관함은 계정 공용) */
-  status: (ch: number) => request<YachtShopStatus>(`/api/yacht/shop?ch=${ch}`, { cache: "no-store" }),
+  status: (ch: number, patrol = false) => request<YachtShopStatus>(`/api/yacht/shop?ch=${ch}${patrol ? "&patrol=1" : ""}`, { cache: "no-store" }),
   buy: (ch: number, itemId: string) => request<YachtShopStatus & { got: string }>("/api/yacht/shop", send({ ch, itemId })),
   equip: (ch: number, slot: YachtGearSlot, itemId: string | null) => request<YachtShopStatus>("/api/yacht/shop/equip", send({ ch, slot, itemId })),
   resetFurnDye: (ch: number, u: string) => request<YachtShopStatus>("/api/yacht/shop/furndye", send({ ch, u, reset: true })),
-  saveDeck: (ch: number, deck: DeckPlaced[], base?: number) => request<YachtShopStatus>("/api/yacht/shop/deck", send({ ch, deck, ...(base !== undefined ? { base } : {}) })),
+  /** 12/13 patrol = 운영자 어업지도단속선 갑판 */
+  saveDeck: (ch: number, deck: DeckPlaced[], base?: number, patrol = false) => request<YachtShopStatus>("/api/yacht/shop/deck", send({ ch, deck, ...(base !== undefined ? { base } : {}), ...(patrol ? { patrol: true } : {}) })),
 };

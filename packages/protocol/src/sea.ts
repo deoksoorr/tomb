@@ -1,7 +1,7 @@
 import { DIR, STATE, type DirId, type StateId } from "./types";
 import type { Campfire, Furniture, FishingSpot, Seat } from "./world";
 import { SEA_FARM_RIM_SPOTS, SEA_FARM_SPOTS, onSeaFarmDeck, seaFarmCanonSpot, seaFarmPushOut, seaFarmRectHit, seaFarmSolid } from "./seaFarm";
-import { MARINA_BENCH_SEAT_DX, MARINA_DECKS, MARINA_POST_BOXES, MARINA_PROPS, MARINA_REST_STAND_DY, MARINA_SPINE, marinaColliders } from "./seaMarina";
+import { MARINA_BENCH_SEAT_DX, MARINA_DECKS, MARINA_POST_BOXES, MARINA_PROPS, MARINA_REST_STAND_DY, MARINA_SPINE, PATROL_DECKS, marinaColliders } from "./seaMarina";
 import { seaGrillCollider, SEA_GRILLS } from "./seaGrills";
 import { boutiqueBoothColliders } from "./boutiqueBooth";
 
@@ -363,8 +363,8 @@ export const SEA_QUARRY_DECK = { x: 1608, y: 488, w: 152, h: 130 } as const;
  */
 export const SEA_DIVE_BRIDGE = { x: 904, y: 739, w: 20, h: 14 } as const;
 export const SEA_DIVE_STOP = { x: 920, y: 732, w: 80, h: 56 } as const;
-/** 12/9 달물결 마리나 판(입구·다리·광장·몸통·손가락·쉼터)도 데크 (seaMarina MARINA_DECKS — 둘레 난간·물이 차도 마른 자리·탈것 막기가 같이) */
-export const SEA_DECKS: readonly Rect[] = [SEA_PIER, SEA_PIER_END, SEA_PIER_ARM, SEA_PONTOON, SEA_PONTOON_RAMP, SEA_BREAKWATER, SEA_BREAKWATER_TIP, SEA_KAYAK_WALK, SEA_KAYAK_DOCK, SEA_KAYAK_WALK_HEAD, SEA_QUARRY_DECK, SEA_DIVE_BRIDGE, SEA_DIVE_STOP, ...MARINA_DECKS];
+/** 12/9 달물결 마리나 판(입구·다리·광장·몸통·손가락·쉼터)도 데크 (seaMarina MARINA_DECKS — 둘레 난간·물이 차도 마른 자리·탈것 막기가 같이). 12/13 어업지도단속선 계류 부잔교·다리 (PATROL_DECKS) */
+export const SEA_DECKS: readonly Rect[] = [SEA_PIER, SEA_PIER_END, SEA_PIER_ARM, SEA_PONTOON, SEA_PONTOON_RAMP, SEA_BREAKWATER, SEA_BREAKWATER_TIP, SEA_KAYAK_WALK, SEA_KAYAK_DOCK, SEA_KAYAK_WALK_HEAD, SEA_QUARRY_DECK, SEA_DIVE_BRIDGE, SEA_DIVE_STOP, ...MARINA_DECKS, ...PATROL_DECKS];
 /** 등대 받침 가운데 (끝 데크 뒤쪽) */
 export const SEA_LIGHTHOUSE = { x: 1424, y: 664 } as const;
 export const SEA_LIGHTHOUSE_W = 36;
@@ -1007,7 +1007,7 @@ export function seaRideBoxBlocked(b: Rect, margin = 2): boolean {
  * 12/11 정박 칸 물은 빠졌다 (빈 칸 물은 들어가도 된다 — 서 있는 요트 선체는 channel seaWaterBlocked가 선체 상자로)
  */
 export function seaMarinaRideBlocked(x: number, y: number): boolean {
-  return MARINA_DECKS.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  return MARINA_DECKS.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) || PATROL_DECKS.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
 }
 /** 12/11 실시간 서버용: (x,y) 헤엄·놀거리 발 자리가 부표 몸 안인지 (가장자리 shrink만큼 안쪽 — 화면은 몸 반 폭 바깥에서 막는다) */
 export function seaBuoyInside(x: number, y: number, shrink = 0): boolean {

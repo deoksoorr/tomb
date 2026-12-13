@@ -94,6 +94,7 @@ import { NameStyleView } from "./NameStyleView";
 import { TitleView } from "./TitleView";
 import { VipNamePlate } from "./VipNamePlate";
 import { markCharTint } from "../world/charTint";
+import { glowDepth, imgRect, occluders, type OccRect } from "../world/occluders";
 import { ensureSnowFightTextures, SNOWFIGHT_TEX } from "../world/snowFightArt";
 import { ensureSproutTexture, SPROUT_H, SPROUT_W } from "../sprites/sproutIcon";
 import { SNOW_BODY_HALF, snowBodyTop, type SnowBody } from "../world/snowHit";
@@ -317,6 +318,7 @@ export class AvatarView {
   private lastNow = 0;
   // 꾸미기 연출 오브젝트 (착용할 때만 만든다)
   private haloGlow: Phaser.GameObjects.Image | null = null;
+  private readonly occRect: OccRect = { x0: 0, y0: 0, x1: 0, y1: 0 };
   /** F8 추가 꾸미기 연출 (우산·풍선·날개·발자국·오라·펫) — 처음 입을 때 만든다 */
   private cfx: CosmeticFxView | null = null;
   /** 46번 특수 색(금빛 광택·반짝이·무지개·야광) 부위 연출 — 특수 색 부위가 있을 때만 */
@@ -1668,6 +1670,14 @@ export class AvatarView {
   }
 
   /** 그릴 깊이: 앉기·놀이기구 덮어쓰기(없으면 발 y) + off, 요트 갑판이면 배 덩어리 깊이로 (12/10) */
+  /**
+   * 12/13 밤 빛(가산) 한 장의 깊이: 보통은 밤 어둠 위(overlay), 그 사람 앞 건물·나무·가로등에 겹치면 몸 바로 앞으로 내려 가린다
+   * (운영자 「오라 입고 건물 뒤로 가니까 오라가 건물 앞으로 나오는데?」)
+   */
+  private glowZ(img: Phaser.GameObjects.Image, overlay: number): number {
+    return glowDepth(occluders(this.scene), this.dz(), imgRect(img, this.occRect), overlay);
+  }
+
   private dz(off = 0): number {
     const d = (this.depthOverride ?? this.sprite.y) + off;
     return this.depthLens ? this.depthLens(d) : d;
@@ -1991,6 +2001,7 @@ export class AvatarView {
           .setPosition(s.x, s.y - 9 * this.big)
           .setScale(0.42 * this.big)
           .setAlpha(0.32 * this.fade * pulse);
+        this.bigGlow.setDepth(this.glowZ(this.bigGlow, DEPTH.lights + 1));
       }
       if (this.bigGlow.visible !== (vis && on))
         this.bigGlow.setVisible(vis && on);
@@ -2118,8 +2129,8 @@ export class AvatarView {
             Math.sin(a * 2 + i) * 2,
         )
         .setAlpha(blink * af.dim * (z < 0 ? 0.55 + 0.45 * (1 + z) : 1))
-        .setScale(z < 0 ? 1 + 0.22 * z : 1)
-        .setDepth(z < 0 ? d : DEPTH.fireflies + 1);
+        .setScale(z < 0 ? 1 + 0.22 * z : 1);
+      this.aura[i].setDepth(z < 0 ? d : this.glowZ(this.aura[i], DEPTH.fireflies + 1));
     }
 
     this.syncWater(now, bx, s.y, vis);
@@ -2639,6 +2650,7 @@ export class AvatarView {
         .setVisible(vis && st !== "dive" && st !== "hammock");
       if (this.haloGlow.scaleX !== 0.28 * this.big)
         this.haloGlow.setScale(0.28 * this.big); // 11/16 커지면 후광 빛도 같이
+      this.haloGlow.setDepth(this.glowZ(this.haloGlow, DEPTH.lights + 2));
     }
     if (this.pet) {
       // 몸 뒤쪽으로 조금 떨어져 느긋하게 따라온다
@@ -2687,6 +2699,7 @@ export class AvatarView {
           .setScale((0.6 + 0.5 * k) * this.big)
           .setAlpha(0.9 * k)
           .setVisible(true);
+        this.sparkle.setDepth(this.glowZ(this.sparkle, DEPTH.lights + 3));
       } else if (this.sparkle.visible) this.sparkle.setVisible(false);
     }
     for (let i = 0; i < this.fog.length; i++) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { YACHT_BACK_SOON_CAPTAIN, YACHT_BACK_SOON_GUEST, YACHT_STAY_BTN } from "@tomb/protocol";
+import { YACHT_BACK_SOON_CAPTAIN, YACHT_BACK_SOON_GUEST, YACHT_STAY_BTN, type Sid } from "@tomb/protocol";
 import { bridge, type YachtChipState } from "@/game/bridge";
 import { isTouchUi } from "@/game/input/keyHint";
 import { errorMessage } from "@/lib/api";
@@ -26,6 +26,7 @@ import styles from "./YachtChip.module.css";
 //  정박 중 [출항(연안/먼바다)]·[친구 초대]·[꾸미기]·[내리기], 항해 중 [귀항]·[먼바다로/연안으로]·[친구 초대]·탑승자 [내려 주기]. 닻은 저절로 (버튼 없음).
 //  칩 글씨에 지금 할 일·상태 (선장 정박 「정박 · 출항」 · 항해 「연안」·「먼바다」·「큰 어군 위」) — 폰은 배 이름 대신 상태만 (칩 크기 그대로)
 // 폰은 왼쪽 위 칩 줄(TopLeftItem), 데스크톱은 냄비 칩 옆 같은 자리.
+// 12/13 운영자 어업지도단속선: 운영자 계정은 친구 기능이 꺼져 있어 [손님 초대] 목록은 「지금 같은 채널에 접속 중인 사람」 (실시간 yPpl·yInvP — 서버도 같은 채널 접속자만 받는다). 나머지는 친구 초대와 같다.
 
 const INV_DENY_TEXT: Record<string, string> = {
   notAboard: "배 위에 있을 때만 초대할 수 있어요.",
@@ -35,6 +36,12 @@ const INV_DENY_TEXT: Record<string, string> = {
   here: "이미 배에 타 있어요.",
   busy: "방금 초대했어요. 잠시 뒤 다시 해 주세요.",
   err: "지금은 초대를 보낼 수 없어요. 잠시 뒤 다시 해 주세요.",
+};
+
+/** 12/13 어업지도단속선 초대에서 다르게 말하는 것 (나머지는 INV_DENY_TEXT) */
+const PATROL_INV_DENY_TEXT: Record<string, string> = {
+  off: "그 손님은 지금 이 채널에 없어요.",
+  nf: "어업지도단속선 선장만 초대할 수 있어요.",
 };
 
 /** 작은 픽셀 돛단배 */
@@ -54,8 +61,10 @@ export default function YachtChip() {
   const map = useBridgeValue("map:changed")?.map ?? "village";
   const scene = useBridgeValue("scene:changed")?.scene;
   useBridgeEvent("yacht:invR", (r) => {
-    if (r.ok) showToast(`${r.name ?? "친구"}님에게 초대를 보냈어요.`);
-    else showToast(INV_DENY_TEXT[r.why ?? "err"] ?? INV_DENY_TEXT.err);
+    // 12/13 어업지도단속선(같은 채널 손님 초대)은 「친구」 대신 「손님」·「이 채널」로
+    const patrol = bridge.last("yacht:state")?.patrol !== undefined;
+    if (r.ok) showToast(`${r.name ?? (patrol ? "손님" : "친구")}님에게 초대를 보냈어요.`);
+    else showToast((patrol && PATROL_INV_DENY_TEXT[r.why ?? "err"]) || (INV_DENY_TEXT[r.why ?? "err"] ?? INV_DENY_TEXT.err));
   });
   useBridgeEvent("yacht:ask", ({ name }) => showToast(isTouchUi() ? `${name}님이 내려 달라고 해요` : `${name}님이 내려 달라고 해요. 칩에서 [내려 주기]를 누르면 부잔교로 가요.`));
   if (!st || map !== "sea" || (scene !== undefined && scene !== "world")) return null;
@@ -63,11 +72,82 @@ export default function YachtChip() {
   return <Chip key={st.id} st={st} />;
 }
 
+/** 12/13 쿨타임 남은 초 (0 = 지금 쓸 수 있음) — 어업지도단속선 선장인 동안 0.25초마다 다시 센다 */
+export function usePatrolLeft(p: YachtChipState["patrol"] | undefined): { jet: number; flare: number } {
+  const [now, setNow] = useState(() => Date.now());
+  const on = !!p;
+  useEffect(() => {
+    if (!on) return;
+    const t = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(t);
+  }, [on]);
+  const left = (at: number) => Math.max(0, Math.ceil((at - now) / 1000));
+  return { jet: p ? left(p.jetAt) : 0, flare: p ? left(p.flareAt) : 0 };
+}
+
+/** 12/13 운영자 어업지도단속선 [물대포 F]·[조명탄 G] (선장 키 앞만 — 쿨타임이면 남은 초를 흐리게) */
+function PatrolRow({ p, touch }: { p: NonNullable<YachtChipState["patrol"]>; touch: boolean }) {
+  const left = usePatrolLeft(p);
+  const one = (k: "jet" | "flare", name: string, key: string) => {
+    const s = left[k];
+    return (
+      <button type="button" className={cx(styles.btn, styles.patrol)} data-dim={s > 0 || undefined} aria-label={s > 0 ? `${name} (${s}초 뒤)` : `${name} (${key})`} onClick={() => bridge.emit(k === "jet" ? "yacht:jet" : "yacht:flare")}>
+        {name}
+        {s > 0 ? <span className={styles.key}>{s}초</span> : !touch && <span className={styles.key}>{key}</span>}
+      </button>
+    );
+  };
+  return (
+    <div className={styles.row2}>
+      {one("jet", "물대포", "F")}
+      {one("flare", "조명탄", "G")}
+    </div>
+  );
+}
+
 /**
  * 접속 중인 친구 목록 + [초대] (요트 칩 [친구 초대] · 12/10 PC 아래 가운데 [친구 초대] 둘 다 이것 — components/sea/SeaViewHud).
  * 열릴 때마다 친구 목록을 새로 받는다. 초대를 보내면 onDone
  */
-export function YachtInviteList({ onDone }: { onDone: () => void }) {
+export function YachtInviteList({ onDone, patrol = false }: { onDone: () => void; patrol?: boolean }) {
+  if (patrol) return <PatrolInviteList onDone={onDone} />;
+  return <FriendInviteList onDone={onDone} />;
+}
+
+/** 12/13 운영자 어업지도단속선 [초대] 목록: 지금 같은 채널에 접속 중인 사람 (운영자 계정은 친구 기능이 꺼져 있다 — 나는 서버가 뺀다). 열릴 때마다 새로 받는다 */
+function PatrolInviteList({ onDone }: { onDone: () => void }) {
+  const [ppl, setPpl] = useState<{ sid: Sid; name: string }[] | null>(null);
+  useBridgeEvent("yacht:ppl", ({ l }) => setPpl(l));
+  useEffect(() => {
+    bridge.emit("yacht:pplAsk");
+    // 방금 닫았다 다시 열면 서버가 1초 안 요청을 버린다 → 한 번 더
+    const t = window.setTimeout(() => bridge.emit("yacht:pplAsk"), 1_200);
+    return () => window.clearTimeout(t);
+  }, []);
+  return (
+    <ul className={styles.list} aria-label="초대할 같은 채널 손님">
+      {ppl === null && <li className={hc.muted}>같은 채널 손님을 불러오는 중…</li>}
+      {ppl !== null && ppl.length === 0 && <li className={hc.muted}>지금 같은 채널에 다른 손님이 없어요.</li>}
+      {(ppl ?? []).map((q) => (
+        <li key={q.sid} className={styles.row}>
+          <span className={styles.name}>{q.name}</span>
+          <button
+            type="button"
+            className={styles.act}
+            onClick={() => {
+              bridge.emit("yacht:inviteSid", { sid: q.sid, name: q.name });
+              onDone();
+            }}
+          >
+            초대
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function FriendInviteList({ onDone }: { onDone: () => void }) {
   const [friends, setFriends] = useState<FriendEntry[] | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   useEffect(() => {
@@ -234,6 +314,7 @@ function Chip({ st }: { st: YachtChipState }) {
         ) : (
           <span className={styles.soonNote}>{YACHT_BACK_SOON_GUEST}</span>
         ))}
+      {st.own && st.patrol?.on && <PatrolRow p={st.patrol} touch={touch} />}
       {sailBox}
       {st.own && (
         <>
@@ -247,9 +328,9 @@ function Chip({ st }: { st: YachtChipState }) {
             aria-expanded={picking && !st.atSea}
             onClick={st.atSea ? () => showToast("배가 마리나에 있을 때 초대할 수 있어요.") : pick}
           >
-            {full ? (touch ? "초대 꽉 참" : "꽉 찼어요 (초대 잠금)") : touch ? yachtInviteLabel(st).replace("친구 초대", "초대") : yachtInviteLabel(st)}
+            {full ? (touch ? "초대 꽉 참" : "꽉 찼어요 (초대 잠금)") : touch ? yachtInviteLabel(st).replace(/^(친구|손님) 초대/, "초대") : yachtInviteLabel(st)}
           </button>
-          {picking && !full && !st.atSea && <YachtInviteList onDone={() => setPicking(false)} />}
+          {picking && !full && !st.atSea && <YachtInviteList patrol={st.patrol !== undefined} onDone={() => setPicking(false)} />}
           {/* 12/9 갑판 꾸미기 (선장만 — components/yacht/DeckEditor 자유 배치 편집기). 12/10 정박 중에만 */}
           {docked && <button
             type="button"

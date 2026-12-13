@@ -21,8 +21,13 @@ export const isYachtTier = (n: unknown): n is YachtTierId => n === 1 || n === 2 
 
 /** 판매 디자인 5종 (옛 범선 「클래식 세일」은 팔지 않는다). 그림 쪽 이름 YachtDesign과 같은 id */
 export const YACHT_DESIGN_IDS = ["modern", "runabout", "catamaran", "trawler", "party"] as const;
-export type YachtDesignId = (typeof YACHT_DESIGN_IDS)[number];
-export const isYachtDesign = (s: unknown): s is YachtDesignId => typeof s === "string" && (YACHT_DESIGN_IDS as readonly string[]).includes(s);
+/** 판매 디자인 (분양·디자인 바꾸기) */
+export type YachtSellDesignId = (typeof YACHT_DESIGN_IDS)[number];
+/** 12/13 patrol = 운영자 어업지도단속선 (채널마다 운영자에게 한 척 — 판매 목록·분양 창엔 없다: lib/yacht/patrol) */
+export type YachtDesignId = YachtSellDesignId | "patrol";
+export const isYachtDesign = (s: unknown): s is YachtSellDesignId => typeof s === "string" && (YACHT_DESIGN_IDS as readonly string[]).includes(s);
+/** 저장소에서 읽을 때 (판매 디자인 + 어업지도단속선) */
+export const isAnyYachtDesign = (s: unknown): s is YachtDesignId => isYachtDesign(s) || s === "patrol";
 export const YACHT_DEFAULT_DESIGN_ID: YachtDesignId = "modern";
 
 /** 디자인 이름·단계별 이름·한 줄 설명 (yachtArt YACHT_DESIGNS와 같게) */
@@ -32,6 +37,7 @@ export const YACHT_DESIGN_INFO: Record<YachtDesignId, { name: string; desc: stri
   catamaran: { name: "카타마란", desc: "선체 둘 + 가운데 그물 트램펄린 · 넓적한 갑판", tierNames: ["작은 쌍동선", "크루징 카타마란", "파워 카타마란"] },
   trawler: { name: "익스페디션 트롤러", desc: "무광 회색 · 주황 포인트 · 우뚝한 조타실 · 크레인", tierNames: ["포켓 트롤러", "익스페디션 트롤러", "탐사 요트"] },
   party: { name: "네온 파티 보트", desc: "폰툰 선체 · 캐노피 · 2층 파티 데크 · 밤엔 네온", tierNames: ["폰툰 보트", "더블데커", "네온 파티 요트"] },
+  patrol: { name: "어업지도단속선", desc: "운영자 전용 단속정 · 경광등 · 물대포 · 조명탄", tierNames: ["어업지도단속선", "어업지도단속선", "어업지도단속선"] },
 };
 
 /** 디자인 기본 색 (#rrggbb — yachtArt YACHT_DESIGN_DYE와 같게). 염색하지 않은 칸은 이 색으로 그린다 */
@@ -41,6 +47,7 @@ export const YACHT_DESIGN_COLORS: Record<YachtDesignId, { hull: string; accent: 
   catamaran: { hull: "#f4f6f8", accent: "#1fa8b8" },
   trawler: { hull: "#4e5862", accent: "#f07a28" },
   party: { hull: "#f6f7f9", accent: "#ff3ad8" },
+  patrol: { hull: "#f4f6f8", accent: "#22397a" },
 };
 
 /** 단계: 올리는 값(1단계 = 분양가) · 탑승 인원(주인 포함) · 갑판 낚시 자리 · 속도 배수(2차 출항) */
@@ -65,6 +72,8 @@ export const YACHT_FURNITURE_CAP: Record<YachtDesignId, Record<YachtTierId, numb
   catamaran: { 1: 6, 2: 16, 3: 28 },
   trawler: { 1: 4, 2: 10, 3: 15 },
   party: { 1: 8, 2: 13, 3: 20 },
+  // 12/13 어업지도단속선 (1단계 한 장 — 조타실·키·깃대가 갑판 대부분이라 앞 갑판 둘)
+  patrol: { 1: 2, 2: 2, 3: 2 },
 };
 export const yachtFurnitureCap = (design: YachtDesignId, tier: YachtTierId): number => YACHT_FURNITURE_CAP[design][tier];
 

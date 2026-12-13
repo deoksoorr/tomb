@@ -1,6 +1,6 @@
 import * as Phaser from "phaser";
 import { artTopOf } from "../yacht/artTop";
-import { MARINA_BERTHS, marinaBerthOpen, MARINA_COUNTER, MARINA_COUNTER_R, MARINA_OFFICE, MARINA_PROPS, MARINA_SHOP, MARINA_SHOP_COUNTER, yachtDock, yachtDockPose, yachtWetRect, type MarinaBerth, type Sid, type YachtDock } from "@tomb/protocol";
+import { MARINA_ALL_BERTHS, MARINA_BERTHS, isPatrolBerth, marinaBerth, marinaBerthOpen, MARINA_COUNTER, MARINA_COUNTER_R, MARINA_OFFICE, MARINA_PROPS, MARINA_SHOP, MARINA_SHOP_COUNTER, yachtDock, yachtDockPose, yachtWetRect, type MarinaBerth, type Sid, type YachtDock } from "@tomb/protocol";
 import { bridge } from "../../bridge";
 import type { MapConcept } from "@/lib/mapConcept";
 import { DEPTH } from "../../config";
@@ -19,7 +19,7 @@ import { YACHT_SEA_DOCK, yachtBob, yachtBobAmp, yachtBobPeriod, yachtBobPhase, y
 import { yachtTrapFolded, yachtTrapOpen, type YachtTrapArt } from "../yacht/yachtTrap";
 import { YachtTurnView } from "../yacht/yachtTurnView";
 import { marinaTagText, type MarinaTagInfo } from "./marinaTag";
-import { floorArt, lampPostArt, MARINA_X0, MARINA_Y0, OFFICE_PAD, officeArt, postArt, propArt, SHOP_PAD, shopArt } from "./marinaArt";
+import { floorArt, patrolDockArt, lampPostArt, MARINA_X0, MARINA_Y0, OFFICE_PAD, officeArt, postArt, propArt, SHOP_PAD, shopArt } from "./marinaArt";
 
 // 12/9 달물결 마리나 (요트 선착장) — 바닷가 맵 서쪽 아래. 배치는 protocol seaMarina (판·칸·건물·소품 숫자와 충돌).
 // 여기서는 그림만: 부잔교 바닥 · 사무소 · 선박용품점 · 가로등·벤치·화분 · 칸 번호 말뚝(정박등) · 정박한 요트 · 밤 불빛 · 칸 이름표.
@@ -295,7 +295,7 @@ export class SeaMarina {
   /** 정박한 요트 목록 (칸 번호마다 하나 — 없는 칸은 빈 칸) */
   setBoats(boats: readonly MarinaBoat[]): void {
     const seen = new Set<number>();
-    this.cfg = boats.filter((b) => MARINA_BERTHS[b.n - 1] && !seen.has(b.n) && seen.add(b.n));
+    this.cfg = boats.filter((b) => marinaBerth(b.n) && !seen.has(b.n) && seen.add(b.n));
     this.buildBoats();
   }
 
@@ -342,6 +342,9 @@ export class SeaMarina {
     const s = this.s;
     const c = this.concept;
     this.base.push(s.add.image(MARINA_X0, MARINA_Y0, this.canvasTex("floor", floorArt(c))).setOrigin(0, 0).setDepth(this.d.deckDepth - 2));
+    // 12/13 운영자 어업지도단속선 계류 부잔교 (등대 데크 서쪽 끝)
+    const pd = patrolDockArt(c);
+    this.base.push(s.add.image(pd.x, pd.y, this.canvasTex("patrolDock", pd.g)).setOrigin(0, 0).setDepth(this.d.deckDepth - 2));
     const house = (art: ReturnType<typeof officeArt>, x0: number, pad: number, base: number, key: string): { x: number; y: number } => {
       const x = x0 - pad;
       const y = base - art.base;
@@ -418,7 +421,7 @@ export class SeaMarina {
     }
     this.boats = [];
     this.buildPosts();
-    for (const cfg of this.cfg) this.boats.push(this.placeBoat(MARINA_BERTHS[cfg.n - 1], cfg));
+    for (const cfg of this.cfg) this.boats.push(this.placeBoat(marinaBerth(cfg.n)!, cfg));
     this.setItems();
     this.rosterSig = "";
     this.syncTags();
@@ -448,9 +451,9 @@ export class SeaMarina {
     const old = new Map(this.tags.map((t) => [t.n, t]));
     const next: Tag[] = [];
     const ls = this.d.labelScale();
-    for (const b of MARINA_BERTHS) {
+    for (const b of MARINA_ALL_BERTHS) {
       const cfg = this.cfg.find((q) => q.n === b.n);
-      // 12/13 아직 분양하지 않는 칸(9번)은 이름표 없이 (「분양 중」이 아니다)
+      // 12/13 아직 분양하지 않는 칸(9번)은 이름표 없이 (「분양 중」이 아니다) · 어업지도단속선 칸(10번)은 배가 있을 때만
       if (!cfg && !marinaBerthOpen(b.n)) continue;
       const my = !!cfg && (cfg.mine === true || mine.has(b.n));
       const away = !!cfg && sea.has(b.n);
@@ -464,7 +467,8 @@ export class SeaMarina {
         continue;
       }
       const room = b.box.x1 - b.box.x0 + 1 - TAG_PAD;
-      const info: MarinaTagInfo = cfg ? { n: b.n, owner, ship, mine: my, away } : { n: b.n };
+      // 12/13 어업지도단속선: 칸 번호·주인 이름 없이 「어업지도단속선」 (내 요트 표시 없음)
+      const info: MarinaTagInfo = cfg ? { n: b.n, owner, ship, mine: my && !isPatrolBerth(b.n), away, ...(isPatrolBerth(b.n) ? { noNum: true } : {}) } : { n: b.n };
       // 12/12 고른 글씨는 꼭 아틀라스에 올린다 (없는 글자는 BitmapText가 건너뛴다 — 배 0척 채널에서 빈 칸이 「분양 중」만 보이던 것)
       const ready = (s: string) => {
         this.d.atlas.ensure(s);
@@ -498,7 +502,7 @@ export class SeaMarina {
   private placeTags(ls: number): void {
     const { top: padT, bottom: padB } = this.d.atlas.inkPad;
     for (const t of this.tags) {
-      const b = MARINA_BERTHS[t.n - 1];
+      const b = marinaBerth(t.n)!;
       const s = t.fit(1 / ls);
       if (s !== t.text.text) t.text.setText(s);
       t.text.setScale(ls);
@@ -556,7 +560,7 @@ export class SeaMarina {
     for (const t of this.tags) {
       const h = t.home;
       if (!h) continue;
-      const b = MARINA_BERTHS[t.n - 1];
+      const b = marinaBerth(t.n)!;
       const lo = Math.max(b.box.x0 + TAG_PAD / 2, v.x + m);
       const hi = Math.min(b.box.x1 - TAG_PAD / 2, v.right - m);
       const inY = h.y < v.bottom && h.y + t.text.height > v.y;
@@ -996,7 +1000,7 @@ export class SeaMarina {
    */
   private swapSide(b: Boat, flip: boolean): Boat {
     let nb = b.alt;
-    if (!nb) nb = this.placeBoat(MARINA_BERTHS[b.cfg.n - 1], b.cfg, { ox: b.place.ox, oy: b.place.oy, flip });
+    if (!nb) nb = this.placeBoat(marinaBerth(b.cfg.n)!, b.cfg, { ox: b.place.ox, oy: b.place.oy, flip });
     else {
       // 떠나 있던 자리에서 지금 자리로 (불빛·가구 자리는 여기서, 그림은 drawBoat가 drawn 차이만큼)
       const dx = b.place.ox - nb.place.ox;

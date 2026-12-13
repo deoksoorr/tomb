@@ -11,7 +11,9 @@ import { buyYachtItem, yachtShopStatus, type YachtShopStatus } from "@/lib/yacht
 /** 12/9 선박용품점: 내 요트 · 요트 보관함 · 포인트 · 지금 파는 것 (방문자별이라 캐시하지 않는다) */
 export const GET = handler(async (req) => {
   const visitorId = await requireVisitor(req);
-  return json<YachtShopStatus>(await yachtShopStatus(getYachtStore(), getYachtBagStore(), visitorId, yachtChQuery(req.nextUrl.searchParams.get("ch"))));
+  // 12/13 ?patrol=1 = 운영자 어업지도단속선 갑판 (운영자만)
+  const patrol = req.nextUrl.searchParams.get("patrol") === "1";
+  return json<YachtShopStatus>(await yachtShopStatus(getYachtStore(), getYachtBagStore(), visitorId, yachtChQuery(req.nextUrl.searchParams.get("ch")), Date.now(), undefined, patrol));
 });
 
 /** 12/9 선박용품점에서 사기 `{ itemId }` → 요트 보관함 +1 (요트가 있어야 산다) */

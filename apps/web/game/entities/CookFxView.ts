@@ -7,6 +7,7 @@ import { ckGrowOf, ckSheetArtTop, ckSheetKey, ckSheetPad, ckSizeOf, cookColorShe
 import { CK_RAIN_LIFT, CookFxSim, EMPTY_SLOTS, slotsOf, type CkCmd, type CkInput, type CookSlots } from "../sprites/cookFxSim";
 import { glowTime } from "../sprites/dyeFxCore";
 import { DEPTH } from "../config";
+import { glowDepth, imgRect, occluders, type OccRect } from "../world/occluders";
 import { markCharTint } from "../world/charTint";
 import type { CfxDepth } from "./CosmeticFxView";
 
@@ -61,6 +62,7 @@ export class CookFxView {
   private readonly sim = new CookFxSim();
   private pool: Phaser.GameObjects.Image[] = [];
   private readonly cmds: CkCmd[] = [];
+  private readonly rect: OccRect = { x0: 0, y0: 0, x1: 0, y1: 0 };
   private readonly input: CkInput = { now: 0, x: 0, feet: 0, ground: 0, top: 0, depth: 0, dir: 0, moving: false, hidden: false, reduced: false, night: false, k: 1 };
   private head: Phaser.GameObjects.Image | null = null;
   private headGlow: Phaser.GameObjects.Image | null = null;
@@ -227,7 +229,7 @@ export class CookFxView {
         : c.layer === "light"
           ? cfg?.lightOnBody
             ? this.input.depth + 0.3
-            : DEPTH.lights + 3
+            : null
           : c.depth;
     if (c.tint !== undefined) img.setTint(c.tint);
     else if (img.isTinted) img.clearTint();
@@ -238,7 +240,8 @@ export class CookFxView {
       .setFlipX(c.flip)
       .setAlpha(c.alpha * fade)
       .setBlendMode(c.add || c.art === "glow" ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL)
-      .setDepth(depth)
+      // 12/13 빛 층은 밤 어둠 위 — 그 사람 앞 건물·나무에 겹치면 몸 바로 앞으로 내려 가린다
+      .setDepth(depth ?? glowDepth(occluders(this.scene), this.input.depth, imgRect(img, this.rect), DEPTH.lights + 3))
       .setVisible(vis);
   }
 

@@ -15,8 +15,8 @@ describe("12/9 요트 갑판 자리표 = 그림", () => {
     expect(YACHT_GEOM_RAW).toEqual(yachtDeckGeomTable());
   });
   it("정박 자리(그림 왼쪽 위)가 마리나 정박 그림과 같다 (사람이 그림 갑판 위에 선다)", () => {
-    for (const d of ["modern", "runabout", "catamaran", "trawler", "party"] as const)
-      for (const t of [1, 2, 3] as const) {
+    // 12/13 + 운영자 어업지도단속선 (1단계 한 장)
+    for (const [d, t] of [...(["modern", "runabout", "catamaran", "trawler", "party"] as const).flatMap((d) => ([1, 2, 3] as const).map((t) => [d, t] as const)), ["patrol", 1] as const]) {
         const art = yachtArt(t, { design: d });
         for (const b of MARINA_BERTHS) {
           const dock = yachtDock(b.n, d, t)!;

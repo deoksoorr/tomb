@@ -1,4 +1,5 @@
-import { YACHT_TOGETHER_BITE_CUT, YACHT_TOGETHER_MIN, parseYachtSeatId, type PeerWhere } from "@tomb/protocol";
+import { YACHT_TOGETHER_BITE_CUT, YACHT_TOGETHER_MIN, isPatrolBerth, parseYachtSeatId, type PeerWhere } from "@tomb/protocol";
+import { isStaff } from "../staff";
 import { whereOf } from "../ban";
 import { HttpError } from "../http";
 import type { OpenSeaGround } from "../yacht/openSeaFish";
@@ -51,6 +52,8 @@ export function yachtFishCut(spot: string, w: PeerWhere | undefined, captain: bo
 export async function yachtCaptainOf(acct: string, spot: string, w: PeerWhere | undefined): Promise<boolean> {
   const ys = parseYachtSeatId(spot);
   if (!ys || !w || !yachtSpotAboard(spot, w)) return false;
+  // 12/13 운영자 어업지도단속선 (10번 칸): 운영자 계정이 선장
+  if (isPatrolBerth(ys.berth)) return isStaff(acct).catch(() => false);
   const list = await getYachtStore()
     .mine(acct)
     .catch(() => []);

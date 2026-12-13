@@ -19,19 +19,18 @@ import {
 import type { MapConcept } from "@/lib/mapConcept";
 import { yachtArt } from "./yachtArt";
 import { yachtTrapFolded, yachtTrapOpen } from "./yachtTrap";
+const SHIPS = [...YACHT_DECK_DESIGNS.flatMap((d) => ([1, 2, 3] as const).map((t) => [d, t] as const)), ["patrol", 1] as const] as const; // 12/13 + 운영자 어업지도단속선(1단계 한 장)
 
 // 12/10 운영자 「부잔교 쪽으로 가서 내리기를 해야 하는데, 그쪽에 낚시하는 곳이 있으면 버튼이 겹치잖아」:
 // 트랩(내리기)·키(출항·운전)·갑판 낚시 자리의 E 반지름이 서로 안 겹치고, 트랩 둘레 칸엔 가구를 못 놓는다. 트랩 그림은 잘리지 않고 늘 부잔교 쪽에 걸친다.
 
-const TIERS = [1, 2, 3] as const;
 const CONCEPTS: MapConcept[] = ["default", "winter", "christmas"];
 const cellDist = (cx: number, cy: number, g: number, p: { x: number; y: number }) => Math.hypot(Math.max(cx - p.x, 0, p.x - (cx + g)), Math.max(cy - p.y, 0, p.y - (cy + g)));
 
 describe("12/10 요트 트랩 · 상호작용 자리", () => {
   it("15척 모두: 트랩·키·낚시 자리 E 반지름이 서로 겹치지 않는다 (갑판 자리표 = 그림)", () => {
     const bad: string[] = [];
-    for (const d of YACHT_DECK_DESIGNS)
-      for (const t of TIERS) {
+    for (const [d, t] of SHIPS) {
         const g = yachtGeom(d, t)!;
         const a = yachtArt(t, { design: d });
         expect(g.seats.map((s) => [s.x, s.y]), `${d}${t} 자리표 = 그림`).toEqual(a.seats.map((s) => [s.x, s.y]));
@@ -57,8 +56,7 @@ describe("12/10 요트 트랩 · 상호작용 자리", () => {
 
   it("15척 모두: 트랩 E 반지름 둘레 칸엔 가구를 못 놓는다 (가구 E 자리 반지름까지)", () => {
     const bad: string[] = [];
-    for (const d of YACHT_DECK_DESIGNS)
-      for (const t of TIERS) {
+    for (const [d, t] of SHIPS) {
         const a = yachtArt(t, { design: d });
         const trap = yachtTrapArtPoint(a);
         for (const c of a.deckGrid!.cells) {
@@ -93,8 +91,7 @@ describe("12/10 요트 트랩 · 상호작용 자리", () => {
   it("6칸 × 15척: 펼친 트랩은 고물 갑판과 부잔교(손가락)에 걸친다 — 서쪽 칸(뒤집힘)도 부잔교 쪽", () => {
     const bad: string[] = [];
     for (const b of MARINA_BERTHS)
-      for (const d of YACHT_DECK_DESIGNS)
-        for (const t of TIERS) {
+      for (const [d, t] of SHIPS) {
           const dock = yachtDock(b.n, d, t)!;
           const g = dock.g;
           const tr = yachtTrapOpen(g.hb.x, g.board.y);

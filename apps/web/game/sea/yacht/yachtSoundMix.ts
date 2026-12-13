@@ -76,6 +76,8 @@ export const YACHT_ENGINE_VOICE: Record<YachtDeckDesign, YachtEngineVoice> = {
   catamaran: { pitch: 1.08, bright: 1.1, chug: 0.14, chugRate: 1.1, sub: 0.35, twin: 1.013, gain: 0.95 },
   trawler: { pitch: 0.7, bright: 0.72, chug: 0.34, chugRate: 0.55, sub: 0.7, twin: 0, gain: 1.1 },
   party: MODERN,
+  // 12/13 어업지도단속선: 트롤러보다 조금 높고 단단한 쌍발 (단속정)
+  patrol: { pitch: 0.86, bright: 0.95, chug: 0.24, chugRate: 0.85, sub: 0.55, twin: 1.012, gain: 1.05 },
 };
 
 export function yachtEngineVoice(design: string | undefined): YachtEngineVoice {

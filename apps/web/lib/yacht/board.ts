@@ -1,4 +1,6 @@
-import { GRANT_TTL_SEC, YACHT_SHIP_NAME_MAX, signGrant } from "@tomb/protocol";
+import { GRANT_TTL_SEC, PATROL_BERTH_N, PATROL_SHIP_NAME, PATROL_TIER, YACHT_SHIP_NAME_MAX, patrolYachtId, signGrant } from "@tomb/protocol";
+import { assertPatrolStaff } from "./patrol";
+import { isMarinaChannel } from "./catalog";
 import { env } from "../env";
 import { HttpError } from "../http";
 import { yachtDefaultName } from "./catalog";
@@ -19,4 +21,11 @@ export async function yachtBoardGrant(visitorId: string, y: PublicYacht | null, 
   if (!y) throw new HttpError(409, "NO_YACHT", YACHT_NONE_MSG);
   if (y.ch !== ch) throw new HttpError(409, "OTHER_CHANNEL", YACHT_NOT_HERE_MSG);
   return signGrant(env.joinSecret(), { kind: "yacht", visitorId, id: y.id, ch: y.ch, b: y.berth, tier: y.tier, d: y.design, nm: shipName(y), exp: Math.floor(now / 1000) + GRANT_TTL_SEC });
+}
+
+/** 12/13 운영자 어업지도단속선 타기 증서 (운영자 계정만 — 그 채널 10번 칸, 1단계 patrol) */
+export async function patrolBoardGrant(visitorId: string, ch: number, now = Date.now()): Promise<string> {
+  await assertPatrolStaff(visitorId);
+  if (!isMarinaChannel(ch)) throw new HttpError(400, "INVALID_INPUT", "채널 번호가 올바르지 않아요.");
+  return signGrant(env.joinSecret(), { kind: "yacht", visitorId, id: patrolYachtId(ch), ch, b: PATROL_BERTH_N, tier: PATROL_TIER, d: "patrol", nm: PATROL_SHIP_NAME, exp: Math.floor(now / 1000) + GRANT_TTL_SEC });
 }

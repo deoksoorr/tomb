@@ -10,5 +10,7 @@ const out = fileURLToPath(new URL("./yacht-turn/marks.json", import.meta.url));
 const table: Record<string, { id: string; x: number; y: number; z: number }[]> = {};
 for (const d of ["modern", "runabout", "catamaran", "trawler", "party"] as YachtDesign[])
   for (const t of [1, 2, 3] as const) table[`${d}${t}`] = (yachtArt(t, { design: d }).marks ?? []).filter((m) => m.id === "staff" || m.id === "helm" || /^f\d$/.test(m.id));
+// 12/13 운영자 어업지도단속선 (1단계 한 장)
+table.patrol1 = (yachtArt(1, { design: "patrol" }).marks ?? []).filter((m) => m.id === "staff" || m.id === "helm" || /^f\d$/.test(m.id));
 writeFileSync(out, `${JSON.stringify(table, null, 1)}\n`);
 console.log(`yacht marks → ${out}`);

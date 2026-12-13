@@ -8,8 +8,9 @@ import { showToast } from "@/lib/hooks/useToasts";
  * 12/11 운영자 「친구 아무도 안 탔는데 1/3 나오는데?」: 초대 인원은 손님 수 기준 (선장 1명을 뺀다 — 1단계 0/2 · 2단계 0/4 · 3단계 0/6).
  * 탑승 표시(칩 정보 줄)는 「탑승 1/3 (선장 포함)」
  */
-export function yachtInviteLabel(st: Pick<YachtChipState, "n" | "max">): string {
-  return `친구 초대 ${Math.max(0, st.n - 1)}/${Math.max(0, st.max - 1)}`;
+export function yachtInviteLabel(st: Pick<YachtChipState, "n" | "max" | "patrol">): string {
+  // 12/13 운영자 어업지도단속선은 같은 채널 손님을 초대한다 (운영자 계정은 친구 기능이 꺼져 있다)
+  return `${st.patrol ? "손님" : "친구"} 초대 ${Math.max(0, st.n - 1)}/${Math.max(0, st.max - 1)}`;
 }
 
 /** 아래 가운데 요트 버튼 하나 (게임 상황 버튼 yacht:acts + PC는 칩에만 있던 요트 행동) */
@@ -21,6 +22,8 @@ export const PC_ROW_MAX = 5;
 /** 자주 쓰는 순서 (작을수록 앞): 좀 더 머물기 → E → Q → Space → 출항·귀항·바다 바꾸기·내려 달라고 하기 → 친구 초대 → 꾸미기 */
 function rank(b: DockBtn): number {
   if (b.id === "stay") return 0;
+  // 12/13 운영자 어업지도단속선 물대포·조명탄 (키 앞 — 맨 앞에)
+  if (b.id === "jet" || b.id === "flare") return 0.5;
   if (b.key === "E") return 1;
   if (b.key === "Q") return 2;
   if (b.key === "Space") return 3;
@@ -38,7 +41,7 @@ function rank(b: DockBtn): number {
  *  [친구 초대]는 버튼 줄 바로 위에 친구 목록을 펼친다 (onInvite — 칩 목록과 같은 YachtInviteList)
  *  게임 버튼과 같은 동작이면 게임 것(단축키 표시)을 쓴다. 폰은 그대로 (칩·[상호작용]이 맡는다)
  */
-export function pcYachtDock(st: YachtChipState | null, acts0: YachtActs | null, onInvite: () => void = () => {}): { btns: DockBtn[]; note?: string } {
+export function pcYachtDock(st: YachtChipState | null, acts0: YachtActs | null, onInvite: () => void = () => {}, patrolLeft?: { jet: number; flare: number }): { btns: DockBtn[]; note?: string } {
   const game: DockBtn[] = (acts0?.acts ?? []).map((a) => ({ ...a, run: () => bridge.emit("yacht:act", { id: a.id }) }));
   if (!st) return { btns: game, ...(acts0?.note ? { note: acts0.note } : {}) };
   const has = new Set(game.map((b) => b.id));
@@ -51,6 +54,13 @@ export function pcYachtDock(st: YachtChipState | null, acts0: YachtActs | null, 
   };
   if (st.own) {
     if (soon) add({ id: "stay", label: `${YACHT_STAY_BTN} (+4시간)`, run: () => bridge.emit("yacht:stay") });
+    // 12/13 운영자 어업지도단속선 (키 앞) — 쿨타임이면 남은 초 (left — SeaViewHud가 0.25초마다 다시 센다)
+    if (st.patrol?.on) {
+      const jl = patrolLeft?.jet ?? 0;
+      const fl = patrolLeft?.flare ?? 0;
+      add({ id: "jet", label: jl > 0 ? `물대포 ${jl}초` : "물대포", ...(jl > 0 ? { dim: true } : { key: "F" as const }), run: () => bridge.emit("yacht:jet") });
+      add({ id: "flare", label: fl > 0 ? `조명탄 ${fl}초` : "조명탄", ...(fl > 0 ? { dim: true } : { key: "G" as const }), run: () => bridge.emit("yacht:flare") });
+    }
     if (docked) {
       add({ id: "sailCoast", label: "연안 출항", run: () => bridge.emit("yacht:sail", { m: "coast" }) });
       add({ id: "sailOpen", label: "먼바다 출항", run: () => bridge.emit("yacht:sail", { m: "open" }) });

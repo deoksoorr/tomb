@@ -2,7 +2,7 @@ import type { YachtGeomRaw } from "@tomb/protocol";
 import { yachtArt, type YachtDesign, type YachtTier } from "./yachtArt";
 
 // 12/9 요트 갑판 자리표 뽑기 (그림 → protocol yachtDeckGeom). 만들기 스크립트(scripts/gen-yacht-deck.ts)와 어긋남 시험(yachtDeck.test.ts)이 같이 쓴다.
-// 판매 디자인 5종 × 3단계. 판(겨울·크리스마스)은 걷는 줄·자리를 바꾸지 않는다 (장식만).
+// 판매 디자인 5종 × 3단계 + 12/13 어업지도단속선(patrol 1단계). 판(겨울·크리스마스)은 걷는 줄·자리를 바꾸지 않는다 (장식만).
 
 const DESIGNS: readonly YachtDesign[] = ["modern", "runabout", "catamaran", "trawler", "party"];
 const FACE = { down: 0, right: 1, up: 2, left: 3 } as const;
@@ -32,10 +32,14 @@ const inSpans = (c: readonly Span[] | undefined, y: number): boolean => !!c && c
 function walkSpans(a: ReturnType<typeof yachtArt>): Span[][] {
   const col: Span[][] = [];
   for (let x = 0; x < a.w; x++) col.push(a.walkSpans(x).map(([n, s]) => [n, s] as Span));
+  // 12/13 어업지도단속선: 둘레를 그 줄 걷는 칸 안으로 자른다 (난간 줄·선체 옆구리에 서지 않게 — 갑판 점검)
+  const inside = a.design === "patrol";
   for (const s of a.seats)
     for (let x = s.x - 3; x <= s.x + 3; x++) {
       if (x < 0 || x >= a.w) continue;
-      col[x] = mergeSpans([...col[x], [s.y - 2, s.y + 2]]);
+      const pad: Span = [s.y - 2, s.y + 2];
+      const add: Span[] = inside ? a.walkSpans(x).map(([n, so]): Span => [Math.max(n, pad[0]), Math.min(so, pad[1])]) : [pad];
+      col[x] = mergeSpans([...col[x], ...add]);
     }
   // 빈 줄 잇기 (첫 걷는 x ~ 끝 걷는 x 사이 — 남쪽 끝을 따라)
   let prev = -1;
@@ -169,5 +173,7 @@ export function yachtDeckGeomRaw(design: YachtDesign, tier: YachtTier): YachtGeo
 export function yachtDeckGeomTable(): Record<string, YachtGeomRaw> {
   const out: Record<string, YachtGeomRaw> = {};
   for (const d of DESIGNS) for (const t of [1, 2, 3] as const) out[`${d}${t}`] = yachtDeckGeomRaw(d, t);
+  // 12/13 운영자 어업지도단속선 (1단계 한 장)
+  out.patrol1 = yachtDeckGeomRaw("patrol", 1);
   return out;
 }

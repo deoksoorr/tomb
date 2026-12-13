@@ -29,6 +29,7 @@ export * from "./openSeaLand";
 export * from "./openSeaLandShore";
 export * from "./yachtMeet";
 export * from "./yachtHome";
+export * from "./patrol";
 export * from "./yachtFurnSeat";
 export * from "./lobby";
 export * from "./names";

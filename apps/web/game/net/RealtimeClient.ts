@@ -704,6 +704,16 @@ export class RealtimeClient {
     this.send({ t: "yInv", k: key });
   }
 
+  /** 12/13 운영자 어업지도단속선 선장: 같은 채널 접속자 목록 (답은 bridge yacht:ppl) */
+  yPpl(): void {
+    this.send({ t: "yPpl" });
+  }
+
+  /** 12/13 운영자 어업지도단속선 선장: 같은 채널 접속자(sid)에게 초대 (답은 yacht:invR) */
+  yInvP(sid: Sid): void {
+    this.send({ t: "yInvP", s: sid });
+  }
+
   /** 손님: 받은 초대로 탄다 (그 칸 앞 부잔교에서) */
   yJoin(id: string): void {
     this.send({ t: "yJoin", y: id });
@@ -749,6 +759,14 @@ export class RealtimeClient {
   /** 12/10 주인(귀항 5분 전부터): [좀 더 머물기] — 자동 귀항을 4시간 뒤로 */
   yStay(): void {
     this.send({ t: "yStay" });
+  }
+
+  /** 12/13 운영자 어업지도단속선 선장(키 앞): 물대포 한 발 · 조명탄 */
+  yJet(): void {
+    this.send({ t: "yJet" });
+  }
+  yFlare(): void {
+    this.send({ t: "yFlare" });
   }
 
   // ── 11/18 캠핑장 눈사람 만드는 과정 (접속 중이 아니면 false — 보내지 않는다) ──
@@ -1242,6 +1260,25 @@ export class RealtimeClient {
           if (Array.isArray(m.p) && typeof m.ms === "number" && Number.isFinite(m.ms))
             bridge.emit("yacht:bump", { p: m.p.filter((q) => Array.isArray(q) && typeof q[0] === "string" && Number.isFinite(q[1]) && Number.isFinite(q[2])), ms: Math.min(1_500, Math.max(0, m.ms)), k: typeof m.k === "number" ? Math.min(1, Math.max(0, m.k)) : 0.5, x: Number(m.x) || 0, y: Number(m.y) || 0 });
           break;
+        // 12/13 운영자 어업지도단속선 물대포·조명탄 (바닷가 모두) · 못 쏜 까닭 (선장에게만)
+        case "yJet":
+          if (typeof m.id === "string" && [m.x, m.y, m.tx, m.ty].every((v) => typeof v === "number" && Number.isFinite(v)))
+            bridge.emit("yacht:jetFx", {
+              id: m.id,
+              x: m.x,
+              y: m.y,
+              tx: m.tx,
+              ty: m.ty,
+              hit: Array.isArray(m.hit) ? m.hit.filter((v): v is Sid => typeof v === "number") : [],
+              boats: Array.isArray(m.boats) ? m.boats.filter((q) => Array.isArray(q) && typeof q[0] === "string" && Number.isFinite(q[1]) && Number.isFinite(q[2])) : [],
+            });
+          break;
+        case "yFlare":
+          if (typeof m.id === "string" && typeof m.x === "number" && typeof m.y === "number") bridge.emit("yacht:flareFx", { id: m.id, x: m.x, y: m.y });
+          break;
+        case "yFxNo":
+          if (m.k === "jet" || m.k === "flare") bridge.emit("yacht:fxNo", { k: m.k, left: typeof m.left === "number" ? Math.max(0, m.left) : 0 });
+          break;
         case "yFix":
           if (typeof m.x === "number" && typeof m.y === "number") bridge.emit("yacht:fix", { x: m.x, y: m.y, f: m.f === -1 ? -1 : 1, ...(m.o === 1 || m.o === -1 ? { o: m.o } : {}) });
           break;
@@ -1269,6 +1306,9 @@ export class RealtimeClient {
           break;
         case "yInvite":
           if (typeof m.y === "string" && typeof m.ch === "number" && typeof m.b === "number" && typeof m.from === "string") bridge.emit("yacht:invite", { y: m.y, ch: m.ch, b: m.b, from: m.from, nm: typeof m.nm === "string" ? m.nm : "", exp: Number(m.exp) || Date.now() + 60_000 });
+          break;
+        case "yPpl":
+          if (Array.isArray(m.l)) bridge.emit("yacht:ppl", { l: m.l.filter((q) => q && typeof q.s === "number" && typeof q.n === "string").map((q) => ({ sid: q.s, name: q.n })) });
           break;
         case "yInvR":
           bridge.emit("yacht:invR", { ok: m.ok === true, ...(m.why ? { why: m.why } : {}), ...(typeof m.name === "string" ? { name: m.name } : {}) });

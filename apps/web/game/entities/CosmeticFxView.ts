@@ -4,6 +4,7 @@ import { DEPTH } from "../config";
 import { CosmeticFxSim, FX_ART, fxArtGrid, type FxArtId, type FxCmd, type FxInput } from "../sprites/cosmeticFx";
 import { PET_SOLID_KEY, type PetSolid } from "../sprites/petFollow";
 import { markCharTint } from "../world/charTint";
+import { glowDepth, occluders, type OccluderIndex, type OccRect } from "../world/occluders";
 
 // F8 꾸미기 연출(우산·풍선·날개·발자국·오라·펫)을 Phaser 이미지로 그린다. 움직임은 CosmeticFxSim(상점 미리보기와 같은 계산)이 정하고
 // 여기서는 명령마다 이미지 하나를 돌려 쓴다 (텍스처는 처음 쓸 때 만든다).
@@ -18,6 +19,18 @@ function ensureTex(scene: Phaser.Scene, art: FxArtId, tex?: string): string {
     addCanvasTexture(scene, key, { canvas: fxArtGrid(art, tex).toCanvas(), frameW: a.w, frameH: a.h });
   }
   return key;
+}
+
+/** 명령 한 장의 그림 상자 (월드 px, 회전 무시) */
+function cmdRect(c: FxCmd, out: OccRect): OccRect {
+  const a = FX_ART[c.art];
+  const w = a.w * Math.abs(c.sx);
+  const h = a.h * Math.abs(c.sy);
+  out.x0 = c.x - c.ox * w;
+  out.y0 = c.y - c.oy * h;
+  out.x1 = out.x0 + w;
+  out.y1 = out.y0 + h;
+  return out;
 }
 
 /**
@@ -38,6 +51,7 @@ export class CosmeticFxView {
   private readonly depthCfg: CfxDepth | undefined;
   /** 11/22 지금 잡고 있는 염색 날개 텍스처 키 (원장 hold/release) */
   private held: string[] = [];
+  private readonly rect: OccRect = { x0: 0, y0: 0, x1: 0, y1: 0 };
 
   constructor(private readonly scene: Phaser.Scene) {
     this.depthCfg = scene.data?.get("cfxDepth") as CfxDepth | undefined;
@@ -78,6 +92,9 @@ export class CosmeticFxView {
     const solid = this.scene.data?.get(PET_SOLID_KEY) as PetSolid | undefined;
     if (solid) input.solid = solid;
     this.sim.step(input, this.cmds);
+    // 12/13 빛 층(밤 어둠 위)도 그 사람 앞 건물·나무에 겹치면 몸 바로 앞으로 내려 가린다 (가리개 목록은 빛이 있을 때만 본다)
+    let occ: OccluderIndex | null = null;
+    const body = input.depth ?? input.y;
     let i = 0;
     for (; i < this.cmds.length; i++) {
       const c = this.cmds[i];
@@ -95,8 +112,8 @@ export class CosmeticFxView {
             : (cfg?.ground ?? DEPTH.decal + 2)
           : c.layer === "light"
             ? cfg?.lightOnBody
-              ? (input.depth ?? input.y) + 0.3
-              : DEPTH.lights + 3
+              ? body + 0.3
+              : glowDepth((occ ??= occluders(this.scene)), body, cmdRect(c, this.rect), DEPTH.lights + 3)
             : c.depth;
       // 몸 뒤로 돈 입자는 어둡게 (곱하기 색), 앞은 그대로. 11/22 특수 색 가면 덮개는 그 색을 곱한다
       const dim = c.dim ?? 1;

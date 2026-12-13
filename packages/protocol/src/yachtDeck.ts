@@ -1,5 +1,5 @@
 import { DIR, STATE, type DirId, type Sid } from "./types";
-import { MARINA_BERTHS, marinaBerth, type MarinaBerth } from "./seaMarina";
+import { MARINA_ALL_BERTHS, marinaBerth, type MarinaBerth } from "./seaMarina";
 import type { FishingSpot, SeatSlot } from "./world";
 import { YACHT_GEOM_RAW } from "./yachtDeckGeom";
 import type { YachtSailView } from "./yachtSail";
@@ -20,10 +20,23 @@ export { YACHT_GEOM_RAW };
 /** 갑판 자리표 한 장 (yachtDeckGeom.ts — 그림에서 뽑은 것). 12/11 sp = 걷는 칸 줄여 쓰기 [같은 줄 수, 토막 수 k, 북1, 남1, … 북k, 남k] (k = 0 못 걷는 줄) */
 export type YachtGeomRaw = { w: number; h: number; hb: [number, number, number, number]; x0: number; sp: number[]; seats: [number, number, number][]; board: [number, number]; /** 12/10 키 (주인이 서는 곳 [x, y, 들어 올림]) */ helm?: [number, number, number]; /** 12/10 물에 닿는 선체 그림 상자 [x, y, w, h] (선체 층 갑판 위 끝부터 아래 — 돛대·조타실 빼고, 뱃머리 난간·고물 발판 포함) */ wb?: [number, number, number, number] };
 
+/** 판매 디자인 5종 (분양·디자인 바꾸기) */
 export const YACHT_DECK_DESIGNS = ["modern", "runabout", "catamaran", "trawler", "party"] as const;
-export type YachtDeckDesign = (typeof YACHT_DECK_DESIGNS)[number];
+/**
+ * 12/13 운영자 어업지도단속선 디자인 (1단계 한 장 — 분양 목록엔 없다. 칸은 seaMarina PATROL_BERTH_N).
+ * 갑판 자리표·돌기 그림은 다른 요트와 같은 길 (yachtDeckGeom patrol1 · public/yacht-turn/patrol1.bin)
+ */
+export const YACHT_PATROL_DESIGN = "patrol" as const;
+export type YachtDeckDesign = (typeof YACHT_DECK_DESIGNS)[number] | typeof YACHT_PATROL_DESIGN;
 export type YachtDeckTier = 1 | 2 | 3;
-export const isYachtDeckDesign = (s: unknown): s is YachtDeckDesign => typeof s === "string" && (YACHT_DECK_DESIGNS as readonly string[]).includes(s);
+export const isYachtDeckDesign = (s: unknown): s is YachtDeckDesign => typeof s === "string" && ((YACHT_DECK_DESIGNS as readonly string[]).includes(s) || s === YACHT_PATROL_DESIGN);
+/** 12/13 어업지도단속선 배 이름 (이름표는 주인 이름 없이 「어업지도단속선」) · 단계 (1단계만) */
+export const PATROL_SHIP_NAME = "어업지도단속선";
+export const PATROL_OWNER_LABEL = "운영자";
+export const PATROL_TIER = 1 as const;
+/** 어업지도단속선 배 id (채널마다 하나 — YACHT_ID_RE 12자) */
+export const patrolYachtId = (ch: number): string => `patrolch${String(Math.max(0, Math.min(9999, Math.floor(ch)))).padStart(4, "0")}`;
+export const isPatrolYachtId = (id: string): boolean => /^patrolch\d{4}$/.test(id);
 export const isYachtDeckTier = (n: unknown): n is YachtDeckTier => n === 1 || n === 2 || n === 3;
 
 /** 단계별 탑승 인원 (주인 포함 — web lib/yacht/catalog YACHT_TIERS riders와 같다) */
@@ -332,7 +345,7 @@ export function yachtFront(berthN: number): { x: number; y: number } | null {
 
 /** (x,y)가 들어 있는 정박 칸 번호 (칸 물 상자 — 없으면 null) */
 export function marinaBerthAt(x: number, y: number): number | null {
-  for (const b of MARINA_BERTHS) if (x >= b.box.x0 && x <= b.box.x1 && y >= b.box.y0 && y <= b.box.y1) return b.n;
+  for (const b of MARINA_ALL_BERTHS) if (x >= b.box.x0 && x <= b.box.x1 && y >= b.box.y0 && y <= b.box.y1) return b.n;
   return null;
 }
 
@@ -340,7 +353,7 @@ export function marinaBerthAt(x: number, y: number): number | null {
 export function marinaBerthFrontNear(x: number, y: number, r = YACHT_BOARD_R): number | null {
   let best: number | null = null;
   let bd = r;
-  for (const b of MARINA_BERTHS) {
+  for (const b of MARINA_ALL_BERTHS) {
     const dd = Math.hypot(b.front.x - x, b.front.y - y);
     if (dd <= bd) {
       bd = dd;
@@ -366,7 +379,7 @@ export function parseYachtSeatId(id: string): { berth: number; i: number } | nul
 }
 export const isYachtSeatId = (id: string): boolean => parseYachtSeatId(id) !== null;
 /** 모든 갑판 낚시 자리 id (6칸 × (7자리 + 키 자리) — 웹 낚시 API 입력 검증) */
-export const YACHT_SEAT_IDS: readonly string[] = MARINA_BERTHS.flatMap((b) => Array.from({ length: YACHT_HELM_SEAT + 1 }, (_, i) => yachtSeatId(b.n, i)));
+export const YACHT_SEAT_IDS: readonly string[] = MARINA_ALL_BERTHS.flatMap((b) => Array.from({ length: YACHT_HELM_SEAT + 1 }, (_, i) => yachtSeatId(b.n, i)));
 
 const FACE_DIR: Record<"down" | "right" | "up" | "left", DirId> = { down: DIR.down, right: DIR.right, up: DIR.up, left: DIR.left };
 const FLIP_FACE = { down: "up", up: "down", right: "left", left: "right" } as const;

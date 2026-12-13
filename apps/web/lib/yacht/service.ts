@@ -27,6 +27,8 @@ import {
   type YachtTierId,
 } from "./catalog";
 import { MemoryYachtStore, type YachtRecord, type YachtStore } from "./store";
+import { PATROL_OWNER, patrolMarinaYacht } from "./patrol";
+import { PATROL_BERTH_N } from "@tomb/protocol";
 import { RedisYachtStore } from "./store-redis";
 import type { DeckPlaced, FleetYacht, MarinaResponse, MarinaYacht, MyYachtResponse, PublicYacht, YachtPrices } from "./types";
 
@@ -120,8 +122,11 @@ const mustHave = async (store: YachtStore, accountId: string, ch: number | null)
 export async function marina(store: YachtStore, ch: number, now = Date.now()): Promise<MarinaResponse> {
   if (!isMarinaChannel(ch)) throw badChannel();
   // 12/10 12칸 → 6칸: 칸 번호가 6을 넘는 옛 로컬 시험 요트는 마리나에 그리지 않는다 (배포 전이라 실서버 이관 없음)
-  const list = (await store.marina(ch)).filter((y) => isBerth(y.berth));
-  return { ch, berths: MARINA_BERTH_COUNT, yachts: list.map(toMarinaYacht), generatedAt: now };
+  const all = await store.marina(ch);
+  const list = all.filter((y) => isBerth(y.berth) && y.owner !== PATROL_OWNER);
+  // 12/13 운영자 어업지도단속선 (10번 칸 — 늘 있다, 분양 칸 수에는 안 든다)
+  const patrol = patrolMarinaYacht(ch, all.find((y) => y.owner === PATROL_OWNER && y.berth === PATROL_BERTH_N) ?? null, now);
+  return { ch, berths: MARINA_BERTH_COUNT, yachts: [...list.map(toMarinaYacht), patrol], generatedAt: now };
 }
 
 /**

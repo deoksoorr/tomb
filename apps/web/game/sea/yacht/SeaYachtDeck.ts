@@ -10,6 +10,9 @@ import {
   yachtToWorld,
   yachtViewPivot,
   marinaBerthFrontNear,
+  isPatrolBerth,
+  isPatrolYachtId,
+  PATROL_BERTH_N,
   onYachtDeck,
   yachtDock,
   yachtFront,
@@ -64,7 +67,12 @@ export type SeaYachtDeps = {
   boarded?: () => void;
   /** 12/10 돌기: 배 그림 방향이 바뀌어 내 캐릭터가 (dx, dy)만큼 순간 옮겨졌다 — 카메라가 미끄러져 따라붙게 (CameraRig.glide) */
   glide?: (dx: number, dy: number) => void;
+  /** 12/13 운영자 어업지도단속선 칩 (물대포·조명탄 — 내가 선장일 때만, game/sea/yacht/SeaPatrol) */
+  patrolChip?: () => YachtChipState["patrol"] | undefined;
 };
+
+/** 12/13 운영자 어업지도단속선 칸 앞 (운영자가 아닐 때) */
+const PATROL_ONLY_TEXT = "운영자만 탈 수 있어요.";
 
 /** 내가 타 있는 배 */
 type Aboard = { id: string; b: number; own: boolean; dock: YachtDock };
@@ -157,6 +165,8 @@ export class SeaYachtDeck {
   /** 12/10 선장 끊김 연출 중 (물보라가 덮일 때까지 배 위에 그대로 — 표에서 빠져도 내리지 않는다) */
   private leaving = false;
   private chipSig = "";
+  /** 12/13 어업지도단속선 칩 (바뀌면 다시 알린다) */
+  private patrolSig = "";
   private spotSig = "";
   private readonly offs: (() => void)[] = [];
 
@@ -190,12 +200,6 @@ export class SeaYachtDeck {
     return this.aboard !== null;
   }
 
-  /** (x,y)가 내가 탄 배 갑판인지 (물에 젖지 않는다) */
-  walkable(x: number, y: number): boolean {
-    // 12/10 키를 잡은 동안은 키 자리(2층 조타석 — 걷는 줄 밖)도 갑판 (물에 빠진 것으로 보지 않게)
-    return !!this.aboard && (onYachtDeck(this.dockNow(), x, y) || (!!this.rel && !!this.d.sail()?.holding));
-  }
-
   /** 12/10 내가 탄 배의 지금 자리표 (항해 중이면 움직이는 자리) */
   private dockNow(): YachtDock {
     const a = this.aboard!;
@@ -210,8 +214,8 @@ export class SeaYachtDeck {
   }
 
   /** 12/10 내가 탄 배 (항해 연출이 묻는다) */
-  get aboardBoat(): { id: string; own: boolean } | null {
-    return this.aboard ? { id: this.aboard.id, own: this.aboard.own } : null;
+  get aboardBoat(): { id: string; own: boolean; b: number } | null {
+    return this.aboard ? { id: this.aboard.id, own: this.aboard.own, b: this.aboard.b } : null;
   }
 
   /** 12/10 항해 중이면 그 칸 앞 부잔교 (새로고침·다시 접속 자리 — 손님은 부잔교에서 다시 시작) */
@@ -300,7 +304,11 @@ export class SeaYachtDeck {
         }
       }
     } else if (body.checkCollision.none) body.checkCollision.none = false;
-    if (this.d.sail()?.chipChanged()) this.publish();
+    const pc = this.aboard ? JSON.stringify(this.d.patrolChip?.() ?? null) : "";
+    if (this.d.sail()?.chipChanged() || pc !== this.patrolSig) {
+      this.patrolSig = pc;
+      this.publish();
+    }
     this.tryJoin(now);
   }
 
@@ -389,9 +397,34 @@ export class SeaYachtDeck {
     if (pl.inWater || pl.inBoat || pl.airborne) return false;
     const n = marinaBerthFrontNear(pl.x, pl.y);
     if (n === null) return false;
+    // 12/13 운영자 어업지도단속선 (10번 칸 — 운영자 계정만 탄다)
+    if (isPatrolBerth(n)) {
+      if (bridge.last("me:staff")?.on === true) void this.tryBoardPatrol();
+      else this.d.toast(PATROL_ONLY_TEXT);
+      return true;
+    }
     const occupied = this.boats.some((b) => b.n === n) || this.roster.some((e) => e.b === n);
     void this.tryBoard(n, occupied);
     return true;
+  }
+
+  /** 12/13 운영자 어업지도단속선 타기 (웹 증서 /api/yacht/board patrol → 실시간 서버 yBoard) */
+  private async tryBoardPatrol(): Promise<void> {
+    if (this.boarding) return;
+    this.boarding = true;
+    try {
+      const net = this.d.net();
+      if (!net.online || net.channel === null) {
+        this.d.toast("연결이 돌아오면 다시 해 주세요.");
+        return;
+      }
+      const r = await request<{ grant: string; berth: number }>("/api/yacht/board", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ch: net.channel, patrol: true }) });
+      net.yBoard(r.grant);
+    } catch (e) {
+      this.d.toast(errorMessage(e));
+    } finally {
+      this.boarding = false;
+    }
   }
 
   /** E 안내 (칸 앞 부잔교 — 내 배면 「E 내 요트 타기」, 남의 배면 「남의 배예요」, 빈 칸은 없음) */
@@ -402,6 +435,8 @@ export class SeaYachtDeck {
     const n = marinaBerthFrontNear(pl.x, pl.y);
     if (n === null) return null;
     const f = yachtFront(n)!;
+    // 12/13 운영자 어업지도단속선
+    if (isPatrolBerth(n)) return bridge.last("me:staff")?.on === true ? { x: f.x, y: f.y + 2, text: `${prefix}어업지도단속선 타기` } : { x: f.x, y: f.y + 2, text: "운영자만 탈 수 있어요" };
     if (this.isMine(n)) return { x: f.x, y: f.y + 2, text: `${prefix}내 요트 타기` };
     if (this.boats.some((b) => b.n === n) || this.roster.some((e) => e.b === n)) {
       // 12/10 방금 분양받은 칸 앞인데 아직 모르는 경우 (알아 둔 게 5초 넘게 묵었으면 다시 묻는다 — 그동안은 「남의 배예요」)
@@ -481,10 +516,12 @@ export class SeaYachtDeck {
 
   private onIn(id: string, x: number, y: number, own: boolean, r?: [number, number]): void {
     const e = this.roster.find((r) => r.id === id);
-    const mine = own ? this.mine : null;
-    const b = e?.b ?? mine?.berth ?? yachtJoin()?.b;
-    const tier = e?.tier ?? mine?.tier;
-    const design = e?.d ?? mine?.design;
+    // 12/13 표가 아직 안 왔을 때: 내 요트(같은 배 id만 — 운영자는 자기 요트와 어업지도단속선이 다른 배) · 어업지도단속선(id로 안다)
+    const mine = own && this.mine?.id === id ? this.mine : null;
+    const patrol = isPatrolYachtId(id);
+    const b = e?.b ?? mine?.berth ?? (patrol ? PATROL_BERTH_N : yachtJoin()?.b);
+    const tier = e?.tier ?? mine?.tier ?? (patrol ? 1 : undefined);
+    const design = e?.d ?? mine?.design ?? (patrol ? "patrol" : undefined);
     const dock = b !== undefined && tier !== undefined && design !== undefined ? yachtDock(b, design, tier) : null;
     if (!dock) return;
     const was = this.aboard?.id === id;
@@ -628,6 +665,7 @@ export class SeaYachtDeck {
           guests: (e?.on ?? []).filter((s) => s !== e?.o && s !== me).map((sid) => ({ sid, name: this.d.nameOf(sid) ?? "손님" })),
           atSea: e?.sea === true,
           ...(this.d.sail()?.chipExtra(a.id, a.b) ?? {}),
+          ...(a.own && isPatrolBerth(a.b) && this.d.patrolChip?.() ? { patrol: this.d.patrolChip()! } : {}),
         }
       : null;
     const sig = JSON.stringify(st);

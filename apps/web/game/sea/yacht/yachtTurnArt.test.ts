@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { YACHT_DECK_DESIGNS, YACHT_VIEW_C, yachtDock, yachtDockPose, yachtFaceRect, yachtViewPivot, yachtViewToWorld } from "@tomb/protocol";
 import { loadTurn, setTurnLoader, stepViewName, turnAtlas, turnFurnDir, turnLayers, turnPalette, turnStrips, turnTheme, turnWake, TURN_VIEWS, type TurnData } from "./yachtTurnArt";
+const SHIPS = [...YACHT_DECK_DESIGNS.flatMap((d) => ([1, 2, 3] as const).map((t) => [d, t] as const)), ["patrol", 1] as const] as const; // 12/13 + 운영자 어업지도단속선(1단계 한 장)
 
 // 12/10 요트 위·아래 방향 그림 (public/yacht-turn — scripts/yacht-turn/bake.py로 구움): 5디자인 × 3단계 × 14장(12/11 앞·뒷모습 너머 p·q 6장 더)이 다 있고,
 // 굽은 그림의 배 가운데·각도가 protocol yachtView(사람·가구·낚시 자리를 돌린 자리)와 같아 갑판 낚시 자리 발 자리가 매트 위에 떨어지는지 본다.
@@ -21,8 +22,7 @@ beforeAll(async () => {
       return null;
     }
   });
-  for (const d of YACHT_DECK_DESIGNS)
-    for (const t of [1, 2, 3]) {
+  for (const [d, t] of SHIPS) {
       const x = await loadTurn(`${d}${t}`);
       if (x) all.set(`${d}${t}`, x);
     }
@@ -31,7 +31,7 @@ beforeAll(async () => {
 // 12/11 전체 시험을 같이 돌리면 큰 그림 검사(1~2초)가 기본 5초를 넘겨 가끔 실패했다 → 넉넉히
 describe("요트 앞·뒷모습·돌기 그림", { timeout: 20_000 }, () => {
   it("5디자인 × 3단계 모두 14장 (앞·뒤·돌기 3장씩 + 12/11 앞·뒷모습 너머 3장씩)", () => {
-    expect(all.size).toBe(15);
+    expect(all.size).toBe(16);
     for (const [k, d] of all) {
       expect(d.views.map((v) => v.n).sort(), k).toEqual([...TURN_VIEWS].sort());
       for (const v of d.views) {

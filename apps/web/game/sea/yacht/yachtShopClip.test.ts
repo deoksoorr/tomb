@@ -66,9 +66,9 @@ describe("선박용품 그림 잘림 (칸 가장자리)", () => {
   it("게임 안 배 그림: 디자인 5 × 단계 3 × 판 3 × 무늬 12 · 조명 16 — 선체·구조물·앞 난간·밤 불빛·무늬 층이 텍스처 끝에 닿지 않는다", () => {
     const lights = YACHT_SHOP.filter((r) => r.kind === "navLight" || r.kind === "deckLight" || r.kind === "underLight");
     const decals = YACHT_SHOP.filter((r) => r.kind === "decal");
-    for (const d of YACHT_DESIGN_IDS)
-      for (const t of [1, 2, 3] as const)
-        for (const concept of ["default", "winter", "christmas"] as const) {
+    // 12/13 + 운영자 어업지도단속선 (1단계 한 장)
+    for (const [d, t] of [...YACHT_DESIGN_IDS.flatMap((d) => ([1, 2, 3] as const).map((t) => [d, t] as const)), ["patrol", 1] as const])
+      for (const concept of ["default", "winter", "christmas"] as const) {
           const a = yachtArt(t, { design: d, concept, sails: "furled" });
           for (const k of ["hull", "rig", "front", "lit"] as const) check(`art ${d}${t} ${concept} ${k}`, a[k]);
           for (const r of [...lights, ...decals]) {

@@ -12,6 +12,8 @@ export type MarinaTagInfo = {
   /** 내 요트 · 나가 있음 (출항 ~ 귀항) */
   mine?: boolean;
   away?: boolean;
+  /** 12/13 칸 번호 없이 (운영자 어업지도단속선 — 주인 이름 없이 「어업지도단속선」만) */
+  noNum?: boolean;
 };
 
 /**
@@ -32,6 +34,7 @@ export function marinaTagText(t: MarinaTagInfo, max: number, measure: (s: string
   }
   const ship = t.ship || "요트";
   const tail = `${t.mine ? " (내 요트)" : ""}${t.away ? " (항해 중)" : ""}`;
+  if (t.noNum) return fitFirst([{ head: "", body: ship, tail, minBody: 2 }], max, measure);
   return fitFirst(
     [
       { head: `${head} · ${t.owner}의 `, body: ship, tail, minBody: 2 },

@@ -1,6 +1,6 @@
 import { SEA_CHANNEL_BUOYS, SEA_DECKS, SEA_FISHING_LEDGES, SEA_GHOST_BERTH, SEA_HEIGHT, SEA_JETSKIS, SEA_KAYAKS, SEA_PIER, SEA_ROCKS, SEA_WIDTH, TIDE_LOW_Y, SEA_BUOY_BOXES, seaBuoyHit } from "./sea";
 import { SEA_FARM_BOAT, SEA_FARM_C, SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0, seaFarmRectHit } from "./seaFarm";
-import { MARINA_AREA, MARINA_BERTHS, MARINA_FINGERS, MARINA_PITCH, MARINA_POST_BOXES, MARINA_RESTS, MARINA_ROW0, MARINA_SLOT_LEN, MARINA_SPINE, marinaBerth } from "./seaMarina";
+import { MARINA_AREA, MARINA_BERTHS, MARINA_FINGERS, MARINA_PITCH, MARINA_POST_BOXES, MARINA_RESTS, MARINA_ROW0, MARINA_SLOT_LEN, MARINA_SPINE, isPatrolBerth, marinaBerth } from "./seaMarina";
 import { OPEN_SEA_XMAS_BUOY_BOX, openSeaStart } from "./openSea";
 import { YACHT_GEOM_RAW, yachtToArt, yachtToWorld, type YachtDock, type YachtDeckTier, type YachtGeom } from "./yachtDeck";
 import { isYachtFace, yachtFacePhi, yachtFaceRect, type YachtFace } from "./yachtView";
@@ -301,6 +301,8 @@ export const YACHT_CHANNEL_BUOYS = SEA_CHANNEL_BUOYS;
  *  7·8번(손가락 B 서쪽 셋째·넷째 줄)은 마리나 바로 아래 넓은 물(손가락 B 쉼터 아래 · 큰 배 길 위)에 나란히 — 마리나 아래 물길 한 줄을 같이 쓰는 1~3·8번
  *  빠른 출항 물길이 이 둘을 지난다 (빠른 출항은 옛 저장·자동 항해가 막혔을 때만 — 시험이 이것만 봐준다)
  */
+/** 12/13 어업지도단속선 연안 시작·귀항 들어가는 자리 x (칸 서쪽 — 같은 물높이) */
+export const PATROL_ENTRY_X = 1150;
 export const YACHT_COAST_STARTS: readonly YachtPose[] = [
   { x: 1110, y: 1500, f: 1 },
   { x: 1300, y: 1424, f: 1 },
@@ -311,6 +313,8 @@ export const YACHT_COAST_STARTS: readonly YachtPose[] = [
   { x: 560, y: 1556, f: 1 },
   { x: 780, y: 1556, f: 1 },
   { x: 1090, y: 1392, f: 1 },
+  // 12/13 10번 어업지도단속선: 칸 서쪽 같은 물높이 (등대 데크·튜브 사이 넓은 물 — 귀항·먼바다 복귀는 여기서 고물부터 칸으로)
+  { x: PATROL_ENTRY_X, y: 706, f: -1 },
 ];
 export function yachtCoastStart(berthN: number): YachtPose {
   const i = Math.max(0, Math.min(YACHT_COAST_STARTS.length - 1, berthN - 1));
@@ -452,6 +456,8 @@ export const yachtDepartSpeed = departSpeed;
  */
 function departLegs(base: YachtPose, berthN: number): { dx: number; dy: number; len: number }[] {
   const f = base.f;
+  // 12/13 어업지도단속선 (먼바다 출항 연출): 서쪽으로 칸을 빠져 → 남쪽 넓은 물 (서쪽 곧게 가면 잠수 정류장·튜브 쪽)
+  if (isPatrolBerth(berthN)) return [{ dx: f, dy: 0, len: 110 }, { dx: 0, dy: 1, len: Infinity }];
   // 12/10 마리나 6칸: 4~6번(손가락 B 동쪽)은 칸 줄 그대로 동쪽으로 곧게 (칸 줄 사이에 물길 부표 — 비스듬히 가면 부표를 지난다)
   if (yachtOpenBerth(berthN)) return [{ dx: f, dy: 0, len: Infinity }];
   // 12/13 3·7·8번: 마리나 안 빈 물길(yachtMarinaExit)을 따라 서쪽 빈 물까지 → 남쪽 물길까지 → 동쪽 (서쪽은 맵 끝이 가깝다)
@@ -560,7 +566,8 @@ export const YACHT_QUICK_LANE_Y = 1590;
 /** 바로 앞이 탁 트인 앞바다인 칸 (손가락 B 동쪽 4~6 — 뱃머리 쪽으로 미끄러져 나가면 연안) */
 export const yachtOpenBerth = (berthN: number): boolean => {
   const b = marinaBerth(berthN);
-  return !!b && b.finger === 1 && b.side === "E";
+  // 12/13 어업지도단속선 칸(10번)도 바로 앞(서쪽)이 트인 물 — 같은 물높이로 곧게 나가고 고물부터 들어온다
+  return !!b && ((b.finger === 1 && b.side === "E") || b.finger === 2);
 };
 /** 마리나 아래 물길의 물높이 y (손가락 끝 쉼터 아래 · 지나가는 큰 배 길 위) */
 export const YACHT_MARINA_EXIT_Y = MARINA_AREA.y1 + 88;

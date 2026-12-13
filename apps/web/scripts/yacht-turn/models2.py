@@ -566,3 +566,168 @@ def build_party(tier=3, hull=None, accent=None, flag="yg_moon", frame=0):
     for lx in (p0, p1):
         b.light(lx, 0, zt(lx) + F + 18, 0xffd04a, 10)
     return b
+
+
+# ══ 12/13 운영자 어업지도단속선 (단속정 — 1단계 한 장) ══
+# 옆모습 yachtArt drawPatrol과 같은 자리·색 (PATROL_PARTS): 흰 선체 · 남색 고무 띠·흘수 띠 · 뱃머리 쪽 남색·주황 사선 · 고물 쪽 양 옆구리 「단속」 ·
+# 조타실 34~78 (남색 창 띠 · 주황·남색 띠 · 지붕 노란 원 H) · 경광등 바 · 서치라이트 · 확성기 · 레이더 마스트 · 앞 갑판 물대포 · 고물 조명탄 통
+P_NAVY = [0x3a5aa8, 0x22397a, 0x182a5c, 0x0f1c40]
+P_ORNG = [0xffb070, 0xf47a22, 0xc85a14, 0x8a3c10]
+P_TXT = [
+    "#####..#......#....",
+    "#......#.....#.#...",
+    "#......##..##...##.",
+    "#......#......#....",
+    "#####..#..#########",
+    ".......#...........",
+    ".#.........#######.",
+    ".#...............#.",
+    ".#######.........#.",
+]
+
+
+def build_patrol(tier=1, hull=None, accent=None, flag="yg_moon", frame=0):
+    b = Boat("patrol", 1, hull, accent, flag)
+    HC, st, D = b.HC, b.st, b.D
+    T0, TW = 9, len(P_TXT[0])
+
+    def side(c, lx, r, fb):
+        if r == 0:
+            return toned(P_NAVY, c.tone, 1)
+        if r == 1:
+            return P_NAVY[2]
+        if fb == 0:
+            return P_NAVY[3]
+        if fb == 1:
+            return P_NAVY[2]
+        if 2 <= r < 2 + len(P_TXT) and abs(c.nu) > 0.5:
+            tx = (lx - T0) if c.nu > 0 else (T0 + TW - 1 - lx)
+            if 0 <= tx < TW and P_TXT[r - 2][tx] == "#":
+                return P_NAVY[1]
+        sv = lx - 0.8 * fb
+        if 60 <= sv < 71:
+            return P_NAVY[0] if sv < 61 else toned(P_NAVY, c.tone, 1)
+        if 73 <= sv < 77:
+            return toned(P_ORNG, c.tone, 1)
+        if r == 2:
+            return HC[0]
+        return toned(HC, c.tone, 1)
+
+    def deck(c, lx):
+        if abs(c.u - b.uc) >= b.hw(lx) - 0.9:
+            return 0xffffff
+        if c.fedge:
+            return 0xffffff
+        if c.bedge:
+            return 0x8e98a4
+        if lx <= 1:
+            return 0x6a7480
+        x, y = c.v, c.u
+        d = (x % 4 == 0 and y % 2 == 0) or (x % 4 == 2 and y % 2 == 1)
+        return 0xc4ccd4 if d else 0xaab4be if lx % 16 == 0 else 0xb8c2cc
+    b.build_hull(side, deck)
+    zt, hD = b.zt, b.halfD
+    M = b.M
+    CY = (D - 1) / 2
+    cyoff = round(CY) - CY  # 옆모습 cyI − CY
+    b.rails(3, b.Lh - 2, 4, "rail")
+    # ── 조타실 (옆모습 layer(34, 78, yS = cyI + 7, h 15, rakeFrom 70 → 9)) ──
+    # 12/13 갑판 점검: 조타실은 남쪽 뱃전에 붙고 걷는 통로·낚시 자리는 북쪽 (옆모습 yachtArt drawPatrol mir — 예전 자리를 배 가운데 줄로 뒤집음).
+    #  지붕 위 붙이(경광등·서치라이트·레이더·안테나·확성기)도 u를 뒤집는다 (물대포는 가운데 그대로)
+    X0, X1, NOSE = 34, 77, 7
+    rnd = lambda lx: round(max(0, (lx - (X1 - NOSE)) / NOSE) ** 2 * 3)
+    hh = lambda lx: 15 if lx <= 70 else round(15 - 6 * min(1, (lx - 70) / max(1, X1 - 70)))
+    u0 = lambda lx: b.U(-(7 + cyoff + b.lift(lx) - rnd(lx)))
+    u1 = lambda lx: b.U(hD(lx) - 2 - rnd(lx) - 0.5)
+
+    def roof(c, lx):
+        if c.fedge:
+            return st["roof"][0]
+        if c.bedge:
+            return st["roof"][2]
+        dx = lx - 52
+        dy = (c.u - (u0(52) + u1(52)) / 2) * C
+        rr = math.hypot(dx / 8, dy / 6)
+        if 0.82 <= rr < 1:
+            return 0xffd23a
+        if (abs(dx) == 2 and abs(dy) <= 3) or (abs(dx) < 2 and abs(dy) < 0.6):
+            return 0xffd23a
+        return st["roof"][1]
+
+    def wall(c, lx, r, h):
+        if r == 0:
+            return st["wall"][2]
+        if r == h - 1:
+            return st["wall"][3]
+        along = lx if abs(c.nu) > 0.5 else round(c.u)
+        if 2 <= r <= 5:
+            return st["wall"][1] if along % 8 == 0 else NAVY_GLASS[3] if (along + r) % 9 == 0 else NAVY_GLASS[2] if r == 2 else NAVY_GLASS[1]
+        if r == 7:
+            return toned(P_ORNG, c.tone, 1)
+        if r == 8:
+            return toned(P_NAVY, c.tone, 1)
+        return toned(st["wall"], c.tone, 1)
+
+    def wlit(c, lx, r, h):
+        along = lx if abs(c.nu) > 0.5 else round(c.u)
+        return (WIN_LIT[0] if r == 2 else WIN_LIT[1]) if 2 <= r <= 5 and along % 8 and hsh(along // 7, 3, 41) < 0.75 else None
+    b.box(X0, X1, u0, u1, zt, lambda lx: zt(lx) + hh(lx), roof, wall, wlit)
+    roofz = lambda lx: zt(lx) + hh(lx)
+    # 경광등 바 (파랑 46~49 · 빨강 56~59 — 남쪽으로 −4..−1)
+    mred = M.mat(lambda c: 0xff5a5a if c.face == "top" else toned([0xff8a8a, 0xe82a2a, 0xb01a1a, 0x700a0a], c.tone, 1), lambda c: 0xff6a6a)
+    mblu = M.mat(lambda c: 0x5a9aff if c.face == "top" else toned([0x8ab8ff, 0x2a6ae8, 0x1a4ab0, 0x0a2a70], c.tone, 1), lambda c: 0x6aa8ff)
+    M.fill(b.V(46), b.V(49), b.U(1 - cyoff), b.U(4 - cyoff), roofz(46), roofz(46) + 3, mblu)
+    M.fill(b.V(56), b.V(59), b.U(1 - cyoff), b.U(4 - cyoff), roofz(56), roofz(56) + 3, mred)
+    b.light(47.5, 2.5, roofz(46) + 3, 0x4a8aff, 16)
+    b.light(57.5, 2.5, roofz(56) + 3, 0xff4a4a, 16)
+    # 서치라이트 (지붕 앞 끝 남쪽)
+    msl = M.mat(lambda c: 0xfff4b0 if (c.face == "wall" and c.v >= b.V(73)) else toned([0xd6dce2, 0xb8c2cc, 0x96a2ae, 0x6a7480], c.tone, 1), lambda c: 0xfff0a0 if c.face == "wall" and c.v >= b.V(73) else None)
+    M.fill(b.V(70), b.V(73), b.U(-5), b.U(-2), roofz(70), roofz(70) + 3, msl)
+    b.light(74, -3.5, roofz(70) + 2, 0xfff0a0, 8)
+    # 레이더 마스트 (37 · 지붕 위) · 꼭대기 노란 등 · 안테나 둘
+    tx, tz = radar(b, 37, 2 - cyoff, roofz(37), 17, [0xffffff, 0xe6eaee, 0xb8c2cc, 0x8e98a4])
+    mtop = M.mat(lambda c: 0xffd23a, lambda c: 0xffe070)
+    M.setp(b.V(tx), b.U(2 - cyoff), tz + 1, mtop)
+    mant = M.mat(lambda c: 0x3a3e48)
+    M.fill(b.V(31), b.V(31), b.U(8), b.U(8), roofz(36), roofz(36) + 22, mant)
+    M.fill(b.V(43), b.V(43), b.U(-3), b.U(-3), roofz(39), roofz(39) + 12, mant)
+    # 확성기 (62 · 북쪽 기둥 위 — 앞을 보는 흰 나팔)
+    mpost = M.mat(lambda c: STEEL[0] if c.face == "top" else toned(STEEL, c.tone, 1))
+    mhorn = M.mat(lambda c: 0xffffff if c.face == "top" else (P_ORNG[1] if c.v >= b.V(68) else toned(st["wall"], c.tone, 1)))
+    hu = b.U(8 - cyoff)
+    hz = roofz(62) + 9
+    M.fill(b.V(62), b.V(62), hu, hu, roofz(62), hz - 2, mpost)
+    for k in range(7):
+        rr = 0.6 + k * 0.45
+        for du in range(-3, 4):
+            for dz in range(-3, 4):
+                if du * du + dz * dz <= rr * rr:
+                    M.setp(b.V(62 + k), hu + du, hz + dz, mhorn)
+    # 물대포 (조타실 지붕 앞 64~67 받침 · 노즐 66~76 — 옆모습 PATROL_PARTS gunLx·nozzleLx)
+    mmb = M.mat(lambda c: 0xd6dce2 if c.face == "top" else toned([0xd6dce2, 0xb8c2cc, 0x96a2ae, 0x6a7480], c.tone, 1))
+    mmn = M.mat(lambda c: 0xff5a3a if c.face == "top" else toned([0xff8a6a, 0xe83a22, 0xb02a18, 0x701810], c.tone, 1))
+    gz = roofz(64)
+    M.fill(b.V(64), b.V(67), b.U(-1 + cyoff), b.U(2 + cyoff), gz, gz + 3, mmb)
+    for k in range(11):
+        M.fill(b.V(66 + k), b.V(66 + k), b.U(-0.5 + cyoff), b.U(1.5 + cyoff), gz + 3 + k * 0.25, gz + 5 + k * 0.25, mmn)
+    # 구명환 (조타실 양옆 벽 40)
+    for side_u, z in ((u1(40) + 0.6, zt(40) + 7), (u0(40) - 0.6, zt(40) + 7)):
+        mr = M.mat(lambda c: 0xffffff if (c.v + c.z) % 3 == 0 else P_ORNG[1])
+        for a in range(16):
+            th = a / 16 * 2 * math.pi
+            M.setp(b.V(40) + round(math.cos(th) * 2.6), side_u, z + round(math.sin(th) * 2.6), mr)
+    # 조명탄 통 둘 (고물 북쪽 10~12)
+    mfl = M.mat(lambda c: 0xffa040 if c.face == "top" else toned(P_ORNG, c.tone, 1))
+    for dy in (-11, -8):
+        M.fill(b.V(10), b.V(12), b.U(dy - 1 + cyoff), b.U(dy + cyoff), zt(10), zt(10) + 5, mfl)
+    # 키 (조타실 뒤 열린 갑판 — 옆모습 helm 26, cyI + 3)
+    hy = 3 + cyoff
+    captain_chair(b, 18, hy - 1, zt(18))
+    console(b, 29, 33, hy - 1, 7, zt(29), 7)
+    wheel(b, 28, hy, zt(28) + 9)
+    b.flagpole(2, b.U(0), zt(2), 20, frame)
+    # 항해등 · 고물등 (경광등·서치라이트는 위에서)
+    b.light(70, -(hD(70) - 1), zt(70) + 5, NAV_RED, 5)
+    b.light(70, hD(70) - 1, zt(70) + 5, NAV_GREEN, 5)
+    b.light(0, 0, zt(0) + 2, 0xfff6e0, 4)
+    return b

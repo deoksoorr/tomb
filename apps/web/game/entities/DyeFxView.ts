@@ -4,6 +4,7 @@ import { DEPTH, prefersReducedMotion } from "../config";
 import { AV_H, AV_W } from "../sprites/avatar";
 import { buildPartMask, dyeFxAt, glintSpot, glowTime, maskPixels, specSpecials, type DyeFxPart } from "../sprites/dyeFx";
 import { markCharTint } from "../world/charTint";
+import { glowDepth, imgRect, occluders, type OccRect } from "../world/occluders";
 
 // 46번 특수 색 연출 (게임 안 아바타 하나): 특수 색 부위마다 "부위 가면" 텍스처를 아바타 위에 같은 프레임으로 겹쳐 색칠하고,
 // 반짝 별을 띄운다. 아바타가 다른 텍스처(해먹에 눕기·집 안 자세)를 쓰는 동안은 숨는다.
@@ -16,6 +17,7 @@ export class DyeFxView {
   private texKey = "";
   private readonly salt = Math.floor(Math.random() * 1000);
   private readonly reduced = prefersReducedMotion();
+  private readonly rect: OccRect = { x0: 0, y0: 0, x1: 0, y1: 0 };
 
   constructor(private readonly scene: Phaser.Scene) {}
 
@@ -69,8 +71,8 @@ export class DyeFxView {
           .setTint(layer.tint)
           .setBlendMode(layer.add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL)
           .setAlpha(layer.alpha * s.alpha)
-          // 야광은 밤 어둠 위에 그려 정말 빛나 보이게 (후광 빛처럼 빛 층)
-          .setDepth(L.fx.kind === "n" ? DEPTH.lights + 1 : depth)
+          // 야광은 밤 어둠 위에 그려 정말 빛나 보이게 (후광 빛처럼 빛 층). 12/13 그 사람 앞 건물·나무에 겹치면 몸 바로 앞으로 (가려지게)
+          .setDepth(L.fx.kind === "n" ? glowDepth(occluders(this.scene), s.depth, imgRect(L.img, this.rect), DEPTH.lights + 1) : depth)
           .setVisible(true);
       } else if (L.img.visible) L.img.setVisible(false);
       const p = !this.reduced && glint.k > 0.05 ? glintSpot(maskPixels(this.maskCanvas(L), Number(name)), glint.pick) : null;

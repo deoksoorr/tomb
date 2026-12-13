@@ -132,6 +132,17 @@ import {
   inYachtWet,
   yachtWetRect,
   YACHT_WET_SERVER_SLACK,
+  PATROL_BERTH_N,
+  PATROL_FLARE_COOL_MS,
+  PATROL_JET_COOL_MS,
+  YACHT_PATROL_DESIGN,
+  patrolFlareFrom,
+  patrolJetHitsBoat,
+  patrolJetHitsPerson,
+  patrolJetLand,
+  patrolJetShot,
+  type PatrolFxKind,
+  type Sid,
   seaKayakSeatById,
   seaRideById,
   type RaftOutWhy,
@@ -605,6 +616,8 @@ type Peer<C> = PeerRecord & {
   lastYachtAt?: number;
   lastYInvAt?: number;
   lastYJoinAt?: number;
+  /** 12/13 어업지도단속선 같은 채널 접속자 목록 요청 */
+  lastYPplAt?: number;
   /**
    * 12/10 요트 항해: 마지막 출항·닻·귀항·정박·머물기 요청 (연결 단위). 12/11 명령마다 따로 센다 —
    * 하나로 세면 배가 멈출 때 화면이 저절로 보내는 닻(yAnc)·자동 정박 직후 0.4초 안에 누른 [먼바다로]·[귀항]이 말없이 버려졌다 (「출항하지 못했어요」)
@@ -1632,6 +1645,16 @@ export class ChannelCore<C extends object> {
         if (this.cfg.room || now - (p.lastYInvAt ?? -Infinity) < 1_000) return;
         p.lastYInvAt = now;
         return this.yachtInvite(p, m.k, now);
+      case "yPpl":
+        // 12/13 어업지도단속선 [초대] 목록 (같은 채널 접속자 — 운영자 계정은 친구 기능이 꺼져 있다)
+        if (this.cfg.room || now - (p.lastYPplAt ?? -Infinity) < 1_000) return;
+        p.lastYPplAt = now;
+        return this.patrolPeople(p);
+      case "yInvP":
+        // 12/13 어업지도단속선 초대 (yInv와 같은 간격)
+        if (this.cfg.room || now - (p.lastYInvAt ?? -Infinity) < 1_000) return;
+        p.lastYInvAt = now;
+        return this.patrolInvite(p, m.s, now);
       case "yJoin":
         if (this.cfg.room || now - (p.lastYJoinAt ?? -Infinity) < 500) return;
         p.lastYJoinAt = now;
@@ -1662,6 +1685,11 @@ export class ChannelCore<C extends object> {
         // 12/10 선장 [좀 더 머물기] (12/11 출항·닻·귀항과 따로 센다)
         if (this.cfg.room || !this.yachtGapOk(p, "yStay", now)) return;
         return this.yachtStay(p, now);
+      case "yJet":
+      case "yFlare":
+        // 12/13 운영자 어업지도단속선 물대포·조명탄 (운영자 연결·선장만 — patrolFx가 다시 본다)
+        if (this.cfg.room) return;
+        return this.patrolFx(p, m.t === "yJet" ? "jet" : "flare", now);
       case "farm":
         // 12/9 양식장 입장권 증서 → 검증 뒤 양식장 주인 표에 (좌대와 같은 간격, 따로 센다)
         if (this.cfg.room || now - (p.lastFarmAt ?? -Infinity) < 1_000) return;
@@ -3124,6 +3152,8 @@ export class ChannelCore<C extends object> {
     const ch = this.host.channelNo?.();
     if (this.cfg.room || mapOfPeer(p) !== "sea" || p.away) return;
     if (ch !== undefined && ch !== g.ch) return deny("none");
+    // 12/13 어업지도단속선은 운영자 연결만 (웹이 운영자에게만 증서를 주지만 한 번 더)
+    if ((g.b === PATROL_BERTH_N || g.d === YACHT_PATROL_DESIGN) && !p.staff) return deny("none");
     const cur = this.yachts.deckOf(p.visitorId);
     const again = cur?.id === g.id && cur.b === g.b && cur.tier === g.tier && cur.d === g.d;
     if (!again && !this.nearFront(p, g.b)) return deny("far");
@@ -3171,6 +3201,41 @@ export class ChannelCore<C extends object> {
       },
       () => res(false, "err"),
     );
+  }
+
+  /** 12/13 어업지도단속선 선장인지 (운영자 연결 · 그 배 주인 — 초대 목록·초대를 받아 주는 조건) */
+  private patrolCaptain(p: Peer<C>): boolean {
+    const deck = this.yachts.deckOf(p.visitorId);
+    return !!p.staff && !!deck && deck.owner === p.visitorId && deck.d === YACHT_PATROL_DESIGN;
+  }
+
+  /** 12/13 어업지도단속선 [초대] 목록: 지금 이 채널에 접속 중인 사람 (나는 빼고 — 끊겨 유예 중인 사람도 뺀다). 선장이 아니면 빈 목록 */
+  private patrolPeople(p: Peer<C>): void {
+    const l = this.patrolCaptain(p)
+      ? [...this.peers.values()]
+          .filter((q) => q.conn && q.sid !== p.sid && q.visitorId !== p.visitorId)
+          .map((q) => ({ s: q.sid, n: q.name }))
+          .sort((a, b) => a.n.localeCompare(b.n, "ko"))
+      : [];
+    this.sendTo(p, { t: "yPpl", l });
+  }
+
+  /** 12/13 어업지도단속선 선장이 같은 채널 접속자(sid)를 초대한다 — 정원·이미 탐·잦음·만료는 친구 초대(yachtInvite)와 같다 */
+  private patrolInvite(p: Peer<C>, sid: Sid, now: number): void {
+    const res = (ok: boolean, why?: YachtInvDeny, name?: string) => this.sendTo(p, { t: "yInvR", ok, ...(why ? { why } : {}), ...(name ? { name } : {}) });
+    const first = this.yachts.canInvite(p.visitorId, null, now);
+    if (first) return res(false, first);
+    if (!this.patrolCaptain(p)) return res(false, "nf");
+    // 같은 채널에 지금 접속 중인 사람만 (다른 채널·끊긴 사람·나는 안 된다)
+    const q = this.peers.get(sid);
+    if (!q?.conn || q.visitorId === p.visitorId) return res(false, "off");
+    const why = this.yachts.canInvite(p.visitorId, q.visitorId, now);
+    if (why) return res(false, why, q.name);
+    const deck = this.yachts.invite(p.visitorId, q.visitorId, now);
+    if (!deck) return res(false, "notAboard");
+    this.host.yachtsChanged?.(this.yachts.snapshot(now));
+    this.yachtInviteDeliver(q.visitorId, { t: "yInvite", y: deck.id, ch: this.host.channelNo?.() ?? 0, b: deck.b, from: p.name, nm: deck.nm, exp: now + YACHT_INVITE_MS });
+    res(true, undefined, q.name);
   }
 
   /** 다른 채널(또는 이 채널)에서 온 요트 초대 알림을 받는 사람에게 (접속 중이면 true) */
@@ -3564,6 +3629,64 @@ export class ChannelCore<C extends object> {
         this.yachtPosDirty.add(id);
       }
     }
+  }
+
+  /** 12/13 어업지도단속선 쿨타임 (배 id → 마지막 물대포·조명탄 시각) */
+  private readonly patrolCool = new Map<string, { jet: number; flare: number }>();
+
+  /**
+   * 12/13 운영자 어업지도단속선 물대포·조명탄 (protocol patrol): 운영자 연결 · 그 배 선장 · 바닷가 · 정박 중이거나 운전 중(연안·먼바다, 연안 자동 귀항 포함)일 때만.
+   * 물대포: 서버 위치로 맞은 사람(걷기·헤엄·놀거리·낚시 자리 모두 — 이 배에 탄 사람은 빼고)과 배(물에 닿는 선체 — 그 배에 탄 사람도 젖는다)를 정해 바닷가에 방송.
+   * 피해·밀림·낚시 끊기 없음 (화면 연출만). 조명탄은 쏘는 자리만 방송
+   */
+  private patrolFx(p: Peer<C>, k: PatrolFxKind, now: number): void {
+    if (!p.staff || mapOfPeer(p) !== "sea" || p.away) return;
+    this.yachtAdvance(now);
+    const deck = this.yachts.deckOf(p.visitorId);
+    if (!deck || deck.owner !== p.visitorId || deck.d !== YACHT_PATROL_DESIGN) return;
+    const s = deck.sail;
+    if (s && !(s.ph === "sail" || (s.ph === "return" && s.nv))) return this.sendTo(p, { t: "yFxNo", k, left: 0 });
+    const cd = this.patrolCool.get(deck.id) ?? { jet: -Infinity, flare: -Infinity };
+    // 화면 쿨타임과 시계가 조금 어긋나도 받게 0.25초 여유
+    const left = cd[k] + (k === "jet" ? PATROL_JET_COOL_MS : PATROL_FLARE_COOL_MS) - 250 - now;
+    if (left > 0) return this.sendTo(p, { t: "yFxNo", k, left: Math.ceil(left + 250) });
+    const base = YachtDecks.baseDock(deck);
+    const pose = YachtDecks.poseAt(deck, now);
+    if (!base || !pose) return;
+    cd[k] = now;
+    this.patrolCool.set(deck.id, cd);
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    if (k === "flare") {
+      const f = patrolFlareFrom(pose);
+      this.broadcastMap("sea", encodeEvent({ t: "yFlare", id: deck.id, x: r1(f.x), y: r1(f.y) }));
+      return;
+    }
+    const shot = patrolJetShot(base, pose);
+    const hit: Sid[] = [];
+    const pts: { x: number; y: number }[] = [];
+    for (const q of this.peers.values()) {
+      if (!q.conn || mapOfPeer(q) !== "sea" || q.away || deck.on.includes(q.visitorId)) continue;
+      if (!patrolJetHitsPerson(shot, q)) continue;
+      hit.push(q.sid);
+      pts.push({ x: q.x, y: q.y - 8 });
+    }
+    const boats: [string, number, number][] = [];
+    for (const o of this.yachts.all()) {
+      if (o.id === deck.id) continue;
+      const ob = YachtDecks.baseDock(o);
+      const op = YachtDecks.poseAt(o, now);
+      if (!ob || !op) continue;
+      const at = patrolJetHitsBoat(shot, ob, op);
+      if (!at) continue;
+      boats.push([o.id, r1(at.x), r1(at.y)]);
+      pts.push(at);
+      for (const v of o.on) {
+        const q = this.peerOfVisitor(v);
+        if (q && !hit.includes(q.sid)) hit.push(q.sid);
+      }
+    }
+    const land = patrolJetLand(shot, pts);
+    this.broadcastMap("sea", encodeEvent({ t: "yJet", id: deck.id, x: r1(shot.from.x), y: r1(shot.from.y), tx: r1(land.x), ty: r1(land.y), hit, boats }));
   }
 
   /** 손님: [내려 달라고 하기] — 선장이 5분 넘게 조작이 없으면 바로 그 칸 앞 부잔교로 (갇힘 방지), 아니면 선장에게 알린다 */

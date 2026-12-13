@@ -5,6 +5,7 @@ import { DIR, YACHT_DECK_DESIGNS, yachtFlipY, yachtGeom, yachtViewPivot, yachtVi
 import { yachtArt, type YachtDesign } from "./yachtArt";
 import { loadTurn, setTurnLoader, type TurnData } from "./yachtTurnArt";
 import { deckQuarter, turnDir } from "./SeaYachtDeck";
+const SHIPS = [...YACHT_DECK_DESIGNS.flatMap((d) => ([1, 2, 3] as const).map((t) => [d, t] as const)), ["patrol", 1] as const] as const; // 12/13 + 운영자 어업지도단속선(1단계 한 장)
 
 // 12/12 운영자 「요트 모양 바뀐 거 하나도 없잖아」·「270°의 오른쪽 위 깃발이 반대편으로 가면 왼쪽 아래로 가야 하는데 엉망」:
 // 서쪽 옆모습은 거울이 아니라 배를 실제로 180° 돌린 그림, 돌기 16각(구운 3D 모형)도 동쪽 손그림(원본)과 같은 갑판 자리에 붙이를 세운다.
@@ -23,13 +24,12 @@ beforeAll(async () => {
       return null;
     }
   });
-  for (const d of YACHT_DECK_DESIGNS) for (const t of [1, 2, 3]) all.set(`${d}${t}`, (await loadTurn(`${d}${t}`))!);
+  for (const [d, t] of SHIPS) all.set(`${d}${t}`, (await loadTurn(`${d}${t}`))!);
 });
 
 describe("요트 반대편 = 실제 180° 회전 (표식 기하)", { timeout: 60_000 }, () => {
   it("15척: 서쪽 그림 표식·낚시 자리·키·오르는 곳 = 동쪽 것을 protocol yachtFlipY로 돌린 자리 (보는 쪽 위 ↔ 아래)", () => {
-    for (const d of YACHT_DECK_DESIGNS)
-      for (const t of [1, 2, 3] as const) {
+    for (const [d, t] of SHIPS) {
         const g = yachtGeom(d, t)!;
         const e = yachtArt(t, { design: d as YachtDesign });
         const w = yachtArt(t, { design: d as YachtDesign, west: true });
@@ -53,8 +53,7 @@ describe("요트 반대편 = 실제 180° 회전 (표식 기하)", { timeout: 60
 
   it("15척 × 16각: 구운 그림 고물 깃대 끝 = 동쪽 손그림 깃대를 실제로 돌려 투영한 자리 (2px 안) · 90° ↔ 270° 점대칭", () => {
     const bad: string[] = [];
-    for (const d of YACHT_DECK_DESIGNS)
-      for (const t of [1, 2, 3] as const) {
+    for (const [d, t] of SHIPS) {
         const g = yachtGeom(d, t)!;
         const st = yachtArt(t, { design: d as YachtDesign }).marks!.find((m) => m.id === "staff")!;
         const dock = { g, flip: false, ox: 0, oy: 0 };

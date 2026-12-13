@@ -737,6 +737,12 @@ export default function GameShell({
       if (target === "calendar" && iAmStaff) return;
       // 12/5 운영자 「일반 유저는 G키 막고 폭죽 단추로만 쏘게」 → G 폭죽 창은 운영자만 (손님은 보상 폭죽을 바로 가기 폭죽 단추로)
       if (target === "fireworks" && !iAmStaff) return;
+      // 12/13 운영자가 어업지도단속선 키 앞이면 G = 조명탄 (폭죽 창 대신)
+      if (target === "fireworks" && bridge.last("yacht:state")?.patrol?.on) {
+        e.preventDefault();
+        bridge.emit("yacht:flare");
+        return;
+      }
       e.preventDefault();
       setRadial(false);
       if (e.code === RANK_KEY) setRankOpen((v) => !v);

@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- 캔버스로 만든 dataURL 픽셀아트라 next/image 최적화가 필요 없다 */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { MARINA_BERTHS, marinaBerth, marinaBerthOpen } from "@tomb/protocol";
+import { MARINA_BERTHS, isPatrolBerth, marinaBerth, marinaBerthOpen } from "@tomb/protocol";
 import { errorMessage } from "@/lib/api";
 import { meStore } from "@/lib/hooks/useMe";
 import { RECLAIM_DAYS } from "@/lib/housing/catalog";
@@ -197,7 +197,8 @@ export default function MarinaOffice({ channel, onClose }: { channel: number; on
   }, [channel]);
 
   const loadMarina = useCallback((ch: number) => {
-    const put = (m: MarinaResponse) => setMarinas((o) => ({ ...o, [ch]: m }));
+    // 12/13 운영자 어업지도단속선(10번 칸)은 분양 칸이 아니라 분양 창·둘러보기에서 뺀다
+    const put = (m: MarinaResponse) => setMarinas((o) => ({ ...o, [ch]: { ...m, yachts: m.yachts.filter((y) => !isPatrolBerth(y.berth)) } }));
     return yachtApi
       .berths(ch, { t: Date.now() })
       .then(put)

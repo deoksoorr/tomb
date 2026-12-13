@@ -88,7 +88,7 @@ export type GameStartOptions = {
 export type YachtAct = {
   id: "sailCoast" | "sailOpen" | "toOpen" | "toCoast" | "home" | "cancel" | "helm" | "release" | "fish" | "off" | "stopHome" | "askOff";
   label: string;
-  key?: "E" | "Q" | "Space";
+  key?: "E" | "Q" | "Space" | "F" | "G";
   warn?: boolean;
   /** 지금은 안 되는 동작 (흐리게 — 누르면 까닭 안내) */
   dim?: boolean;
@@ -118,6 +118,8 @@ export type YachtChipState = {
   /** 12/10 연안 귀항 자동 항해 중 (칩 「귀항 중 · 마리나로 가는 중」 · 선장 [귀항 그만두기]) · 선장이 나가 서버가 모는 배 */
   nav?: boolean;
   cg?: boolean;
+  /** 12/13 운영자 어업지도단속선 선장: 물대포·조명탄을 쓸 수 있는 자리(키 앞)인지 · 다시 쓸 수 있는 때 (Date.now() ms) */
+  patrol?: { on: boolean; jetAt: number; flareAt: number };
 };
 
 export type GameEvents = {
@@ -487,6 +489,10 @@ export type UiEvents = {
   "yacht:kick": { sid: Sid; name: string };
   /** 주인: 친구 초대 (친구 목록의 key) */
   "yacht:inviteKey": { key: string; name: string };
+  /** 12/13 운영자 어업지도단속선 [초대]: 같은 채널 접속자 목록 달라 (game/sea/yacht/SeaPatrol → 실시간 yPpl) · 답 · 그 사람(sid)에게 초대 */
+  "yacht:pplAsk": undefined;
+  "yacht:ppl": { l: { sid: Sid; name: string }[] };
+  "yacht:inviteSid": { sid: Sid; name: string };
   // ── 12/10 요트 2차 운전 (칩 → game/sea/yacht/SeaYachtSail) ──
   /** 주인: [출항] → [연안 항해]·[먼바다로] */
   "yacht:sail": { m: YachtSailMode };
@@ -506,6 +512,13 @@ export type UiEvents = {
   "yacht:act": { id: YachtAct["id"] };
   /** 12/10 키 자리에서 낚시하기 (SeaYachtSail → 장면이 키 자리 낚시를 연다) */
   "yacht:helmFish": undefined;
+  /** 12/13 운영자 어업지도단속선 선장: 물대포 · 조명탄 (버튼·F·G — 장면이 쿨타임을 보고 서버로) */
+  "yacht:jet": undefined;
+  "yacht:flare": undefined;
+  /** 12/13 어업지도단속선 물대포·조명탄 (실시간 서버 방송 → 장면 연출) · 못 쏜 까닭 (선장에게만) */
+  "yacht:jetFx": { id: string; x: number; y: number; tx: number; ty: number; hit: Sid[]; boats: [string, number, number][] };
+  "yacht:flareFx": { id: string; x: number; y: number };
+  "yacht:fxNo": { k: "jet" | "flare"; left: number };
   /** 12/10 낚시 창: 이 자리에서 자동 낚시를 다시 켠다 (요트 닻을 다시 내림 — 앉아 있던 사람). at = 보낸 때(performance.now — 창이 막 열리는 중이면 열리자마자 받는다) */
   "forage:autoOn": { spot: string; at?: number };
   /** 12/2 프롤로그 다시 보기 (도감 [이야기] → GameShell) */

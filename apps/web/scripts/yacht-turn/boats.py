@@ -28,6 +28,10 @@ GEO = {
         2: dict(L=148, D=42, S=18, rig=54, sternR=4, bowStart=0.88, bowExp=2, bowTip=0.55, sheer=1, rake=18, rakeExp=0.5),
         3: dict(L=178, D=48, S=19, rig=60, sternR=5, bowStart=0.88, bowExp=2, bowTip=0.55, sheer=1, rake=19, rakeExp=0.5),
     },
+    # 12/13 운영자 어업지도단속선 (1단계만 — 옆모습 yachtArt PATROL_GEO와 같다)
+    "patrol": {
+        1: dict(L=112, D=30, S=16, rig=46, bowStart=0.58, bowExp=1.5, sheer=6, sheerStart=0.5, rake=20, rakeExp=0.7),
+    },
 }
 DYE = {
     "modern": (0xf6f7f8, 0x2c3442),
@@ -35,6 +39,7 @@ DYE = {
     "catamaran": (0xf4f6f8, 0x1fa8b8),
     "trawler": (0x4e5862, 0xf07a28),
     "party": (0xf6f7f9, 0xff3ad8),
+    "patrol": (0xf4f6f8, 0x22397a),
 }
 STYLE = {
     "modern": dict(wall=[0xffffff, 0xf1f2f4, 0xd6dae0, 0xaeb4bc], roof=[0xffffff, 0xeceff2, 0xcdd2d9], cush=[0xf7f8f9, 0xe3e6ea, 0x9aa3b0], captain=[0x6a7080, 0x3a3e48, 0x22252c]),
@@ -42,6 +47,7 @@ STYLE = {
     "catamaran": dict(wall=[0xffffff, 0xf0f3f5, 0xd2d9de, 0xa8b2ba], roof=[0xffffff, 0xeaeef1, 0xcad2d8], cush=[0xf2fafb, 0xdcecef, 0x7ab8c4], captain=[0xff9a7a, 0xe8664a, 0xb04030]),
     "trawler": dict(wall=[0xf6f6f2, 0xe6e6e0, 0xcacbc6, 0xa6a8a6], roof=[0xeeeeea, 0xd6d7d4, 0xb2b4b2], cush=[0xe0d8bc, 0xc4bb9a, 0x8e8668], captain=[0x6a8ac0, 0x3a5a98, 0x243c6a]),
     "party": dict(wall=[0xffffff, 0xf2f4f6, 0xd8dde2, 0xb2b8c0], roof=[0xdaf4f4, 0xc4e8ea, 0x9ccfd4], cush=[0xffffff, 0xeef0f4, 0xb8c0cc], captain=[0x5a5e6a, 0x33363e, 0x1d1f24]),
+    "patrol": dict(wall=[0xffffff, 0xf4f6f8, 0xdde2e8, 0xb4bcc6], roof=[0xffffff, 0xeef1f4, 0xcfd5dc], cush=[0xf4f6f8, 0xdde2e8, 0x9aa4b0], captain=[0x3a5aa8, 0x22397a, 0x182a5c]),
 }
 
 # 12/12 동쪽 손그림 표식 (scripts/gen-yacht-marks.ts → marks.json): 낚시 깃발 기둥·고물 깃대를 손그림과 같은 갑판 자리에 세운다.

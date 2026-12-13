@@ -3,6 +3,7 @@ import { MARINA_BERTHS } from "./seaMarina";
 import {
   YACHT_DECK_DESIGNS,
   YACHT_DECK_SNAP,
+  YACHT_PATROL_DESIGN,
   clampYachtDeck,
   onYachtDeck,
   yachtArtWalkable,
@@ -21,7 +22,8 @@ import {
 // 12/11 운영자 「모바일에서 키는 통과할 수 있게 · 배 위에서 위치가 계속 튕겨져 나간다, 앞쪽으로 가려니까」 (1채널 6번 칸 파티보트 1단계)
 // 15척 모두: 걷는 칸이 한 덩어리로 이어지고 · 키(1층)는 몸이 걸리지 않고 · 걸어도 순간 이동(튕김) 없이 · 화면이 보낸 자리를 서버가 그대로 받는다
 
-const GEOMS = YACHT_DECK_DESIGNS.flatMap((d) => ([1, 2, 3] as const).map((t) => ({ d, t, g: yachtGeom(d, t)! })));
+// 12/13 + 운영자 어업지도단속선 (patrol 1단계 — 갑판 점검: 같은 검사를 다 돌린다)
+const GEOMS = [...YACHT_DECK_DESIGNS.flatMap((d) => ([1, 2, 3] as const).map((t) => ({ d: d as string, t: t as 1 | 2 | 3, g: yachtGeom(d, t)! }))), { d: YACHT_PATROL_DESIGN as string, t: 1 as const, g: yachtGeom(YACHT_PATROL_DESIGN, 1)! }];
 const E = MARINA_BERTHS.find((b) => b.side !== "W")!.n;
 const W = MARINA_BERTHS.find((b) => b.side === "W")!.n;
 
@@ -83,7 +85,7 @@ const DIRS: [number, number][] = [
   [0.95, 0.3],
 ];
 
-describe("12/11 갑판 걷는 칸 (15척)", () => {
+describe("12/11 갑판 걷는 칸 (15척 + 어업지도단속선)", () => {
   it("걷는 칸이 오르는 곳에서 모두 이어지고, 오르는 곳·낚시 자리·뱃머리 끝 줄까지 닿는다", () => {
     for (const { d, t, g } of GEOMS) {
       const dk = yachtDock(E, d, t)!;
@@ -204,7 +206,7 @@ function pathLen(g: YachtGeom, a: { x: number; y: number }, b: { x: number; y: n
   return Infinity;
 }
 
-describe("12/11 일어선 자리에서 바로 걸어 나가기 (15척)", () => {
+describe("12/11 일어선 자리에서 바로 걸어 나가기 (15척 + 어업지도단속선)", () => {
   // 운영자 「낚시하고 풀었는데 왼쪽으로 못 가고 낀다, 위로 돌아가야 함」 (폰툰 보트 뱃머리 낚시 자리 — 낮은 소파 등받이가 막았다)
   it("낚시 자리·키·트랩에서 4방향 직선(조이스틱)으로 걸을 때, 그쪽이 갑판 안쪽이면 막히지 않는다 (낀 자리 0)", () => {
     const stuck: string[] = [];

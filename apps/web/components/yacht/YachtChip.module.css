@@ -182,3 +182,19 @@
     animation: none;
   }
 }
+
+/* 12/13 운영자 어업지도단속선 [물대포]·[조명탄] (선장 키 앞 — 주황 테) */
+.patrol {
+  box-shadow: inset 0 0 0 1px #ff7a3a;
+  background: #3a2a24;
+}
+
+.patrol:hover:not(:disabled),
+.patrol:focus-visible {
+  background: #48332a;
+}
+
+.key {
+  margin-left: 4px;
+  color: var(--muted);
+}

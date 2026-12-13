@@ -8,6 +8,7 @@ import type { MegaphoneScope } from "./items";
 import { GOBLIN_ID_RE, type GoblinInfo } from "./npc";
 import type { AvatarDye } from "./dye";
 import type { OpenSeaSchoolWire } from "./openSea";
+import type { PatrolFxKind } from "./patrol";
 import { AWAY_HOUSE_RE, FRIEND_KEY_RE, isAwayPlace, type AwayPlace } from "./friends";
 import { YACHT_ID_RE, type YachtInvDeny, type YachtJoinDeny, type YachtOutWhy, type YachtRosterEntry } from "./yachtDeck";
 import { isYachtSailMode, type YachtSailDeny, type YachtSailMode } from "./yachtSail";
@@ -112,6 +113,10 @@ export type C2S =
   | { t: "yBoard"; grant: string }
   /** 주인(배 위): 친구 키(k — 친구 목록의 key)에게 초대. 서버가 로비를 거쳐 친구가 있는 채널로 yInvite를 보내고 yInvR로 답한다 */
   | { t: "yInv"; k: string }
+  /** 12/13 운영자 어업지도단속선 선장(배 위): 같은 채널 접속자 목록을 달라 (친구 기능이 꺼진 운영자 계정용 — 서버가 yPpl로 답한다). 옛 서버는 버린다 */
+  | { t: "yPpl" }
+  /** 12/13 운영자 어업지도단속선 선장(배 위): 같은 채널 접속자(s = sid)에게 초대. 서버가 같은 채널 접속자인지 다시 보고 yInvite를 보내 yInvR로 답한다 (정원·만료는 yInv와 같다) */
+  | { t: "yInvP"; s: Sid }
   /** 손님: 받은 초대(y = 요트 id)로 탄다 (그 칸 앞 부잔교에서 — 화면이 선착장까지 데려간 뒤). 서버가 yIn 또는 yDeny */
   | { t: "yJoin"; y: string }
   /** 내리기: sid 없음 = 나 (손님은 정박 중에만 — 주인이 내리면 손님 모두 부잔교로), sid = 주인이 그 손님을 [내려 주기] */
@@ -129,6 +134,9 @@ export type C2S =
   | { t: "yAsk" }
   /** 12/10 주인(운전 중 · 귀항 5분 전부터): [좀 더 머물기] — 자동 귀항을 4시간 뒤로 (yachts 표 sl.dl·wa가 늘어난다). 옛 서버는 버린다 */
   | { t: "yStay" }
+  /** 12/13 운영자 어업지도단속선 선장(키 앞): 물대포 한 발 · 조명탄 (서버가 운영자·선장·쿨타임을 보고 채널 바닷가에 yJet·yFlare). 옛 서버는 버린다 */
+  | { t: "yJet" }
+  | { t: "yFlare" }
   // ── 11/18 캠핑장 눈사람 만드는 과정 (v73 — 11/17 snowman { x, y } 한 번 보내던 것을 바꿨다). 옛 서버는 모르는 t라 버린다 ──
   /** 들고 있는 눈덩이가 바뀌었다 (집기·크기 바뀜·굴리기 시작/멈춤·버리기). h = null이면 빈손. 바뀔 때만 보낸다 */
   | { t: "snowHold"; h: SnowHold | null }
@@ -322,6 +330,8 @@ export type S2C =
   | { t: "yInvite"; y: string; ch: number; b: number; from: string; nm: string; exp: number }
   /** 초대한 주인에게만: 결과 (ok면 name = 받은 친구 이름) */
   | { t: "yInvR"; ok: boolean; why?: YachtInvDeny; name?: string }
+  /** 12/13 어업지도단속선 선장에게만 (yPpl 답): 지금 같은 채널에 접속 중인 사람 (나는 뺀다 — s = sid, n = 이름) */
+  | { t: "yPpl"; l: { s: Sid; n: string }[] }
   /** 타려던 사람에게만: 못 탔다 */
   | { t: "yDeny"; why: YachtJoinDeny }
   /** 12/10 운전 중인 배 자리 (바닷가 사람에게 — 10Hz까지): [요트 id, x, y, 뱃머리] */
@@ -334,6 +344,12 @@ export type S2C =
   | { t: "yAsk"; sid: Sid; name: string }
   /** 12/10 [내려 달라고 하기]를 누른 손님에게만: ok = 선장에게 알림 (선장이 5분 넘게 비웠으면 yOut idle이 대신 간다) */
   | { t: "yAskR"; ok: boolean }
+  /** 12/13 어업지도단속선 물대포 (바닷가 사람에게): id 배 · x·y 노즐 끝 · tx·ty 떨어진 곳 · hit 젖은 사람(sid) · boats 물 튄 배 [id, x, y] */
+  | { t: "yJet"; id: string; x: number; y: number; tx: number; ty: number; hit: Sid[]; boats: [string, number, number][] }
+  /** 12/13 어업지도단속선 조명탄 (바닷가 사람에게): x·y 쏘는 곳 (하늘로 PATROL_FLARE_UP 올라가 터진다) */
+  | { t: "yFlare"; id: string; x: number; y: number }
+  /** 12/13 선장에게만: 물대포·조명탄을 못 받았다 (left = 쿨타임 남은 ms, 0이면 지금은 못 쓰는 때) */
+  | { t: "yFxNo"; k: PatrolFxKind; left: number }
   /** 12/11 선장에게만: 출항(ySail)을 못 받았다 — 화면이 먼저 시작한 연출을 바로 거두고 까닭을 알린다 (protocol yachtSail YACHT_SAIL_DENY). 옛 클라이언트는 모르는 t라 버린다 */
   | { t: "ySailNo"; why: YachtSailDeny }
   /** 12/10 먼바다: 그 배에 탄 사람에게만 — 내 배 어군 전부 (출항·새 어군·닻 내림/올림 때). g = protocol openSea OpenSeaSchoolWire */
@@ -618,6 +634,10 @@ export function parseC2S(text: string): C2S | null {
       return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "yBoard", grant: m.grant } : null;
     case "yInv":
       return typeof m.k === "string" && FRIEND_KEY_RE.test(m.k) ? { t: "yInv", k: m.k } : null;
+    case "yPpl":
+      return { t: "yPpl" };
+    case "yInvP":
+      return Number.isInteger(m.s) && (m.s as number) >= 0 && (m.s as number) < 2 ** 31 ? { t: "yInvP", s: m.s as Sid } : null;
     case "yJoin":
       return typeof m.y === "string" && YACHT_ID_RE.test(m.y) ? { t: "yJoin", y: m.y } : null;
     case "yOff":
@@ -635,6 +655,10 @@ export function parseC2S(text: string): C2S | null {
       return { t: "yAsk" };
     case "yStay":
       return { t: "yStay" };
+    case "yJet":
+      return { t: "yJet" };
+    case "yFlare":
+      return { t: "yFlare" };
     case "cook":
       return typeof m.grant === "string" && m.grant.length <= MAX_GRANT_LEN ? { t: "cook", grant: m.grant } : null;
     case "cookShare":

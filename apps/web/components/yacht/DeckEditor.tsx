@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { composeDressed, dressYacht, placeFurn, type DressFurn, type Dressed } from "@/game/sea/yacht/yachtDress";
 import { errorMessage } from "@/lib/api";
 import { useBridgeValue } from "@/lib/hooks/useBridge";
+import { isPatrolBerth } from "@tomb/protocol";
 import { currentMapConcept } from "@/lib/mapConceptClient";
 import { type YachtGear, deckCap, deckFootprint, deckLeft, deckSpotIssue, deckStrays, deckTaken, newDeckU, nextDeckRotation, yachtBagFor, yachtOwned } from "@/lib/yacht/gear";
 import { YACHT_SHOP, yachtShopRow } from "@/lib/yacht/shopCatalog";
@@ -44,8 +45,11 @@ export default function DeckEditor({ onClose }: { onClose: () => void }) {
 
   // 12/10 채널마다 한 척 — 지금 채널의 내 배 갑판
   const ch = useYachtChannel();
+  // 12/13 운영자 어업지도단속선 갑판 (배 위 [꾸미기] — 선장이 탄 배가 10번 칸이면)
+  const aboard = useBridgeValue("yacht:state");
+  const patrol = !!aboard?.own && isPatrolBerth(aboard.b);
   const load = useCallback(() => {
-    yachtShopApi.status(ch).then(
+    yachtShopApi.status(ch, patrol).then(
       (s) => {
         setSt(s);
         setDeck(s.yacht?.deck ?? []);
@@ -54,7 +58,7 @@ export default function DeckEditor({ onClose }: { onClose: () => void }) {
       },
       (e: unknown) => setError(errorMessage(e)),
     );
-  }, [ch]);
+  }, [ch, patrol]);
   useEffect(() => load(), [load]);
 
   const y = st?.yacht ?? null;
@@ -261,7 +265,7 @@ export default function DeckEditor({ onClose }: { onClose: () => void }) {
     setNotice(null);
     try {
       const keep = deck.filter((p) => !strays.has(p.u));
-      const res = await yachtShopApi.saveDeck(y.ch, keep, y.updatedAt);
+      const res = await yachtShopApi.saveDeck(y.ch, keep, y.updatedAt, patrol);
       setSt(res);
       setDeck(res.yacht?.deck ?? []);
       setDirty(false);
@@ -321,6 +325,7 @@ export default function DeckEditor({ onClose }: { onClose: () => void }) {
                     빼기
                   </button>
                   {selRow.dye &&
+                    !patrol &&
                     (!dirty && y.deck.some((p) => p.u === selP.u) ? (
                       <FurnDye
                         placed={selP}

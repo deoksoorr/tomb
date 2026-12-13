@@ -142,7 +142,8 @@ describe.skipIf(!!env.redis())("요트 서버 흐름 (메모리)", () => {
     const winner = r[0].status === "fulfilled" ? a : b;
     await expect(buyYacht(store, winner, { ch, berth: 5, design: "modern" })).rejects.toMatchObject({ code: "ALREADY_OWNED" });
     const m = await marina(store, ch);
-    expect(m.yachts.map((y) => [y.berth, y.tier])).toEqual([[4, 1]]);
+    // 12/13 10번 = 운영자 어업지도단속선 (늘 있다)
+    expect(m.yachts.map((y) => [y.berth, y.tier])).toEqual([[4, 1], [10, 1]]);
     expect(JSON.stringify(m)).not.toContain(winner);
     const mine = await myYacht(store, winner, ch);
     expect(mine.yacht).toMatchObject({ ch, berth: 4, tier: 1, hull: null });

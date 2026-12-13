@@ -2,7 +2,7 @@ import type { Redis } from "@upstash/redis";
 import type { PendingReclaim } from "../housing/store";
 import { redisClient } from "../redisUsage";
 import { K } from "../store/keys";
-import { isMarinaChannel, isYachtDesign, isYachtTier, YACHT_DEFAULT_DESIGN_ID, type YachtDesignId, type YachtDyePart, type YachtTierId } from "./catalog";
+import { isAnyYachtDesign, isMarinaChannel, isYachtTier, YACHT_DEFAULT_DESIGN_ID, type YachtDesignId, type YachtDyePart, type YachtTierId } from "./catalog";
 import type {
   DeckSaveResult,
   NewYacht,
@@ -242,7 +242,7 @@ function toRecord(id: string, m: Map<string, string>): YachtRecord | null {
     ch: isMarinaChannel(ch) ? ch : 1,
     berth: Number(m.get("berth") ?? 0),
     tier: (isYachtTier(tier) ? tier : 1) as YachtTierId,
-    design: isYachtDesign(design) ? design : YACHT_DEFAULT_DESIGN_ID,
+    design: isAnyYachtDesign(design) ? design : YACHT_DEFAULT_DESIGN_ID,
     hull: color("hull"),
     accent: color("accent"),
     deck: parseDeck(m.get("deck")),

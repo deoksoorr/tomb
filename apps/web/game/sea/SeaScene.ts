@@ -99,6 +99,7 @@ import { SeaFarm } from "./farm/SeaFarm";
 import { SeaMarina } from "./marina/SeaMarina";
 import { SeaYachtDeck } from "./yacht/SeaYachtDeck";
 // 12/10 요트 2차: 출항·연안 운전·닻·귀항 (game/sea/yacht/SeaYachtSail)
+import { SeaPatrol } from "./yacht/SeaPatrol";
 import { SeaYachtSail, yachtHullBox } from "./yacht/SeaYachtSail";
 import { swimArtBox, yachtShoveStep, yachtShoveTarget } from "./yachtShove";
 // 12/10 요트 2차 먼바다 맵 (배마다 따로인 넓은 바다 — 같은 장면 안에서 맵 자리를 옮긴다, game/sea/yacht/OpenSeaView)
@@ -232,6 +233,8 @@ export class SeaScene extends Phaser.Scene {
   private yacht: SeaYachtDeck | null = null;
   /** 12/10 요트 2차 운전 (출항·연안 항해·닻·귀항 — game/sea/yacht/SeaYachtSail) · 지난 프레임 옮겨 그린 칸 */
   private sail: SeaYachtSail | null = null;
+  /** 12/13 운영자 어업지도단속선 물대포·조명탄 (game/sea/yacht/SeaPatrol) */
+  private patrol: SeaPatrol | null = null;
   /** 12/10 먼바다 맵 (내 캐릭터가 먼바다 자리에 있는 동안 켜진다) */
   private openSea: OpenSeaView | null = null;
   /** 12/11 요리 바로 가기: 미리 고르기 창 [만들기] → 가까운 모닥불·바베큐 그릴까지 걷기 (game/world/CookWalker) */
@@ -402,7 +405,10 @@ export class SeaScene extends Phaser.Scene {
     // 물때: 물이 덮은 갯벌이면 헤엄 (선착장·방파제 위는 마른 땅)
     // 11/17 유령선 널빤지·갑판 위는 마른 자리
     // 12/9 양식장 판자 위도 마른 자리 (걷는다 — protocol onSeaFarmDeck)
-    this.player.water = (x, y) => seaWet(x, y, this.tide) && !this.ghost?.walkable(x, y) && !onSeaFarmDeck(x, y) && !this.yacht?.walkable(x, y);
+    // 12/13 요트에 탄 동안은 늘 마른 자리 (운영자 「배 안에서 수영하는 모드가 켜진다」 — 어업지도단속선): 예전엔 발 자리가 갑판 걷는 칸인지 봤는데,
+    // 벽(조타실·난간)으로 걸으면 물리 걸음이 걷는 칸 밖으로 한 프레임 나간 자리를 헤엄 판정(Player.update)이 갑판 되돌림(SeaYachtDeck.update)보다 먼저 봐서
+    // 조타실 안처럼 깊이 들어간 자리면 바로 헤엄(WetGate deepIn)으로 바뀌고 남의 화면에도 헤엄 자세가 보였다. 탄 동안은 갑판 밖으로 못 나간다 (되돌림 · 내리기는 순간이동)
+    this.player.water = (x, y) => seaWet(x, y, this.tide) && !this.ghost?.walkable(x, y) && !onSeaFarmDeck(x, y) && !this.yacht?.on;
     // 12/13 양식장 판 위를 걷는 동안은 판 둘레 한 칸 막이와 부딪히지 않는다 (비비면 막이 칸 사이로 밀려 물로 빠졌다 — farmGuard가 판 모양으로 붙잡는다)
     this.physics.add.collider(this.player.sprite, this.map.colliders, undefined, (_a, b) => !(this.farmWalk && this.farm?.isRimWall(b)));
     // 11/16 r17 사용자 "난간을 스치면 데크 안으로 튀어 들어가요" → 데크 밖(물·갯벌)에 있으면 데크 몸 전체와 부딪혀요 (데크 위면 난간만)
@@ -637,6 +643,8 @@ export class SeaScene extends Phaser.Scene {
       },
       // 12/10 돌기·좌우 뒤집힘으로 내 캐릭터가 순간 옮겨지면 카메라는 미끄러져 따라붙는다
       glide: (dx, dy) => this.rig.glide(dx, dy),
+      // 12/13 운영자 어업지도단속선 칩 (물대포·조명탄 쿨타임)
+      patrolChip: () => this.patrol?.chip(),
     });
     this.yacht.prefetch();
     this.sail = new SeaYachtSail({
@@ -701,6 +709,26 @@ export class SeaScene extends Phaser.Scene {
         return this.nearestObject(pl.x, pl.y) !== null;
       },
       recenter: () => this.rig.recenter(),
+    });
+    // 12/13 운영자 어업지도단속선 물대포·조명탄 (선장 키 앞 — 맞은 사람·배 연출은 모두의 화면)
+    this.patrol = new SeaPatrol({
+      scene: this,
+      net: () => h.net,
+      toast: (m) => this.toast(m),
+      reduced: h.reduced,
+      sfx: h.sfx,
+      aboard: () => this.yacht?.aboardBoat ?? null,
+      sailState: (id, b) => this.sail?.chipExtra(id, b) ?? null,
+      avatar: (sid) => {
+        if (h.net.online && sid === h.net.mySid) return this.player;
+        const r = this.remotes.get(sid);
+        return r ? { x: r.x, y: r.y, visible: r.visible, away: r.away } : null;
+      },
+      mySid: () => (h.net.online ? h.net.mySid : null),
+      me: () => this.player,
+      splash: (x, y) => {
+        if (!this.cleaned) this.fx.splash(x, y);
+      },
     });
     // 12/10 먼바다 맵: 출항 물보라가 다 덮이면 배가 먼바다 자리로 넘어가고(내 캐릭터도 갑판에 붙어서) 그 순간 맵을 바꾼다
     this.openSea = new OpenSeaView({
@@ -1189,6 +1217,11 @@ export class SeaScene extends Phaser.Scene {
     on.push(
       bridge.on("sea:snack:throw", () => {
         if (this.covered || this.locked || this.host.hub.isBlocked) return;
+        // 12/13 운영자가 어업지도단속선 키 앞이면 F = 물대포
+        if (this.patrol?.active()) {
+          this.patrol.fire("jet");
+          return;
+        }
         // 11/17 과자가 없으면 조용히 아무 일 없어요 (「자판기에서 사 와요」 안내는 뺐어요 — 사용자 요청)
         this.throwSnack();
       }),
@@ -1953,6 +1986,7 @@ export class SeaScene extends Phaser.Scene {
     // 12/9 요트 갑판 걷기 (걷는 줄 밖으로 나가면 되돌림) · 초대받아 부잔교에 닿으면 타기
     this.yacht?.update(now);
     this.placeSailing(now);
+    this.patrol?.update(now, this.atmos.levels.darkness);
     // 12/10 먼바다: 내 캐릭터가 먼바다 자리로 넘어갔으면(갑판에 붙어서) 맵을 바꾼다
     this.openSea?.update(now, this.cameras.main);
     this.physWide(this.openSea?.wide ?? false);
@@ -2244,7 +2278,8 @@ export class SeaScene extends Phaser.Scene {
       .setScale((r * 1.6) / 64)
       .setAlpha((0.05 + 0.13 * L.glow) * (lantern ? 1.5 : 1) * Math.min(1, L.darkness * 3) * pl.view.fade);
     // 바닷가는 달빛이 물에 비쳐 마을보다 조금 밝게 (캠핑장과 비슷하게)
-    lit.begin(view, L.darkness * 0.8 * (1 - 0.6 * (this.fireworks?.lift ?? 0)), L.shade);
+    // 12/13 어업지도단속선 조명탄이 터진 동안은 어둠을 걷는다
+    lit.begin(view, L.darkness * 0.8 * (1 - 0.6 * (this.fireworks?.lift ?? 0)) * (1 - 0.45 * (this.patrol?.lift ?? 0)), L.shade);
     if (L.darkness > 0.004) {
       lit.add(pl.x, pl.y - 8, r, 0.92);
       for (const a of this.remotes.values()) {
@@ -2268,6 +2303,7 @@ export class SeaScene extends Phaser.Scene {
       this.diveStop?.addLights(lit);
       this.farm?.addLights(lit);
       this.marina?.addLights(lit);
+      this.patrol?.addLights(lit);
       this.aquaOcto?.addLights(lit);
       this.map.addGrillLights(lit);
       this.housing?.addLights(lit);
@@ -2673,6 +2709,8 @@ export class SeaScene extends Phaser.Scene {
     this.openSea?.destroy();
     this.openSea = null;
     this.sail?.destroy();
+    this.patrol?.destroy();
+    this.patrol = null;
     this.sail = null;
     this.marina = null;
     this.aquaOcto?.destroy();

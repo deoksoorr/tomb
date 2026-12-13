@@ -31,7 +31,8 @@ const SAIL_TIERS = {
 } as const;
 
 /** 옛 이름 white · pearl · riviera는 deprecated 별칭 (white·pearl → modern, riviera → runabout) */
-export type YachtDesign = "modern" | "runabout" | "catamaran" | "trawler" | "party" | "sail" | "white" | "pearl" | "riviera";
+/** 12/13 patrol = 운영자 어업지도단속선 (1단계 한 장 — 분양·용품점 목록엔 없다) */
+export type YachtDesign = "modern" | "runabout" | "catamaran" | "trawler" | "party" | "patrol" | "sail" | "white" | "pearl" | "riviera";
 type MainDesign = Exclude<YachtDesign, "white" | "pearl" | "riviera">;
 type MotorDesign = Exclude<MainDesign, "sail">;
 const LEGACY_DESIGN: Record<"white" | "pearl" | "riviera", MainDesign> = { white: "modern", pearl: "modern", riviera: "runabout" };
@@ -41,6 +42,7 @@ export const YACHT_DESIGNS: Record<YachtDesign, { name: string; desc: string; ti
   catamaran: { name: "카타마란", desc: "선체 둘 + 가운데 그물 트램펄린 · 넓적한 실루엣", tierNames: ["작은 쌍동선", "크루징 카타마란", "파워 카타마란"] },
   trawler: { name: "익스페디션 트롤러", desc: "무광 회색 · 주황 포인트 · 높은 뱃머리 · 우뚝한 조타실 · 크레인 · 구명보트", tierNames: ["포켓 트롤러", "익스페디션 트롤러", "탐사 요트"] },
   party: { name: "네온 파티 보트", desc: "폰툰 선체 · 캐노피 · 2층 파티 데크 · DJ 부스 · 밤엔 네온", tierNames: ["폰툰 보트", "더블데커", "네온 파티 요트"] },
+  patrol: { name: "어업지도단속선", desc: "운영자 전용 단속정 · 흰 선체 남색·주황 사선 · 경광등 · 물대포", tierNames: ["어업지도단속선", "어업지도단속선", "어업지도단속선"] },
   sail: { name: "클래식 세일", desc: "옛 범선 그림 (돛단배 · 세일 크루저 · 달물결 요트)", tierNames: ["작은 돛단배", "세일 크루저", "달물결 요트"] },
   white: { name: "모던 슈퍼요트", desc: "(옛 이름 white → modern)", tierNames: ["스포츠 보트", "플라이브리지 요트", "모던 슈퍼요트"] },
   pearl: { name: "모던 슈퍼요트 (검정)", desc: "(옛 이름 pearl → modern 검은 선체)", tierNames: ["스포츠 보트", "플라이브리지 요트", "모던 슈퍼요트"] },
@@ -56,6 +58,7 @@ export const YACHT_DESIGN_DYE: Record<MotorDesign, { hull: Color; accent: Color 
   catamaran: { hull: 0xf4f6f8, accent: 0x1fa8b8 },
   trawler: { hull: 0x4e5862, accent: 0xf07a28 },
   party: { hull: 0xf6f7f9, accent: 0xff3ad8 },
+  patrol: { hull: 0xf4f6f8, accent: 0x22397a },
 };
 /** 옛 범선(sail) 기본 색 */
 const SAIL_DYE: Record<YachtTier, { hull: Color; sail: Color }> = {
@@ -132,7 +135,7 @@ export type YachtArt = {
   /** 동쪽 그림 갑판 y → L틀 갑판 y (배 가운데 줄 기준 뒤집기 — 서쪽 그림만, 동쪽은 그대로). protocol yachtFlipY와 같은 식 */
   ry?: (x: number, y: number) => number;
   /**
-   * 12/12 서쪽 그림의 가림 조각 (높은 구조물 — 선실·천막·조타실): 가까운 뱃전으로 온 구조물 뒤(화면 위쪽)에 선 사람은 가려져야 해서
+   * 12/12 서쪽 그림의 가림 조각 (높은 구조물 — 선실·천막·조타실): 가까운 뱃전으로 온 구조물 뒤(화면 위쪽)에 선 사람은 가려져야 해서 (12/13 어업지도단속선은 동쪽 그림에도 — 조타실 뒤 통로)
    * 선체 층(hull — 늘 사람 아래)에서 빼 갑판 깊이 띠마다 따로 둔다. g = 띠를 세로로 쌓은 판, 띠 = 그림 자리(x·y·w·h) · 판 자리(sy) · 깊이 d (L틀 갑판 y — 발 y가 이보다 작은 사람은 뒤)
    */
   occl?: { g: Grid; strips: { d: number; x: number; y: number; w: number; h: number; sy: number }[]; litY: number };
@@ -268,6 +271,7 @@ export function yachtArt(tier: YachtTier, opts: YachtOpts = {}): YachtArt {
   if (design === "catamaran") return drawCatamaran(tier, opts);
   if (design === "trawler") return drawTrawler(tier, opts);
   if (design === "party") return drawParty(tier, opts);
+  if (design === "patrol") return drawPatrol(opts);
   return drawModern(tier, opts);
 }
 
@@ -1163,6 +1167,8 @@ type Fin = {
   flag: { x: number; y0: number; y1: number };
   /** 윗층 갑판 (가구를 놓을 수 있는 지붕 바닥 — 평면 좌표 + 높이) */
   upper?: { x0: number; x1: number; n: (x: number) => number; s: (x: number) => number; lf: (x: number) => number }[];
+  /** 12/13 낚시 자리를 정해 둔다 (동쪽 그림 자리 — 없으면 pickSeats). 어업지도단속선: 조타실 뒤(동쪽 그림) 통로라 빈 갑판으로 고르지 못한다 */
+  seats?: YachtSeat[];
 };
 
 export function woodTone(c: Color): [Color, Color, Color, Color] {
@@ -1252,10 +1258,12 @@ function makeKit(tier: YachtTier, design: MotorDesign, g: Geo, st: Style, opts: 
   const topMask = new Uint8Array(W * H);
   // 12/12 서쪽 그림 가림 깊이: 높은 구조물(struct — 높이 LOW_H 넘고 걸어서 지나가지 않는 것)이 칠한 칸 = 그 칸 갑판 y (지붕은 그 자리 y, 벽은 남쪽 면 y).
   // 그 위에 덧칠한 장식(창·그늘)은 깊이를 물려받고, 빈 칸에 새로 칠한 것은 −1 (사람 아래 선체 층)
-  const dep = west ? new Int16Array(W * H).fill(-1) : null;
+  // 12/13 어업지도단속선은 동쪽 그림도 가림 조각을 만든다 (조타실이 남쪽 뱃전에 붙고 걷는 통로가 북쪽 — 동쪽으로 항해할 때 조타실 뒤 통로에 선 사람이 지붕 위에 그려지지 않게)
+  const occlOn = west || design === "patrol";
+  const dep = occlOn ? new Int16Array(W * H).fill(-1) : null;
   let depCtx = -1;
   /** rig 층 깊이 (낚시 깃발·고물 깃대처럼 갑판 자리가 분명한 것만 — 나머지는 −1: 예전처럼 사람 뒤) */
-  const depR = west ? new Int16Array(W * H).fill(-1) : null;
+  const depR = occlOn ? new Int16Array(W * H).fill(-1) : null;
   let depCtxR = -1;
   if (dep && depR) {
     const set0 = hull.set.bind(hull);
@@ -1277,10 +1285,10 @@ function makeKit(tier: YachtTier, design: MotorDesign, g: Geo, st: Style, opts: 
   let structN = 0;
   /** 가림 깊이 정하기 (서쪽 그림만 — 다음 칠부터 · −1 = 끔) */
   const setDep = (d: number) => {
-    depCtx = west ? Math.round(d) : -1;
+    depCtx = occlOn ? Math.round(d) : -1;
   };
   const setDepR = (d: number) => {
-    depCtxR = west ? Math.round(d) : -1;
+    depCtxR = occlOn ? Math.round(d) : -1;
   };
   /** 갑판 위 막힌 곳 (구조물 · 붙박이) — 자리·격자 계산용 */
   const occ = new Uint8Array(W * H);
@@ -1555,7 +1563,7 @@ const FURN_SPOT_SLACK = 3;
  * 12/10 갑판 가구 상한 (분양 창·값표 「갑판 가구 n개」) — 트랩 앞·키 둘레를 막기 전 그대로 둔다 (깃대 앞을 막을 때와 같은 약속).
  * 놓을 수 있는 칸이 이보다 적으면 칸 수까지만
  */
-const YACHT_DECK_CAP: Record<string, readonly [number, number, number]> = { modern: [5, 11, 12], runabout: [2, 6, 7], catamaran: [6, 16, 28], trawler: [4, 10, 15], party: [8, 13, 20] };
+const YACHT_DECK_CAP: Record<string, readonly [number, number, number]> = { modern: [5, 11, 12], runabout: [2, 6, 7], catamaran: [6, 16, 28], trawler: [4, 10, 15], party: [8, 13, 20], patrol: [2, 2, 2] };
 
 /** 낚시 자리끼리 가장 가까이 (사람 그림 폭 16 + 여유 — 키·트랩을 비키느라 모자라면 여기까지 붙인다) */
 const SEAT_GAP_MIN = 16;
@@ -1758,7 +1766,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
         if (ok && baseWhy(cx, cy) === null) furnBase.push({ x: cx + gridG / 2, y: cy + gridG / 2 });
       }
   /** 동쪽 그림 낚시 자리 (그림 놓기는 이것으로 — 서쪽은 돌린 자리에) */
-  const seatsE = E ? E.seats : pickSeats(k, want, helm, bowLx, furnBase);
+  const seatsE = E ? E.seats : f.seats ?? pickSeats(k, want, helm, bowLx, furnBase);
   /** 이 그림 낚시 자리 (서쪽: 돌린 자리 · 위 ↔ 아래) */
   const seats: YachtSeat[] = E ? seatsE.map((s) => ({ x: s.x, y: R(s.x, s.y), facing: s.facing === "down" ? "up" : s.facing === "up" ? "down" : s.facing })) : seatsE;
 
@@ -2128,12 +2136,22 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     const top = dTop(x) + 1;
     const bot = dBot(x) - 1;
     let tall = -1;
-    for (let y = dTop(x); y <= dBot(x); y++) if (k.walkBlock[y * W + x] === 2) tall = y;
-    if (tall >= dBot(x) - 3) return [];
+    let tallN = -1;
+    for (let y = dTop(x); y <= dBot(x); y++)
+      if (k.walkBlock[y * W + x] === 2) {
+        tall = y;
+        if (tallN < 0) tallN = y;
+      }
+    // 12/13 어업지도단속선: 조타실이 남쪽 뱃전에 붙고 걷는 통로가 북쪽 (정박 칸이 늘 서쪽 — 배를 돌린 모습이라 통로가 앞쪽 뱃전에 보인다).
+    // 다른 배와 뒤집힌 규칙: 높은 구조물의 북쪽만 걷는다 (남쪽 틈 — 조타실 앞 끝 둥근 곳과 남쪽 뱃전 사이 — 은 서쪽 화면에서 조타실 뒤라 버린다)
+    const northOnly = k.design === "patrol";
+    if (northOnly ? tallN >= 0 && tallN <= dTop(x) + 3 : tall >= dBot(x) - 3) return [];
+    const y0 = northOnly ? top : Math.max(top, tall + 1);
+    const y1 = northOnly && tallN >= 0 ? Math.min(bot, tallN - 1) : bot;
     const out: [number, number][] = [];
     let a = -1;
-    for (let y = Math.max(top, tall + 1); y <= bot + 1; y++) {
-      const free = y <= bot && k.walkBlock[y * W + x] !== 2;
+    for (let y = y0; y <= y1 + 1; y++) {
+      const free = y <= y1 && k.walkBlock[y * W + x] !== 2;
       if (free && a < 0) a = y;
       else if (!free && a >= 0) {
         out.push([a, y - 1]);
@@ -2253,6 +2271,8 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     frontBulbs,
     design: k.design,
     marks: k.marks,
+    // 12/13 어업지도단속선 동쪽 그림 가림 조각 (조타실 뒤 통로 — makeKit occlOn)
+    ...(k.dep && k.depR ? { occl: occlStrips(W, H, hull, rig, lit, k.dep, k.depR) } : {}),
   };
 }
 
@@ -3140,6 +3160,225 @@ function drawParty(tier: YachtTier, opts: YachtOpts): YachtArt {
     }
     fin.wreath = [d1.x0 + 8, w1.yS(d1.x0) - 7];
   }
+  return finishKit(k, fin, helm, opts);
+}
+
+// ══ 12/13 운영자 어업지도단속선 (단속정 — 1단계 한 장) ══
+// 운영자 확정 시안 (~/Desktop/목요일작업/운영자항공모함_1213 · 3D 도트 모형 patrol.py와 같은 자리): 흰 선체 · 남색 고무 띠·흘수 띠 · 뱃머리 쪽 남색·주황 사선 띠 ·
+// 고물 쪽 옆구리 「단속」 글씨 · 조타실(남색 창 띠 · 주황·남색 띠) · 지붕 경광등(빨강·파랑)·서치라이트·확성기·레이더 마스트 · 앞 갑판 물대포 · 고물 조명탄 통.
+// 실제 기관 표지·로고는 넣지 않는다 (글씨는 「단속」만). 돌기 그림은 scripts/yacht-turn models2 build_patrol (같은 자리·색).
+const PATROL_STYLE: Style = {
+  metal: STEEL,
+  wall: [0xffffff, 0xf4f6f8, 0xdde2e8, 0xb4bcc6],
+  roof: [0xffffff, 0xeef1f4, 0xcfd5dc],
+  cush: [0xf4f6f8, 0xdde2e8, 0x9aa4b0],
+  captain: [0x3a5aa8, 0x22397a, 0x182a5c],
+};
+/** 3D 모형(scripts/yacht-turn boats.py GEO patrol)과 같은 숫자 */
+export const PATROL_GEO: Geo = { L: 112, D: 30, S: 16, rig: 46, bowStart: 0.58, bowExp: 1.5, sheer: 6, sheerStart: 0.5, rake: 20, rakeExp: 0.7 };
+/** 단속정 자리 (길이 lx — 3D 모형과 같다): 조타실 · 키 · 물대포 끝 · 조명탄 통 */
+export const PATROL_PARTS = { cab0: 34, cab1: 77, cabH: 15, helm: 26, gunLx: 64, nozzleLx: 76, nozzleH: 19, flareLx: 10 } as const;
+const P_NAVY = [0x3a5aa8, 0x22397a, 0x182a5c, 0x0f1c40] as const;
+const P_ORNG = [0xffb070, 0xf47a22, 0xc85a14, 0x8a3c10] as const;
+/** 「단속」 (Galmuri9 · 19×9) */
+const PATROL_TXT = [
+  "#####..#......#....",
+  "#......#.....#.#...",
+  "#......##..##...##.",
+  "#......#......#....",
+  "#####..#..#########",
+  ".......#...........",
+  ".#.........#######.",
+  ".#...............#.",
+  ".#######.........#.",
+];
+function drawPatrol(opts: YachtOpts): YachtArt {
+  const k = makeKit(1, "patrol", PATROL_GEO, PATROL_STYLE, opts);
+  const { X, HC, hull, rig, cyI, st, OX, lit, lights } = k;
+  const T0 = 9;
+  const TW = PATROL_TXT[0].length;
+  k.side((x, y, r, fb, t) => {
+    const lx = x - OX;
+    if (r === 0) return P_NAVY[1];
+    if (r === 1) return P_NAVY[2];
+    if (fb === 0) return P_NAVY[3];
+    if (fb === 1) return P_NAVY[2];
+    // 「단속」 (서쪽 그림은 장면이 좌우를 뒤집으니 거꾸로 써 둔다 — 뒤집혀 바로 읽힌다)
+    if (r >= 2 && r < 2 + PATROL_TXT.length) {
+      const tx = k.west ? T0 + TW - 1 - lx : lx - T0;
+      if (tx >= 0 && tx < TW && PATROL_TXT[r - 2][tx] === "#") return P_NAVY[1];
+    }
+    // 사선 띠 「/」 (뱃머리 쪽 — 위가 앞): 남색 넓게 · 주황 좁게
+    const sv = lx - 0.8 * fb;
+    if (sv >= 60 && sv < 71) return sv < 61 ? P_NAVY[0] : P_NAVY[1];
+    if (sv >= 73 && sv < 77) return P_ORNG[1];
+    let c = HC[1];
+    if (r === 2) c = HC[0];
+    if (t > 0.9) c = mix(HC[1], HC[2], 0.35);
+    return c;
+  });
+  k.deck((x, y, edge, top) => {
+    const lx = x - OX;
+    if (edge) return y === top ? 0x8e98a4 : 0xffffff;
+    if (lx <= 1) return 0x6a7480;
+    if (y === top + 1) return 0xa8b2bc;
+    const d = (x % 4 === 0 && y % 2 === 0) || (x % 4 === 2 && y % 2 === 1);
+    return d ? 0xc4ccd4 : lx % 16 === 0 ? 0xaab4be : 0xb8c2cc;
+  });
+  k.snap();
+  // ── 조타실 (앞이 비스듬히 낮아진다 · 남색 창 띠 · 주황·남색 띠) ──
+  const P = PATROL_PARTS;
+  /** 동쪽 갑판 y를 배 가운데 줄(갑판 휨 포함) 기준으로 뒤집은 y (북 ↔ 남 — protocol yachtFlipY와 같은 식) */
+  const mir = (x: number, y: number) => 2 * k.CY - 2 * k.lift(x) - y;
+  // 12/13 갑판 점검 (운영자 「배 안에서 수영 모드가 켜진다 · 조타실에 낀다」): 조타실을 남쪽 뱃전에 붙이고 걷는 통로·낚시 자리는 북쪽에 둔다.
+  //  정박 칸(10번)은 늘 뱃머리 서쪽(배를 180° 돌린 모습)이라, 예전처럼 조타실이 북쪽 뱃전에 붙어 있으면 통로·낚시 자리 둘이 조타실 뒤(지붕 밑)로 가
+  //  사람이 지붕 속에 낀 것처럼 보였다. 지붕 위 붙이(경광등·서치라이트·레이더·확성기)도 같이 뒤집는다 (물대포는 가운데 줄 그대로)
+  const cabN = layer(k, P.cab0, P.cab1, { yS: cyI + 7, h: P.cabH, rakeFrom: 70, rakeTo: 9 });
+  const cab: Deck1 = { ...cabN, yN: (x) => mir(x, cabN.yS(x)), yS: (x) => mir(x, cabN.yN(x)) };
+  const cw = k.ws(cab);
+  k.struct(
+    cw,
+    (x, yd, n, so) => {
+      if (yd === so) return st.roof[0];
+      if (yd === n || x === cab.x1) return st.roof[2];
+      // 지붕 노란 원 · H (헬기 착륙 표시처럼 — 시안 그대로)
+      const cx = X(52);
+      const cy = (n + so) / 2;
+      const rr = Math.hypot((x - cx) / 8, (yd - cy) / 6);
+      if (rr >= 0.82 && rr < 1) return 0xffd23a;
+      if ((Math.abs(x - cx) === 2 && Math.abs(yd - cy) <= 3) || (Math.abs(x - cx) < 2 && Math.abs(yd - cy) < 0.6)) return 0xffd23a;
+      return st.roof[1];
+    },
+    (x, kk, hh) => {
+      if (kk === 0) return st.wall[2];
+      if (kk === hh - 1) return st.wall[3];
+      if (kk >= 2 && kk <= 5) return (x - cab.x0) % 8 === 0 ? st.wall[1] : (x + kk) % 9 === 0 ? NAVY_GLASS[3] : kk === 2 ? NAVY_GLASS[2] : NAVY_GLASS[1];
+      if (kk === 7) return P_ORNG[1];
+      if (kk === 8) return P_NAVY[1];
+      return x >= cab.x1 - 4 ? st.wall[2] : st.wall[1];
+    },
+  );
+  for (let x = cab.x0; x <= cab.x1 + 2; x++) {
+    const xx = Math.min(x, cab.x1);
+    blend(hull, x, cw.yS(xx) - cab.h(xx) + 1, 0x1a1a1a, 70);
+  }
+  // 12/13 갑판 점검: 조타실 앞·뒤 끝 벽 곁 4px는 통로 줄(북쪽)만 걷는다 — 고물 갑판·앞 갑판에서 벽으로 걸어도 몸이 조타실 모서리에 묻히지 않게
+  for (const [a0, a1, edge] of [
+    [cab.x0 - 4, cab.x0 - 1, cab.x0],
+    [cab.x1 + 1, cab.x1 + 4, cab.x1],
+  ] as const)
+    for (let x = a0; x <= a1; x++) {
+      // 걷기만 막는다 (가구 칸·낚시 자리 occ는 그대로 — 벽 곁에 가구는 놓을 수 있다)
+      const [n, so] = k.sp(x, cab.yN(edge), k.dBot(x));
+      for (let y = n; y <= so; y++) k.walkBlock[y * k.W + x] = 2;
+    }
+  litWindows(k, cw, 2, 5, NAVY_GLASS, 41);
+  // 구명환 (조타실 남쪽 벽 — 주황·흰)
+  const ringAt = (lx: number) => {
+    const cx = X(lx);
+    const cy = cw.yS(cx) - 7;
+    for (let a = 0; a < 24; a++) {
+      const ang = (a / 24) * Math.PI * 2;
+      hull.set(Math.round(cx + Math.cos(ang) * 2.6), Math.round(cy + Math.sin(ang) * 2.6), a % 6 < 3 ? P_ORNG[1] : 0xffffff);
+    }
+  };
+  ringAt(40);
+  // 경광등 바 (빨강·파랑 — 지붕 앞쪽) · 밤엔 빛
+  const bar = (lx0: number, lx1: number, c: readonly Color[], glow: Color) => {
+    const base = (x: number) => cab.h(x);
+    k.struct(
+      k.ws({ x0: X(lx0), x1: X(lx1), yN: (x) => mir(x, cyI - 1), yS: (x) => mir(x, cyI - 4), h: k.flat(3), base }),
+      (x, yd, n, so) => (yd === so ? c[0] : c[1]),
+      (x, kk) => (kk === 2 ? c[3] : c[2]),
+      false,
+      false,
+    );
+    const lx = Math.round((lx0 + lx1) / 2);
+    const y = k.P(X(lx), mir(X(lx), cyI - 2), cab.h(X(lx)) + 3);
+    lit.rect(X(lx0), y, lx1 - lx0 + 1, 2, glow);
+    lights.push({ x: X(lx), y, c: glow, r: 16 });
+  };
+  bar(46, 49, [0x8ab8ff, 0x2a6ae8, 0x1a4ab0, 0x0a2a70], 0x6aa8ff);
+  bar(56, 59, [0xff8a8a, 0xe82a2a, 0xb01a1a, 0x700a0a], 0xff6a6a);
+  // 서치라이트 (지붕 앞 끝 남쪽 — 둥근 통 + 노란 렌즈)
+  {
+    const sx = X(70);
+    const sy = k.P(sx, mir(sx, cyI + 3), cab.h(sx) + 4);
+    hull.rect(sx, sy, 4, 3, 0xb8c2cc);
+    hull.hline(sx, sx + 3, sy, 0xd6dce2);
+    hull.vline(sx + 4, sy, sy + 2, 0xfff4b0);
+    hull.vline(sx + 1, sy + 3, sy + 4, 0x6a7480);
+    lit.vline(sx + 4, sy, sy + 2, 0xfff0a0);
+    lights.push({ x: sx + 4, y: sy + 1, c: 0xfff0a0, r: 8 });
+  }
+  // 레이더 마스트 (rig) · 확성기 · 마스트 꼭대기 노란 등
+  const rigs: (() => void)[] = [];
+  const mx = X(37);
+  const mBase = k.P(mx, mir(mx, cyI - 2), cab.h(mx));
+  rigs.push(() => {
+    const top = k.radar(mx, mBase, 17, [0xffffff, 0xe6eaee, 0xb8c2cc, 0x8e98a4]);
+    rig.set(top.x, top.y - 1, 0xffd23a);
+    lit.set(top.x, top.y - 1, 0xffe070);
+    // 안테나 둘
+    rig.vline(X(36) - 6, mBase - 22, mBase, 0x3a3e48);
+    rig.vline(X(39) + 4, mBase - 12, mBase, 0x3a3e48);
+    // 확성기 (지붕 북쪽 기둥 위 — 앞을 보는 흰 나팔)
+    const hx = X(62);
+    const hy = k.P(hx, mir(hx, cyI - 8), cab.h(hx)) - 9;
+    rig.vline(hx, hy + 2, k.P(hx, mir(hx, cyI - 8), cab.h(hx)), STEEL[2]);
+    for (let i = 0; i < 7; i++) {
+      const r0 = Math.round(0.6 + i * 0.45);
+      for (let d = -r0; d <= r0; d++) rig.set(hx + i, hy + d, i === 6 ? P_ORNG[1] : d === -r0 ? 0xffffff : d === r0 ? 0xc8d0d8 : 0xeef1f4);
+    }
+    rig.vline(hx + 6, hy - 2, hy + 2, P_NAVY[1]);
+  });
+  // 물대포 (조타실 지붕 앞 — 회색 받침 + 빨간 노즐, 뱃머리를 본다 · 소방정처럼 높이 둬 앞 갑판은 비운다)
+  {
+    const bx = X(P.gunLx);
+    k.struct(
+      k.ws({ x0: bx, x1: bx + 3, yN: k.flat(cyI - 1), yS: k.flat(cyI + 2), h: k.flat(3), base: k.flat(cab.h(bx)) }),
+      (x, yd, n, so) => (yd === so ? 0xd6dce2 : 0xb8c2cc),
+      (x, kk) => (kk === 2 ? 0x6a7480 : 0x96a2ae),
+      false,
+      false,
+    );
+    const ny = k.P(bx, cyI + 1, cab.h(bx) + 4);
+    const n = P.nozzleLx - P.gunLx - 1;
+    for (let i = 0; i < n; i++) {
+      const y = ny - Math.floor(i / 4);
+      const tip = i === n - 1;
+      rig.set(bx + 2 + i, y, tip ? 0x701810 : 0xe83a22);
+      rig.set(bx + 2 + i, y + 1, tip ? 0x701810 : 0xb02a18);
+      if (!tip) rig.set(bx + 2 + i, y - 1, 0xff8a6a);
+    }
+  }
+  // 조명탄 통 둘 (고물 북쪽 — 주황 통)
+  for (const dy of [-11, -8]) {
+    const fx = X(P.flareLx);
+    k.struct(
+      k.ws({ x0: fx, x1: fx + 2, yN: k.flat(cyI + dy - 1), yS: k.flat(cyI + dy), h: k.flat(5) }),
+      (x, yd, n, so) => (yd === so ? 0xffa040 : P_ORNG[2]),
+      (x, kk) => (kk === 0 ? P_ORNG[0] : kk === 4 ? P_ORNG[3] : x === fx + 2 ? P_ORNG[2] : P_ORNG[1]),
+    );
+  }
+  // 키 (조타실 바로 뒤 — 트롤러 1단계처럼 열린 갑판)
+  const helm = { x: X(P.helm), y: cyI + 3, lift: 0 };
+  k.captainChair(X(P.helm - 8), helm.y - 1, 0);
+  k.console_(X(P.helm + 3), X(P.helm + 7), helm.y - 1, 7, 0, st.wall);
+  k.wheel(X(P.helm + 2), helm.y, 9);
+  // 낚시 자리: 뱃머리 + 북쪽 통로 둘 (예전 남쪽 통로 자리 lx 46·74를 뒤집은 곳 — 정박(서쪽) 화면에선 앞쪽 뱃전)
+  const seatAt = (lx: number): YachtSeat => ({ x: X(lx), y: k.dTop(X(lx)) + 2, facing: "up" });
+  const fin: Fin = {
+    seats: [{ x: X(104), y: cyI + 1 - k.lift(X(104)), facing: "right" }, seatAt(46), seatAt(74)],
+    rail: "rail",
+    railFrom: 3,
+    mast: { x: mx - 6, y: mBase - 22 },
+    uw: [],
+    flag: { x: X(2), y0: k.P(X(2), cyI, 24), y1: k.P(X(2), cyI, 4) },
+    lips: [{ x0: cab.x0, x1: cab.x1 - 6, y: (x) => cw.yS(x) - cab.h(x) }],
+    wreath: [X(60), cw.yS(X(60)) - 8],
+    rigDraw: () => rigs.forEach((f) => f()),
+  };
   return finishKit(k, fin, helm, opts);
 }
 

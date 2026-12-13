@@ -20,7 +20,7 @@ VIEWS = [("f", 90.0), ("b", 270.0), ("d1", 22.5), ("d2", 45.0), ("d3", 67.5), ("
 #  p1~p3 앞모습 너머(157.5·135·112.5°) · q1~q3 뒷모습 너머(202.5·225·247.5°)
 VIEWS += [("p1", 157.5), ("p2", 135.0), ("p3", 112.5), ("q1", 202.5), ("q2", 225.0), ("q3", 247.5)]
 DMY = 3  # 조각 두께 (지도 u 단위)
-BUILD = {"modern": build_modern, "runabout": build_runabout, "catamaran": build_catamaran, "trawler": build_trawler, "party": build_party}
+BUILD = {"modern": build_modern, "runabout": build_runabout, "catamaran": build_catamaran, "trawler": build_trawler, "party": build_party, "patrol": build_patrol}
 # 옆모습 불 색 → 테마 가능한 색 (yachtShopArt yachtLightTheme가 알아보는 색)
 NAV_LIGHT = {NAV_RED: (0xff8a7a, 0xff6a5a), NAV_GREEN: (0x9affb0, 0x7aff9a)}
 
@@ -207,6 +207,7 @@ def bake_one(design, tier, geo):
 
 if __name__ == "__main__":
     geo = geom_raw()
-    want = sys.argv[1:] or [f"{d}{t}" for d in BUILD for t in (1, 2, 3)]
+    # 12/13 어업지도단속선(patrol)은 1단계 한 장
+    want = sys.argv[1:] or [f"{d}{t}" for d in BUILD for t in ((1,) if d == "patrol" else (1, 2, 3))]
     for k in want:
         bake_one(k[:-1], int(k[-1]), geo)
