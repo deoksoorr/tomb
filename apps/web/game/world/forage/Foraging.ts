@@ -21,6 +21,7 @@ import { destroyAura, ensureNodeFxTextures, gatheredFx, makeAura, spawnFx, updat
 import { ForageSfx } from "./sounds";
 import { itemById, isYachtSeatId, YACHT_FISH_R } from "@tomb/protocol";
 import { itemIconCanvas } from "../../sprites/itemIcons";
+import { CAST_DIST, castHome, followLiveSpot } from "./castSpot";
 
 // 4·32번 낚시·채집 (월드 쪽). WorldScene은 이 클래스 하나만 들고 몇 군데(접속·좌석·E·매 프레임)에서 부른다.
 //
@@ -78,8 +79,6 @@ export type ForageZone = {
 /** 바라보는 방향 → 단위 벡터 */
 const STEP: Record<number, [number, number]> = { [DIR.down]: [0, 1], [DIR.up]: [0, -1], [DIR.left]: [-1, 0], [DIR.right]: [1, 0] };
 const NO_SEATS: ReadonlyMap<string, Sid> = new Map();
-/** 찌가 떨어지는 거리 */
-const CAST_DIST = 24;
 
 /** follow = 배 위 낚싯대: 매 프레임 낚는 사람의 위치·방향으로 자리를 옮긴다 (null이면 숨긴다) */
 type Rod = { g: Phaser.GameObjects.Graphics; bob: Phaser.GameObjects.Image; spot: FishingSpot; mine: boolean; follow?: () => { x: number; y: number; facing: DirId } | null };
@@ -596,9 +595,7 @@ export class Foraging {
       f.x = pl.x;
       f.y = pl.y;
     }
-    const [dx, dy] = STEP[f.facing];
-    const dist = (f.cast ?? CAST_DIST) * (1 - pull);
-    return { x: f.x + dx * dist, y: f.y + dy * dist - (dy === 0 ? 2 : 0) };
+    return castHome(f, pull);
   }
 
   /** 물에 빠진 꾸미기 아이콘 (가방·상점과 같은 그림) */
@@ -670,6 +667,21 @@ export class Foraging {
       const g = this.scene.add.graphics().setDepth(spot.y + (spot.facing === DIR.up ? -1 : 1));
       this.rods.set(id, { g, bob, spot, mine });
     }
+  }
+
+  /**
+   * 12/14 요트 갑판 자리 낚싯대·찌·내 낚시 자리를 배의 지금 자리로 (배 기준 — 보는 쪽·던진 거리 그대로).
+   * 닻 내린 배가 박혀 밀리거나 돌아도 찌가 옛 물 위 자리에 남지 않게 (내 화면·다른 사람 낚싯대 모두). 낚시는 끊지 않는다
+   */
+  private followYachtSpots(): void {
+    const f = this.fishing;
+    let any = !!f && isYachtSeatId(f.id);
+    if (!any) for (const r of this.rods.values()) if (!r.follow && isYachtSeatId(r.spot.id)) any = true;
+    if (!any) return;
+    const live = this.d.extraSpots?.().all;
+    if (!live) return;
+    if (f) followLiveSpot(f, live);
+    for (const r of this.rods.values()) if (!r.follow) followLiveSpot(r.spot, live);
   }
 
   private myBoatPose(): { x: number; y: number; facing: DirId } | null {
@@ -744,7 +756,7 @@ export class Foraging {
     }
     // 12/9 요트 갑판 자리는 선체 밖 물까지 (spot.cast)
     const cast = spot.cast ?? CAST_DIST;
-    const home = { x: spot.x + dx * cast, y: spot.y + dy * cast - (dy === 0 ? 2 : 0) };
+    const home = castHome(spot);
     let bx = home.x;
     let by = home.y;
     let sink = 0;
@@ -933,6 +945,7 @@ export class Foraging {
       this.reelTickAt = now + 110 - this.tension * 40;
       this.sfx.play("reel", 0.5);
     }
+    this.followYachtSpots();
     for (const r of this.rods.values()) this.drawRod(r, now);
     this.updateNodeAuras(now);
     const net = this.d.net();

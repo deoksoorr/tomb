@@ -1,12 +1,15 @@
 import { yachtCoastStart,
+  yachtArtWalkable,
   AVATAR_COLORS,
   DIR,
   OPEN_SEA_SCHOOL_BOAT_CLEAR,
   STATE,
   YACHT_DEPART_T,
+  YACHT_IDLE_FREE_MS,
   YACHT_RETURN_T,
   decodeSchools,
   decodeSnapshot,
+  decodeYachtRel,
   encodeEvent,
   encodeMove,
   encodeYachtRel,
@@ -72,10 +75,17 @@ const last = <T extends S2C["t"]>(c: Conn, t: T) => all(c, t).at(-1);
 const send = (m: C2S) => encodeEvent(m);
 const yid = (v: string) => `y_${v}`.padEnd(12, "0").slice(0, 12);
 const board = (v: string, b: number) => send({ t: "yBoard", grant: JSON.stringify({ kind: "yacht", visitorId: v, id: yid(v), ch: 1, b, tier: 1, d: "modern", nm: `${v}호`, exp: 9e9 }) });
+/** 받은 것 차례대로: 그 사람 SNAPSHOT 자리(월드 좌표만) 또는 배 표에서 그 사람이 빠진 때 */
+const outOrder = (c: Conn, who: number) =>
+  c.out.flatMap((d): ("snap" | "roster")[] => {
+    if (typeof d !== "string") return decodeSnapshot(d)!.entries.some((e) => e.sid === who && decodeYachtRel(e.x) === null) ? ["snap"] : [];
+    const e = JSON.parse(d) as S2C;
+    return e.t === "yachts" && !e.b.some((y) => y.on.includes(who)) ? ["roster"] : [];
+  });
 const snapSids = (c: Conn) => c.out.filter((d): d is ArrayBuffer => typeof d !== "string").flatMap((d) => decodeSnapshot(d)!.entries.map((e) => e.sid));
 
 /** 선장 a(칸 A) + 손님 b, 선장 c(칸 C), 바닷가 구경꾼 d — 두 배 모두 m 바다로 출항해 운전 단계까지 */
-async function twoBoats(m: "open" | "coast" = "open") {
+async function twoBoats(m: "open" | "coast" = "open", sailA = true) {
   const s = setup();
   const a = s.join("a", front(A));
   s.core.message(a, board("a", A), 1500);
@@ -89,13 +99,13 @@ async function twoBoats(m: "open" | "coast" = "open") {
   s.core.message(c, board("c", C), 2560);
   await flush();
   const d = s.join("d", { x: 900, y: 600 }, 2600);
-  s.core.message(a, send({ t: "ySail", m, s: 1 }), 3000);
+  if (sailA) s.core.message(a, send({ t: "ySail", m, s: 1 }), 3000);
   s.core.message(c, send({ t: "ySail", m, s: 1 }), 3000);
   const t = 3000 + YACHT_DEPART_T.short.end * 1000 + 3000;
   s.core.tick(t);
   const deck = (v: string) => s.core.yachtDecks.byYacht(yid(v))!;
   // 12/10 연안 출항은 칸 자리에서 바로 운전 — 시험은 두 선장이 칸에서 몰고 나간 셈으로 연안 시작 자리에 둔다
-  if (m === "coast") for (const [v, n] of [["a", A], ["c", C]] as const) deck(v).sail!.pose = { ...yachtCoastStart(n) };
+  if (m === "coast") for (const [v, n] of [["a", A], ["c", C]] as const) if (deck(v).sail) deck(v).sail!.pose = { ...yachtCoastStart(n) };
   const sid = (v: string) => s.core.roster().find((r) => r.visitorId === v)!.sid;
   return { s, a, b, c, d, t, deck, sid };
 }
@@ -230,5 +240,96 @@ describe("12/10 같은 바다 (A안)", () => {
     expect(ev).toBeDefined();
     expect(yachtCoastOk(g, deck("a").sail!.pose) && yachtCoastOk(g, deck("c").sail!.pose)).toBe(true);
     expect(yachtBoatsTouch(g, deck("a").sail!.pose, g, deck("c").sail!.pose)).toBe(false);
+  });
+  it("12/14 뱃머리 끝에 선 손님: 배끼리 부딪히고 돌아도 걷는 칸 안 · 배에서 안 내려지고 펫도 안 탄다 (운영자 신고)", async () => {
+    const { s, a, b, c, t, deck, sid } = await twoBoats();
+    // 손님 b가 고물에서 뱃머리 끝까지 걸어간 뒤, 끝에서 앞·위·아래로 계속 비빈다 (배 기준 좌표)
+    let tip = { x: g.board.x + 6, y: g.board.y };
+    let now = t + 50;
+    let seq = 0;
+    const walk = (x: number, y: number) => {
+      s.core.message(b, encodeMove({ x: encodeYachtRel(x), y: encodeYachtRel(y), state: STATE.walk, dir: DIR.right, seq: seq++ }), now);
+      now += 40;
+    };
+    for (let i = 0; i < g.iv.length; i++) {
+      const sp = g.iv[i];
+      if (!sp.length) continue;
+      const x = g.x0 + i;
+      if (x <= tip.x) continue;
+      tip = { x, y: Math.round((sp[0] + sp[sp.length - 1]) / 2) };
+      walk(tip.x, tip.y);
+    }
+    for (let k = 0; k < 8; k++) walk(tip.x + 4, tip.y + (k % 2 ? 5 : -5));
+    const onWalk = () => {
+      const r = s.core.yachtRelOf(sid("b"))!;
+      return yachtArtWalkable(g, r.x, r.y);
+    };
+    expect(s.core.yachtRelOf(sid("b"))!.x).toBeGreaterThan(g.x0 + g.iv.length - 8);
+    expect(onWalk()).toBe(true);
+    // 선장 a가 오른쪽(뱃머리 쪽)에 닻 내린 c를 들이받는다
+    const pa = deck("a").sail!.pose;
+    deck("c").sail!.pose = parkRight(pa, 6);
+    s.core.message(c, send({ t: "yAnc", on: true }), now);
+    for (const x of [a, b, c]) x.out.length = 0;
+    deck("a").sail!.at = now;
+    now += 125;
+    s.core.message(a, send({ t: "yDrv", x: pa.x + 12, y: pa.y, f: 1 }), now);
+    expect(last(b, "yBump")).toBeDefined();
+    for (let k = 0; k < 4; k++) walk(tip.x + 4, tip.y + (k % 2 ? 5 : -5));
+    expect(onWalk()).toBe(true);
+    // 튕김이 끝난 뒤 뱃머리를 돌린다 (서쪽)
+    now += 1_000;
+    const p2 = deck("a").sail!.pose;
+    s.core.message(a, send({ t: "yDrv", x: p2.x - 3, y: p2.y, f: -1 }), now);
+    s.core.tick(now + 100);
+    for (let k = 0; k < 4; k++) walk(tip.x + 4, tip.y + (k % 2 ? 5 : -5));
+    s.core.tick(now + 400);
+    expect(deck("a").sail!.pose.f).toBe(-1);
+    expect(onWalk()).toBe(true);
+    // 배에서 안 내려졌다 (표·yOut) · 타는 펫도 안 탔다
+    expect(deck("a").on).toContain("b");
+    expect(last(b, "yOut")).toBeUndefined();
+    expect(all(b, "ride").some((e) => e.on)).toBe(false);
+  });
+
+  it("12/14 먼바다 손님이 [내려 달라고 하기] (선장 5분 비움) → 부잔교: 다른 배 사람에게 새 자리를 배 표보다 먼저 (물 위 갑판 자리에 맨몸·탈것으로 안 남게)", async () => {
+    const { s, a, b, c, d, t, deck, sid } = await twoBoats();
+    deck("a").sail!.ctl = t - YACHT_IDLE_FREE_MS - 10;
+    for (const x of [a, b, c, d]) x.out.length = 0;
+    s.core.message(b, send({ t: "yAsk" }), t + 100);
+    expect(last(b, "yOut")).toMatchObject({ why: "idle", ...front(A) });
+    // 다른 배 선장 c (먼바다): 틱을 기다리지 않고 바로 부잔교 자리 SNAPSHOT → 그다음 배 표
+    expect(outOrder(c, sid("b")).slice(0, 2)).toEqual(["snap", "roster"]);
+    const e = c.out.filter((x): x is ArrayBuffer => typeof x !== "string").flatMap((x) => decodeSnapshot(x)!.entries).find((q) => q.sid === sid("b"))!;
+    expect({ x: e.x, y: e.y }).toEqual(front(A));
+    expect(inOpenSea(e.x, e.y)).toBe(false);
+    // 같은 배에 남은 선장 a도 (먼바다 방)
+    expect(outOrder(a, sid("b"))[0]).toBe("snap");
+    // 바닷가 구경꾼 d는 예전처럼 다음 틱에
+    expect(snapSids(d)).not.toContain(sid("b"));
+    s.core.tick(t + 200);
+    expect(snapSids(d)).toContain(sid("b"));
+  });
+
+  it("12/14 선장 [내려 주기]로 먼바다 손님을 부잔교로 보내도 같다", async () => {
+    const { s, a, b, c, t, sid } = await twoBoats();
+    for (const x of [a, b, c]) x.out.length = 0;
+    s.core.message(a, send({ t: "yOff", sid: sid("b") }), t + 100);
+    expect(last(b, "yOut")).toMatchObject({ why: "kick", ...front(A) });
+    expect(outOrder(c, sid("b")).slice(0, 2)).toEqual(["snap", "roster"]);
+  });
+
+  it("12/14 정박 중 [내리기]는 예전 그대로: 먼바다 사람에게 따로 보내지 않고, 바닷가 사람은 다음 틱에 부잔교 자리", async () => {
+    const { s, a, b, c, d, t, deck, sid } = await twoBoats("open", false);
+    expect(deck("a").sail).toBeFalsy();
+    expect(inOpenSea(deck("c").sail!.pose.x, deck("c").sail!.pose.y)).toBe(true);
+    for (const x of [a, b, c, d]) x.out.length = 0;
+    s.core.message(b, send({ t: "yOff" }), t + 100);
+    expect(last(b, "yOut")).toMatchObject({ why: "self", ...front(A) });
+    expect(snapSids(c)).not.toContain(sid("b"));
+    expect(snapSids(d)).not.toContain(sid("b"));
+    s.core.tick(t + 200);
+    expect(snapSids(d)).toContain(sid("b"));
+    expect(snapSids(c)).not.toContain(sid("b"));
   });
 });

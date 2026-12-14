@@ -465,7 +465,8 @@ export class SeaScene extends Phaser.Scene {
       fishing: () => this.forage?.f.atSpot === true || this.work?.active === true,
     });
     // 12/10 요트 위(정박·연안·먼바다)·양식장 판 위에서는 타는 펫을 못 탄다 — 타 있으면 저절로 내리고, 벗어나면 다시 탄다
-    this.riding = new Riding({ player: () => this.player, net: () => h.net, remotes: () => this.remotes, toast: (m) => this.toast(m), blocked: () => this.noRideHere() });
+    // 12/14 운영자 「배에서 내려지면서 펫을 타더라고?」: 갑판에서 바다 위로 내려진 순간(아직 서 있는 자세)에 저절로 다시 타지 않게 — 발밑이 물이면 기다린다
+    this.riding = new Riding({ player: () => this.player, net: () => h.net, remotes: () => this.remotes, toast: (m) => this.toast(m), blocked: () => this.noRideHere(), wet: () => !!this.player?.water?.(this.player.x, this.player.y) });
     this.food = new FoodFx({ scene: this, reduced: h.reduced, sfx: h.sfx, player: () => this.player, remotes: () => this.remotes });
     this.seaView = new SeaView(this.game, h.reduced);
     this.campfire = new CampfireView(this, this.rig, this.map, h.reduced);

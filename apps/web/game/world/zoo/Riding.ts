@@ -35,6 +35,11 @@ export type RidingDeps = {
   toast: (message: string) => void;
   /** 12/10 지금 이 자리에선 못 타는 까닭 (바닷가 요트 위 — 없으면 늘 null). 타 있으면 저절로 내리고, 내린 뒤 벗어나면 다시 탄다 */
   blocked?: () => string | null;
+  /**
+   * 12/14 발밑이 물인지 (곧 헤엄 — 헤엄 자세로 바뀌기 전 몇 프레임도. 바닷가만 — 없으면 늘 false).
+   * 요트 갑판에서 바다 위로 내려진 순간처럼 아직 서 있는 자세여도 저절로 다시 올라타지 않는다 (마른 땅에 올라서면 그때 탄다)
+   */
+  wet?: () => boolean;
 };
 
 /** 올라탈 수 있는 자세 (서 있기·걷기·달리기·점프) */
@@ -85,7 +90,7 @@ export class Riding {
       this.d.toast("탈 수 있는 펫이 없어요. 타는 펫은 동물원 사육사에게 데려올 수 있어요.");
       return;
     }
-    if (pl.inWater) {
+    if (pl.inWater || this.d.wet?.()) {
       this.d.toast("물속에서는 펫에 올라탈 수 없어요.");
       return;
     }
@@ -160,7 +165,7 @@ export class Riding {
     } else if (this.resume) {
       // 내렸던 펫을 그대로 데리고 있고, 다시 탈 수 있는 자세가 되면 다시 올라탄다 (펫을 바꿨으면 그만)
       if (ridePetOfLook(pl.view.wearing) !== this.resume) this.resume = null;
-      else if (freeToRide(pl) && myBig() <= 1 && !this.d.blocked?.()) {
+      else if (freeToRide(pl) && myBig() <= 1 && !this.d.blocked?.() && !this.d.wet?.()) {
         const pet = this.resume;
         this.resume = null;
         this.mount(pet);

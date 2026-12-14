@@ -6,7 +6,7 @@ import { Riding } from "./Riding";
 
 type FakePl = { state: string; sitting: boolean; anchored: boolean; inBoat: boolean; inCar: boolean; inWater: boolean; rideMul: number; view: { wearing: string[]; on: boolean; setRiding(on: boolean): void } };
 
-function setup(pet = "pet_hound", blocked: () => string | null = () => null) {
+function setup(pet = "pet_hound", blocked: () => string | null = () => null, wet?: () => boolean) {
   const pl: FakePl = {
     state: "idle",
     sitting: false,
@@ -20,7 +20,7 @@ function setup(pet = "pet_hound", blocked: () => string | null = () => null) {
   const sent: boolean[] = [];
   const net = { online: true, mySid: 7, ride: (on: boolean) => sent.push(on) };
   const toasts: string[] = [];
-  const r = new Riding({ player: () => pl as never, net: () => net as never, remotes: () => new Map(), toast: (m) => toasts.push(m), blocked });
+  const r = new Riding({ player: () => pl as never, net: () => net as never, remotes: () => new Map(), toast: (m) => toasts.push(m), blocked, ...(wet ? { wet } : {}) });
   return { pl, r, sent, toasts };
 }
 
@@ -213,4 +213,40 @@ describe("12/10 요트 위에서는 타는 펫을 못 타요", () => {
     r.update();
     expect(r.on).toBe(false);
   });
+  it("12/14 갑판에서 바다 위로 내려진 순간(아직 서 있는 자세)엔 다시 타지 않고, 마른 땅(부잔교)에 서면 그때 타요", () => {
+    let aboard = false;
+    let wet = false;
+    const { r, sent, toasts } = setup("pet_hound", () => (aboard ? "요트 위에서는 탈 수 없어요." : null), () => wet);
+    r.toggle();
+    aboard = true;
+    r.update();
+    expect(r.on).toBe(false);
+    // 배 표에서 빠져 갑판 자리 그대로 바다 위에 섰다 (헤엄 자세로 바뀌기 전 몇 프레임)
+    aboard = false;
+    wet = true;
+    r.update();
+    r.update();
+    expect(r.on).toBe(false);
+    r.toggle();
+    expect(r.on).toBe(false);
+    expect(toasts.at(-1)).toBe("물속에서는 펫에 올라탈 수 없어요.");
+    expect(sent).toEqual([true, false]);
+  });
+
+  it("12/14 물 위에서 기다린 펫은 마른 땅에 오르면 다시 타요 (R로 내린 게 아니면)", () => {
+    let aboard = false;
+    let wet = false;
+    const { r } = setup("pet_hound", () => (aboard ? "요트 위에서는 탈 수 없어요." : null), () => wet);
+    r.toggle();
+    aboard = true;
+    r.update();
+    aboard = false;
+    wet = true;
+    r.update();
+    expect(r.on).toBe(false);
+    wet = false;
+    r.update();
+    expect(r.on).toBe(true);
+  });
 });
+

@@ -3055,6 +3055,8 @@ export class ChannelCore<C extends object> {
   private yachtLeave(p: Peer<C>, why: YachtOutWhy, now: number, place = true): boolean {
     if (this.cfg.room || this.yachts.size === 0) return false;
     const sailing = !!this.yachts.deckOf(p.visitorId)?.sail;
+    // 12/14 먼바다 방에 있던 사람 (내리기 전) — 부잔교로 옮겨지면 남은 먼바다 사람에게 새 자리를 먼저 알린다 (yachtOpenOut)
+    const open = sailing ? this.openZones(now) : null;
     const r = this.yachts.leave(p.visitorId);
     if (!r) return false;
     p.yr = undefined;
@@ -3067,8 +3069,26 @@ export class ChannelCore<C extends object> {
       else if (sailing) this.yachtHome.set(v, { b: r.deck.b, at: now });
     }
     if (place) this.yachtPut(p, r.deck, why, now);
+    this.yachtOpenOut(open, now);
     this.yachtsChanged(now);
     return true;
+  }
+
+  /**
+   * 12/14 먼바다 방을 떠난 사람(손님 [내려 달라고 하기] 선장 5분 비움 · [내려 주기] · 선장이 떠남 → 부잔교)의 새 자리를 남은 먼바다 사람에게 바로.
+   * 틱 SNAPSHOT은 바닷가 방에만 가서 먼바다 화면엔 옛 갑판 기준 좌표가 남고, 배 표(yachts)에서 빠지면 그 자리(물 위)에 맨몸·탈것으로 그려졌다.
+   * 배 표보다 먼저 보내야 화면이 배에서 풀기 전에 부잔교로 순간이동시킨다 (먼바다 화면 밖 — 바로 사라진다)
+   */
+  private yachtOpenOut(before: Map<number, string> | null, now: number): void {
+    if (!before) return;
+    const after = this.openZones(now);
+    if (!after) return;
+    const out: PeerState[] = [];
+    for (const sid of before.keys()) {
+      const q = after.has(sid) ? undefined : this.peers.get(sid);
+      if (q) out.push(this.state(q));
+    }
+    for (let i = 0; i < out.length; i += SNAPSHOT_MAX_ENTRIES) this.sendZone(after, OPEN_ZONE, encodeSnapshot(this.tickNo, out.slice(i, i + SNAPSHOT_MAX_ENTRIES)));
   }
 
   /** 바닷가에 들어왔다(입장·재접속·맵 옮김): 배 표를 보내고(fresh), 탄 배 갑판이 아닌데 배 칸 안이면(다시 접속·옛 자리) 부잔교로 */
