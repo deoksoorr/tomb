@@ -894,7 +894,9 @@ async function finishTower(
   // 11/15 테스트 서버 슈퍼 계정만 처치 속도 상한을 빼고 (테스트용 무적·공격력 ×20) — 운영 서버에서는 isSuperHunter가 늘 false
   const sup = await isSuperHunter(acct);
   // 11/18 최대 피해 검사(dm)도 슈퍼 계정은 뺀다 (테스트용 공격력 ×20)
-  const v = evalTower({ seed: t.s, level, start, ...(gp ? { gp } : {}), ...(t.dm && !sup ? { dm: t.dm } : {}), ...(t.rb ? { rb: t.rb } : {}) }, result, elapsed, { lax: sup });
+  // 12/14 기록 확인 자동이면 속도 거절도 의심 판으로 받아 자동 인정 (운영자 「자동 인정은 다 자동으로」)
+  const all = (await reviewMode()) === "auto";
+  const v = evalTower({ seed: t.s, level, start, ...(gp ? { gp } : {}), ...(t.dm && !sup ? { dm: t.dm } : {}), ...(t.rb ? { rb: t.rb } : {}) }, result, elapsed, { lax: sup, all });
   // 11/15 거절·의심 판은 운영 로그와 관리자 오류 모음(/admin 오류)에 남긴다 (정직한 판이 걸리면 원인을 바로 찾게 — 계정은 앞 6자리만)
   const info = {
     acct: acct.slice(0, 6),

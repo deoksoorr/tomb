@@ -163,6 +163,15 @@ describe("부드러운 거절 (한도 없음 — 의심 판: 보상은 주고 �
     expect(RunFinishSchema.safeParse({ ticket: "t".repeat(20), result: { ...r, durationMs: 1.5 } }).success).toBe(false);
   });
 
+  it("12/14 기록 확인 자동(all): 속도·처치 부족·시간 초과도 거절 대신 의심 판(자동 인정) — 형식이 깨진 기록만 거절", () => {
+    const sus = (v: ReturnType<typeof evalTower>) => v.ok && !!v.suspect?.length;
+    expect(sus(evalTower(T(seed), { ...r, kills: {} }, el, { all: true }))).toBe(true);
+    expect(sus(evalTower(T(seed), { ...r, floors: r.floors! * 3 }, el * 3, { all: true }))).toBe(true);
+    expect(sus(evalTower(T(seed), r, r.durationMs - 10_000, { all: true }))).toBe(true);
+    expect(evalTower(T(seed), { ...r, floors: TOWER_MAX_CLIMB + 1 }, el, { all: true })).toMatchObject({ ok: false, code: "INVALID_RESULT" });
+    expect(evalTower(T(seed), { ...r, game: "bugs" } as unknown as HuntResult, el, { all: true })).toMatchObject({ ok: false, code: "INVALID_RESULT" });
+  });
+
   it("벽시계로 두 시간 넘게 걸린 판(멈춤·탭 숨김)도 판 시간(durationMs) 그대로 깨끗이 통과", () => {
     const v = evalTower(T(seed), r, 5 * 3600_000);
     expect(towerClean(v)).toBe(true);

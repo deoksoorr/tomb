@@ -570,7 +570,7 @@ describe("12/14 기록 확인 자동 인정", () => {
     }
   });
 
-  it("자동: 서버 최초 칭호도 줄 없이 바로 주인, 하드 거절(서버 시간보다 긴 기록·최소 시간 절반 미만)은 그대로 거절", async () => {
+  it("자동: 서버 최초 칭호도 줄 없이 바로 주인, 서버 시간보다 긴 기록·최소 시간 절반 미만 판도 거절 없이 자동 인정 (운영자 12/14 「자동 인정은 다 자동으로」)", async () => {
     Object.assign(globalThis, { __tombTower: undefined, __tombTowerTop: undefined });
     await getReviewStore().setMode("auto");
     try {
@@ -580,21 +580,20 @@ describe("12/14 기록 확인 자동 인정", () => {
       expect(ra.reward.firstPending).toBeUndefined();
       expect((await getTowerStore().firsts()).t_first30).toBe(a.id);
       expect((await listReviews()).some((i) => i.acct === a.id)).toBe(false);
-      // 하드 거절: 서버가 잰 시간보다 긴 기록
+      // 예전 하드 거절 ①: 서버가 잰 시간보다 긴 기록 → 자동이면 인정
       const v = await newVisitor();
       const s = await begin(v, 1);
       const res = await finish.POST(call("/api/rpg/run/finish", v, { ticket: s.ticket, result: { ...climbed(s, 3), floors: 4 } }));
-      expect(res.status).toBe(422);
-      expect(await errCode(res)).toBe("TOO_FAST");
-      // 하드 거절: 깬 층 최소 시간의 절반도 안 걸린 판 (10층을 20초에)
+      expect(res.status).toBe(200);
+      // 예전 하드 거절 ②: 깬 층 최소 시간의 절반도 안 걸린 판 (10층을 20초에) → 자동이면 인정
       const s2 = await begin(v, 1);
       const real = Date.now();
       vi.spyOn(Date, "now").mockReturnValue(real + 20_000);
       const res2 = await finish.POST(call("/api/rpg/run/finish", v, { ticket: s2.ticket, result: { ...climbed(s2, 10), durationMs: 19_000, floorMs: 18_000 } }));
       vi.restoreAllMocks();
-      expect(res2.status).toBe(422);
-      expect(await errCode(res2)).toBe("RESULT_REJECTED");
-      expect((await getRpgStore().get(v.id)).fBest).toBe(0);
+      expect(res2.status).toBe(200);
+      expect((await getRpgStore().get(v.id)).fBest).toBe(10);
+      expect((await listReviews()).some((i) => i.acct === v.id)).toBe(false);
     } finally {
       await getReviewStore().setMode("manual");
     }

@@ -864,13 +864,19 @@ export function evalTower(
   t: TowerTicket,
   r: HuntResult,
   serverElapsedMs: number,
-  /** 11/15 테스트 서버 슈퍼 계정 (서버가 판정 — 화면 말은 안 믿는다): 처치 속도 상한만 빼고 본다 (테스트용 강화로 빨리 잡는다) */
-  o: { lax?: boolean } = {},
+  /**
+   * lax = 11/15 테스트 서버 슈퍼 계정 (서버가 판정 — 화면 말은 안 믿는다): 처치 속도 상한만 빼고 본다 (테스트용 강화로 빨리 잡는다)
+   * all = 12/14 관리자 「기록 확인」 자동: 속도·처치 부족·시간 초과 거절도 의심 판으로 받는다 (자동 인정 — 운영자 「자동 인정은 다 자동으로」). 형식이 깨진 기록만 거절
+   */
+  o: { lax?: boolean; all?: boolean } = {},
 ): TowerVerdict {
   if (r.game !== "hunt")
     return tReject("INVALID_RESULT", "결과가 시작한 게임과 달라요.");
-  if (r.durationMs > serverElapsedMs + CLOCK_SLACK_MS)
-    return tReject("TOO_FAST", "기록된 시간이 실제로 흐른 시간보다 길어요.", `duration:${r.durationMs}>${serverElapsedMs}`);
+  const early: string[] = [];
+  if (r.durationMs > serverElapsedMs + CLOCK_SLACK_MS) {
+    if (o.all) early.push(`duration:${r.durationMs}>${serverElapsedMs}`);
+    else return tReject("TOO_FAST", "기록된 시간이 실제로 흐른 시간보다 길어요.", `duration:${r.durationMs}>${serverElapsedMs}`);
+  }
   const k = r.floors ?? 0;
   if (!Number.isInteger(k) || k < 0 || k > TOWER_MAX_CLIMB)
     return tReject("INVALID_RESULT", "층 기록 형식이 맞지 않아요.", `floors:${k}`);
@@ -878,7 +884,7 @@ export function evalTower(
   // 8초 미만 판: 깬 층이 없으면 보상 없이 끝. 층이 있으면 아래 층 최소 시간 검사가 의심 판으로 잡는다
   if (eff < MIN_RUN_MS && k === 0) return { ok: true, floors: 0, best: 0, floorMs: 0, kills: 0, points: 0 };
   const effSec = eff / 1000;
-  const suspect: string[] = [];
+  const suspect: string[] = [...early];
   const can: Partial<Record<MonsterId, number>> = {};
   const need: Partial<Record<MonsterId, number>> = {};
   const prefixes = new Set<string>();
@@ -949,7 +955,7 @@ export function evalTower(
   const rate = 3 + effSec * towerKillRate(t.level) * cardPower(owned) * Math.max(1, t.gp ?? 1);
   if (!o.lax && total > rate) suspect.push(`rate:${total}/${Math.floor(rate)}`);
   // 11/15 깬 층 최소 시간의 절반도 안 걸린 판은 사람이 할 수 없는 속도라 거절 (절반~최소 사이는 의심 판)
-  if (k > 0 && effSec + 1 < minSec / 2)
+  if (k > 0 && effSec + 1 < minSec / 2 && !o.all)
     return tReject("RESULT_REJECTED", "층을 깬 속도가 너무 빨라요. 이번 판은 보상 없이 끝나요.", `floorTime:${minSec}s/${Math.round(effSec)}s`);
   if (k > 0 && minSec > effSec + 1) suspect.push(`floorTime:${minSec}s/${Math.round(effSec)}s`);
   // 11/18 「그 속도로 때릴 수 있나」: 깬 층 몬스터 체력 합을 넣을 수 있는 최대 피해로 나눈 시간보다 빨랐으면 의심 판 (피하기·버티기는 보지 않는다)
@@ -972,7 +978,7 @@ export function evalTower(
   }
   // 깬 층 계획 몬스터를 절반도 못 잡았다고 적힌 판은 계산 차이로 생길 수 없다 (처치 없이 층 수만 적은 위조) → 거절
   const needTotal = Object.values(need).reduce((a, n) => a + (n ?? 0), 0);
-  if (needTotal > 0 && short * 2 > needTotal)
+  if (needTotal > 0 && short * 2 > needTotal && !o.all)
     return tReject("RESULT_REJECTED", "깬 층의 몬스터 기록이 너무 모자라요. 이번 판은 보상 없이 끝나요.", `need:${short}/${needTotal}`);
   if (short > 0) suspect.push(`need:${short} ${shortIds.slice(0, 6).join(",")}`);
   // 마지막으로 층을 깬 시각 (판 시작부터 — 11/16 판 시작 시각에 더해 랭킹 도달 시각이 된다): 판 시간 안, 깬 층의 최소 시간 뒤
