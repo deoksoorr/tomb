@@ -13,7 +13,7 @@ import type { RunReward } from "@/lib/rpg/types";
 import type { ReclaimReport } from "@/lib/housing/reclaim";
 import type { AdminHouse } from "@/lib/housing/types";
 import type { AdminAccountRow } from "@/app/api/admin/accounts/search/route";
-import type { AdminReviewResponse } from "@/app/api/admin/rpg/review/route";
+import type { AdminReviewModeResult, AdminReviewResponse } from "@/app/api/admin/rpg/review/route";
 import type { EconomyResponse } from "@/lib/types";
 import type { AdminAction } from "@/lib/validate";
 
@@ -62,6 +62,8 @@ export const adminApi = {
       "/api/admin/rpg/review",
       post({ id, action }),
     ),
+  /** 12/14 기록 확인 자동·수동 전환 (자동으로 바꾸면 쌓인 대기도 모두 인정) */
+  reviewMode: (mode: "auto" | "manual") => request<AdminReviewModeResult>("/api/admin/rpg/review", post({ mode })),
   searchAccounts: (name: string) =>
     request<{ accounts: AdminAccountRow[] }>(`/api/admin/accounts/search?${new URLSearchParams({ name })}`, { cache: "no-store" }),
   /** 회원 전체 목록 (최근 접속 순 또는 총 접속 시간 순 50명씩, next를 cursor로) */

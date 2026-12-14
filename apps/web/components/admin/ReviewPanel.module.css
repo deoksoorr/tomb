@@ -4,6 +4,18 @@
   gap: 12px;
 }
 
+/* 12/14 맨 위 자동 인정·수동 전환 */
+.modeBar {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.modeBar p {
+  margin: 0;
+}
+
 .list {
   display: grid;
   gap: 10px;

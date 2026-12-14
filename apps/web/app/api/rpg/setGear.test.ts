@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { getReviewStore } from "@/lib/rpg/reviewStore";
 import { GEAR_SLOTS, type MonsterId } from "@/lib/rpg/catalog";
 import { ENH_PITY, ENHANCE_TABLE, sgSellValue } from "@/lib/rpg/enhance";
 import { encodeSg, SG_EGG_BIT, SG_PIECES, SG_SETS, sgUid, type SgItem } from "@/lib/rpg/setGear";
@@ -28,10 +29,12 @@ import * as rpg from "./route";
 
 // 11/15 세트 장비 API: 상자 드롭(천장·재료·꾸미기)이 판 안 미리보기와 같은지, 슈퍼 계정 시험 드롭(테스트 서버만), 강화·분해·끼기, 포인트 한 번에 빼기
 
-beforeAll(() => {
+beforeAll(async () => {
   for (const k of ["KV_REST_API_URL", "UPSTASH_REDIS_REST_URL", "SESSION_SECRET", "JOIN_SECRET", "ADMIN_ALLOWED_IPS"]) vi.stubEnv(k, "");
   vi.stubEnv("MOCK_GRAVES", "0");
   forgetEndgameLaunch();
+  // 12/14 기록 확인 기본값은 자동 인정 — 이 시험들은 수동(대기열) 흐름을 본다
+  await getReviewStore().setMode("manual");
 });
 afterEach(() => vi.restoreAllMocks());
 

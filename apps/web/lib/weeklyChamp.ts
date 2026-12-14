@@ -295,13 +295,16 @@ export type ChampLook = { color: string; body: string; look: string[]; dye?: Ava
 const LOOK_CACHE_MS = 5 * 60_000;
 const lookCache = new Map<string, { at: number; v: ChampLook }>();
 
-/** 계정의 지금 모습 (꾸미기·몸·염색, 잠깐 캐시) */
+/** 12/14 운영자: 레이스 사진엔 펫(데리고 다니는 펫·타는 펫)을 빼고 사람만 — 탈것에 타고 있었어도 내려 선 모습. 나머지 꾸미기는 그대로 */
+export const raceLookOf = (look: readonly string[]): string[] => look.filter((id) => { const slot = itemById(id)?.slot; return slot !== "pet" && slot !== "mate"; }); // 12/14 심해 동료 물고기(mate)도 펫처럼 뺀다
+
+/** 계정의 지금 모습 (꾸미기·몸·염색, 잠깐 캐시) — 레이스 시상대·지난주 1위·회장님 독대·심해 레이스 사진용이라 펫은 뺀다 */
 export async function champLookOf(accountId: string, now = Date.now()): Promise<ChampLook> {
   const hit = lookCache.get(accountId);
   if (hit && now - hit.at < LOOK_CACHE_MS) return hit.v;
   const accounts = getAccounts();
   const [a, style] = await Promise.all([accounts.get(accountId, kstDay(now), now), getStyleStore(accounts).get(accountId)]);
-  const v: ChampLook = { color: a.color ?? "#9fc5a8", body: a.body ?? "hood", look: lookOf(a), ...(style.dye && Object.keys(style.dye).length ? { dye: style.dye } : {}) };
+  const v: ChampLook = { color: a.color ?? "#9fc5a8", body: a.body ?? "hood", look: raceLookOf(lookOf(a)), ...(style.dye && Object.keys(style.dye).length ? { dye: style.dye } : {}) };
   lookCache.set(accountId, { at: now, v });
   return v;
 }

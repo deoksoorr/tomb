@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { getReviewStore } from "@/lib/rpg/reviewStore";
 import { DEX_TITLES, dexIdsOf, dexRewardOf } from "@/lib/forage/catalog";
 import { publicDex } from "@/lib/forage/service";
 import { getForageStore } from "@/lib/forage/store";
@@ -19,10 +20,12 @@ import * as start from "./run/start/route";
 // 처음 쓰러뜨린 몬스터는 등록되고 도감 보상("dex" 적립, 하루 도감 한도)을 한 번만 받는다. 거절·의심 판은 기록하지 않는다.
 // 로컬 구성(Memory*Store)으로 라우트를 직접 부른다
 
-beforeAll(() => {
+beforeAll(async () => {
   for (const k of ["KV_REST_API_URL", "UPSTASH_REDIS_REST_URL", "SESSION_SECRET", "JOIN_SECRET", "ADMIN_ALLOWED_IPS"]) vi.stubEnv(k, "");
   vi.stubEnv("MOCK_GRAVES", "0");
   forgetEndgameLaunch();
+  // 12/14 기록 확인 기본값은 자동 인정 — 이 시험들은 수동(대기열) 흐름을 본다
+  await getReviewStore().setMode("manual");
 });
 afterEach(async () => {
   vi.restoreAllMocks();

@@ -260,6 +260,16 @@ describe("오류 수집", () => {
     expect((await adminErrors.GET(call("/api/admin/errors"))).status).toBe(401);
   });
 
+  it("12/14 검색 로봇이 보낸 오류는 남기지 않는다 (사람 브라우저는 그대로)", async () => {
+    const msg = `Framebuffer status: Incomplete Attachment ${Math.random()}`;
+    const bot = "Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)";
+    const human = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+    expect((await errorsRoute.POST(call("/api/errors", { ip: "10.66.0.9", body: { kind: "error", message: msg, url: "/" }, headers: { "user-agent": bot } }))).status).toBe(204);
+    expect((await adminList()).errors.find((e) => e.message === msg)).toBeUndefined();
+    await errorsRoute.POST(call("/api/errors", { ip: "10.66.0.9", body: { kind: "error", message: msg, url: "/" }, headers: { "user-agent": human } }));
+    expect((await adminList()).errors.find((e) => e.message === msg)).toMatchObject({ count: 1 });
+  });
+
   it("handler 래퍼의 500도 같은 저장소에 남는다 (서버)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const boom = handler(async () => {

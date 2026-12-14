@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { getReviewStore } from "@/lib/rpg/reviewStore";
 import { tExpToNext, TRANSCEND_EXP_MUL } from "@/lib/rpg/endgame";
 import { floorTExp, isCheckpoint, isChestFloor, nextCheckpoint, TOWER_CHEST_FROM, TOWER_LOW_CHECKPOINTS, towerFloorPoints, towerOfScore, towerPlan, towerReachedLabel, towerZone } from "@/lib/rpg/tower";
 import { getTowerStore } from "@/lib/rpg/towerStore";
@@ -8,7 +9,8 @@ import { cardOffer, CARD_IDS, runLevel, runLevelBase, runXpOf, startPicks, type 
 import type { MonsterId } from "@/lib/rpg/catalog";
 import * as rank from "../rank/route";
 import { huntPlan } from "@/lib/rpg/plan";
-import { approveReview, forgetEndgameLaunch, listReviews, rejectReview } from "@/lib/rpg/service";
+import { approveReview, forgetEndgameLaunch, listReviews, rejectReview, setReviewMode } from "@/lib/rpg/service";
+import { getAdminAudit } from "@/lib/store/adminAudit";
 import { getRpgStore } from "@/lib/rpg/store";
 import type { CharacterState, RpgView, RunFinishResponse, RunStartResponse } from "@/lib/rpg/types";
 import { setStaff } from "@/lib/staff";
@@ -29,10 +31,12 @@ const CP_MID = TOWER_LOW_CHECKPOINTS[1];
 // 11/15 사냥 끝판 API: 초월 판 구간·초월 EXP, 야근 빌딩(시작 검사·층 정산·상자·기록·랭킹·서버 최초·꼭대기 층)·개척자 번호.
 // 로컬 구성(MemoryRpgStore)으로 라우트를 직접 부른다
 
-beforeAll(() => {
+beforeAll(async () => {
   for (const k of ["KV_REST_API_URL", "UPSTASH_REDIS_REST_URL", "SESSION_SECRET", "JOIN_SECRET", "ADMIN_ALLOWED_IPS"]) vi.stubEnv(k, "");
   vi.stubEnv("MOCK_GRAVES", "0");
   forgetEndgameLaunch();
+  // 12/14 기록 확인 기본값은 자동 인정 — 이 시험들은 수동(대기열) 흐름을 본다
+  await getReviewStore().setMode("manual");
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -530,5 +534,97 @@ describe("서버 최초 · 꼭대기 층 주인 · 개척자 (운영자 제외)"
     const rb = await end(b, await begin(b, undefined, "layoff-day"));
     expect(rb.view.character.tLevel).toBe(1);
     expect(rb.reward.pioneer).toBe(n + 1);
+  });
+});
+
+describe("12/14 기록 확인 자동 인정", () => {
+  /** 어느 제안 묶음에도 없는 카드를 고른 판 (의심 판 cards:offer) */
+  const badCard = (s: RunStartResponse) => {
+    const off = [...([null, "ember", "frost", "soul", "worker"] as const).flatMap((m) => cardOffer(s.seed, "l", 0, 0, {}, 1, 3, m)), ...cardOffer(s.seed, "l", 0, 0, {}, 1, 2), ...cardOffer(s.seed, "l", 0, 0, {}, 1, 1)];
+    return [{ k: "l", i: 0, r: 0, c: CARD_IDS.find((id) => !off.includes(id))!, f: 1 }];
+  };
+  const board = async (v: Visitor, period: string) =>
+    (await (await rank.GET(call(`/api/rank?board=tower&period=${period}&me=1`, v))).json()) as { rows: { value: number; me: boolean }[] };
+
+  it("자동: 의심 판은 대기열 없이 판 끝에서 바로 인정 — 최고 층·주간·랭킹·상자·초월 EXP·포인트가 한 번에, 운영 로그는 「자동 인정」", async () => {
+    Object.assign(globalThis, { __tombTower: undefined, __tombTowerTop: undefined });
+    await getReviewStore().setMode("auto");
+    try {
+      const v = await newVisitor();
+      const s = await begin(v, 1);
+      const r = await end(v, s, climbed(s, 10, { cards: badCard(s) }), climbMs(10));
+      expect(r.reward.tower).toMatchObject({ floors: 10, best: 10, newBest: true, newWeek: true, chests: chestsIn(1, 10) });
+      expect(r.reward.tower?.suspect).toBeUndefined();
+      expect(r.reward.tower?.topPending).toBeUndefined();
+      expect(r.reward.transcend!.exp).toBe(Array.from({ length: 10 }, (_, i) => floorTExp(i + 1)).reduce((a, b) => a + b, 0));
+      expect(r.reward.pointsRaw).toBe(10 * towerFloorPoints(1));
+      const c = await getRpgStore().get(v.id);
+      expect([c.fBest, c.fWkBest, c.tChest ?? 0]).toEqual([10, 10, chestsIn(1, 10).length]);
+      expect((await listReviews()).some((i) => i.acct === v.id)).toBe(false);
+      for (const p of ["week", "all"]) expect((await board(v, p)).rows.find((x) => x.me)?.value).toBe(10);
+      expect((await getTowerStore().topHolder())?.accountId).toBe(v.id);
+      const logs = await getErrors().day(kstDay());
+      expect(logs.some((g) => g.kind === "tower" && g.message.includes("자동 인정") && g.message.includes("cards:offer"))).toBe(true);
+    } finally {
+      await getReviewStore().setMode("manual");
+    }
+  });
+
+  it("자동: 서버 최초 칭호도 줄 없이 바로 주인, 하드 거절(서버 시간보다 긴 기록·최소 시간 절반 미만)은 그대로 거절", async () => {
+    Object.assign(globalThis, { __tombTower: undefined, __tombTowerTop: undefined });
+    await getReviewStore().setMode("auto");
+    try {
+      const a = await newVisitor({ level: 50, fBest: 25 });
+      const sa = await begin(a, 1);
+      const ra = await end(a, sa, climbed(sa, 30, { cards: badCard(sa) }), climbMs(30));
+      expect(ra.reward.firstPending).toBeUndefined();
+      expect((await getTowerStore().firsts()).t_first30).toBe(a.id);
+      expect((await listReviews()).some((i) => i.acct === a.id)).toBe(false);
+      // 하드 거절: 서버가 잰 시간보다 긴 기록
+      const v = await newVisitor();
+      const s = await begin(v, 1);
+      const res = await finish.POST(call("/api/rpg/run/finish", v, { ticket: s.ticket, result: { ...climbed(s, 3), floors: 4 } }));
+      expect(res.status).toBe(422);
+      expect(await errCode(res)).toBe("TOO_FAST");
+      // 하드 거절: 깬 층 최소 시간의 절반도 안 걸린 판 (10층을 20초에)
+      const s2 = await begin(v, 1);
+      const real = Date.now();
+      vi.spyOn(Date, "now").mockReturnValue(real + 20_000);
+      const res2 = await finish.POST(call("/api/rpg/run/finish", v, { ticket: s2.ticket, result: { ...climbed(s2, 10), durationMs: 19_000, floorMs: 18_000 } }));
+      vi.restoreAllMocks();
+      expect(res2.status).toBe(422);
+      expect(await errCode(res2)).toBe("RESULT_REJECTED");
+      expect((await getRpgStore().get(v.id)).fBest).toBe(0);
+    } finally {
+      await getReviewStore().setMode("manual");
+    }
+  });
+
+  it("수동: 의심 판은 대기열로 → 자동으로 바꾸면 쌓인 대기를 먼저 생긴 것부터 모두 한 번만 인정, 감사 기록", async () => {
+    Object.assign(globalThis, { __tombTower: undefined, __tombTowerTop: undefined });
+    await getReviewStore().setMode("manual");
+    const v = await newVisitor();
+    const s = await begin(v, 1);
+    const r = await end(v, s, climbed(s, 8, { cards: badCard(s) }), climbMs(8));
+    expect(r.reward.tower).toMatchObject({ suspect: true, newBest: false, chests: [] });
+    const w = await newVisitor();
+    const sw = await begin(w, 1);
+    await end(w, sw, climbed(sw, 6, { cards: badCard(sw) }), climbMs(6));
+    const mine = async () => (await listReviews()).filter((i) => i.acct === v.id || i.acct === w.id);
+    expect((await mine()).map((i) => i.kind)).toEqual(["tower", "tower"]);
+    expect((await getRpgStore().get(v.id)).fBest).toBe(0);
+    // 두 관리자가 동시에 자동으로 바꿔도 같은 항목은 한 번만 (Lua 꺼내기)
+    const [x, y] = await Promise.all([setReviewMode("auto", "관리자"), setReviewMode("auto", "관리자")]);
+    expect(x.approved + y.approved).toBeGreaterThanOrEqual(2);
+    expect(x.failed + y.failed).toBe(0);
+    expect(await mine()).toEqual([]);
+    const cv = await getRpgStore().get(v.id);
+    expect([cv.fBest, cv.tChest ?? 0]).toEqual([8, chestsIn(1, 8).length]);
+    expect((await getRpgStore().get(w.id)).fBest).toBe(6);
+    for (const p of ["week", "all"]) expect((await board(v, p)).rows.find((q) => q.me)?.value).toBe(8);
+    expect((await getAdminAudit().recent(5)).some((e) => e.action === "reviewMode" && e.detail?.includes("자동 인정"))).toBe(true);
+    expect(await getReviewStore().mode()).toBe("auto");
+    await setReviewMode("manual", "관리자");
+    expect(await getReviewStore().mode()).toBe("manual");
   });
 });

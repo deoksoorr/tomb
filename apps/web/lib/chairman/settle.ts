@@ -2,7 +2,7 @@ import { isRaceAura, itemById } from "@tomb/protocol";
 import { findBan, notifyMe } from "../ban";
 import { lendRaceAura } from "../raceAura";
 import { prevWeek, weekEndMs } from "../gameDay";
-import { chairReviewId, getReviewStore, type ChairReview } from "../rpg/reviewStore";
+import { chairReviewId, getReviewStore, reviewAuto, type ChairReview } from "../rpg/reviewStore";
 import { staffAccountId } from "../staff";
 import { getAccounts, NO_NAME } from "../store";
 import { kstDay } from "../store/accounts";
@@ -136,7 +136,11 @@ async function payout(store: ChairStore, rec: ChairSettle, now: number): Promise
         firsts,
         ...(p.streak ? { streak: p.streak } : {}),
       };
-      if (!(await getReviewStore().add(item))) console.warn("[chairman] 기록 확인에 넣지 못함", item.id);
+      // 12/14 자동 인정이면 대기열에 넣지 않고 인정과 같은 길로 바로 (approveChairReview — 표시로 한 번만)
+      if (await reviewAuto()) {
+        const r = await approveChairReview(item, now);
+        console.info("[chairman] 자동 인정", item.id, r.paid);
+      } else if (!(await getReviewStore().add(item))) console.warn("[chairman] 기록 확인에 넣지 못함", item.id);
     }
   }
   const fresh: ChairMode[] = [];

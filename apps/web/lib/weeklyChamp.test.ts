@@ -1,11 +1,12 @@
-import { CHAMP_AURA_OFF, CHAMP_HAT, isRaceAura } from "@tomb/protocol";
+import { CHAMP_AURA_OFF, CHAMP_HAT, isRaceAura, PERMANENT_UNTIL } from "@tomb/protocol";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getFishRank } from "./forage/fishRank";
 import { setStaff } from "./staff";
+import { getStyleStore } from "./store/style";
 import { getAccounts, getMegaphone } from "./store";
-import { kstDay, kstWeek, loadMe, lookGrant, rankValue, weekOfDay, weekTieFrac } from "./store/accounts";
+import { kstDay, kstWeek, loadMe, lookGrant, lookOf, rankValue, weekOfDay, weekTieFrac } from "./store/accounts";
 import { champBitsFor, champUntil, getChamp, kstWeekOf, prevWeek, weekEndMs, weekStartMs } from "./store/champ";
-import { CHAMP_FIRST_WEEK, CHAMP_POINTS, ensureChampSettled, noteLeaders, resetChampMemo, resetLeaderMemo, settleChamps } from "./weeklyChamp";
+import { CHAMP_FIRST_WEEK, CHAMP_POINTS, champLookOf, ensureChampSettled, noteLeaders, raceLookOf, resetChampMemo, resetLeaderMemo, settleChamps } from "./weeklyChamp";
 import { verifyGrant } from "@tomb/protocol";
 
 // 주간 랭킹 1위 보상: 한 번만 지급 · 동점은 먼저 달성 · 운영자 제외 · 주 경계(월요일 새벽 5시, 한국 시간) · 연속 1위면 대여가 이어짐 · 다관왕
@@ -466,5 +467,22 @@ describe("31번 운영자 오라 끔 값", () => {
     expect(await champWireFor(a, false, now)).toBe(0);
     // 내 정보에도 같은 값
     expect((await loadMe(getAccounts(), op, now)).champ).toBe(CHAMP_AURA_OFF);
+  });
+});
+
+describe("12/14 레이스 사진엔 펫을 빼고 사람만", () => {
+  it("데리고 다니는 펫·타는 펫은 빼고 나머지 꾸미기는 그대로", () => {
+    expect(raceLookOf(["hat_straw", "pet_cat", "aura_fog"])).toEqual(["hat_straw", "aura_fog"]);
+    expect(raceLookOf(["pet_hound", "neck_scarf"])).toEqual(["neck_scarf"]);
+    expect(raceLookOf([])).toEqual([]);
+  });
+
+  it("타는 펫을 입은 계정도 시상대 모습엔 펫이 없다", async () => {
+    const a = await user("petrider");
+    const now = Date.now();
+    expect(await getStyleStore(getAccounts()).buyPermanent(a, "pet_hound", "pet", 0, PERMANENT_UNTIL, "test", now)).toBe("ok");
+    expect(await getAccounts().wear(a, "pet_hound", "pet", now)).toBe(true);
+    expect(lookOf(await getAccounts().get(a, kstDay(now), now))).toContain("pet_hound");
+    expect((await champLookOf(a, now)).look).not.toContain("pet_hound");
   });
 });

@@ -12,9 +12,17 @@ import type { RunLog } from "./types";
 //
 // Redis 키
 //  - rpg:review   HASH  항목 id → JSON. 넣기는 HSETNX(같은 항목 한 번), 꺼내기는 HGET+HDEL 한 번(Lua — 인정·거절을 두 번 할 수 없다)
+//  - rpg:reviewMode  STRING  "auto" | "manual" (12/14 — 없으면 자동)
 // 목록이 아주 커지지 않게 REVIEW_MAX개까지만 받는다 (넘으면 넣지 않고 운영 로그에 남긴다)
+//
+// 12/14 자동 인정 (운영자 요청): 자동이면 확인 대기열에 넣지 않고 그 자리에서 「인정」과 같은 정산을 한다 (lib/rpg/service reviewAuto 쓰는 곳).
+// 하드 거절(evalTower tReject — 사람이 할 수 없는 속도·위조 형식)은 자동이어도 그대로 거절
 
 export const REVIEW_MAX = 500;
+
+/** 12/14 기록 확인 방식: auto = 의심 판·서버 최초·최고 층·독대 1위를 바로 인정, manual = 관리자가 하나씩 */
+export type ReviewMode = "auto" | "manual";
+export const REVIEW_MODE_DEFAULT: ReviewMode = "auto";
 
 export type TowerReview = {
   id: string;
@@ -93,9 +101,14 @@ export interface ReviewStore {
   list(): Promise<ReviewItem[]>;
   /** 꺼내기 (원자적 — 처음 한 번만 항목을, 그 뒤는 null) */
   take(id: string): Promise<ReviewItem | null>;
+  /** 12/14 기록 확인 방식 (저장한 적 없으면 자동) */
+  mode(): Promise<ReviewMode>;
+  setMode(mode: ReviewMode): Promise<void>;
 }
 
 const KEY = "rpg:review";
+const MODE_KEY = "rpg:reviewMode";
+const modeOf = (v: unknown): ReviewMode => (v === "manual" ? "manual" : v === "auto" ? "auto" : REVIEW_MODE_DEFAULT);
 
 function parse(v: unknown): ReviewItem | null {
   try {
@@ -108,6 +121,13 @@ function parse(v: unknown): ReviewItem | null {
 
 export class MemoryReviewStore implements ReviewStore {
   private items = new Map<string, ReviewItem>();
+  private m: ReviewMode | null = null;
+  async mode() {
+    return modeOf(this.m);
+  }
+  async setMode(mode: ReviewMode) {
+    this.m = mode;
+  }
   async add(item: ReviewItem) {
     if (this.items.has(item.id) || this.items.size >= REVIEW_MAX) return false;
     this.items.set(item.id, structuredClone(item));
@@ -155,6 +175,12 @@ export class RedisReviewStore implements ReviewStore {
     const v = await this.redis.eval<string[], string | null>(TAKE_LUA, [KEY], [id]);
     return v ? parse(v) : null;
   }
+  async mode() {
+    return modeOf(await this.redis.get<string>(MODE_KEY));
+  }
+  async setMode(mode: ReviewMode) {
+    await this.redis.set(MODE_KEY, mode);
+  }
 }
 
 const g = globalThis as typeof globalThis & { __tombReview?: ReviewStore };
@@ -166,4 +192,14 @@ export function getReviewStore(): ReviewStore {
   if (env.isProd()) throw new Error("[review] Redis 환경변수가 없습니다.");
   if (cur instanceof MemoryReviewStore) return cur;
   return (g.__tombReview = new MemoryReviewStore());
+}
+
+/** 12/14 지금 자동 인정인지 (읽기 실패면 기본값 — 자동) */
+export async function reviewAuto(): Promise<boolean> {
+  try {
+    return (await getReviewStore().mode()) === "auto";
+  } catch (e) {
+    console.warn("[review] 확인 방식 읽기 실패 — 기본값", e);
+    return REVIEW_MODE_DEFAULT === "auto";
+  }
 }

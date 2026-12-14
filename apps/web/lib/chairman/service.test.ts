@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { getReviewStore } from "@/lib/rpg/reviewStore";
 import { dayStartMs, weekEndMs, weekStartMs } from "../gameDay";
 import { maxDealPerSec } from "../rpg/dealCap";
 import { approveReview, listReviews } from "../rpg/service";
@@ -28,6 +29,8 @@ beforeEach(async () => {
   resetChairMemo();
   resetChairRankCache();
   await setStaff(null);
+  // 12/14 기록 확인 기본값은 자동 인정 — 이 시험들은 수동(대기열) 흐름을 본다
+  await getReviewStore().setMode("manual");
 });
 
 const MIN = 60_000;

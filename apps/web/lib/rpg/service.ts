@@ -16,6 +16,7 @@ import { activeFoodBuffs } from "../cooking/service";
 import { foodDealMul, runFoodOf } from "./foodRun";
 import { env } from "../env";
 import { HttpError } from "../http";
+import { getAdminAudit } from "../store/adminAudit";
 import { recordError } from "../errors";
 import { isStaff } from "../staff";
 import { COSMETIC_DROPS, gearById, potionById, timeLimitSec, zoneFor, type Difficulty, type GameKind, type ZoneId } from "./catalog";
@@ -98,7 +99,7 @@ import type { CharacterActionSchema, ShopActionSchema } from "./schemas";
 import { getRpgStore, RUNS_PER_HOUR, type RpgStore } from "./store";
 import { signTicket, verifyTicket, type TicketClaims } from "./ticket";
 import { approveChairReview } from "../chairman/settle";
-import { firstReviewId, getReviewStore, topReviewId, towerReviewId, type ReviewItem, type TowerReview } from "./reviewStore";
+import { firstReviewId, getReviewStore, reviewAuto, topReviewId, towerReviewId, type FirstReview, type ReviewItem, type ReviewMode, type TowerReview } from "./reviewStore";
 import type { CharacterState, DailyStats, Drop, RpgView, SoldInfo, RunFinishResponse, RunResult, RunReward, RunStartResponse } from "./types";
 import { egLifeOf } from "../deep/engraveLife";
 import { blessTExp, tExpRate } from "../statue/service";
@@ -850,9 +851,17 @@ export async function queueFirstTitles(acct: string, ids: readonly string[], now
   try {
     const owners = await getTowerStore().firsts();
     const reviews = getReviewStore();
+    // 12/14 자동 인정이면 줄에 서지 않고 바로 인정과 같은 길(grantFirstTitle)로 주인이 된다
+    const auto = await reviewAuto();
     for (const id of ids) {
       if (owners[id]) continue;
-      if (await reviews.add({ id: firstReviewId(id, acct), kind: "first", acct, at: now, titleId: id, text: text(id) })) queued.push(id);
+      const item: FirstReview = { id: firstReviewId(id, acct), kind: "first", acct, at: now, titleId: id, text: text(id) };
+      if (auto) {
+        const granted = await grantFirstTitle(item, now);
+        console.info("[review] 자동 인정", item.id, granted ? "칭호 줌" : "이미 주인 있음");
+        continue;
+      }
+      if (await reviews.add(item)) queued.push(id);
     }
   } catch (e) {
     console.warn("[tower] 서버 최초 대기 기록 실패", e);
@@ -909,6 +918,12 @@ async function finishTower(
   // 11/16 도달 시각 (같은 층 랭킹 순서): 판 시작(서버가 티켓에 적은 시각 = now − elapsed) + 꼭대기 층을 깬 게임 시간.
   // 판을 끝낸 시각(now)은 마지막 층에서 쓰러질 때까지·결과를 보낼 때까지가 더 붙어서 늦다. floorMs는 evalTower가 판 시간 안·깬 층 최소 시간 뒤로 자른 값
   const at = towerArrival(now - elapsed, v.floorMs, now);
+  // 12/14 자동 인정: 의심 판을 대기열에 넣지 않고 그 자리에서 인정과 같은 정산 (최고 층·주간·랭킹·서버 최초·상자·초월 EXP·체크포인트·칭호 — 포인트·물약도 이 한 번에)
+  if (v.suspect && v.floors > 0 && (await reviewAuto())) {
+    console.warn("[tower] 의심 판 (자동 인정)", JSON.stringify({ why: v.suspect, ...info }));
+    await towerOpsLog("[tower] 의심 판 (자동 인정)", { why: v.suspect.join(" | "), ...info, killsBy: result.kills, picks: result.cards ?? [] }, now);
+    return settleTowerRun(acct, start, dropSeed, approvedVerdict(v), potionsUsed, ipHash, now, sup, at);
+  }
   if (v.suspect) {
     console.warn("[tower] 의심 판", JSON.stringify({ why: v.suspect, ...info }));
     await towerOpsLog("[tower] 의심 판 (관리자 확인 대기)", { why: v.suspect.join(" | "), ...info, killsBy: result.kills, picks: result.cards ?? [] }, now);
@@ -1038,17 +1053,7 @@ export async function approveReview(
     }
     return { kind: "top", took: r.took };
   }
-  if (item.kind === "first") {
-    const granted = await getTowerStore().claimFirst(item.titleId, item.acct, item.at);
-    if (granted) {
-      forgetTitles(item.acct);
-      forgetTowerTitles();
-      const name = await nameOf(item.acct, now).catch(() => "누군가");
-      // 12/5 칭호 개편 v2: 서버에 한 사람 칭호를 처음 얻으면 확성기 줄 한 줄에 칭호 이름까지 (새 연출 없이 — firstTitleNotice)
-      await pushVillageNotice(firstTitleNotice(name, item.text, item.titleId), now).catch(() => undefined);
-    }
-    return { kind: "first", granted };
-  }
+  if (item.kind === "first") return { kind: "first", granted: await grantFirstTitle(item, now) };
   const v: Extract<TowerVerdict, { ok: true }> = {
     ok: true,
     floors: item.floors,
@@ -1060,6 +1065,84 @@ export async function approveReview(
   };
   const r = await settleTowerRun(item.acct, item.start, item.seed, v, {}, "admin-review", now, false, item.arrival);
   return { kind: "tower", reward: r.reward };
+}
+
+/** 서버 최초 칭호 인정 (관리자 인정·12/14 자동 인정이 같은 길): 원자적으로 주인이 되면 칭호 캐시를 비우고 확성기 알림 */
+async function grantFirstTitle(item: FirstReview, now: number): Promise<boolean> {
+  const granted = await getTowerStore().claimFirst(item.titleId, item.acct, item.at);
+  if (granted) {
+    forgetTitles(item.acct);
+    forgetTowerTitles();
+    const name = await nameOf(item.acct, now).catch(() => "누군가");
+    // 12/5 칭호 개편 v2: 서버에 한 사람 칭호를 처음 얻으면 확성기 줄 한 줄에 칭호 이름까지 (새 연출 없이 — firstTitleNotice)
+    await pushVillageNotice(firstTitleNotice(name, item.text, item.titleId), now).catch(() => undefined);
+  }
+  return granted;
+}
+
+/**
+ * 12/14 인정한 의심 판의 판정: 의심 사유만 떼어 깨끗한 판처럼 정산한다 (관리자 인정과 같이 최고 층·주간·랭킹·서버 최초·꼭대기 층에 들어간다).
+ * 도감 처치(mobs)는 의심 판에 실리지 않으니 인정해도 없다 (관리자 인정과 같다)
+ */
+function approvedVerdict(v: Extract<TowerVerdict, { ok: true }>): Extract<TowerVerdict, { ok: true }> {
+  const { suspect: _drop, ...rest } = v;
+  void _drop;
+  return rest;
+}
+
+/** 12/14 관리자 「기록 확인」 방식 (자동·수동) */
+export async function reviewMode(): Promise<ReviewMode> {
+  return getReviewStore().mode();
+}
+
+/**
+ * 12/14 관리자 「기록 확인」 방식 바꾸기. 자동으로 바꾸면 대기열에 쌓인 것도 먼저 생긴 것부터 모두 인정한다 (approveReview — Lua 꺼내기라 같은 항목은 한 번만).
+ * 감사 기록(admin:audit reviewMode)에 남긴다
+ */
+export async function setReviewMode(
+  mode: ReviewMode,
+  by: string,
+  now = Date.now(),
+): Promise<{ mode: ReviewMode; approved: number; skipped: number; failed: number }> {
+  await getReviewStore().setMode(mode);
+  let approved = 0;
+  let skipped = 0;
+  let failed = 0;
+  if (mode === "auto") {
+    for (const it of await listReviews()) {
+      try {
+        await approveReview(it.id, now);
+        approved++;
+      } catch (e) {
+        // 그사이 다른 관리자가 처리한 항목(404)은 건너뛴다
+        if (e instanceof HttpError && e.status === 404) skipped++;
+        else {
+          failed++;
+          console.warn("[review] 자동 인정 전환 중 인정 실패", it.id, e);
+        }
+      }
+    }
+  }
+  await getAdminAudit()
+    .push({
+      at: now,
+      by,
+      action: "reviewMode",
+      accountId: "-",
+      name: null,
+      ...(mode === "auto" ? { count: approved } : {}),
+      detail: mode === "auto" ? `자동 인정으로 전환 (대기 ${approved}건 인정${failed ? `, 실패 ${failed}건` : ""})` : "수동 확인으로 전환",
+    })
+    .catch((e) => console.error("[review] 감사 기록 실패", e));
+  return { mode, approved, skipped, failed };
+}
+
+/** 12/14 기록 확인 방식 전환 기록 (최신 먼저) */
+export async function reviewModeLog(limit = 5): Promise<{ at: number; by: string; detail?: string }[]> {
+  return (await getAdminAudit().recent(100))
+    .filter((e) => e.action === "reviewMode")
+    .slice(0, limit)
+    .map((e) => ({ at: e.at, by: e.by, ...(e.detail ? { detail: e.detail } : {}) }));
 }
 
 /** 11/18 관리자 거절: 목록에서 지운다 (붙잡아 둔 것은 주지 않는다 — 판·포인트는 판 끝에 이미 받은 그대로) */
@@ -1170,7 +1253,8 @@ async function settleTowerRun(
           .catch(() => undefined);
         if (holder !== undefined) {
           topSeen.__tombTowerTop = Math.max(topSeen.__tombTowerTop ?? 0, holder?.floor ?? 0);
-          if ((!holder || st.best > holder.floor) && holder?.accountId !== acct)
+          // 12/14 자동 인정이면 대기열에 넣지 않고 아래 꼭대기 층 주인·전체 랭킹 기록으로 바로 (인정과 같은 결과)
+          if ((!holder || st.best > holder.floor) && holder?.accountId !== acct && !(await reviewAuto()))
             topPending = await getReviewStore()
               .add({ id: topReviewId(acct, st.best), kind: "top", acct, at, floor: st.best, floorMs: v.floorMs, score })
               .catch(() => false);
