@@ -12,7 +12,8 @@ import styles from "../housing/housing.module.css";
 import DyeDialog, { type DyeTicket } from "../dye/DyeDialog";
 import { fixedTicket, ticketOf } from "../dye/StylePanel";
 import ui from "../ui/ui.module.css";
-import { seaBg, yachtPic } from "./yachtPic";
+import { seaBg } from "./yachtPic";
+import YachtPicView from "./YachtPicView";
 
 // 12/9 요트 선체·포인트 띠 칠하기: 가방의 염색권(무작위·색 확정·특수색·고정 색)을 캐릭터 염색 창 그대로 쓴다 (대상 "yacht:hull"·"yacht:accent").
 // 미리보기만 캐릭터 대신 내 요트 그림 (DyeDialog stage). 칠하면 서버가 요트 기록에도 남기고 마리나에 알린다 (lib/dye/service changed).
@@ -97,10 +98,17 @@ export default function YachtPaint({ yacht: y, onPainted }: { yacht: PublicYacht
           stage={{
             now: y[open.part],
             render: (c) => {
-              const p = yachtPic(y.design, y.tier, open.part === "hull" ? c : y.hull, open.part === "accent" ? c : y.accent);
+              // 12/14 특수 색(무지개·반짝이 등)은 연출까지 (YachtPicView)
               return (
                 <div style={{ display: "grid", placeItems: "center", width: "100%", height: "100%", minHeight: 120, background: `url(${seaBg()}) 0 0 / 256px 256px` }}>
-                  <img src={p.url} width={p.w * 2} height={p.h * 2} alt="" style={{ imageRendering: "pixelated", maxWidth: "100%", height: "auto" }} />
+                  <YachtPicView
+                    design={y.design}
+                    tier={y.tier}
+                    hull={open.part === "hull" ? c : y.hull}
+                    accent={open.part === "accent" ? c : y.accent}
+                    scale={2}
+                    style={{ imageRendering: "pixelated", maxWidth: "100%", height: "auto" }}
+                  />
                 </div>
               );
             },

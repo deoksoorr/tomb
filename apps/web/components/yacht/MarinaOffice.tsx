@@ -1,6 +1,5 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element -- 캔버스로 만든 dataURL 픽셀아트라 next/image 최적화가 필요 없다 */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { MARINA_BERTHS, isPatrolBerth, marinaBerth, marinaBerthOpen } from "@tomb/protocol";
 import { errorMessage } from "@/lib/api";
@@ -33,6 +32,7 @@ import Dialog from "../ui/Dialog";
 import ui from "../ui/ui.module.css";
 import YachtPaint from "./YachtPaint";
 import { yachtPic } from "./yachtPic";
+import YachtPicView from "./YachtPicView";
 
 // 12/9 달물결 마리나 사무소 창 (사무소 창구 E → bridge "marina:office" → MarinaLayer가 연다).
 // 12/10 운영자 「기존 분양 창 구성과 똑같이」: 분양 사무소·포구 부동산·캠핑장 분양 창(OfficeDialog)과 같은 공용 조각(housing/parts · CampLotPicker)을 그대로 쓴다.
@@ -79,10 +79,10 @@ const shipName = (y: Pick<PublicYacht, "name" | "design" | "tier">) => y.name ||
 
 /** 카드 그림 칸 (카라반 모델 카드와 같은 .modelPic) */
 function ModelPic({ y }: { y: Pick<PublicYacht, "design" | "tier" | "hull" | "accent"> }) {
-  const p = yachtPic(y.design, y.tier, y.hull, y.accent);
+  // 12/14 특수 색이면 연출을 돌리는 캔버스 (YachtPicView — 아니면 예전 그림 한 장)
   return (
     <span className={d.modelPic} aria-hidden="true">
-      <img src={p.url} width={p.w} height={p.h} alt="" />
+      <YachtPicView design={y.design} tier={y.tier} hull={y.hull} accent={y.accent} />
     </span>
   );
 }
@@ -113,6 +113,8 @@ function berthCards(marina: MarinaResponse, mineId: string | null, price: number
     return {
       key: n,
       pic: y ? yachtPic(y.design, y.tier, y.hull, y.accent) : freePic,
+      // 12/14 특수 색 배는 연출까지 (YachtPicView — 보통 색이면 같은 그림 한 장)
+      ...(y ? { node: <YachtPicView design={y.design} tier={y.tier} hull={y.hull} accent={y.accent} /> } : {}),
       name: `${n}번 칸`,
       tag: berthWhere(n),
       price: y ? null : price,

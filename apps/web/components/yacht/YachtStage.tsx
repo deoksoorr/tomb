@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { oceanCanvas } from "@/game/sea/marina/oceanTile";
-import { composeDressed, dressWake, dressYacht, type DressInput, type Dressed } from "@/game/sea/yacht/yachtDress";
+import { prefersReducedMotion } from "@/game/config";
+import { composeDressed, dressColors, dressWake, dressYacht, type DressInput, type Dressed } from "@/game/sea/yacht/yachtDress";
+import { drawYachtFx, fxCanvas, visibleMask, yachtFxMasks, yachtFxParts, type YachtDyePart } from "@/game/sea/yacht/yachtDyeFx";
 import type { YachtWakeId } from "@/game/sea/yacht/yachtShopArt";
 import type { Grid } from "@/game/sprites/pixel";
 import type { MapConcept } from "@/lib/mapConcept";
@@ -62,6 +64,33 @@ export default function YachtStage({ yacht, concept = "default", tryOn, night = 
   }, [yacht.tier, yacht.design, yacht.hull, yacht.accent, deckKey, gearKey, concept, tryKey]);
 
   const pick = frames[frame % 3];
+  // 12/14 선체·포인트 특수 색 (금빛 광택·반짝이·무지개·야광): 겹친 그림에서 보이는 칸만 가면으로 (가구·무늬·앞 난간이 덮은 칸은 빼고), 연출은 80ms마다
+  const fxParts = useMemo(() => yachtFxParts(yacht.hull, yacht.accent), [yacht.hull, yacht.accent]);
+  const [fxNow, setFxNow] = useState(0);
+  useEffect(() => {
+    if (!fxParts.length || prefersReducedMotion()) return;
+    const t = setInterval(() => setFxNow(Date.now()), 80);
+    return () => clearInterval(t);
+  }, [fxParts.length]);
+  // 겹친 그림·특수 색 장면은 깃발 3장면마다 한 번만 (장면이 돌 때마다 다시 굽지 않게)
+  const comps = useMemo(
+    () =>
+      frames.map(({ d, furn }) => {
+        const extra = furn ? [{ g: furn.g, x: furn.x, y: furn.y, depth: furn.fy + furn.lift }] : [];
+        const img = composeDressed(d, extra);
+        const cols = dressColors(yacht);
+        const fx = fxParts.flatMap((f) => {
+          const m = yachtFxMasks({ tier: yacht.tier, design: yacht.design, concept, ...cols }, f.part as YachtDyePart);
+          const vis = visibleMask(img, (["hull", "rig", "front"] as const).flatMap((k) => (m[k] ? [{ layer: d.art[k], mask: m[k]! }] : [])));
+          const c = vis ? fxCanvas(f, vis) : null;
+          return c ? [c] : [];
+        });
+        return { canvas: img.toCanvas(), fx };
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [frames, fxParts, concept],
+  );
+  const comp = comps[frame % 3];
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return;
@@ -70,9 +99,7 @@ export default function YachtStage({ yacht, concept = "default", tryOn, night = 
     const { d, furn } = pick;
     const a = d.art;
     const wk = wake ? dressWake(d, wake as YachtWakeId, frame % 2) : null;
-    const extra = furn ? [{ g: furn.g, x: furn.x, y: furn.y, depth: furn.fy + furn.lift }] : [];
     // 물살은 배 그림 칸(art) 밖(고물 뒤)으로 길게 나가서 배 그림과 합치면 잘린다 → 캔버스에 따로 먼저 그린다
-    const img = composeDressed(d, extra);
     // 확대·자르기: 고른 물건이 다 들어오는 가장 큰 정수 배 (2배 → 안 되면 1배), 그 가운데 (stageView — 잘림 검사와 같은 함수)
     const { s, x0, y0 } = stageView(d, focus, furn, wk);
     ctx.imageSmoothingEnabled = false;
@@ -89,7 +116,11 @@ export default function YachtStage({ yacht, concept = "default", tryOn, night = 
       ctx.fillRect(0, 0, W, H);
     }
     if (wk) ctx.drawImage(gridCanvas(wk.g), (wk.x - x0) * s, (wk.y - y0) * s, wk.g.w * s, wk.g.h * s);
-    ctx.drawImage(gridCanvas(img), -x0 * s, -y0 * s, a.w * s, a.h * s);
+    ctx.drawImage(comp.canvas, -x0 * s, -y0 * s, a.w * s, a.h * s);
+    const still = prefersReducedMotion();
+    const fxT = still ? 0 : fxNow || Date.now();
+    // 야광은 밤 어둠 위에 (빛나 보이게), 나머지는 어둠 아래
+    for (const f of comp.fx) if (f.fx.kind !== "n" || !night) drawYachtFx(ctx, f, -x0 * s, -y0 * s, s, fxT, still);
     const lights = [...d.lights, ...(furn?.lights ?? [])];
     if (night) {
       ctx.fillStyle = "rgba(10,16,44,0.62)";
@@ -110,6 +141,7 @@ export default function YachtStage({ yacht, concept = "default", tryOn, night = 
       }
       ctx.restore();
       ctx.drawImage(gridCanvas(d.lit), -x0 * s, -y0 * s, a.w * s, a.h * s);
+      for (const f of comp.fx) if (f.fx.kind === "n") drawYachtFx(ctx, f, -x0 * s, -y0 * s, s, fxT, still);
       for (const [bx, by, c] of a.bulbs) {
         ctx.fillStyle = `#${c.toString(16).padStart(6, "0")}`;
         ctx.fillRect((bx - x0) * s, (by - y0) * s, s, s);
@@ -132,7 +164,7 @@ export default function YachtStage({ yacht, concept = "default", tryOn, night = 
       ctx.fillText(name.slice(0, 6), tx, ty, p.text.w * s);
       ctx.shadowBlur = 0;
     }
-  }, [pick, frame, night, wake, focus, name, concept]);
+  }, [pick, comp, fxNow, frame, night, wake, focus, name, concept]);
 
   return <canvas ref={ref} width={W} height={H} className={className} role="img" aria-label={label} />;
 }

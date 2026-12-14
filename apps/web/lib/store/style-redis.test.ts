@@ -42,6 +42,20 @@ describe.skipIf(!conn)("꾸미기 저장소 (실제 Redis)", () => {
     expect(await style.begin(id, "dye_basic", session("seedC3"))).toBeNull();
   });
 
+  // 12/14 실서버: 무작위 염색권(형광 등)으로 요트 선체·띠·갑판 가구를 칠하면 「이미 끝난 염색이에요」 — 대상에 ':'가 있어 Lua가 판을 못 읽었다
+  it("요트·갑판 가구 대상(':' 포함)도 판을 끝내 그 칸에 칠한다", async () => {
+    const raw = new Redis({ url: conn!.url, token: conn!.token });
+    for (const part of ["yacht:hull:3", "yacht:accent", "yachtf:ab12:3"]) {
+      const id = await account(0, { dye_neon: 1 });
+      const s: DyeSession = { seed: "seedY1", tier: 6, part, slot: 0, itemId: "dye_neon", startedAt: 1, endsAt: 60_001 };
+      expect((await style.begin(id, "dye_neon", s))?.resumed).toBe(false);
+      expect(await style.finish(id, "seedY1", "#39ff14~n"), part).toBe(true);
+      expect((await style.get(id)).session).toBeNull();
+      // 칠한 색은 그 칸에 남는다 (요트 기록은 lib/dye/service changed → syncYachtDye가 따로 남긴다)
+      expect(await raw.hget(styleKey(id), `i:${part}:0`)).toBe("#39ff14~n");
+    }
+  });
+
   it("되돌리기·외형 바꾸기는 포인트와 한 번에", async () => {
     const id = await account(60);
     expect(await style.reset(id, "head", 50, "shop:t", Date.now())).toBe("same");

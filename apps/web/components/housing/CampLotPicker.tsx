@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- 캔버스로 만든 dataURL 픽셀아트라 next/image 최적화가 필요 없다 */
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { campLotShort, defaultCaravanDesign, type CampLot, type CaravanDesign } from "@tomb/protocol";
 import { houseArt } from "@/game/camp/campHomeArtPension";
 import { slateHouseArt } from "@/game/camp/campHomeArtRural";
@@ -67,7 +67,8 @@ export function CampLotPicker({
 }
 
 /** 12/10 터·칸 카드 하나 (그림 · 이름 · 위치 · 값 또는 주인) — 캠핑장 터와 마리나 정박 칸이 같이 쓴다 */
-export type LotCard = { key: number; pic: { url: string; w: number; h: number } | null; name: string; tag: string; price: number | null; status: string | null; free: boolean; hint?: string };
+/** node = 12/14 그림 대신 그릴 것 (요트 특수 색 연출 캔버스 — 있으면 pic 대신) */
+export type LotCard = { key: number; pic: { url: string; w: number; h: number } | null; node?: ReactNode; name: string; tag: string; price: number | null; status: string | null; free: boolean; hint?: string };
 
 /** 터·칸 고르기 카드 줄 (빈 터는 값, 분양된 터는 주인 — 못 고름). wide = 두 칸 (펜션·촌캉스 2터) */
 export function LotCards({
@@ -89,7 +90,7 @@ export function LotCards({
 }) {
   return (
     <div className={styles.lotGrid} data-wide={wide || undefined} role="radiogroup" aria-label={label}>
-      {cards.map(({ key, pic: img, name, tag, price, status, free, hint }) => {
+      {cards.map(({ key, pic: img, node, name, tag, price, status, free, hint }) => {
         const short = free && price !== null && points < price;
         return (
           <button
@@ -105,7 +106,7 @@ export function LotCards({
             onClick={() => onChange(key)}
           >
             <span className={styles.lotPic} aria-hidden="true">
-              {img && <img src={img.url} width={img.w} height={img.h} alt="" />}
+              {node ?? (img && <img src={img.url} width={img.w} height={img.h} alt="" />)}
             </span>
             <strong className={styles.lotName}>{name}</strong>
             <span className={styles.small}>{tag}</span>

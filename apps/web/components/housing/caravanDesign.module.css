@@ -64,7 +64,8 @@
 }
 
 /* 11/26 포구 오두막 겉모습 카드(.pickBox)처럼 칸에 맞춰 키운다 (픽셀 그대로) */
-.modelPic img {
+.modelPic img,
+.modelPic canvas {
   display: block;
   width: 100%;
   height: 100%;

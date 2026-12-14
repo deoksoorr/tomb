@@ -367,7 +367,8 @@ const FINISH_LUA = `
 local cur = redis.call('HGET', KEYS[1], 'session')
 if not cur then return 0 end
 if string.match(cur, '"seed":"([^"]+)"') ~= ARGV[1] then return 0 end
-local part = string.match(cur, '"part":"([a-z0-9_]+)"')
+-- 12/14 대상에 ':'가 들어간다 (요트 "yacht:hull:3"·갑판 가구 "yachtf:u:3") — 따옴표 전까지 다 읽는다 (예전 [a-z0-9_]+는 요트 대상 판을 못 끝냈다)
+local part = string.match(cur, '"part":"([^"]+)"')
 if not part then return 0 end
 redis.call('HDEL', KEYS[1], 'session')
 if part == 'head' or part == 'body' or part == 'accent' then

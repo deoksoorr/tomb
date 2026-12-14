@@ -7,6 +7,9 @@ import type { Grid } from "../../sprites/pixel";
 import { dyeColor, type Dressed } from "./yachtDress";
 import { FURN_TOGGLE_V } from "./yachtDressView";
 import { YACHT_WAKE_IDS, yachtShopFurniture, type YachtShopFurnId, type YachtWakeId } from "./yachtShopArt";
+import type { DyeFxPart } from "../../sprites/dyeFxCore";
+import { TEX } from "../../assets/manifest";
+import { fxSpot, glowSpots, maskPixels, turnFxBody, turnFxPalette, yachtFxAt, YACHT_FX_NIGHT, YACHT_FX_SHADE } from "./yachtDyeFx";
 import { stepViewName, stripMy, turnFurnDir, turnAtlas, turnData, turnLayers, turnLightColor, turnPalette, turnStrips, turnTheme, turnWake, type TurnData, type TurnLightTheme, type TurnStrip, type TurnView, type TurnViewName } from "./yachtTurnArt";
 
 // 12/10 요트 위·아래 방향 그림 (마리나 그림 game/sea/marina/SeaMarina가 움직이는 배마다 하나 — 옆모습 층들은 숨기고 이것을 보인다).
@@ -18,7 +21,9 @@ import { stepViewName, stripMy, turnFurnDir, turnAtlas, turnData, turnLayers, tu
 
 const GLOW = "marina-glow";
 
-type ViewTex = { v: TurnView; strips: TurnStrip[]; body: string; lit: string; at: { k: number; sx: number; sy: number }[] };
+/** 12/14 특수 색 한 부위의 그 장 가면 (조각 판 — 배 판과 같은 조각 이름 s{k}) · 가면 칸 (반짝 별·야광 빛 자리) */
+type FxTex = { tex: string; pixels: number[]; glow: { x: number; y: number }[] };
+type ViewTex = { v: TurnView; strips: TurnStrip[]; body: string; lit: string; at: { k: number; sx: number; sy: number }[]; fx: (FxTex | null)[] };
 type Lamp = { img: Phaser.GameObjects.Image; c: number; r: number; x: number; y: number };
 
 export type TurnViewOpts = {
@@ -34,6 +39,10 @@ export type TurnViewOpts = {
   dress: Dressed | null;
   name: string;
   deckDepth: number;
+  /** 12/14 선체·포인트 특수 색 (game/sea/yacht/yachtDyeFx — 없으면 연출 없음) · 박자 어긋남 · 움직임 줄이기 */
+  fx?: readonly DyeFxPart[];
+  salt?: number;
+  reduced?: boolean;
 };
 
 export class YachtTurnView {
@@ -55,6 +64,10 @@ export class YachtTurnView {
   private cur: TurnViewName | null = null;
   private visible = false;
   private alpha = 1;
+  /** 12/14 특수 색 덮개 조각 (부위마다 그림 묶음) · 반짝 별 (부위마다 하나) · 지난 어둠 (야광) */
+  private readonly fxImgs: Phaser.GameObjects.Image[][] = [];
+  private readonly fxGlints: Phaser.GameObjects.Image[] = [];
+  private dark = 0;
   /** 지금 장 월드 불빛 (밤 어둠 구멍) · 배 덩어리 물높이 */
   lightsWorld: { x: number; y: number; r: number; a: number }[] = [];
   W = 0;
@@ -104,7 +117,23 @@ export class YachtTurnView {
       const t = T.addCanvas(lk, al.g.toCanvas());
       strips.forEach((s, i) => t?.add(`s${s.k}`, 0, al.at[i].sx, al.at[i].sy, s.w, s.h));
     }
-    const vt: ViewTex = { v, strips, body: bk, lit: lk, at: al.at };
+    // 12/14 특수 색 부위 가면 (그 부위만 거의 흰색으로 섞은 색표 — 같은 조각 배치)
+    const fx = (this.o.fx ?? []).map((f, j): FxTex | null => {
+      const part = f.part === "hull" ? "hull" : "accent";
+      const shade = turnPalette(d, part === "hull" ? YACHT_FX_SHADE : this.o.hull, part === "accent" ? YACHT_FX_SHADE : this.o.accent, this.theme);
+      const mb = turnFxBody(v, turnFxPalette(d, part, shade), this.o.concept);
+      const pixels = maskPixels(mb);
+      if (!pixels.length) return null;
+      const fk = `${this.o.key}-t${n}-fx${j}${part}`;
+      if (!T.exists(fk)) {
+        const ks = strips.filter((x) => x.k > 0);
+        const am = turnAtlas(v, mb, ks, false, false);
+        const t = T.addCanvas(fk, am.g.toCanvas());
+        ks.forEach((s, i) => t?.add(`s${s.k}`, 0, am.at[i].sx, am.at[i].sy, s.w, s.h));
+      }
+      return { tex: fk, pixels, glow: f.kind === "n" ? glowSpots(pixels, v.w, 3) : [] };
+    });
+    const vt: ViewTex = { v, strips, body: bk, lit: lk, at: al.at, fx };
     this.views.set(n, vt);
     return vt;
   }
@@ -151,6 +180,9 @@ export class YachtTurnView {
     const a = this.alpha;
     let bi = 0;
     let li = 0;
+    let topDz = -Infinity;
+    const fxOn = this.fxFrame(t);
+    const fi = vt.fx.map(() => 0);
     for (const s of vt.strips) {
       const x = flip ? left + (v.w - s.x - s.w) : left + s.x;
       const y = top + s.y;
@@ -163,6 +195,20 @@ export class YachtTurnView {
         this.setDepth(im, dz);
         if (!im.visible) im.setVisible(true);
         if (im.alpha !== a) im.setAlpha(a);
+        topDz = Math.max(topDz, dz);
+        // 12/14 특수 색 덮개 (그 조각 바로 위)
+        vt.fx.forEach((f, j) => {
+          const L = fxOn[j];
+          if (!f || !L) return;
+          const fm = this.fxImg(j, fi[j]++);
+          if (fm.texture.key !== f.tex || fm.frame.name !== `s${s.k}`) fm.setTexture(f.tex, `s${s.k}`);
+          if (fm.x !== x || fm.y !== y) fm.setPosition(x, y);
+          this.setDepth(fm, dz + 0.0005);
+          fm.setTint(L.tint)
+            .setBlendMode(L.add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL)
+            .setAlpha(L.alpha * a)
+            .setVisible(true);
+        });
       }
       const lm = this.img(this.lits, li++, false);
       if (lm.texture.key !== vt.lit || lm.frame.name !== `s${s.k}`) lm.setTexture(vt.lit, `s${s.k}`);
@@ -172,6 +218,9 @@ export class YachtTurnView {
       if (!lm.visible) lm.setVisible(true);
     }
     for (let i = bi; i < this.bodies.length; i++) if (this.bodies[i].visible) this.bodies[i].setVisible(false);
+    this.fxImgs.forEach((list, j) => {
+      for (let i = fi[j] ?? 0; i < list.length; i++) if (list[i].visible) list[i].setVisible(false);
+    });
     for (let i = li; i < this.lits.length; i++) if (this.lits[i].visible) this.lits[i].setVisible(false);
     const wx = (px: number) => left + px;
     // 점광원 (밤 번짐 · 어둠 구멍) — 장이 바뀔 때만 다시
@@ -190,6 +239,8 @@ export class YachtTurnView {
     }
     // 창·네온 불빛 자리 (밤 어둠 구멍 — 옆모습 창 불빛처럼) · 크리스마스 전구 번짐
     for (const [px, py] of this.winPts(n, vt)) this.lightsWorld.push({ x: wx(px) + 0.5, y: top + py + 4, r: 9, a: 0.5 });
+    // 12/14 특수 색 반짝 별 · 야광 빛 자리
+    this.fxGlint(vt, wx, top, topDz, t);
     this.bulbGlows(vt, wx, top);
     // 깃발 (고물 깃대 끝 — 옆모습 깃발 그림 그대로, 깊이는 고물 쪽 갑판)
     const sternMy = sn * (-L / 2);
@@ -352,8 +403,49 @@ export class YachtTurnView {
     } else this.bowSpray?.setVisible(false);
   }
 
+  /** 12/14 이 프레임 특수 색 덮개 모습 (부위마다 — 없거나 안 보이면 null) */
+  private fxFrame(t: number): ({ tint: number; alpha: number; add: boolean } | null)[] {
+    return (this.o.fx ?? []).map((f) => {
+      const { layer } = yachtFxAt(f, t, this.o.salt ?? 0, this.dark > YACHT_FX_NIGHT, this.o.reduced === true);
+      return layer && layer.alpha > 0.01 ? layer : null;
+    });
+  }
+
+  private fxImg(j: number, i: number): Phaser.GameObjects.Image {
+    while (this.fxImgs.length <= j) this.fxImgs.push([]);
+    const list = this.fxImgs[j];
+    while (list.length <= i) list.push(this.s.add.image(0, 0, "__DEFAULT").setOrigin(0, 0).setVisible(false));
+    return list[i];
+  }
+
+  private fxGlint(vt: ViewTex, wx: (px: number) => number, top: number, dz: number, t: number): void {
+    const night = this.dark > YACHT_FX_NIGHT;
+    (this.o.fx ?? []).forEach((f, j) => {
+      const ft = vt.fx[j];
+      while (this.fxGlints.length <= j) this.fxGlints.push(this.s.add.image(0, 0, TEX.spark).setBlendMode(Phaser.BlendModes.ADD).setVisible(false));
+      const gi = this.fxGlints[j];
+      if (!ft) {
+        if (gi.visible) gi.setVisible(false);
+        return;
+      }
+      if (night) for (const q of ft.glow) this.lightsWorld.push({ x: wx(q.x) + 0.5, y: top + q.y + 3, r: 16, a: 0.4 });
+      const { glint } = yachtFxAt(f, t, this.o.salt ?? 0, night, this.o.reduced === true);
+      const q = glint.k > 0.05 ? fxSpot(ft.pixels, vt.v.w, glint.pick) : null;
+      if (!q) {
+        if (gi.visible) gi.setVisible(false);
+        return;
+      }
+      gi.setPosition(wx(q.x) + 0.5, top + q.y + 0.5)
+        .setScale(0.5 + 0.6 * glint.k)
+        .setAlpha(Math.min(1, glint.k) * this.alpha)
+        .setDepth((Number.isFinite(dz) ? dz : this.o.deckDepth) + 0.006)
+        .setVisible(true);
+    });
+  }
+
   /** 밤: 불빛 층 · 번짐 (어둠 0~1) */
   night(dark: number): void {
+    this.dark = dark;
     const la = Math.min(1, dark * 1.4) * this.alpha;
     for (const im of this.lits) if (im.visible && im.alpha !== la) im.setAlpha(la);
     for (const l of this.lamps) l.img.setAlpha(this.visible ? (0.05 + 0.8 * dark) * this.alpha : 0);
@@ -369,7 +461,7 @@ export class YachtTurnView {
   hide(): void {
     if (!this.visible) return;
     this.visible = false;
-    for (const im of [...this.bodies, ...this.lits]) im.setVisible(false);
+    for (const im of [...this.bodies, ...this.lits, ...this.fxImgs.flat(), ...this.fxGlints]) im.setVisible(false);
     for (const l of this.lamps) l.img.setAlpha(0);
     for (const b of this.bulbs) b.setAlpha(0);
     for (const im of this.furn.values()) im.setVisible(false);
@@ -386,7 +478,9 @@ export class YachtTurnView {
   }
 
   destroy(): void {
-    for (const im of [...this.bodies, ...this.lits]) im.destroy();
+    for (const im of [...this.bodies, ...this.lits, ...this.fxImgs.flat(), ...this.fxGlints]) im.destroy();
+    this.fxImgs.length = 0;
+    this.fxGlints.length = 0;
     for (const l of this.lamps) l.img.destroy();
     for (const b of this.bulbs) b.destroy();
     this.bulbs = [];

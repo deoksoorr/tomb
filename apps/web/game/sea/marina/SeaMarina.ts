@@ -10,6 +10,10 @@ import { seaConceptNow } from "../SeaConceptDecor";
 import type { G } from "../farm/seaFarmArt";
 import type { SeaInteractable } from "../seaTypes";
 import { yachtArt, type YachtArt, type YachtDesign, type YachtTier } from "../yacht/yachtArt";
+import { bakeYachtFx, fxSpot, glowSpots, maskPixels, packFrames, yachtFxLook, yachtFxMasks, yachtFxSpan, YACHT_FX_NIGHT, type YachtDyePart, type YachtFxBake, type YachtFxLayer } from "../yacht/yachtDyeFx";
+import type { DyeFxPart } from "../../sprites/dyeFxCore";
+import { TEX } from "../../assets/manifest";
+import type { DyeSpecial } from "@tomb/protocol";
 import { dressYacht, dyeColor, yachtWake, type Dressed } from "../yacht/yachtDress";
 import { dressKey, FURN_TOGGLE_V, FURN_USE_LINE, furnFrontGrid, furnSpots, placeDress, type FurnSpot } from "../yacht/yachtDressView";
 import { YACHT_WAKE_IDS, yachtShopFurniture, type YachtShopFurnId, type YachtWakeId } from "../yacht/yachtShopArt";
@@ -37,6 +41,9 @@ export type MarinaBoat = {
   /** 선체·포인트 띠 염색 (0xRRGGBB) */
   hull?: number;
   sail?: number;
+  /** 12/14 선체·포인트 띠 특수 색 (금빛 광택·반짝이·무지개·야광 — 바탕 색은 hull·sail) */
+  hullFx?: DyeSpecial;
+  sailFx?: DyeSpecial;
   /** 칸 이름표 「N번 칸 · 주인의 배 이름」 (name이 없으면 defName — 디자인·단계 기본 이름) */
   name?: string;
   defName?: string;
@@ -68,6 +75,12 @@ const gToCanvas = (g: G): HTMLCanvasElement => {
 };
 
 type Glow = { img: Phaser.GameObjects.Image; day: number; night: number; kind: "lamp" | "win" | "bulb" | "mast" };
+/**
+ * 12/14 특수 색 한 부위 (game/sea/yacht/yachtDyeFx): imgs = 층마다 구운 장면 덮개 (objs에도 들어 있어 같이 움직이고 깊이를 받는다 — frame = 장 이름),
+ * glint = 반짝 별 (objs 밖 — 매 프레임 자리), anchor·pixels·w = 별 자리를 고를 층 그림(왼쪽 위 = 배 그림 원점)·그 가면 칸·폭, cur = 지금 장
+ */
+type BoatFxImg = { img: Phaser.GameObjects.Image; frame: (f: number) => string };
+type BoatFx = { fx: DyeFxPart; imgs: BoatFxImg[]; glint: Phaser.GameObjects.Image; anchor: Phaser.GameObjects.Image | null; pixels: number[]; w: number; cur: number };
 type Light = { x: number; y: number; r: number; a: number };
 type Boat = {
   cfg: MarinaBoat;
@@ -122,6 +135,8 @@ type Boat = {
   turnOn: boolean;
   /** 12/12 서쪽 그림 가림 조각의 밤 불빛 (lit와 같이 어둠만큼) */
   occLit: Phaser.GameObjects.Image[];
+  /** 12/14 특수 색 부위들 (없으면 빈 목록) */
+  fx: BoatFx[];
   /**
    * 12/12 반대편 옆모습 한 벌 (서쪽은 거울이 아니라 실제로 180° 돌린 그림이라 층을 따로 만든다 — 처음 뒤집을 때 만들고, 다음부터는 보이기만 바꾼다)
    */
@@ -416,6 +431,7 @@ export class SeaMarina {
       for (const x of b.alt ? [b, b.alt] : [b]) {
         for (const o of x.objs) o.destroy();
         for (const g of x.glows) g.img.destroy();
+        for (const f of x.fx) f.glint.destroy();
       }
       b.turn?.destroy();
     }
@@ -668,10 +684,12 @@ export class SeaMarina {
     if (!T.exists(`${key}-cue`)) T.addCanvas(`${key}-cue`, art.cue.toCanvas());
     const cue = img("cue", oy + art.rigBase + 0.03).setAlpha(0);
     const water = img("water", this.d.deckDepth - 1.5);
-    const objs: Phaser.GameObjects.GameObject[] = [water, img("hull", this.d.deckDepth - 1), lit, img("rig", oy + art.rigBase), img("front", waterY + 1), cue];
+    const layerImg: Partial<Record<YachtFxLayer, Phaser.GameObjects.Image>> = { hull: img("hull", this.d.deckDepth - 1), rig: img("rig", oy + art.rigBase), front: img("front", waterY + 1) };
+    const objs: Phaser.GameObjects.GameObject[] = [water, layerImg.hull!, lit, layerImg.rig!, layerImg.front!, cue];
     // 12/12 서쪽 그림 가림 조각: 가까운 뱃전으로 온 높은 구조물(선실·천막·조타실)을 갑판 깊이 띠마다 사람과 y 정렬 (그 뒤에 선 사람은 가려진다).
     // 선체 층에도 같은 칸이 남아 있다 (띠 경계가 정수 아닌 줌에서 비어도 아래가 메운다) — 밤 불빛도 띠마다 (lit와 같이 어둠만큼)
     const occLit: Phaser.GameObjects.Image[] = [];
+    const occStrips: { x: number; y: number; dz: number; i: number }[] = [];
     if (art.occl && art.occl.strips.length) {
       const oc = art.occl;
       const ok = `${key}-occ`;
@@ -686,6 +704,7 @@ export class SeaMarina {
         const x = flip ? ox + (art.w - st.x - st.w) : ox + st.x;
         const dz = oy + st.d + 0.5;
         objs.push(s.add.image(x, oy + st.y, ok, `b${i}`).setOrigin(0, 0).setFlipX(flip).setDepth(dz));
+        occStrips.push({ x, y: oy + st.y, dz, i });
         const l = s.add.image(x, oy + st.y, ok, `l${i}`).setOrigin(0, 0).setFlipX(flip).setDepth(dz + 0.001).setAlpha(0);
         objs.push(l);
         occLit.push(l);
@@ -693,6 +712,7 @@ export class SeaMarina {
     }
     const glows: Glow[] = [];
     const lights: Light[] = [];
+    const dyeFx = this.boatFx(cfg, art, key, west, { ox, oy, flip }, layerImg, occStrips, objs, lights);
     for (const l of art.lights) {
       this.addGlow(glows, fx(l.x) + 0.5, oy + l.y + 0.5, Math.max(0.12, l.r / 60), l.c, 0.05, 0.85, "mast");
       lights.push({ x: fx(l.x), y: oy + l.y + 4, r: Math.max(10, l.r), a: 0.55 });
@@ -771,8 +791,136 @@ export class SeaMarina {
       turn: null,
       turnOn: false,
       occLit,
+      fx: dyeFx,
     };
     return boat;
+  }
+
+  /**
+   * 12/14 특수 색 덮개: 층(선체·마스트·앞 난간·서쪽 가림 조각)마다 부위 가면으로 구운 장면(무지개 흐름·광택 띠 — yachtDyeFx bakeYachtFx)을
+   * 그 층 바로 위에 겹쳐 둔다 (무늬·가구·불빛 층보다 아래). 매 프레임 syncFx는 장·색·불투명도만 바꾼다 (텍스처는 배를 놓을 때 한 번). 야광은 밤 어둠 구멍(lights)도 몇 곳 연다
+   */
+  private boatFx(
+    cfg: MarinaBoat,
+    art: YachtArt,
+    key: string,
+    west: boolean,
+    p: { ox: number; oy: number; flip: boolean },
+    layerImg: Partial<Record<YachtFxLayer, Phaser.GameObjects.Image>>,
+    occStrips: readonly { x: number; y: number; dz: number; i: number }[],
+    objs: Phaser.GameObjects.GameObject[],
+    lights: Light[],
+  ): BoatFx[] {
+    const parts = marinaFxParts(cfg);
+    if (!parts.length) return [];
+    const s = this.s;
+    const T = s.textures;
+    const out: BoatFx[] = [];
+    // 무늬가 층·조각을 넘어 이어지게 배 그림 크기로 띠 범위를 맞춘다
+    const span = yachtFxSpan(art.w, art.h);
+    /**
+     * 구운 장면들을 한 텍스처로 (장마다 f{i} · 서쪽 가림 조각은 장·조각마다 f{i}b{j}). 같은 배·색·판이면 이미 있는 텍스처를 쓴다 (굽지 않는다).
+     * 돌려줌: 가면 상자 (없으면 null — 그 층엔 그 부위가 없다)
+     */
+    const sheetTex = (tk: string, bake: () => YachtFxBake | null, strips?: NonNullable<YachtArt["occl"]>["strips"]): YachtFxBake["box"] | null => {
+      if (T.exists(tk)) return (T.get(tk).customData as { box?: YachtFxBake["box"] }).box ?? null;
+      const b = bake();
+      if (!b) return null;
+      const { sheet, at } = packFrames(b.frames);
+      const t = T.addCanvas(tk, sheet.toCanvas());
+      if (!t) return null;
+      t.customData = { box: b.box };
+      at.forEach((a, f) => {
+        if (!strips) t.add(`f${f}`, 0, a.x, a.y, b.box.w, b.box.h);
+        else strips.forEach((st, j) => t.add(`f${f}b${j}`, 0, a.x, a.y + st.sy, st.w, st.h));
+      });
+      return b.box;
+    };
+    for (const fx of parts) {
+      const part = fx.part as YachtDyePart;
+      const masks = yachtFxMasks({ tier: cfg.tier, design: cfg.design ?? "modern", concept: this.concept, west, ...(cfg.hull !== undefined ? { hull: cfg.hull } : {}), ...(cfg.sail !== undefined ? { accent: cfg.sail } : {}) }, part);
+      const imgs: BoatFxImg[] = [];
+      let anchor: Phaser.GameObjects.Image | null = null;
+      let pixels: number[] = [];
+      for (const k of ["hull", "rig", "front"] as const) {
+        const m = masks[k];
+        const base = layerImg[k];
+        if (!m || !base || m.w !== art.w || m.h !== art.h) continue;
+        const b = sheetTex(`${key}-fx${part}${fx.kind}-${k}`, () => bakeYachtFx(m, fx, { span }));
+        if (!b) continue;
+        const tk = `${key}-fx${part}${fx.kind}-${k}`;
+        const im = s.add
+          .image(base.x + (p.flip ? art.w - b.x - b.w : b.x), base.y + b.y, tk, "f0")
+          .setOrigin(0, 0)
+          .setFlipX(p.flip)
+          .setDepth(base.depth + (k === "hull" ? 0.02 : 0.01))
+          .setVisible(false);
+        imgs.push({ img: im, frame: (f) => `f${f}` });
+        objs.push(im);
+        const px = maskPixels(m);
+        if (px.length > pixels.length) {
+          pixels = px;
+          anchor = base;
+        }
+      }
+      // 서쪽 그림 가림 조각 (선체 층에서 오려 낸 높은 구조물 — 같은 띠 그림 위에). 가면은 조각을 쌓은 판 그대로 (조각 칸 → 배 그림 좌표로 무늬를 잇는다)
+      const mo = masks.occl;
+      const oc = art.occl;
+      if (mo && oc && occStrips.length && mo.w === oc.g.w && mo.h === oc.g.h) {
+        const coord = (x: number, y: number): [number, number] => {
+          const st = oc.strips.find((q) => y >= q.sy && y < q.sy + q.h);
+          return st ? [st.x + x, st.y + (y - st.sy)] : [x, y];
+        };
+        const ok = `${key}-fx${part}${fx.kind}-occ`;
+        if (sheetTex(ok, () => bakeYachtFx(mo, fx, { coord, span, whole: true }), oc.strips)) {
+          for (const st of occStrips) {
+            const im = s.add.image(st.x, st.y, ok, `f0b${st.i}`).setOrigin(0, 0).setFlipX(p.flip).setDepth(st.dz + 0.0005).setVisible(false);
+            imgs.push({ img: im, frame: (f) => `f${f}b${st.i}` });
+            objs.push(im);
+          }
+        }
+      }
+      if (!imgs.length) continue;
+      // 야광: 부위를 따라 어둠 구멍 몇 곳 (밤에 진짜로 빛나 보이게 — 배가 움직이면 setSail이 lights를 같이 옮긴다)
+      if (fx.kind === "n" && anchor) for (const q of glowSpots(pixels, art.w, 4)) lights.push({ x: p.flip ? p.ox + (art.w - 1 - q.x) : p.ox + q.x, y: p.oy + q.y + 3, r: 16, a: 0.4 });
+      const glint = s.add.image(0, 0, TEX.spark).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+      out.push({ fx, imgs, glint, anchor, pixels, w: art.w, cur: -1 });
+    }
+    return out;
+  }
+
+  /** 12/14 특수 색 한 프레임 (장면·색·불투명도·반짝 별 — 앞·뒤·돌기 그림을 보이는 동안은 숨긴다) */
+  private syncFx(b: Boat, now: number): void {
+    const far = b.far ?? 1;
+    const night = this.dark > YACHT_FX_NIGHT;
+    for (const f of b.fx) {
+      const { look, glint } = yachtFxLook(f.fx, now, b.cfg.n, night, this.d.reduced === true);
+      const on = !b.turnOn && !!look && look.alpha > 0.01;
+      const nf = on && look ? look.frame : f.cur;
+      for (const q of f.imgs) {
+        if (!on || !look) {
+          if (q.img.visible) q.img.setVisible(false);
+          continue;
+        }
+        if (nf !== f.cur) q.img.setFrame(q.frame(nf));
+        q.img
+          .setTint(look.tint)
+          .setBlendMode(look.add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL)
+          .setAlpha(look.alpha * far)
+          .setVisible(true);
+      }
+      f.cur = nf;
+      const a = f.anchor;
+      const q = !b.turnOn && a && glint.k > 0.05 ? fxSpot(f.pixels, f.w, glint.pick) : null;
+      if (q && a) {
+        f.glint
+          .setPosition(a.x + (a.flipX ? f.w - 1 - q.x : q.x) + 0.5, a.y + q.y + 0.5)
+          .setScale(0.5 + 0.6 * glint.k)
+          .setAlpha(Math.min(1, glint.k) * far)
+          .setDepth(a.depth + 0.03)
+          .setVisible(true);
+      } else if (f.glint.visible) f.glint.setVisible(false);
+    }
   }
 
   /**
@@ -861,7 +1009,7 @@ export class SeaMarina {
   }
 
   private makeTurn(b: Boat): YachtTurnView {
-    return new YachtTurnView({ scene: this.s, key: b.key, design: b.cfg.design === "white" || b.cfg.design === "pearl" ? "modern" : b.cfg.design === "riviera" ? "runabout" : (b.cfg.design ?? "modern"), tier: b.cfg.tier, ...(b.cfg.hull !== undefined ? { hull: b.cfg.hull } : {}), ...(b.cfg.sail !== undefined ? { accent: b.cfg.sail } : {}), concept: this.concept, ...(b.cfg.gear ? { gear: b.cfg.gear } : {}), dress: b.dress, name: b.cfg.name ?? "", deckDepth: this.d.deckDepth });
+    return new YachtTurnView({ scene: this.s, key: b.key, design: b.cfg.design === "white" || b.cfg.design === "pearl" ? "modern" : b.cfg.design === "riviera" ? "runabout" : (b.cfg.design ?? "modern"), tier: b.cfg.tier, ...(b.cfg.hull !== undefined ? { hull: b.cfg.hull } : {}), ...(b.cfg.sail !== undefined ? { accent: b.cfg.sail } : {}), concept: this.concept, ...(b.cfg.gear ? { gear: b.cfg.gear } : {}), dress: b.dress, name: b.cfg.name ?? "", deckDepth: this.d.deckDepth, fx: marinaFxParts(b.cfg), salt: b.cfg.n, reduced: this.d.reduced === true });
   }
 
   /**
@@ -1019,6 +1167,7 @@ export class SeaMarina {
     }
     for (const o of b.objs) (o as Phaser.GameObjects.Image).setVisible(false);
     for (const g of b.glows) g.img.setVisible(false);
+    for (const f of b.fx) f.glint.setVisible(false);
     b.wake?.setVisible(false);
     // 상태 넘기기
     nb.lump = b.lump;
@@ -1099,6 +1248,7 @@ export class SeaMarina {
       b.lit.setAlpha(Math.min(1, dark * 1.4) * (b.far ?? 1));
       for (const l of b.occLit) l.setAlpha(Math.min(1, dark * 1.4) * (b.far ?? 1));
       if (b.turnOn) b.turn?.night(dark);
+      if (b.fx.length) this.syncFx(b, now);
     }
     let bi = 0;
     const farOf = new Map<Glow, number>();
@@ -1123,6 +1273,7 @@ export class SeaMarina {
       for (const x of b.alt ? [b, b.alt] : [b]) {
         for (const o of x.objs) o.destroy();
         for (const g of x.glows) g.img.destroy();
+        for (const f of x.fx) f.glint.destroy();
       }
       b.turn?.destroy();
     }
@@ -1132,6 +1283,14 @@ export class SeaMarina {
     this.boats = [];
     this.tags = [];
   }
+}
+
+/** 12/14 칸 배의 특수 색 부위들 (바탕 색이 있는 부위만 — 특수 색은 늘 색이 있다) */
+export function marinaFxParts(cfg: Pick<MarinaBoat, "hull" | "sail" | "hullFx" | "sailFx">): DyeFxPart[] {
+  const out: DyeFxPart[] = [];
+  if (cfg.hullFx && cfg.hull !== undefined) out.push({ part: "hull", kind: cfg.hullFx, color: cfg.hull });
+  if (cfg.sailFx && cfg.sail !== undefined) out.push({ part: "accent", kind: cfg.sailFx, color: cfg.sail });
+  return out;
 }
 
 /** 짧은 문자열 해시 (텍스처 열쇠) */

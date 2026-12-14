@@ -1364,7 +1364,8 @@
   height: 66px;
 }
 
-.lotPic img {
+.lotPic img,
+.lotPic canvas {
   display: block;
   max-width: 100%;
   max-height: 100%;

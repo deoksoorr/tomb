@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { dyeSpecialOf } from "@tomb/protocol";
 import { bridge } from "@/game/bridge";
 import { onHomesChanged, staleHomesV } from "@/game/housing/homesRefresh";
 import type { MarinaBoat } from "@/game/sea/marina/SeaMarina";
@@ -23,12 +24,17 @@ export function marinaBoats(m: MarinaResponse, mineId: string | null = null): Ma
   return m.yachts.map((y) => {
     const hull = dyeNum(y.hull);
     const sail = dyeNum(y.accent);
+    // 12/14 특수 색 (금빛 광택·반짝이·무지개·야광 — 장면이 바탕 색 위에 연출을 겹친다: game/sea/yacht/yachtDyeFx)
+    const hullFx = hull !== undefined ? dyeSpecialOf(y.hull) : null;
+    const sailFx = sail !== undefined ? dyeSpecialOf(y.accent) : null;
     return {
       n: y.berth,
       tier: y.tier,
       design: y.design,
       ...(hull !== undefined ? { hull } : {}),
       ...(sail !== undefined ? { sail } : {}),
+      ...(hullFx ? { hullFx } : {}),
+      ...(sailFx ? { sailFx } : {}),
       name: y.name || undefined,
       ...(isYachtDesign(y.design) ? { defName: yachtDefaultName(y.design, y.tier) } : {}),
       owner: y.ownerName,
