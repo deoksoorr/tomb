@@ -328,7 +328,44 @@ export const InquirySchema = z.object({
   homepage: z.string().max(500).optional(),
 });
 
-export const AdminLoginSchema = z.object({ key: z.string().min(1, "관리자 키를 입력해 주세요.").max(500) });
+/** 12/15 브라우저 패스키 응답(@simplewebauthn/browser가 만든 JSON). 모양만 거르고 내용은 lib/adminPasskey가 확인한다 */
+const b64url = z.string().min(1).max(4096).regex(/^[A-Za-z0-9_-]+$/);
+const passkeyResponseBase = {
+  id: b64url.max(1024),
+  rawId: b64url.max(1024),
+  type: z.literal("public-key"),
+  authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
+  clientExtensionResults: z.looseObject({}),
+};
+export const PasskeyAuthResponseSchema = z.object({
+  ...passkeyResponseBase,
+  response: z.looseObject({
+    clientDataJSON: b64url,
+    authenticatorData: b64url,
+    signature: b64url,
+    userHandle: b64url.max(512).optional(),
+  }),
+});
+export const PasskeyRegResponseSchema = z.object({
+  ...passkeyResponseBase,
+  response: z.looseObject({
+    clientDataJSON: b64url,
+    attestationObject: b64url.max(16_384),
+    transports: z.array(z.string().max(32)).max(10).optional(),
+  }),
+});
+
+export const AdminLoginSchema = z.object({
+  key: z.string().min(1, "관리자 키를 입력해 주세요.").max(500),
+  /** 12/15 패스키가 필요할 때 두 번째 요청에 같이 보낸다 */
+  passkey: PasskeyAuthResponseSchema.optional(),
+});
+
+/** 12/15 패스키 등록: response가 없으면 등록 옵션(챌린지)을 받고, 있으면 확인해 저장한다 */
+export const PasskeyRegisterSchema = z.object({
+  name: z.string().trim().max(30, "이름은 30자까지예요.").optional(),
+  response: PasskeyRegResponseSchema.optional(),
+});
 
 /** @vercel/blob/client uploadPresigned()가 보내는 presigned URL 요청. 업로드 완료 콜백은 쓰지 않으므로 그 이벤트는 받지 않는다 */
 export const BlobUploadRequestSchema = z.object({

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { browserSupportsWebAuthn, startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
 import type { LobbyInfo } from "@tomb/protocol";
 import type { AdminGrave } from "@/lib/admin";
 import type { AdminAccountRow } from "@/app/api/admin/accounts/search/route";
@@ -37,6 +38,8 @@ import MembersPanel from "./MembersPanel";
 import { moderationApi } from "./moderationApi";
 import { Failed, Loading } from "./PanelState";
 import PassedPanel from "./PassedPanel";
+import PasskeysPanel from "./PasskeysPanel";
+import { passkeyErrorText } from "./passkeyError";
 import ReportsPanel from "./ReportsPanel";
 import PointEventPanel from "./PointEventPanel";
 import LotteryPanel from "./LotteryPanel";
@@ -99,6 +102,9 @@ export default function AdminApp() {
   /** 추천 탭에서 고른 계정을 선물 탭에 담아 연다 */
   const [giftPreset, setGiftPreset] = useState<AdminAccountRow[] | null>(null);
   const clearGiftPreset = useCallback(() => setGiftPreset(null), []);
+  /** 12/15 패스키가 켜져 있는데 하나도 없다 → 위에 「패스키를 등록해 주세요」 */
+  const [passkeyMissing, setPasskeyMissing] = useState(false);
+  const onPasskeyCount = useCallback((n: number) => setPasskeyMissing(n === 0), []);
 
   const handleError = useCallback(
     (e: unknown) => {
@@ -156,6 +162,10 @@ export default function AdminApp() {
     );
     inquiryAdminApi.list("new", 1).then(
       (r) => alive && setInquiriesNew(r.newCount),
+      () => {},
+    );
+    adminApi.passkeys().then(
+      (r) => alive && setPasskeyMissing(r.enabled && r.passkeys.length === 0),
       () => {},
     );
     return () => {
@@ -300,6 +310,17 @@ export default function AdminApp() {
 
         <div className={styles.content}>
           <p className={styles.lead}>{item.desc}</p>
+          {passkeyMissing && panel !== "passkeys" && (
+            <div className={styles.notice} role="status">
+              <p className={styles.noticeTitle}>
+                <strong className={styles.alert}>패스키를 등록해 주세요</strong>
+                <button type="button" className={cx(ui.button, ui.small)} onClick={() => choose("passkeys")}>
+                  패스키 칸 열기
+                </button>
+              </p>
+              <p className={ui.hint}>패스키가 켜져 있지만 아직 하나도 없어서 관리자 키만으로 들어왔어요.</p>
+            </div>
+          )}
 
           {panel === "dashboard" && (
             <DashboardPanel
@@ -406,6 +427,7 @@ export default function AdminApp() {
           {panel === "errors" && <ErrorsPanel key={version} {...p} onSeen={errorsSeen} />}
           {panel === "maintenance" && <MaintenancePanel {...p} version={version} />}
           {panel === "system" && <SystemPanel {...p} />}
+          {panel === "passkeys" && <PasskeysPanel key={version} {...p} onCount={onPasskeyCount} />}
         </div>
       </main>
 
@@ -430,20 +452,43 @@ function LoginForm({ onDone }: { onDone: () => void }) {
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  /** 12/15 키는 맞았고 패스키가 더 필요하다 (서버가 준 옵션 — 5분 안에 한 번) */
+  const [passkey, setPasskey] = useState<PublicKeyCredentialRequestOptionsJSON | null>(null);
+
+  const fail = (err: unknown) => setError(passkeyErrorText(err) ?? errorMessage(err));
+
+  /** Touch ID·Face ID → 같은 키 + 응답으로 쿠키 받기 */
+  const verify = async (options: PublicKeyCredentialRequestOptionsJSON) => {
+    const response = await startAuthentication({ optionsJSON: options });
+    const r = await adminApi.login(key, response);
+    if (!r.ok) {
+      // 그사이 패스키 사정이 바뀌었다 → 새 옵션으로 한 번 더
+      setPasskey(r.passkey);
+      return setError("패스키를 다시 확인해 주세요.");
+    }
+    setPasskey(null);
+    onDone();
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setPending(true);
     setError(null);
     try {
-      await adminApi.login(key);
-      onDone();
+      if (passkey) return await verify(passkey);
+      const r = await adminApi.login(key);
+      if (r.ok) return onDone();
+      setPasskey(r.passkey);
+      // 바로 Touch ID·Face ID 창을 띄워 본다. 사파리처럼 버튼을 다시 눌러야 뜨는 브라우저는 아래 [패스키로 확인]을 누르면 된다
+      await verify(r.passkey);
     } catch (err) {
-      setError(errorMessage(err));
+      fail(err);
     } finally {
       setPending(false);
     }
   };
+
+  const supported = typeof window !== "undefined" && browserSupportsWebAuthn();
 
   return (
     <form className={styles.login} onSubmit={(e) => void submit(e)}>
@@ -463,7 +508,10 @@ function LoginForm({ onDone }: { onDone: () => void }) {
           type="password"
           autoComplete="current-password"
           value={key}
-          onChange={(e) => setKey(e.target.value)}
+          onChange={(e) => {
+            setKey(e.target.value);
+            setPasskey(null);
+          }}
           aria-invalid={!!error}
           autoFocus
           required
@@ -474,10 +522,16 @@ function LoginForm({ onDone }: { onDone: () => void }) {
           {error}
         </p>
       )}
-      <button type="submit" className={cx(ui.button, ui.primary)} disabled={pending || !key}>
-        들어가기
+      <button type="submit" className={cx(ui.button, ui.primary)} disabled={pending || !key || (!!passkey && !supported)}>
+        {passkey ? "패스키로 확인" : "들어가기"}
       </button>
-      <p className={ui.hint}>이 브라우저에서 12시간 동안 로그인이 유지돼요.</p>
+      {passkey ? (
+        <p className={ui.hint}>
+          {supported ? "관리자 키가 맞아요. Touch ID·Face ID로 한 번 더 확인해 주세요." : "이 브라우저는 패스키를 쓸 수 없어요. https 주소(또는 localhost)에서 열어 주세요."}
+        </p>
+      ) : (
+        <p className={ui.hint}>이 브라우저에서 12시간 동안 로그인이 유지돼요.</p>
+      )}
     </form>
   );
 }

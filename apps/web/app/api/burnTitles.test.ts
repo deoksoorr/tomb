@@ -10,7 +10,6 @@ import { env } from "@/lib/env";
 import { dayStartMs } from "@/lib/gameDay";
 import { verifyTicket } from "@/lib/rpg/ticket";
 import type { RunStartResponse } from "@/lib/rpg/types";
-import { STATUE_EPOCH_DAY } from "@/lib/statue/rules";
 import { blessTExp, donate, statueMe, tExpRate } from "@/lib/statue/service";
 import { MemoryStatueStore } from "@/lib/statue/store";
 import { getAccounts } from "@/lib/store";
@@ -33,7 +32,7 @@ beforeAll(() => {
 afterEach(() => vi.restoreAllMocks());
 
 const DAY = 86_400_000;
-const T0 = dayStartMs(STATUE_EPOCH_DAY) + 3_600_000;
+const T0 = dayStartMs("20261207") + 3_600_000;
 const realNow = Date.now.bind(Date);
 
 let seq = 0;
@@ -107,7 +106,7 @@ describe("단계 · 능력 표 (운영자 확정 12/7)", () => {
 });
 
 describe("평생 누적 소각량 (서버)", () => {
-  it("레이스 점수는 날마다 줄어도 평생 소각량은 그대로 · 넘은 단계만 응답에", async () => {
+  it("레이스 점수 = 평생 소각량 (12/16 — 날이 지나도 줄지 않는다) · 넘은 단계만 응답에", async () => {
     const o = fresh();
     const a = await acct(200_000);
     const r1 = await donate(a, 9_000, T0, o);
@@ -115,7 +114,7 @@ describe("평생 누적 소각량 (서버)", () => {
     expect(r1.me.burn).toBe(9_000);
     const r2 = await donate(a, 1_000, T0 + DAY, o);
     expect(r2.burnTitles).toEqual(["t_burn10k"]);
-    expect(r2.me.score).toBe(Math.floor(9_000 * 0.9) + 1_000);
+    expect(r2.me.score).toBe(10_000);
     expect(r2.me.burn).toBe(10_000);
     // 한 번에 두 단계
     const r3 = await donate(a, 90_000, T0 + 2 * DAY, o);

@@ -20,8 +20,6 @@ import {
   compareStatue,
   crownLine,
   donateError,
-  normOf,
-  scoreOf,
   STATUE_TOP,
   type BlessFx,
   type BlessId,
@@ -53,7 +51,7 @@ export async function rankedTop(opts: RankOpts = {}): Promise<StatueRankEntry[]>
   const store = opts.store ?? statueStore();
   const staff = opts.staffId === undefined ? await staffAccountId() : opts.staffId;
   const isBanned = opts.isBanned ?? (async (id: string) => !!(await findBan(id, null)));
-  const rows = (await store.top(STATUE_TOP + READ_EXTRA)).filter((r) => r.norm > 0 && r.accountId !== staff);
+  const rows = (await store.top(STATUE_TOP + READ_EXTRA)).filter((r) => r.score > 0 && r.accountId !== staff);
   const banned = await Promise.all(rows.map((r) => isBanned(r.accountId).catch(() => false)));
   return rows.filter((_, i) => !banned[i]).sort(compareStatue);
 }
@@ -79,7 +77,7 @@ export async function statueBoard(now = Date.now(), opts: RankOpts = {}): Promis
   const slots = await Promise.all(
     top.slice(0, STATUE_TOP).map(async (r, i): Promise<StatueSlot> => {
       const l = await lookFor(r.accountId, now);
-      return { rank: (i + 1) as 1 | 2 | 3, name: l.name, score: scoreOf(r.norm, now), look: l.look };
+      return { rank: (i + 1) as 1 | 2 | 3, name: l.name, score: r.score, look: l.look };
     }),
   );
   return { v, top: slots, bless: publicBless(bless), now };
@@ -93,10 +91,10 @@ export async function statueMe(acct: string, now = Date.now(), opts: RankOpts = 
   const myBless = await blessOf(acct, now, now, { store, rec: last });
   const base = { bless: myBless ? { buff: myBless.buff, by: myBless.by, at: myBless.at, until: myBless.until } : null, coolUntil: last?.coolUntil ?? 0 };
   if (acct === staff) return { rank: null, score: 0, king: false, staff: true, burn: 0, ...base };
-  if (!mine || !(mine.norm > 0)) return { rank: null, score: 0, king: false, burn, ...base };
+  if (!mine || !(mine.score > 0)) return { rank: null, score: 0, king: false, burn, ...base };
   const i = top.findIndex((r) => r.accountId === acct);
-  const rank = i >= 0 ? i + 1 : Math.max(top.length + 1, (await store.countAbove(mine.norm)) + 1);
-  return { rank, score: scoreOf(mine.norm, now), king: i === 0, burn, ...base };
+  const rank = i >= 0 ? i + 1 : Math.max(top.length + 1, (await store.countAbove(mine.score)) + 1);
+  return { rank, score: mine.score, king: i === 0, burn, ...base };
 }
 
 /** 순위·축복이 바뀌었다: 판 번호를 올리고 모든 채널에 알린다 (응답 뒤) */
@@ -115,10 +113,10 @@ export async function statueLookChanged(acct: string, now = Date.now()): Promise
 }
 
 /** 위쪽 3자리 모양 (누가·몇 점) — 기부 앞뒤로 비교해 바뀌었을 때만 알린다 */
-const topSig = (rows: readonly StatueRankEntry[], now: number) =>
+const topSig = (rows: readonly StatueRankEntry[]) =>
   rows
     .slice(0, STATUE_TOP)
-    .map((r) => `${r.accountId}:${scoreOf(r.norm, now)}`)
+    .map((r) => `${r.accountId}:${r.score}`)
     .join(",");
 
 /** 12/7 평생 소각량이 given이 된 이번 amount로 넘은 소각 칭호 id (낮은 것부터) */
@@ -135,7 +133,7 @@ export type DonateResult = {
 };
 
 /**
- * 기부: 100P 단위, 돌려받을 수 없다. 운영자 계정은 막는다 (순위에서 빠지니 포인트만 사라진다).
+ * 기부: 1P부터, 돌려받을 수 없다. 점수 = 누적 기부 금액 (줄지 않는다 — 12/16). 운영자 계정은 막는다 (순위에서 빠지니 포인트만 사라진다).
  * 차감(원자적) → 점수 더하기 (실패하면 돌려준다) → 위쪽 3자리가 바뀌었으면 판 번호·알림 → 1위가 바뀌었으면 즉위 확성기
  */
 export async function donate(acct: string, amount: number, now = Date.now(), opts: RankOpts = {}): Promise<DonateResult> {
@@ -145,13 +143,13 @@ export async function donate(acct: string, amount: number, now = Date.now(), opt
   const staff = opts.staffId === undefined ? await staffAccountId() : opts.staffId;
   if (acct === staff) throw new HttpError(403, "STAFF", "운영자 계정은 포인트 소각 레이스에 참여할 수 없어요.");
   const ro = { ...opts, store, staffId: staff };
-  const before = topSig(await rankedTop(ro), now);
+  const before = topSig(await rankedTop(ro));
   const accounts = getAccounts();
   const left = await accounts.spend(acct, amount, `statue:포인트 소각 ${amount}P`, now);
   if (left === null) throw new HttpError(409, "NOT_ENOUGH_POINTS", "포인트가 모자라요.");
   let given = 0;
   try {
-    ({ given } = await store.donate(acct, normOf(amount, now), amount, now));
+    ({ given } = await store.donate(acct, amount, now));
   } catch (e) {
     console.error("[statue] 기부 기록 실패 — 돌려줌", e);
     await accounts.refund(acct, amount, "statue:소각 실패 환불", now).catch((x) => console.error("[statue] 환불 실패", x));
@@ -160,7 +158,7 @@ export async function donate(acct: string, amount: number, now = Date.now(), opt
   const after = await rankedTop(ro);
   let v: number | null = null;
   let crowned = false;
-  if (topSig(after, now) !== before) v = await bumpBoard(store, now);
+  if (topSig(after) !== before) v = await bumpBoard(store, now);
   const king = after[0];
   if (king) {
     const prev = await store.swapKing(king.accountId);

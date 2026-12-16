@@ -2,7 +2,7 @@ import { verifyInternal } from "@tomb/protocol";
 import { NextRequest } from "next/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { castLine } from "@/lib/forage/service";
-import { BLESS_COOL_MS, BLESS_MS, blessLine, compareStatue, crownLine, normOf, scoreOf, STATUE_EPOCH_DAY } from "@/lib/statue/rules";
+import { BLESS_COOL_MS, BLESS_MS, blessLine, compareStatue, crownLine } from "@/lib/statue/rules";
 import { blessFx, blessNow, blessTExp, donate, forgetBlessMemo, rankedTop, statueBoard, statueMe } from "@/lib/statue/service";
 import { MemoryStatueStore } from "@/lib/statue/store";
 import { dayStartMs } from "@/lib/gameDay";
@@ -14,7 +14,7 @@ import * as session from "./session/route";
 import * as donateRoute from "./statue/donate/route";
 import * as meRoute from "./statue/me/route";
 
-// 12/7 기부 동상: 점수 감소·동점 순서·동시 기부·포인트 부족·운영자·1위 교체(즉위 확성기)·축복 쿨타임·축복 효과(서버 적용)
+// 12/7 기부 동상: 누적 점수(12/16 — 줄지 않음)·동점 순서·동시 기부·포인트 부족·운영자·1위 교체(즉위 확성기)·축복 쿨타임·축복 효과(서버 적용)
 
 beforeAll(() => {
   for (const k of ["KV_REST_API_URL", "UPSTASH_REDIS_REST_URL", "SESSION_SECRET", "JOIN_SECRET", "ADMIN_ALLOWED_IPS"]) vi.stubEnv(k, "");
@@ -23,7 +23,7 @@ beforeAll(() => {
 afterEach(() => vi.restoreAllMocks());
 
 const DAY = 86_400_000;
-const T0 = dayStartMs(STATUE_EPOCH_DAY) + 3_600_000; // 기준일 새벽 6시
+const T0 = dayStartMs("20261207") + 3_600_000; // 12/7 새벽 6시
 const realNow = Date.now.bind(Date);
 
 let seq = 0;
@@ -52,38 +52,61 @@ function catchRelay(): { op: string; v?: number; bless?: boolean }[] {
   return calls;
 }
 
-describe("점수: 매일 새벽 5시 10%씩 줄어든다 (모두 같은 비율 — 순서는 그대로)", () => {
-  it("1,000P → 다음 날 900 → 그다음 810, 새벽 5시 전에는 그대로", () => {
-    const n = normOf(1000, T0);
-    expect(scoreOf(n, T0)).toBe(1000);
-    expect(scoreOf(n, T0 + 22 * 3_600_000)).toBe(1000); // 다음 날 새벽 4시
-    expect(scoreOf(n, T0 + DAY)).toBe(900);
-    expect(scoreOf(n, T0 + 2 * DAY)).toBe(810);
-    expect(scoreOf(n, T0 + 30 * DAY)).toBe(Math.floor(1000 * 0.9 ** 30));
-    // 나중에 기부한 같은 금액이 더 크다 (줄기 전 값)
-    expect(normOf(1000, T0 + DAY)).toBeGreaterThan(n);
-    expect(scoreOf(normOf(1000, T0 + DAY), T0 + DAY)).toBe(1000);
+describe("점수: 누적 기부 금액 (12/16 — 날이 지나도 줄지 않는다)", () => {
+  it("며칠이 지나도 점수는 그대로, 더 기부하면 더해진다", async () => {
+    const o = fresh();
+    const a = await acct("가", 5000);
+    await donate(a, 1000, T0, o);
+    expect((await statueMe(a, T0 + DAY, o)).score).toBe(1000);
+    expect((await statueMe(a, T0 + 30 * DAY, o)).score).toBe(1000);
+    await donate(a, 500, T0 + 30 * DAY, o);
+    const me = await statueMe(a, T0 + 60 * DAY, o);
+    expect(me).toMatchObject({ score: 1500, burn: 1500 }); // 순위 점수 = 평생 소각량
+    expect((await statueBoard(T0 + 60 * DAY, o)).top[0]).toMatchObject({ rank: 1, score: 1500 });
   });
-  it("동점이면 먼저 그 점수에 도달한 사람이 위 (오늘 1,000P를 어제 기부한 사람 vs 오늘 900P)", () => {
-    const a = { accountId: "z", norm: normOf(1000, T0), at: T0 };
-    const b = { accountId: "a", norm: normOf(900, T0 + DAY), at: T0 + DAY };
-    expect(scoreOf(a.norm, T0 + DAY)).toBe(scoreOf(b.norm, T0 + DAY));
+  it("옛날에 많이 낸 사람이 최근에 적게 낸 사람보다 위 (누적 순)", async () => {
+    const o = fresh();
+    const [a, b] = [await acct("옛", 5000), await acct("새", 5000)];
+    await donate(a, 2000, T0, o);
+    await donate(b, 1500, T0 + 20 * DAY, o);
+    expect((await rankedTop(o)).map((r) => [r.accountId, r.score])).toEqual([
+      [a, 2000],
+      [b, 1500],
+    ]);
+  });
+  it("동점이면 먼저 그 점수에 도달한 사람이 위 · 그다음 계정 id", () => {
+    const a = { accountId: "z", score: 1000, at: T0 };
+    const b = { accountId: "a", score: 1000, at: T0 + DAY };
     expect([b, a].sort(compareStatue).map((r) => r.accountId)).toEqual(["z", "a"]);
-    const c = { accountId: "c", norm: normOf(900, T0 + DAY) + 1e-3, at: T0 + 2 * DAY };
+    const c = { accountId: "c", score: 1001, at: T0 + 2 * DAY };
     expect([a, c].sort(compareStatue)[0].accountId).toBe("c");
+    const d = { accountId: "b", score: 1000, at: T0 };
+    expect([a, d].sort(compareStatue).map((r) => r.accountId)).toEqual(["b", "z"]);
   });
   it("서버 순위도 같은 순서 (동점 → 먼저 도달)", async () => {
     const o = fresh();
     const [a, b] = [await acct("가", 5000), await acct("나", 5000)];
-    await donate(a, 1000, T0, o);
-    await donate(b, 900, T0 + DAY, o);
-    const top = await rankedTop(o);
-    expect(top.map((r) => r.accountId)).toEqual([a, b]);
+    await donate(b, 400, T0, o);
+    await donate(a, 1000, T0 + 1000, o);
+    await donate(b, 600, T0 + DAY, o); // 1,000에 나중에 도달
+    expect((await rankedTop(o)).map((r) => r.accountId)).toEqual([a, b]);
     const board = await statueBoard(T0 + DAY, o);
     expect(board.top.map((s) => [s.rank, s.score])).toEqual([
-      [1, 900],
-      [2, 900],
+      [1, 1000],
+      [2, 1000],
     ]);
+  });
+  it("옛 기부(평생 소각량만 있던 기록)도 처음 읽을 때 순위 점수로 맞춰진다", async () => {
+    const o = fresh();
+    const [a, b] = [await acct("옛1", 5000), await acct("옛2", 5000)];
+    await o.store.addLifetime(a, 3000); // 12/16 전 기부 = statue:given만
+    await o.store.addLifetime(b, 700);
+    expect((await rankedTop(o)).map((r) => [r.accountId, r.score])).toEqual([
+      [a, 3000],
+      [b, 700],
+    ]);
+    await donate(b, 1000, T0, o);
+    expect((await statueMe(b, T0, o)).score).toBe(1700);
   });
 });
 
@@ -113,7 +136,7 @@ describe("기부", () => {
     const o = fresh();
     const [s, b, c] = [await acct("운", 5000), await acct("마", 5000), await acct("바", 5000)];
     await expect(donate(s, 100, T0, { ...o, staffId: s })).rejects.toMatchObject({ status: 403 });
-    await o.store.donate(s, 9999, 9999, T0); // 운영자로 지정되기 전 기록
+    await o.store.donate(s, 9999, T0); // 운영자로 지정되기 전 기록
     await donate(b, 200, T0, o);
     await donate(c, 100, T0, o);
     expect((await rankedTop({ ...o, staffId: s })).map((r) => r.accountId)).toEqual([b, c]);

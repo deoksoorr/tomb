@@ -146,7 +146,7 @@ export function StatueRaceDialog({ onClose, onBless }: { onClose: () => void; on
             </div>
           )}
           <p className={cx(styles.note, styles.rule)}>
-            <span>점수는 매일 새벽 5시에 10%씩 줄어요.</span> <span>태운 포인트는 못 돌려받아요.</span>
+            <span>순위는 누적 기부 금액 순이에요.</span> <span>태운 포인트는 못 돌려받아요.</span>
           </p>
         </div>
         <BurnGuide total={mine?.burn ?? 0} staff={staff} loading={!mine} />

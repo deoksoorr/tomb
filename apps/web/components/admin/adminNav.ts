@@ -6,6 +6,7 @@ export type PanelId =
   | "maintenance"
   | "errors"
   | "system"
+  | "passkeys"
   | "members"
   | "inquiries"
   | "referrals"
@@ -49,6 +50,7 @@ export const NAV: NavGroup[] = [
       { id: "maintenance", label: "점검 모드", desc: "서버 점검을 시작하고 끝내요. 점검 중에는 운영자 빼고 모두 점검 화면을 봐요." },
       { id: "errors", label: "오류 기록", desc: "브라우저·서버에서 모인 오류를 같은 것끼리 묶어 보여 줘요." },
       { id: "system", label: "운영 점검", desc: "저장소 읽기·쓰기 점검과 닉네임 색인 채우기 같은 관리 작업이에요." },
+      { id: "passkeys", label: "패스키", desc: "관리자 로그인에 같이 거치는 패스키(맥북 Touch ID·아이폰 Face ID)를 등록하고 지워요." },
     ],
   },
   {
@@ -113,6 +115,7 @@ const ALIASES: Record<string, PanelId> = {
   megaphone: "reports",
   mapConcept: "dashboard",
   graveRules: "passed",
+  passkey: "passkeys",
   "": "dashboard",
 };
 

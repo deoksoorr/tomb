@@ -14,6 +14,10 @@ import type { ReclaimReport } from "@/lib/housing/reclaim";
 import type { AdminHouse } from "@/lib/housing/types";
 import type { AdminAccountRow } from "@/app/api/admin/accounts/search/route";
 import type { AdminReviewModeResult, AdminReviewResponse } from "@/app/api/admin/rpg/review/route";
+import type { AdminLoginResponse } from "@/app/api/admin/session/route";
+import type { AdminPasskeyRegisterResponse } from "@/app/api/admin/passkey/route";
+import type { AdminPasskeysResponse } from "@/lib/adminPasskey";
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/browser";
 import type { EconomyResponse } from "@/lib/types";
 import type { AdminAction } from "@/lib/validate";
 
@@ -29,7 +33,14 @@ const post = (body: unknown) => send("POST", body);
 export type ModAction = "hide" | "unhide" | "delete";
 
 export const adminApi = {
-  login: (key: string) => request<{ ok: true }>("/api/admin/session", post({ key })),
+  /** 12/15 패스키가 필요하면 ok: false + 옵션이 온다 → Touch ID·Face ID 뒤 같은 키 + passkey로 다시 */
+  login: (key: string, passkey?: AuthenticationResponseJSON) => request<AdminLoginResponse>("/api/admin/session", post(passkey ? { key, passkey } : { key })),
+  /** 12/15 관리자 패스키 목록·설정 */
+  passkeys: () => request<AdminPasskeysResponse>("/api/admin/passkey", { cache: "no-store" }),
+  /** response 없이 = 등록 옵션 받기, 있으면 확인해 저장 */
+  passkeyRegister: (name: string, response?: RegistrationResponseJSON) =>
+    request<AdminPasskeyRegisterResponse>("/api/admin/passkey", post(response ? { name, response } : { name })),
+  passkeyRemove: (id: string) => request<AdminPasskeysResponse>(`/api/admin/passkey/${encodeURIComponent(id)}`, { method: "DELETE" }),
   logout: () => request<{ ok: true }>("/api/admin/session", { method: "DELETE" }),
   graves: () => request<{ graves: AdminGrave[] }>("/api/admin/graves", { cache: "no-store" }),
   channels: () => request<LobbyInfo>("/api/admin/channels", { cache: "no-store" }),

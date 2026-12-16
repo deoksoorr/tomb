@@ -1,5 +1,6 @@
 import { hmacSign } from "@tomb/protocol";
 import { ADMIN_COOKIE, verifyAdminCookie } from "./adminCookie";
+import { headerKeyAllowed } from "./adminPasskeyGate";
 import type { NextRequest, NextResponse } from "next/server";
 import { env } from "./env";
 import { HttpError } from "./http";
@@ -75,7 +76,11 @@ export async function assertAdminKey(req: NextRequest, key: string): Promise<voi
 export async function requireAdmin(req: NextRequest): Promise<void> {
   const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   const key = req.headers.get("x-admin-key") ?? bearer;
-  if (key) return assertAdminKey(req, key);
+  if (key) {
+    // 12/15 ADMIN_IP_MODE=off면 허용 IP 밖에서는 헤더 키를 받지 않는다 (패스키를 거친 쿠키로만). 기본(IP 필수)은 예전 그대로
+    if (!headerKeyAllowed(req)) throw unauthorized();
+    return assertAdminKey(req, key);
+  }
 
   // 11/26 맞는 관리자 쿠키(서명 확인 — Redis 안 씀)면 잠금 확인(Redis 왕복 1번)을 건너뛴다: 관리자 화면의 모든 요청이 그만큼 빨라진다.
   // 잠금은 키·쿠키를 맞히려는 시도를 막는 것이라, 이미 서명된 쿠키를 가진 요청에는 쓸모가 없다. 쿠키가 없거나 틀리면 예전과 같다

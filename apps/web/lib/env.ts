@@ -62,6 +62,21 @@ export const env = {
 
   /** 관리자 화면·API에 들어올 수 있는 IP 목록 (쉼표 구분, CIDR 가능). 규칙은 lib/ipAllow.ts */
   adminAllowedIps: () => read("ADMIN_ALLOWED_IPS"),
+  /**
+   * 12/15 관리자 IP 검사 방식. require(기본 — 지금처럼 ADMIN_ALLOWED_IPS 필수) / off(패스키만).
+   * off여도 패스키가 켜져 있고(ADMIN_PASSKEY=on) 하나 이상 등록돼 있을 때만 IP 검사를 건너뛴다 (lib/adminPasskeyGate)
+   */
+  adminIpMode: (): "require" | "off" => (read("ADMIN_IP_MODE")?.toLowerCase() === "off" ? "off" : "require"),
+  /** 12/15 관리자 로그인 패스키(WebAuthn). on일 때만 켜진다 (기본 off) */
+  adminPasskey: (): boolean => read("ADMIN_PASSKEY")?.toLowerCase() === "on",
+  /** 패스키 RP ID = 도메인 (로컬 localhost, 실서버 myproject.rip). IP 주소는 RP ID가 될 수 없다 */
+  adminPasskeyRpId: () => required("ADMIN_PASSKEY_RP_ID", "localhost"),
+  /** 패스키를 받을 출처 (쉼표로 여러 개). 로컬 기본값 http://localhost:<WEB_PORT> */
+  adminPasskeyOrigins: (): string[] =>
+    required("ADMIN_PASSKEY_ORIGIN", `http://localhost:${read("WEB_PORT") ?? "3000"}`)
+      .split(",")
+      .map((o) => o.trim().replace(/\/$/, ""))
+      .filter(Boolean),
 
   /** 배포 식별자 (next.config.ts의 NEXT_PUBLIC_APP_VERSION과 같은 규칙). 클라이언트가 자기 빌드 값과 비교해 새 버전을 안내한다 */
   appVersion: () => read("VERCEL_DEPLOYMENT_ID") ?? read("VERCEL_GIT_COMMIT_SHA") ?? "dev",

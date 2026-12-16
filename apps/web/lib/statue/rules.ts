@@ -1,11 +1,8 @@
 import type { AvatarDye } from "@tomb/protocol";
-import { daysBetween, gameDay } from "../gameDay";
 
-// 12/7 마을 「포인트 소각 레이스」 동상 규칙 (화면·서버 공용 순수 모듈 — 가져오는 것은 gameDay뿐).
+// 12/7 마을 「포인트 소각 레이스」 동상 규칙 (화면·서버 공용 순수 모듈).
 //  - 기부: 동상 관리인 광택씨 → 「포인트 소각 레이스」 창. 1P부터 아무 금액이나 (12/7 — 처음 100P 단위), 돌려받을 수 없다 (포인트 소각처)
-//  - 점수 = 기부 합계, 매일 새벽 5시(게임 날짜가 바뀔 때) STATUE_DECAY(10%)씩 줄어든다. 모두 같은 비율이라 순위는 기부로만 바뀐다
-//    저장은 「기준일(STATUE_EPOCH_DAY) 값」(norm = 기부 × (1/0.9)^지난 날 수)으로 한다 → 매일 모든 점수를 고쳐 쓰지 않아도 되고,
-//    지금 점수 = norm × 0.9^지난 날 수. 순서는 norm 순서와 같다
+//  - 점수 = 누적 기부 금액 (12/16 운영자 「하루에 10%씩 깎이는 거 말고 누적 금액으로」 — 줄지 않는다, 평생 소각량과 같은 값). 저장은 lib/statue/store statue:total
 //  - 동점은 먼저 그 점수에 도달한 사람(마지막 기부 시각이 이른 사람)이 위
 //  - 1·2·3위 = 광장 동상 (모든 채널 하나). 운영자 계정은 기부할 수 없고 순위에서도 빠진다, 정지 계정은 읽을 때 뺀다
 //  - 1위 특권 [축복 내리기]: 5종 중 하나, 지금 접속한 모두에게 BLESS_MS(2시간 — 12/9). 쿨타임은 서버 전체 하나 BLESS_COOL_MS(4시간 — 1위가 바뀌어도 이어진다)
@@ -14,10 +11,6 @@ import { daysBetween, gameDay } from "../gameDay";
 export const STATUE_UNIT = 1; // 12/7 운영자 「최소 1P부터」 (처음 100P 단위)
 /** 한 번에 기부할 수 있는 가장 큰 값 (P) */
 export const STATUE_DONATE_MAX = 10_000_000;
-/** 하루마다 남는 비율 (10% 감소) */
-export const STATUE_DECAY = 0.9;
-/** 점수 기준일 (게임 날짜 YYYYMMDD) — 저장 값은 이 날 기준으로 늘려 둔 값 */
-export const STATUE_EPOCH_DAY = "20261207";
 /** 동상 수 */
 export const STATUE_TOP = 3;
 
@@ -43,28 +36,11 @@ export const blessById = (id: string): BlessBuff | undefined => BLESS_BUFFS.find
 /** 1위가 내린 축복 (서버 전체 하나). until = 효과가 끝나는 때, coolUntil = 다음 축복을 내릴 수 있는 때 */
 export type BlessRecord = { id: string; buff: BlessId; by: string; byId: string; at: number; until: number; coolUntil: number; /** 접속 명단을 못 받아 그 시간 동안 모두에게 */ all?: true };
 
-/** 기준일부터 지난 날 수 (기준일 전이면 음수 — 개발 시계) */
-export const decayDays = (now: number): number => daysBetween(STATUE_EPOCH_DAY, gameDay(now));
-
-/** 지금 기부한 amount를 저장 값(기준일 값)으로 */
-export const normOf = (amount: number, now: number): number => amount * Math.pow(1 / STATUE_DECAY, decayDays(now));
-
-/** 저장 값 → 지금 점수 (P, 정수 — 소수 오차는 반올림해 버린다) */
-export function scoreOf(norm: number, now: number): number {
-  const x = norm * Math.pow(STATUE_DECAY, decayDays(now));
-  if (!(x > 0)) return 0;
-  const r = Math.round(x);
-  return Math.abs(x - r) < 1e-6 * Math.max(1, x) ? r : Math.floor(x);
-}
-
-/** 같은 점수로 볼지 (기준일 값의 소수 오차) */
-export const sameNorm = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b), 1);
-
-export type StatueRankEntry = { accountId: string; norm: number; /** 그 점수에 도달한 시각 (마지막 기부) */ at: number };
+export type StatueRankEntry = { accountId: string; /** 누적 기부 금액 (P) */ score: number; /** 그 점수에 도달한 시각 (마지막 기부) */ at: number };
 
 /** 순위 순서: 점수 높은 순, 같으면 먼저 도달한 순, 그래도 같으면 계정 id */
 export function compareStatue(a: StatueRankEntry, b: StatueRankEntry): number {
-  if (!sameNorm(a.norm, b.norm)) return b.norm - a.norm;
+  if (a.score !== b.score) return b.score - a.score;
   if (a.at !== b.at) return a.at - b.at;
   return a.accountId < b.accountId ? -1 : a.accountId > b.accountId ? 1 : 0;
 }

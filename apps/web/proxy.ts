@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { env } from "@/lib/env";
-import { clientIp } from "@/lib/http";
-import { isAdminIp } from "@/lib/ipAllow";
+import { adminPathOpen } from "@/lib/adminPasskeyGate";
 import { maintBypass, maintOpenPath, maintPageHtml, readMaint, retryAfterSec } from "@/lib/maintenance";
 
 // 1) 관리자 화면과 관리자 API는 허용한 IP에서만 연다. 그 밖에서는 존재 자체를 숨기려고
 //    없는 경로로 rewrite해서 사이트의 일반 404를 그대로 보여 준다 (403이면 "여기 뭔가 있다"는 걸 알려 준다).
 //    IP는 Vercel이 덮어쓰는 x-forwarded-for를 믿는다. IP를 통과해도 ADMIN_KEY 인증은 따로 필요하다.
+//    12/15 ADMIN_IP_MODE=off + ADMIN_PASSKEY=on + 패스키 1개 이상이면 IP 밖에서도 연다 (쿠키는 키 + 패스키로만 — lib/adminPasskeyGate).
+//    기본(둘 다 비움)은 예전과 똑같이 IP만 본다
 // 2) 11/26 점검 모드: 점검 중이면 사이트 페이지 전체(첫 화면·개발자 노트·안내 — API는 matcher에서 뺌)를 503 + Retry-After로 막는다 (검색 순위 보호).
 //    관리자 화면·관리자 API·점검 상태 API·서버끼리 경로·정적 파일은 열어 둔다 (안 그러면 점검을 못 끈다).
 //    관리자 쿠키·운영자 계정은 통과. 상태는 실시간 서버 값을 약 15초 기억해 읽는다 (lib/maintenance — Redis 안 씀)
@@ -16,7 +16,7 @@ const HIDDEN_PATH = "/404";
 export async function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
   if (path === "/admin" || path.startsWith("/admin/") || path === "/api/admin" || path.startsWith("/api/admin/")) {
-    if (!isAdminIp(clientIp(req), env.adminAllowedIps(), env.isProd())) {
+    if (!(await adminPathOpen(req))) {
       return NextResponse.rewrite(new URL(HIDDEN_PATH, req.url));
     }
     const res = NextResponse.next();

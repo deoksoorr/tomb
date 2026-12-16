@@ -15,6 +15,8 @@
     "test:redis": "bash scripts/test-redis.sh"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/server": "14.1.0",
     "@tomb/protocol": "*",
     "@upstash/ratelimit": "^2.2.0",
     "@upstash/redis": "^1.41.0",

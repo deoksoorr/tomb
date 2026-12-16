@@ -276,7 +276,7 @@ export const TITLE_PERK_GROUP: Readonly<Record<TitleId, PerkGroup>> = {
 };
 
 /**
- * 12/7 「포인트 소각 레이스」 평생 소각 칭호 5단계 (운영자 확정). 기준 = 평생 누적 소각량 (매일 10% 줄어드는 레이스 점수와 따로 — 줄지 않는다, lib/statue).
+ * 12/7 「포인트 소각 레이스」 평생 소각 칭호 5단계 (운영자 확정). 기준 = 평생 누적 소각량 (줄지 않는다, lib/statue — 12/16부터 레이스 순위 점수도 같은 누적 값).
  * 칭호 하나에 능력이 여러 개라 갈래 값(PERK_VALUES) 대신 여기 값을 그대로 쓴다 (titlePerk). 이동 속도는 다른 칭호처럼 마을 땅 위 배율 —
  * 태양 1.10 × 가장 빠른 타는 펫 1.35 = 1.485는 화면 MAX_GROUND_MUL(1.48)이 자른다 (실시간 서버 속도 검증 달리기 × 1.5 안).
  * 판은 등급 색 판이 아니라 불타는 판 (lib/burnTitle — 머리 위 game/entities/TitleView · 칭호 창 components/account/BurnPlate)

@@ -10,8 +10,18 @@ export const AUDIT_KEEP = 200;
 
 /** codeReissue = 관리자 코드 재발급, googleLink·googleUnlink = 본인의 구글 연결·끊기 (따로 쌓는다 — getGoogleAudit),
  *  giftOnline = 11/17 지금 접속 중인 사람 모두에게 선물 (accountId = 첫 선물 id, count = 받은 계정 수, detail = 보낸 것),
- *  reviewMode = 12/14 「기록 확인」 자동·수동 전환 (accountId "-", count = 자동 전환 때 한 번에 인정한 대기 수, detail = 한 일) */
-export type AdminAuditAction = "codeReissue" | "googleLink" | "googleUnlink" | "giftOnline" | "reviewMode";
+ *  reviewMode = 12/14 「기록 확인」 자동·수동 전환 (accountId "-", count = 자동 전환 때 한 번에 인정한 대기 수, detail = 한 일),
+ *  passkeyAdd·passkeyRemove·passkeyLogin·passkeyLoginFail = 12/15 관리자 패스키 등록·삭제·로그인 (accountId "-", name = 패스키 이름, detail = 짧은 사정) */
+export type AdminAuditAction =
+  | "codeReissue"
+  | "googleLink"
+  | "googleUnlink"
+  | "giftOnline"
+  | "reviewMode"
+  | "passkeyAdd"
+  | "passkeyRemove"
+  | "passkeyLogin"
+  | "passkeyLoginFail";
 export type AdminAuditEntry = {
   at: number;
   /** 처리자 (lib/ban.ts adminActor — "관리자" 또는 "관리자(닉네임)") */
