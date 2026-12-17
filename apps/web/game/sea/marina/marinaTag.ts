@@ -53,3 +53,19 @@ export function marinaTagText(t: MarinaTagInfo, max: number, measure: (s: string
     measure,
   );
 }
+
+// 12/17 운영자 신고: 해변 계류장 쪽배 4칸(15~18)은 칸 간격 42px·배 사이 4px라 이름표가 한 줄로 이어져 겹쳤다
+// (「쪽배 5 분양 중쪽배 6 분양 중…」) → 이름표를 두 줄로 엇갈린다 (첫째·셋째 칸은 배 바로 아래 윗줄, 둘째·넷째 칸은 그 아래 줄).
+// 같은 줄 이웃은 두 칸 건너(84px)라 이름표 폭은 칸 폭이 아니라 그 넓은 폭 — 그래도 넘치면 marinaTagText(fitFirst)가 줄인다.
+/** 같은 줄 이름표 사이 여백 (월드 px) · 두 줄 사이 여백 */
+export const BEACH_TAG_GAP = 6;
+export const BEACH_TAG_ROW_GAP = 2;
+/** 해변 계류장 이름표 한 개가 쓸 수 있는 폭 (월드 px — 같은 줄 이웃까지 두 칸 간격 − 여백) */
+export const beachTagRoom = (pitch: number): number => 2 * pitch - BEACH_TAG_GAP;
+/**
+ * 해변 계류장 i번째(0~) 칸 이름표 자리 — 가운데 x · 잉크 위 끝 y.
+ * mid: 칸 가운데 x · top: 윗줄 잉크 위 끝 · inkH: 글씨 잉크 높이(월드 px)
+ */
+export function beachTagPos(i: number, mid: number, top: number, inkH: number): { x: number; y: number } {
+  return { x: mid, y: i % 2 === 0 ? top : top + inkH + BEACH_TAG_ROW_GAP };
+}

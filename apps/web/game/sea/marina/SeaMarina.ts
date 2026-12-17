@@ -1,6 +1,6 @@
 import * as Phaser from "phaser";
 import { artTopOf } from "../yacht/artTop";
-import { MARINA_ALL_BERTHS, MARINA_BERTHS, DINGHY_BERTH_N0, isDinghyBerth, isPatrolBerth, marinaBerth, MARINA_COUNTER, MARINA_COUNTER_R, MARINA_OFFICE, MARINA_PROPS, MARINA_SHOP, MARINA_SHOP_COUNTER, yachtDock, yachtDockPose, yachtWetRect, type MarinaBerth, type Sid, type YachtDock } from "@tomb/protocol";
+import { MARINA_ALL_BERTHS, MARINA_BERTHS, DINGHY_BERTH_N0, DINGHY_BEACH_PITCH, DINGHY_MARINA_COUNT, isDinghyBerth, isPatrolBerth, marinaBerth, MARINA_COUNTER, MARINA_COUNTER_R, MARINA_OFFICE, MARINA_PROPS, MARINA_SHOP, MARINA_SHOP_COUNTER, yachtDock, yachtDockPose, yachtWetRect, type MarinaBerth, type Sid, type YachtDock } from "@tomb/protocol";
 import { bridge } from "../../bridge";
 import type { MapConcept } from "@/lib/mapConcept";
 import { DEPTH } from "../../config";
@@ -22,7 +22,7 @@ import type { YachtGear } from "@/lib/yacht/gear";
 import { YACHT_SEA_DOCK, yachtBob, yachtBobAmp, yachtBobPeriod, yachtBobPhase, yachtLayerDepth, yachtLump, type YachtSea } from "../yacht/yachtDepth";
 import { yachtTrapFolded, yachtTrapOpen, type YachtTrapArt } from "../yacht/yachtTrap";
 import { YachtTurnView } from "../yacht/yachtTurnView";
-import { marinaTagText, type MarinaTagInfo } from "./marinaTag";
+import { beachTagPos, beachTagRoom, marinaTagText, type MarinaTagInfo } from "./marinaTag";
 import { floorArt, patrolDockArt, lampPostArt, MARINA_X0, MARINA_Y0, OFFICE_PAD, officeArt, postArt, propArt, SHOP_PAD, shopArt } from "./marinaArt";
 
 // 12/9 달물결 마리나 (요트 선착장) — 바닷가 맵 서쪽 아래. 배치는 protocol seaMarina (판·칸·건물·소품 숫자와 충돌).
@@ -485,7 +485,7 @@ export class SeaMarina {
         continue;
       }
       // 12/16 쪽배 칸은 칸이 작아 이름표를 배 동쪽 물 위에 (시안 05) — 폭은 넉넉히
-      const room = dinghy ? DINGHY_TAG_ROOM : b.box.x1 - b.box.x0 + 1 - TAG_PAD;
+      const room = dinghy ? (b.finger === 3 ? beachTagRoom(DINGHY_BEACH_PITCH) : DINGHY_TAG_ROOM) : b.box.x1 - b.box.x0 + 1 - TAG_PAD;
       // 12/13 어업지도단속선: 칸 번호·주인 이름 없이 「어업지도단속선」 (내 요트 표시 없음)
       // 12/17 운영자 「쪽배 칸도 누구 건지」: 해변 계류장도 요트 칸처럼 「쪽배 N · 주인의 배 이름 (내 쪽배)(항해 중)」 (칸 이름만 쓰던 compact 안 씀)
       const dl = dinghy ? { label: `쪽배 ${b.n - DINGHY_BERTH_N0 + 1}`, mineText: "(내 쪽배)" } : {};
@@ -534,8 +534,10 @@ export class SeaMarina {
       // 12/16 쪽배 칸: 마리나 칸은 배 동쪽 물 위 (칸 오른쪽 끝에서 왼쪽 맞춤 · 물높이 위로), 해변 계류장은 배 바로 아래 (칸 이름만 — 시안 06)
       if (isDinghyBerth(b.n)) {
         const beach = b.finger === 3;
-        const x = beach ? (b.box.x0 + b.box.x1) / 2 : b.box.x1 + 4 + w / 2;
-        const y = beach ? b.waterY + 3 : b.waterY - DINGHY_TAG_UP;
+        // 12/17 해변 계류장은 칸 간격이 좁아 두 줄로 엇갈린다 (marinaTag beachTagPos)
+        const bp = beachTagPos(b.n - DINGHY_BERTH_N0 - DINGHY_MARINA_COUNT, (b.box.x0 + b.box.x1) / 2, b.waterY + 3, inkH);
+        const x = beach ? bp.x : b.box.x1 + 4 + w / 2;
+        const y = beach ? bp.y : b.waterY - DINGHY_TAG_UP;
         t.text.setPosition(x, y - padT * ls);
         t.home = { x, y: y - padT * ls, text: s, w };
         continue;
