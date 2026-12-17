@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SEA_FARM_W } from "./seaFarm";
-import { SEA_BUOY_BOXES, SEA_BUOYS, SEA_CHANNEL_BUOYS, TIDE_LOW_Y, seaBuoySwimBox, seaColliders, seaJetWater, seaKayakWater, seaRideBoxBlocked, seaTubeWater } from "./sea";
+import { SEA_BUOY_BOXES, SEA_BUOYS, SEA_CHANNEL_BUOYS, TIDE_LOW_Y, seaBuoySwimBox, seaColliders, seaJetWater, seaRideBoxBlocked, seaTubeWater } from "./sea";
 import { MARINA_BERTHS } from "./seaMarina";
 import { YACHT_DECK_DESIGNS, yachtDock, yachtGeom, type YachtDeckTier } from "./yachtDeck";
 import { yachtHomePlan, type YachtNavLeg } from "./yachtHome";
@@ -98,7 +98,6 @@ describe("12/11 헤엄·튜브·제트스키·카약 ↔ 부표", () => {
     for (const b of buoys) {
       const cy = b.y - 6;
       expect(seaTubeWater(b.x, cy, 1)).toBe(false);
-      expect(seaKayakWater(b.x, cy, 1)).toBe(false);
       expect(seaJetWater(b.x, cy)).toBe(false);
       // 몸 상자(그림)가 부표에 닿으면 막힌다 (옆으로 긴 카약 뱃머리)
       expect(seaRideBoxBlocked({ x: b.x - 4, y: cy - 3, w: 44, h: 7 })).toBe(true);

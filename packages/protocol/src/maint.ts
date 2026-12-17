@@ -111,6 +111,8 @@ export function connWhyOf(code: number | undefined): ConnWhy {
       return "maint";
     case 4002:
       return "replaced";
+    case 4014:
+      return "normal"; // 12/17 채널 옮김 (CLOSE.SWITCH — 다른 채널에 자리를 잡으면 나감 줄은 남지 않는다)
     default:
       return "drop";
   }
@@ -207,7 +209,7 @@ function parseExtra(raw: unknown): ConnLogExtra | null {
 //  - 12/10 요트 ("yacht"): x.n = 마리나 칸, x.w = stay(선장 [좀 더 머물기]) · auto(4시간이 지나 자동 귀항)
 //  - x.s = 그 사이 너무 잦아 실시간 서버가 건너뛴 줄 수
 // 옛 웹은 이 줄을 모른다 → 실시간 서버는 "r" 줄을 다른 줄과 한 묶음에 섞지 않는다 (connLog.ts take — 옛 웹이 묶음째 404로 버려도 들어옴·나감은 남게)
-/** 탈것: tube 튜브 · jetski 제트스키 · kayak 카약 (바닷가), rowboat 나룻배 (캠핑장), boat 조각배 · duck 오리배 (마을) */
+/** 탈것: tube 튜브 · jetski 제트스키 · kayak 카약 (바닷가), rowboat 나룻배 (캠핑장), boat 조각배 · duck 오리배 (마을). 12/16 카약은 맵에서 뺐지만 옛 기록 줄을 읽으려고 남긴다 */
 export const RIDE_GEARS = ["tube", "jetski", "kayak", "rowboat", "boat", "duck"] as const;
 export type RideGear = (typeof RIDE_GEARS)[number];
 /** 내린 까닭: quit = 접속이 끊김(유예가 끝남), map = 맵을 옮김, big = 몸이 커짐 */

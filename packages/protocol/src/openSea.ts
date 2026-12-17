@@ -138,9 +138,16 @@ export const OPEN_SEA_NO_GO_TEXT: Record<"edge" | "island" | "land" | "shore", s
   shore: "물이 얕아서 배를 댈 수 없어요. 돌아서 가요.",
 };
 
-/** 먼바다 시작 자리 (출항 물보라가 걷힐 때 — 칸마다 달라 같은 채널 배끼리 겹쳐 보이지 않게). 섬이 없는 가운데 띠 3줄 × 4칸 */
+/** 먼바다 시작 자리 수 (칸 번호 1~20 — 요트 1~8 · 어업지도단속선 10 · 12/16 쪽배 11~18) */
+export const OPEN_SEA_START_N = 20;
+/**
+ * 먼바다 시작 자리 (출항 물보라가 걷힐 때 — 칸마다 달라 같은 채널 배끼리 겹쳐 보이지 않게). 섬이 없는 가운데 띠 3줄 × 4칸 (칸 1~12).
+ * 12/16 쪽배 칸(11~18)이 생겨 13~16번 자리를 넷째 줄로 — 둘째·셋째 줄 사이 (크리스마스 부표 줄 y0+2215는 피한다), 17~20번은 첫 줄 위 (y0+1720)
+ */
 export function openSeaStart(berthN: number): YachtPose {
-  const i = Math.max(0, Math.min(11, berthN - 1));
+  const i = Math.max(0, Math.min(OPEN_SEA_START_N - 1, berthN - 1));
+  if (i >= 16) return { x: OPEN_SEA.x0 + 1250 + (i - 16) * 900, y: OPEN_SEA.y0 + 1720, f: 1 };
+  if (i >= 12) return { x: OPEN_SEA.x0 + 1700 + (i - 12) * 900, y: OPEN_SEA.y0 + 2545, f: 1 };
   return { x: OPEN_SEA.x0 + 1250 + (i % 4) * 900, y: OPEN_SEA.y0 + 2050 + Math.floor(i / 4) * 330, f: 1 };
 }
 

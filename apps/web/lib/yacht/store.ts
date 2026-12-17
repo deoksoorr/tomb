@@ -1,6 +1,6 @@
 import { reclaimLastSeen } from "../housing/catalog";
 import type { PendingReclaim } from "../housing/store";
-import type { YachtDesignId, YachtDyePart, YachtTierId } from "./catalog";
+import type { YachtDesignId, YachtDyePart, YachtKind, YachtTierId } from "./catalog";
 import type { YachtGear } from "./gear";
 import type { DeckPlaced, PublicYacht } from "./types";
 
@@ -49,6 +49,8 @@ export type YachtReclaimInput = { owner: string; tier: YachtTierId; ch: number; 
 export type YachtReclaimResult = { points: number } | "gone" | "changed" | "active";
 
 export interface YachtStore {
+  /** 12/16 요트 · 쪽배 (저장소가 따로 — 같은 짜임, 다른 키) */
+  readonly kind: YachtKind;
   get(id: string): Promise<YachtRecord | null>;
   /** 분양 (요트 만들기와 칸 배정을 한 번에) */
   create(n: NewYacht): Promise<YachtCreateResult>;
@@ -85,6 +87,7 @@ export interface YachtStore {
 // ── 메모리 (로컬 개발·테스트) ──
 
 export class MemoryYachtStore implements YachtStore {
+  constructor(readonly kind: YachtKind = "yacht") {}
   private yachts = new Map<string, YachtRecord>();
   private pending = new Map<string, PendingReclaim[]>();
   private reclaimLockUntil = 0;

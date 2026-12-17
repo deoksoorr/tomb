@@ -305,6 +305,8 @@ export type TitlesResponse = {
   staff?: true;
   /** 12/5 희귀 휘장 칭호 id → 가진 사람 수 (칭호 창 「희귀 · n명」 — lib/titlesServer titleHolderCounts) */
   holders?: Record<string, number>;
+  /** 12/17 즐겨찾기 칭호 (누른 순서 · 가진 것만, 최대 5) — 옛 서버면 없다 */
+  favs?: string[];
 };
 
 /** POST /api/me/attend → 출석 처리 (입장할 때 호출, 하루 1번만 지급) */

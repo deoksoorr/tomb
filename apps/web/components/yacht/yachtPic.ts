@@ -4,7 +4,7 @@ import { dyeHex } from "@tomb/protocol";
 import { Grid } from "@/game/sprites/pixel";
 import { fxCanvas, visibleMask, yachtFxMasks, yachtFxParts, type YachtDyePart, type YachtFxCanvas } from "@/game/sea/yacht/yachtDyeFx";
 import { oceanCanvas } from "@/game/sea/marina/oceanTile";
-import { yachtArt, type YachtTier } from "@/game/sea/yacht/yachtArt";
+import { isDinghyArt, yachtArt, type YachtTier } from "@/game/sea/yacht/yachtArt";
 import type { YachtDesignId } from "@/lib/yacht/catalog";
 
 // 12/9 마리나 사무소 창 요트 그림 (맵 그림 yachtArt 그대로 — 정박 모습: 물·선체·구조물·앞 난간 겹쳐 dataURL 한 장, 1배, 12/10 빈 여백은 잘라 낸다).
@@ -69,7 +69,9 @@ export function dyeNum(c: string | null | undefined): number | undefined {
 }
 
 /** 정박한 요트 그림 (hull·accent = 염색 색, 없으면 디자인 기본색) */
-export function yachtPic(design: YachtDesignId, tier: YachtTier, hull?: string | null, accent?: string | null): { url: string; w: number; h: number } {
+export function yachtPic(design: YachtDesignId, tier: YachtTier, hull?: string | null, accent0?: string | null): { url: string; w: number; h: number } {
+  // 12/17 쪽배는 띠 염색 없음 — 저장된 accent 무시
+  const accent = isDinghyArt(design) ? null : accent0;
   const key = `${design}|${tier}|${hull ?? ""}|${accent ?? ""}`;
   const hit = pics.get(key);
   if (hit) return hit;
@@ -93,7 +95,8 @@ function crop(g: Grid, x0: number, y0: number, w: number, h: number): Grid {
 }
 
 /** 특수 색(금빛 광택·반짝이·무지개·야광)이 있는 요트 그림 (yachtPic과 같은 그림 · 같은 잘라 내기). 특수 색이 없으면 null */
-export function yachtPicFx(design: YachtDesignId, tier: YachtTier, hull?: string | null, accent?: string | null): YachtPicFx | null {
+export function yachtPicFx(design: YachtDesignId, tier: YachtTier, hull?: string | null, accent0?: string | null): YachtPicFx | null {
+  const accent = isDinghyArt(design) ? null : accent0;
   const parts = yachtFxParts(hull, accent);
   if (!parts.length) return null;
   const key = `${design}|${tier}|${hull ?? ""}|${accent ?? ""}`;

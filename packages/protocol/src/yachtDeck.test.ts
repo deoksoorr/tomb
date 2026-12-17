@@ -67,16 +67,18 @@ describe("12/9 요트 갑판 자리표", () => {
   });
   it("낚시 자리 id · 물 종류 (바닷가 물고기)", () => {
     // 12/10 갑판 자리 7 + 키 자리 낚시(7번 — 선장) 하나
-    // 12/13 마리나 9칸 (분양은 8 — 자리표는 9칸 모두)
-    // 12/13 + 어업지도단속선 칸(10번)
-    expect(YACHT_SEAT_IDS).toHaveLength(10 * 8);
+    // 12/13 마리나 요트 칸 8 (12/16 옛 9번 자리는 쪽배 칸) + 어업지도단속선 칸(10번) + 12/16 쪽배 칸 8 (11~18)
+    expect(YACHT_SEAT_IDS).toHaveLength((8 + 1 + 8) * 8);
     expect(YACHT_HELM_SEAT).toBe(7);
     expect(parseYachtSeatId("f_y6_6")).toEqual({ berth: 6, i: 6 });
     expect(parseYachtSeatId("f_y3_7")).toEqual({ berth: 3, i: 7 });
-    expect(parseYachtSeatId("f_y9_0")).toEqual({ berth: 9, i: 0 });
-    // 12/13 10번 = 어업지도단속선 칸 · 11번은 없다
+    // 9번 요트 칸은 없다
+    expect(parseYachtSeatId("f_y9_0")).toBeNull();
+    // 12/13 10번 = 어업지도단속선 칸 · 12/16 11~18번 = 쪽배 칸 · 19번은 없다
     expect(parseYachtSeatId("f_y10_0")).toEqual({ berth: 10, i: 0 });
-    expect(parseYachtSeatId("f_y11_0")).toBeNull();
+    expect(parseYachtSeatId("f_y11_0")).toEqual({ berth: 11, i: 0 });
+    expect(parseYachtSeatId("f_y18_7")).toEqual({ berth: 18, i: 7 });
+    expect(parseYachtSeatId("f_y19_0")).toBeNull();
     expect(parseYachtSeatId("f_y3_8")).toBeNull();
     const d = yachtDock(3, "modern", 2)!;
     expect(yachtSeatSlot(d, YACHT_HELM_SEAT)).toMatchObject({ id: "f_y3_7", kind: "fish", x: yachtHelmSpot(d).x, y: yachtHelmSpot(d).y });
@@ -99,6 +101,13 @@ describe("12/9 요트 메시지·증서", () => {
     const g = { kind: "yacht" as const, visitorId: "v1", id: "AbCdEfGhIj12", ch: 3, b: 4, tier: 2 as const, d: "trawler" as const, nm: "달물결호", exp: 2_000_000_000 };
     expect(await verifyGrant("s", await signGrant("s", g), 1_000)).toEqual(g);
     expect(await verifyGrant("s", await signGrant("s", { ...g, b: 13 }), 1_000)).toBeNull();
+    // 12/16 쪽배: 쪽배 칸(11~18) ↔ 쪽배 디자인 1단계만 (요트 칸에 쪽배 · 쪽배 칸에 요트 · 9번 칸은 거절)
+    const dg = { ...g, b: 15, tier: 1 as const, d: "skiff" as const };
+    expect(await verifyGrant("s", await signGrant("s", dg), 1_000)).toEqual(dg);
+    expect(await verifyGrant("s", await signGrant("s", { ...dg, tier: 2 as const }), 1_000)).toBeNull();
+    expect(await verifyGrant("s", await signGrant("s", { ...dg, d: "modern" as const }), 1_000)).toBeNull();
+    expect(await verifyGrant("s", await signGrant("s", { ...dg, b: 4 }), 1_000)).toBeNull();
+    expect(await verifyGrant("s", await signGrant("s", { ...g, b: 9 }), 1_000)).toBeNull();
     expect(await verifyGrant("s", await signGrant("s", { ...g, d: "sail" as never }), 1_000)).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import {
   AVATAR_COLORS,
+  CLOSE,
   DIR,
   STATE,
   YACHT_INVITE_MS,
@@ -297,6 +298,15 @@ describe("12/9 요트 내리기", () => {
     // 끊긴 주인 배에는 새로 못 탄다
     s.core.expire(3000 + 25_000);
     expect(last(b, "yOut")).toMatchObject({ why: "owner", ...front(B) });
+  });
+  it("12/17 주인이 채널을 옮기면(4014 CLOSE.SWITCH) 유예를 기다리지 않고 바로 손님 모두 부잔교로 · 배가 닫힌다", async () => {
+    const { s, a, b } = await two();
+    s.core.disconnect(a, CLOSE.SWITCH, 3000);
+    expect(last(b, "yOut")).toMatchObject({ why: "owner", ...front(B) });
+    expect(s.core.yachtDecks.deckOf("b")).toBeUndefined();
+    expect(s.core.yachtDecks.deckOf("a")).toBeUndefined();
+    // 옛 채널 자리는 유예로 남는다 (꽉 차 돌아오면 그 자리)
+    expect(s.core.peer(1)).toBeDefined();
   });
   it("주인이 창을 닫으면(1000) 바로 손님 모두 부잔교로", async () => {
     const { s, a, b } = await two();

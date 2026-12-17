@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { YACHT_DECK_DESIGNS, YACHT_VIEW_C, yachtDock, yachtDockPose, yachtFaceRect, yachtViewPivot, yachtViewToWorld } from "@tomb/protocol";
+import { isDinghyArt } from "./yachtArt";
 import { loadTurn, setTurnLoader, stepViewName, turnAtlas, turnFurnDir, turnLayers, turnPalette, turnStrips, turnTheme, turnWake, TURN_VIEWS, type TurnData } from "./yachtTurnArt";
-const SHIPS = [...YACHT_DECK_DESIGNS.flatMap((d) => ([1, 2, 3] as const).map((t) => [d, t] as const)), ["patrol", 1] as const] as const; // 12/13 + 운영자 어업지도단속선(1단계 한 장)
+const SHIPS = [...YACHT_DECK_DESIGNS.flatMap((d) => ([1, 2, 3] as const).map((t) => [d, t] as const)), ["patrol", 1] as const, ...(["skiff", "lograft", "sloop"] as const).map((d) => [d, 1] as const)] as const; // 12/13 + 운영자 어업지도단속선(1단계 한 장) · 12/16 + 1인 쪽배 3안(1단계 한 장씩)
 
 // 12/10 요트 위·아래 방향 그림 (public/yacht-turn — scripts/yacht-turn/bake.py로 구움): 5디자인 × 3단계 × 14장(12/11 앞·뒷모습 너머 p·q 6장 더)이 다 있고,
 // 굽은 그림의 배 가운데·각도가 protocol yachtView(사람·가구·낚시 자리를 돌린 자리)와 같아 갑판 낚시 자리 발 자리가 매트 위에 떨어지는지 본다.
@@ -31,7 +32,7 @@ beforeAll(async () => {
 // 12/11 전체 시험을 같이 돌리면 큰 그림 검사(1~2초)가 기본 5초를 넘겨 가끔 실패했다 → 넉넉히
 describe("요트 앞·뒷모습·돌기 그림", { timeout: 20_000 }, () => {
   it("5디자인 × 3단계 모두 14장 (앞·뒤·돌기 3장씩 + 12/11 앞·뒷모습 너머 3장씩)", () => {
-    expect(all.size).toBe(16);
+    expect(all.size).toBe(19); // 15척 + 어업지도단속선 + 12/16 쪽배 3안
     for (const [k, d] of all) {
       expect(d.views.map((v) => v.n).sort(), k).toEqual([...TURN_VIEWS].sort());
       for (const v of d.views) {
@@ -78,14 +79,17 @@ describe("요트 앞·뒷모습·돌기 그림", { timeout: 20_000 }, () => {
           }
         const r = yachtFaceRect(dock.g, pose, o);
         expect(Math.abs(r.y + r.h - piv.y - (y1 - v.ay)), `${k} ${n} 아래 끝`).toBeLessThanOrEqual(1);
-        expect(Math.abs(r.x - piv.x - (x0 - v.ax)), `${k} ${n} 왼쪽`).toBeLessThanOrEqual(4);
-        expect(Math.abs(r.x + r.w - piv.x - (x1 - v.ax)), `${k} ${n} 오른쪽`).toBeLessThanOrEqual(4);
+        // 12/16 나무 쪽배는 노 둘이 선체 밖 물로 나온다 (선체 상자 폭은 선체만) — 노깃 끝까지 7px 안
+        const side = k === "skiff1" ? 7 : 4;
+        expect(Math.abs(r.x - piv.x - (x0 - v.ax)), `${k} ${n} 왼쪽`).toBeLessThanOrEqual(side);
+        expect(Math.abs(r.x + r.w - piv.x - (x1 - v.ax)), `${k} ${n} 오른쪽`).toBeLessThanOrEqual(side);
       }
     }
   });
 
   it("앞·뒷모습에도 갑판 낚시 자리(매트)가 낚시 자리 발 자리 바로 밑에 보이고, 주황 낚시 깃발도 보인다", () => {
     for (const [k, d] of all) {
+      if (isDinghyArt(d.design)) continue; // 12/16 쪽배는 낚시 매트·깃발이 없다 (1인 좌판)
       const dock = { ...yachtDock(1, k.slice(0, -1), Number(k.slice(-1)))!, flip: false };
       const pal = turnPalette(d);
       for (const n of ["f", "b"] as const) {

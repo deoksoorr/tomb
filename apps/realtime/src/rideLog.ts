@@ -4,7 +4,6 @@ import {
   boatKind,
   boatSeatById,
   campRowboatSeatById,
-  seaKayakSeatById,
   seaRideById,
   type ConnRaftExtra,
   type ConnRideExtra,
@@ -34,9 +33,8 @@ export function rideOf(map: MapId, seatId: string | null | undefined): Ride | nu
   if (!seatId) return null;
   if (map === "sea") {
     const r = seaRideById(seatId);
-    if (r) return { g: r.kind, n: r.n + 1 };
-    const q = seaKayakSeatById(seatId);
-    return q ? { g: "kayak", n: q.n + 1, k: q.k } : null;
+    // 12/16 카약(pK 자리)은 뺐다 — 옛 기록 줄의 "kayak"은 웹이 그대로 읽는다
+    return r ? { g: r.kind, n: r.n + 1 } : null;
   }
   if (map === "camp") {
     const q = campRowboatSeatById(seatId);
@@ -52,7 +50,7 @@ export function rideOf(map: MapId, seatId: string | null | undefined): Ride | nu
 
 const sameRide = (a: Ride | null, b: Ride | null) => !!a && !!b && a.g === b.g && a.n === b.n;
 
-/** 앉은 자리가 바뀜 → 내린 탈것·탄 탈것 (같은 탈것 안에서 자리만 옮기면 둘 다 null — 카약 앞뒤 바꾸기) */
+/** 앉은 자리가 바뀜 → 내린 탈것·탄 탈것 (같은 탈것 안에서 자리만 옮기면 둘 다 null — 나룻배·조각배 앞뒤 바꾸기) */
 export function rideChange(map: MapId, prevSeat: string | null | undefined, nextSeat: string | null | undefined): { off: Ride | null; on: Ride | null } {
   const off = rideOf(map, prevSeat);
   const on = rideOf(map, nextSeat);

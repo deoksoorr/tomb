@@ -25,7 +25,15 @@ export function parseOrigins(raw: string | undefined): ReadonlySet<string> {
 }
 
 export function isAllowedOrigin(origin: string | null, allowed: ReadonlySet<string>): origin is string {
-  return origin !== null && allowed.has(normalizeOrigin(origin));
+  if (origin === null) return false;
+  const o = normalizeOrigin(origin);
+  if (allowed.has(o)) return true;
+  // 12/17 로컬 전용: "http://*:3123" = 그 포트의 아무 주소 (컴퓨터 IP가 바뀌어도 폰·다른 기기 접속). https 실서버 목록엔 쓰지 않는다
+  for (const a of allowed) {
+    const m = /^http:\/\/\*:(\d+)$/.exec(a);
+    if (m && /^http:\/\/[a-z0-9.-]+:(\d+)$/.exec(o)?.[1] === m[1]) return true;
+  }
+  return false;
 }
 
 /** 허용된 Origin이면 그 Origin만 되돌려 준다(와일드카드 없음). 응답이 Origin마다 다르므로 Vary: Origin. */

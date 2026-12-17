@@ -67,7 +67,7 @@ describe("선박용품 그림 잘림 (칸 가장자리)", () => {
     const lights = YACHT_SHOP.filter((r) => r.kind === "navLight" || r.kind === "deckLight" || r.kind === "underLight");
     const decals = YACHT_SHOP.filter((r) => r.kind === "decal");
     // 12/13 + 운영자 어업지도단속선 (1단계 한 장)
-    for (const [d, t] of [...YACHT_DESIGN_IDS.flatMap((d) => ([1, 2, 3] as const).map((t) => [d, t] as const)), ["patrol", 1] as const])
+    for (const [d, t] of [...YACHT_DESIGN_IDS.flatMap((d) => ([1, 2, 3] as const).map((t) => [d, t] as const)), ["patrol", 1] as const, ...(["skiff", "lograft", "sloop"] as const).map((d) => [d, 1] as const)])
       for (const concept of ["default", "winter", "christmas"] as const) {
           const a = yachtArt(t, { design: d, concept, sails: "furled" });
           for (const k of ["hull", "rig", "front", "lit"] as const) check(`art ${d}${t} ${concept} ${k}`, a[k]);

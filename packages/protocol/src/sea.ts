@@ -1,7 +1,7 @@
 import { DIR, STATE, type DirId, type StateId } from "./types";
 import type { Campfire, Furniture, FishingSpot, Seat } from "./world";
 import { SEA_FARM_RIM_SPOTS, SEA_FARM_SPOTS, onSeaFarmDeck, seaFarmCanonSpot, seaFarmPushOut, seaFarmRectHit, seaFarmSolid } from "./seaFarm";
-import { MARINA_BENCH_SEAT_DX, MARINA_DECKS, MARINA_POST_BOXES, MARINA_PROPS, MARINA_REST_STAND_DY, MARINA_SPINE, PATROL_DECKS, marinaColliders } from "./seaMarina";
+import { DINGHY_PIER_DECKS, MARINA_BENCH_SEAT_DX, MARINA_DECKS, MARINA_POST_BOXES, MARINA_PROPS, MARINA_REST_STAND_DY, MARINA_SPINE, PATROL_DECKS, marinaColliders } from "./seaMarina";
 import { seaGrillCollider, SEA_GRILLS } from "./seaGrills";
 import { boutiqueBoothColliders } from "./boutiqueBooth";
 
@@ -343,15 +343,7 @@ export const SEA_GHOST_BERTH = {
 export const SEA_BREAKWATER = { x: 1400, y: 468, w: 48, h: 156 } as const;
 export const SEA_BREAKWATER_TIP = { x: 1376, y: 616, w: 96, h: 92 } as const;
 /** 걸어 다니는 데크 (선착장 몸통·끝 데크·낚시 가지·부잔교·다리·방파제·끝 데크) */
-/**
- * 11/16 r18 사용자: 카약 선착장 — 백사장에서 짧은 다리(선베드 앞줄 사이 틈)로 이어진 낮은 뜬 데크.
- * 2인승 카약 셋을 데크 바로 아래 물에 매어 둬요 (간조에도 물 — 얕은 물은 다닐 수 있어요)
- * 11/16 r19 사용자: 선착장 서쪽으로 (동쪽 제트스키 부잔교와 떨어지게). 낚시 가지와는 50px, 유령선 빈 물(아래)·서쪽 갯바위와도 넉넉히
- */
-// r19 사용자 "다리 입구가 좁아요" → 둘이 나란히 걸을 만큼 넓게(44px), 백사장 쪽 입구는 더 넓게 벌린 판(HEAD — 앞줄 선베드 사이 틈 전체)
-export const SEA_KAYAK_WALK = { x: 648, y: 480, w: 44, h: 120 } as const;
-export const SEA_KAYAK_WALK_HEAD = { x: 640, y: 482, w: 60, h: 16 } as const;
-export const SEA_KAYAK_DOCK = { x: 600, y: 596, w: 110, h: 32 } as const;
+// 11/16 r18~r19 카약 선착장(다리·뜬 데크)은 12/16 운영자 「카약도 없애 버려」로 뺐다 — 그 자리는 바다 (선베드·갯벌 구멍 자리는 그대로)
 /**
  * 11/30 해안 바위 채석장 판석 턱 (바닷가 동쪽 끝 — workZones QUARRY_ZONE). 방파제처럼 물 위로 올라와 물때와 상관없이 걷는다.
  * 위(백사장 쪽)로 올라가고, 옆·아래는 데크 난간이 막는다. 오른쪽은 해안 벼랑 (workZones 막는 상자)
@@ -363,8 +355,8 @@ export const SEA_QUARRY_DECK = { x: 1608, y: 488, w: 152, h: 130 } as const;
  */
 export const SEA_DIVE_BRIDGE = { x: 904, y: 739, w: 20, h: 14 } as const;
 export const SEA_DIVE_STOP = { x: 920, y: 732, w: 80, h: 56 } as const;
-/** 12/9 달물결 마리나 판(입구·다리·광장·몸통·손가락·쉼터)도 데크 (seaMarina MARINA_DECKS — 둘레 난간·물이 차도 마른 자리·탈것 막기가 같이). 12/13 어업지도단속선 계류 부잔교·다리 (PATROL_DECKS) */
-export const SEA_DECKS: readonly Rect[] = [SEA_PIER, SEA_PIER_END, SEA_PIER_ARM, SEA_PONTOON, SEA_PONTOON_RAMP, SEA_BREAKWATER, SEA_BREAKWATER_TIP, SEA_KAYAK_WALK, SEA_KAYAK_DOCK, SEA_KAYAK_WALK_HEAD, SEA_QUARRY_DECK, SEA_DIVE_BRIDGE, SEA_DIVE_STOP, ...MARINA_DECKS, ...PATROL_DECKS];
+/** 12/9 달물결 마리나 판(입구·다리·광장·몸통·손가락·쉼터)도 데크 (seaMarina MARINA_DECKS — 둘레 난간·물이 차도 마른 자리·탈것 막기가 같이). 12/13 어업지도단속선 계류 부잔교·다리 (PATROL_DECKS) · 12/16 해변 쪽배 계류장 다리·판 (DINGHY_PIER_DECKS) */
+export const SEA_DECKS: readonly Rect[] = [SEA_PIER, SEA_PIER_END, SEA_PIER_ARM, SEA_PONTOON, SEA_PONTOON_RAMP, SEA_BREAKWATER, SEA_BREAKWATER_TIP, SEA_QUARRY_DECK, SEA_DIVE_BRIDGE, SEA_DIVE_STOP, ...MARINA_DECKS, ...PATROL_DECKS, ...DINGHY_PIER_DECKS];
 /** 등대 받침 가운데 (끝 데크 뒤쪽) */
 export const SEA_LIGHTHOUSE = { x: 1424, y: 664 } as const;
 export const SEA_LIGHTHOUSE_W = 36;
@@ -881,33 +873,7 @@ export function seaWet(x: number, y: number, level: number, edge = 10): boolean 
 // 서버 좌석은 조각배처럼 mobile 자리(상태 boat)라 탄 사람의 MOVE를 따라가요. 탄 사람이 없는 튜브는 모두의 화면에서
 // 같은 시계로 정해진 길(seaTubeDriftAt)을 떠다니고, 제트스키는 매어 둔 자리에 있어요.
 export type SeaRideKind = "tube" | "jetski";
-// ── 11/16 r18 2인승 카약 (앞 자리 0 = 먼저 탄 사람이 조종, 뒤 자리 1 = 같이 탄 사람). 서버 좌석은 조각배 2인승처럼 같은 가구 두 자리 ──
-/** 매어 둔 자리 (카약 선착장 바로 아래 물) */
-export const SEA_KAYAKS: readonly Pt[] = [0, 1, 2].map((i) => ({ x: SEA_KAYAK_DOCK.x + 20 + i * 35, y: SEA_KAYAK_DOCK.y + SEA_KAYAK_DOCK.h + 28 }));
-/** 카약 속도 (튜브와 조각배 사이) · 두 자리 사이 (카약 길이 방향) · 자리 받는 거리 */
-export const SEA_KAYAK_SPEED = 36;
-export const SEA_KAYAK_SEAT_GAP = 9;
-export const SEA_KAYAK_RADIUS = 56;
-export type SeaKayakSeat = { id: string; kayak: string; n: number; k: 0 | 1; x: number; y: number };
-export const SEA_KAYAK_SEATS: readonly SeaKayakSeat[] = SEA_KAYAKS.flatMap((p, n) =>
-  ([0, 1] as const).map((k): SeaKayakSeat => ({ id: `pK${n + 1}-${k}`, kayak: `pK${n + 1}`, n, k, x: p.x, y: p.y })),
-);
-const seaKayakSeatMap = new Map(SEA_KAYAK_SEATS.map((q) => [q.id, q]));
-export function seaKayakSeatById(id: string): SeaKayakSeat | undefined {
-  return seaKayakSeatMap.get(id);
-}
-/** 카약 선착장에서 내려서는 자리 (매어 둔 자리 바로 위 데크) */
-export function seaKayakDismount(p: Pt): Pt {
-  const D = SEA_KAYAK_DOCK;
-  return { x: Math.max(D.x + 8, Math.min(D.x + D.w - 8, p.x)), y: D.y + D.h - 8 };
-}
-/** 카약이 뜰 수 있는 물: 얕아도 물이면 돼요 (마른 갯벌·모래는 안 돼요), 데크·바위·매어 둔 제트스키에는 부딪혀요 */
-export function seaKayakWater(x: number, y: number, level: number): boolean {
-  if (!seaWet(x, y, level, 6) || y > SEA_HEIGHT - 12 || x < 12 || x > SEA_WIDTH - 12) return false;
-  if (seaRideBlocked(x, y, 7)) return false;
-  for (const j of SEA_JETSKIS) if (Math.abs(x - j.x) < 22 && Math.abs(y - j.y) < 9) return false;
-  return true;
-}
+// 11/16 r18 2인승 카약 셋(SEA_KAYAKS · 자리 pK1-0 …)은 12/16 운영자 「카약도 없애 버려」로 뺐다. 옛 화면이 보내는 pK 자리는 서버가 모르는 자리라 거절한다
 export type SeaRide = { id: string; kind: SeaRideKind; n: number; x: number; y: number };
 /** 튜브 다섯 (떠다니는 길의 가운데 — 간조 물가보다 넉넉히 바깥) */
 export const SEA_TUBES: readonly Pt[] = [

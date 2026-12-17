@@ -31,8 +31,8 @@ const SAIL_TIERS = {
 } as const;
 
 /** 옛 이름 white · pearl · riviera는 deprecated 별칭 (white·pearl → modern, riviera → runabout) */
-/** 12/13 patrol = 운영자 어업지도단속선 (1단계 한 장 — 분양·용품점 목록엔 없다) */
-export type YachtDesign = "modern" | "runabout" | "catamaran" | "trawler" | "party" | "patrol" | "sail" | "white" | "pearl" | "riviera";
+/** 12/13 patrol = 운영자 어업지도단속선 (1단계 한 장 — 분양·용품점 목록엔 없다) · 12/16 skiff·lograft·sloop = 1인 쪽배 3안 (1단계 한 장 — protocol DINGHY_DESIGNS) */
+export type YachtDesign = "modern" | "runabout" | "catamaran" | "trawler" | "party" | "patrol" | "skiff" | "lograft" | "sloop" | "sail" | "white" | "pearl" | "riviera";
 type MainDesign = Exclude<YachtDesign, "white" | "pearl" | "riviera">;
 type MotorDesign = Exclude<MainDesign, "sail">;
 const LEGACY_DESIGN: Record<"white" | "pearl" | "riviera", MainDesign> = { white: "modern", pearl: "modern", riviera: "runabout" };
@@ -43,6 +43,9 @@ export const YACHT_DESIGNS: Record<YachtDesign, { name: string; desc: string; ti
   trawler: { name: "익스페디션 트롤러", desc: "무광 회색 · 주황 포인트 · 높은 뱃머리 · 우뚝한 조타실 · 크레인 · 구명보트", tierNames: ["포켓 트롤러", "익스페디션 트롤러", "탐사 요트"] },
   party: { name: "네온 파티 보트", desc: "폰툰 선체 · 캐노피 · 2층 파티 데크 · DJ 부스 · 밤엔 네온", tierNames: ["폰툰 보트", "더블데커", "네온 파티 요트"] },
   patrol: { name: "어업지도단속선", desc: "운영자 전용 단속정 · 흰 선체 남색·주황 사선 · 경광등 · 물대포", tierNames: ["어업지도단속선", "어업지도단속선", "어업지도단속선"] },
+  skiff: { name: "나무 쪽배", desc: "니스 바른 판자 배 · 옥색 띠 · 노 둘 · 고물 등불", tierNames: ["나무 쪽배", "나무 쪽배", "나무 쪽배"] },
+  lograft: { name: "통나무 뗏목", desc: "통나무 다섯 · 밧줄 · 짚 방석 · 뱃머리 주황 깃발 · 양동이 · 등불", tierNames: ["통나무 뗏목", "통나무 뗏목", "통나무 뗏목"] },
+  sloop: { name: "돛단 쪽배", desc: "흰 선체 · 빨간 줄 · 세모 돛 · 등불", tierNames: ["돛단 쪽배", "돛단 쪽배", "돛단 쪽배"] },
   sail: { name: "클래식 세일", desc: "옛 범선 그림 (돛단배 · 세일 크루저 · 달물결 요트)", tierNames: ["작은 돛단배", "세일 크루저", "달물결 요트"] },
   white: { name: "모던 슈퍼요트", desc: "(옛 이름 white → modern)", tierNames: ["스포츠 보트", "플라이브리지 요트", "모던 슈퍼요트"] },
   pearl: { name: "모던 슈퍼요트 (검정)", desc: "(옛 이름 pearl → modern 검은 선체)", tierNames: ["스포츠 보트", "플라이브리지 요트", "모던 슈퍼요트"] },
@@ -59,7 +62,16 @@ export const YACHT_DESIGN_DYE: Record<MotorDesign, { hull: Color; accent: Color 
   trawler: { hull: 0x4e5862, accent: 0xf07a28 },
   party: { hull: 0xf6f7f9, accent: 0xff3ad8 },
   patrol: { hull: 0xf4f6f8, accent: 0x22397a },
+  // 12/16 쪽배 (기획서 염색 칸: 나무 쪽배 선체 = 판자 · 포인트 = 옥색 띠 / 뗏목 선체 = 통나무 · 포인트 = 깃발·밧줄 / 돛단 쪽배 선체 = 흰 몸 · 포인트 = 빨간 줄)
+  skiff: { hull: 0xc99a62, accent: 0x3aa8a8 },
+  lograft: { hull: 0xb88a58, accent: 0xf07a28 },
+  sloop: { hull: 0xf4ead8, accent: 0xe0503a },
 };
+/** 12/16 쪽배 디자인 (1인 작은 배 — 그림은 drawDinghy) */
+export const DINGHY_ART_DESIGNS = ["skiff", "lograft", "sloop"] as const;
+export const isDinghyArt = (d: string | undefined): boolean => d === "skiff" || d === "lograft" || d === "sloop";
+/** 선체 명암이 나무 결(woodTone)인 디자인 (런어바웃 마호가니 · 나무 쪽배 · 통나무 뗏목) — 나머지는 도장(cloth) */
+export const yachtWoodHull = (d: string | undefined): boolean => d === "runabout" || d === "skiff" || d === "lograft";
 /** 옛 범선(sail) 기본 색 */
 const SAIL_DYE: Record<YachtTier, { hull: Color; sail: Color }> = {
   1: { hull: 0x4f9ed6, sail: 0xf3ead6 },
@@ -265,6 +277,12 @@ export type YachtOpts = {
 export function yachtArt(tier: YachtTier, opts: YachtOpts = {}): YachtArt {
   const d0 = opts.design ?? YACHT_DEFAULT_DESIGN;
   const design: MainDesign = d0 === "white" || d0 === "pearl" || d0 === "riviera" ? LEGACY_DESIGN[d0] : d0;
+  // 12/17 운영자 「쪽배 염색은 선체만」: 쪽배는 저장된 띠(accent) 색을 무시하고 늘 디자인 기본 띠 색 (정박·항해·먼바다·미리보기 모두 여기를 지난다)
+  if (isDinghyArt(d0) && opts.accent !== undefined) {
+    const { accent: _drop, ...rest } = opts;
+    void _drop;
+    opts = rest;
+  }
   if (d0 === "pearl" && opts.hull === undefined) opts = { ...opts, hull: 0x1d1f27, accent: opts.accent ?? opts.sail ?? 0xd8b25a };
   if (design === "sail") return sailYachtArt(tier, opts);
   if (design === "runabout") return drawRunabout(tier, opts);
@@ -272,6 +290,7 @@ export function yachtArt(tier: YachtTier, opts: YachtOpts = {}): YachtArt {
   if (design === "trawler") return drawTrawler(tier, opts);
   if (design === "party") return drawParty(tier, opts);
   if (design === "patrol") return drawPatrol(opts);
+  if (design === "skiff" || design === "lograft" || design === "sloop") return drawDinghy(design, opts);
   return drawModern(tier, opts);
 }
 
@@ -1169,6 +1188,13 @@ type Fin = {
   upper?: { x0: number; x1: number; n: (x: number) => number; s: (x: number) => number; lf: (x: number) => number }[];
   /** 12/13 낚시 자리를 정해 둔다 (동쪽 그림 자리 — 없으면 pickSeats). 어업지도단속선: 조타실 뒤(동쪽 그림) 통로라 빈 갑판으로 고르지 못한다 */
   seats?: YachtSeat[];
+  /**
+   * 12/16 1인 쪽배: 요트 붙이(낚시 매트·미끼 통·꽂힌 낚싯대·낚시 깃발·난간·고물 깃대·항해등·발밑등·키 불빛·크리스마스 전구줄·가구 칸)를 안 그린다.
+   * 고물 깃대 자리(flag·표식 staff)는 등불 기둥이 대신한다 (drawDinghy가 그린다)
+   */
+  dinghy?: boolean;
+  /** 12/16 오르는 곳 lx (없으면 고물 끝 2 — 쪽배는 가운데: 키 고물 끝 · 낚시 좌판 뱃머리 쪽과 E 반지름이 안 겹치게) */
+  boardLx?: number;
 };
 
 export function woodTone(c: Color): [Color, Color, Color, Color] {
@@ -1180,7 +1206,7 @@ function makeKit(tier: YachtTier, design: MotorDesign, g: Geo, st: Style, opts: 
   const snowy = concept !== "default";
   const xmas = concept === "christmas";
   const dye = YACHT_DESIGN_DYE[design];
-  const HC = design === "runabout" ? woodTone(opts.hull ?? dye.hull) : cloth(opts.hull ?? dye.hull);
+  const HC = yachtWoodHull(design) ? woodTone(opts.hull ?? dye.hull) : cloth(opts.hull ?? dye.hull);
   const AC = cloth(opts.accent ?? opts.sail ?? dye.accent);
   const MET = st.metal;
   const { L, D, S } = g;
@@ -1563,7 +1589,7 @@ const FURN_SPOT_SLACK = 3;
  * 12/10 갑판 가구 상한 (분양 창·값표 「갑판 가구 n개」) — 트랩 앞·키 둘레를 막기 전 그대로 둔다 (깃대 앞을 막을 때와 같은 약속).
  * 놓을 수 있는 칸이 이보다 적으면 칸 수까지만
  */
-const YACHT_DECK_CAP: Record<string, readonly [number, number, number]> = { modern: [5, 11, 12], runabout: [2, 6, 7], catamaran: [6, 16, 28], trawler: [4, 10, 15], party: [8, 13, 20], patrol: [2, 2, 2] };
+const YACHT_DECK_CAP: Record<string, readonly [number, number, number]> = { modern: [5, 11, 12], runabout: [2, 6, 7], catamaran: [6, 16, 28], trawler: [4, 10, 15], party: [8, 13, 20], patrol: [2, 2, 2], skiff: [0, 0, 0], lograft: [0, 0, 0], sloop: [0, 0, 0] };
 
 /** 낚시 자리끼리 가장 가까이 (사람 그림 폭 16 + 여유 — 키·트랩을 비키느라 모자라면 여기까지 붙인다) */
 const SEAT_GAP_MIN = 16;
@@ -1733,6 +1759,7 @@ function occlStrips(W: number, H: number, hull: Grid, rig: Grid, lit: Grid, dep:
 function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number }, opts: YachtOpts, bowLx: number | null = null): YachtArt {
   const { hull, rig, front, lit, water, cue, lights, bulbs, MET, X, OX, L, S, W, H, cyI, CY, D, dTop, dBot, lift, half, waterAt, snowy, xmas, HC, AC, st, topMask, cat, nIn, kBow, bareDeck, deckKind, R } = k;
   const want = YACHT_TIERS[k.tier].seats;
+  const dn = f.dinghy === true;
   // 12/12 서쪽 그림: 자리(낚시·키·칸·걷는 칸)는 동쪽 그림 것을 그대로 돌린다 (서버 자리표가 하나 — 같은 갑판 자리가 반대편에서 보이는 곳)
   const E = k.west ? yachtArt(k.tier, { ...opts, design: k.design, west: false }) : null;
   /** 이 그림에서 그릴 키 자리 (서쪽이면 돌린 자리) */
@@ -1758,7 +1785,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
   };
   /** 가구를 놓을 수 있는 아래 갑판 칸 가운데 (낚시 자리를 옮길 때 덜 막는 쪽을 고른다) */
   const furnBase: { x: number; y: number }[] = [];
-  if (!E)
+  if (!E && !dn)
     for (let cy = gridY0; cy < k.OY + D + 4; cy += gridG)
       for (let cx = OX; cx + gridG <= OX + L; cx += gridG) {
         let ok = true;
@@ -1774,7 +1801,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
   const put = (x: number, y: number, c: Color) => {
     if (bareDeck(x, y) || deckKind(x, y) === 2) hull.set(x, y, c);
   };
-  for (const s of seatsE) {
+  for (const s of dn ? [] : seatsE) {
     const { x: sx, y: sy, facing } = s;
     // 매트 (크고 밝은 하늘색 + 진한 남색 테 + 가운데 흰 물고기) — 흰·나무·쇠 갑판 어디서나 눈에 띄게. 서쪽은 같은 매트를 돌린 자리에
     const w = facing === "right" ? 4 : 7;
@@ -1864,7 +1891,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
   const upGap = (x: number) => seats.some((s) => s.facing === "up" && Math.abs(x - (s.x - 1)) <= 7);
   const downGap = (x: number) => seats.some((s) => s.facing === "down" && Math.abs(x - (s.x - 1)) <= 7);
   // 북쪽 난간 (사람 뒤 — 테 뒤 가는 줄 · 지붕에 가린 곳은 건너뜀)
-  if (f.rail === "rail" || f.rail === "low" || f.rail === "panel")
+  if (!dn && (f.rail === "rail" || f.rail === "low" || f.rail === "panel"))
     for (let x = railFrom; x < OX + L - 4; x++) {
       if (upGap(x)) continue;
       const hgt = f.rail === "low" ? 3 : f.rail === "panel" ? 5 : 4;
@@ -1894,7 +1921,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     for (let i = 1; i <= 4; i++) blend(hull, tx + Math.sign(dx) * i, ty + i * 2, 0xe8f0f8, 150);
   };
   // 낚싯대 (서쪽은 같은 대를 돌린 자리에 — 기울기는 그대로 뱃머리 쪽)
-  for (const s of seatsE) {
+  for (const s of dn ? [] : seatsE) {
     if (s.facing === "down") rod(s.x + 8, R(s.x + 8, dBot(s.x + 8) - 1), 5);
     else if (s.facing === "up") rod(s.x + 8, R(s.x + 8, dTop(s.x + 8) + 1), -5);
     else rod(s.x + 4, R(s.x + 4, s.y - 1), 6);
@@ -1955,7 +1982,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
   // ── rig (마스트·깃대) ──
   f.rigDraw?.();
   // 낚시 표지 깃발 (자리마다 난간에 꽂힌 주황 깃발 + 흰 물고기 — 멀리서도 세어지게)
-  for (const s of seatsE) {
+  for (const s of dn ? [] : seatsE) {
     const px = s.facing === "right" ? s.x - 5 : s.x - 9;
     const py = R(px, s.facing === "down" ? dBot(px) - 1 : s.facing === "up" ? dTop(px) : s.y - 1);
     const top = py - 16;
@@ -1979,11 +2006,15 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     lit.set(px + 4, top + 2, 0xffe0a0, 120);
   }
   // 깃대 (고물 — 가는 쇠 막대, 꼭대기 공)
-  k.setDepR(R(f.flag.x, cyI));
-  k.marks.push({ id: "staff", x: f.flag.x, y: R(f.flag.x, cyI), z: R(f.flag.x, cyI) - (f.flag.y0 - 1) });
+  if (!dn) {
+    k.setDepR(R(f.flag.x, cyI));
+    k.marks.push({ id: "staff", x: f.flag.x, y: R(f.flag.x, cyI), z: R(f.flag.x, cyI) - (f.flag.y0 - 1) });
+  }
   k.marks.push({ id: "trap", x: OX + 2, y: R(OX + 2, cyI), z: 0 });
-  rig.vline(f.flag.x, f.flag.y0, f.flag.y1, MET[2]);
-  rig.set(f.flag.x, f.flag.y0 - 1, MET[0]);
+  if (!dn) {
+    rig.vline(f.flag.x, f.flag.y0, f.flag.y1, MET[2]);
+    rig.set(f.flag.x, f.flag.y0 - 1, MET[0]);
+  }
   k.setDepR(-1);
   const preR = k.depR ? rig.px.map((v) => v & 255) : null;
   toneOutline(rig, 0.4);
@@ -1992,7 +2023,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
 
   // ── 앞 뱃전 (front) ──
   const fr0 = railFrom;
-  for (let x = fr0; x < OX + L - 3; x++) {
+  for (let x = fr0; !dn && x < OX + L - 3; x++) {
     const yb = dBot(x);
     if (deckKind(x, yb) !== 1) continue;
     const gap = downGap(x);
@@ -2026,7 +2057,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     if (!gap) blend(front, x, yb - hgt, MET[1], 230);
   }
   // 북쪽 방벽 (탐사선 — 사람 뒤)
-  if (f.rail === "bulwark")
+  if (!dn && f.rail === "bulwark")
     for (let x = railFrom; x < OX + L - 3; x++) {
       if (upGap(x)) continue;
       const yt = dTop(x);
@@ -2036,7 +2067,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
 
   const bowX = OX + L - 2;
   const bowY = Math.round(CY) - lift(bowX) - 2;
-  if (xmas) {
+  if (xmas && !dn) {
     const string = (x0: number, y0: number, x1: number, y1: number, step: number, seed: number) => {
       const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
       for (let i = 2, j = 0; i < n - 1; i += step, j++) {
@@ -2088,10 +2119,14 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     bulbs.push([f.mast.x, f.mast.y - 4, 0xffe060]);
   }
 
-  // ── 밤 불빛 ──
-  lit.set(f.mast.x, f.mast.y, 0xffffff);
-  lights.push({ x: f.mast.x, y: f.mast.y, c: 0xfff6e0, r: 7 });
-  if (cat) {
+  // ── 밤 불빛 (12/16 쪽배는 등불만 — drawDinghy가 그린다) ──
+  if (!dn) {
+    lit.set(f.mast.x, f.mast.y, 0xffffff);
+    lights.push({ x: f.mast.x, y: f.mast.y, c: 0xfff6e0, r: 7 });
+  }
+  if (dn) {
+    // 항해등 없음
+  } else if (cat) {
     for (const yy of [Math.round(CY - D / 2 + cat.hb / 2), Math.round(CY + D / 2 - cat.hb / 2)]) {
       // 좌현(북 — 빨강)·우현(남 — 초록): 돌린 배에선 같은 등이 반대 뱃전에
       const by = R(bowX, yy - lift(bowX)) - 1;
@@ -2103,16 +2138,18 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     lit.set(bowX - 2, bowY + 1, 0xff6a5a);
     lights.push({ x: bowX - 1, y: bowY + 1, c: 0x9affb0, r: 5 });
   }
-  lit.set(OX + 1, R(OX + 1, cyI), 0xfff2d0);
-  lights.push({ x: OX + 1, y: R(OX + 1, cyI), c: LAMP_WARM, r: 5 });
+  if (!dn) {
+    lit.set(OX + 1, R(OX + 1, cyI), 0xfff2d0);
+    lights.push({ x: OX + 1, y: R(OX + 1, cyI), c: LAMP_WARM, r: 5 });
+  }
   const footLightR = opts.footLightR ?? YACHT_FOOT_LIGHT_R;
   const footLights: [number, number][] = [];
-  for (let x = OX + 10; x < OX + L - 14; x += 14) {
+  for (let x = OX + 10; !dn && x < OX + L - 14; x += 14) {
     lit.set(x, dBot(x) + 1, LAMP_WARM);
     lights.push({ x, y: dBot(x) + 1, c: LAMP_WARM, r: footLightR });
     footLights.push([x, dBot(x) + 1]);
   }
-  lights.push({ x: helmD.x + 3, y: helmD.y - helmD.lift - 6, c: 0x9ae8ff, r: 8 });
+  if (!dn) lights.push({ x: helmD.x + 3, y: helmD.y - helmD.lift - 6, c: 0x9ae8ff, r: 8 });
   sparkle(cue, helmD.x + 3, helmD.y - helmD.lift - 15);
 
   // ── 걷는 줄 (구조물 아래는 남쪽 통로만) ──
@@ -2170,7 +2207,8 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
   // 12/9 깃대·깃발 그림 범위 (선박용품점 깃발은 깃대 꼭대기에서 뱃머리 쪽으로 약 16px · 위로 약 20px) — 이 상자와 겹치는 칸엔 가구를 못 놓는다
   const flagBox = { x0: f.flag.x - 4, x1: f.flag.x + 19, y0: f.flag.y0 - 21, y1: f.flag.y1 + 6 };
   const inFlag = (cx: number, cy: number) => cx < flagBox.x1 && cx + G > flagBox.x0 && cy < flagBox.y1 && cy + G > flagBox.y0;
-  for (let cy = gy0; cy < k.OY + D + 4; cy += G)
+  // 12/16 쪽배는 가구 칸이 없다 (꾸미기 없음)
+  for (let cy = gy0; !dn && cy < k.OY + D + 4; cy += G)
     for (let cx = gx0; cx + G <= OX + L; cx += G) {
       let ok = true;
       for (let y = cy; y < cy + G && ok; y++)
@@ -2229,7 +2267,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
       cue,
       seats,
       helm: helmD,
-      board: { x: OX + 2, y: R(OX + 2, cyI) },
+      board: { x: OX + (f.boardLx ?? 2), y: R(OX + (f.boardLx ?? 2), cyI) },
       lights,
       bulbs,
       flagAt: { x: f.flag.x, y: f.flag.y0 },
@@ -2258,7 +2296,7 @@ function finishKit(k: Kit, f: Fin, helm: { x: number; y: number; lift: number },
     slots,
     helm,
     cue,
-    board: { x: OX + 2, y: cyI },
+    board: { x: OX + (f.boardLx ?? 2), y: cyI },
     lights,
     bulbs,
     deckSpan,
@@ -3380,6 +3418,316 @@ function drawPatrol(opts: YachtOpts): YachtArt {
     rigDraw: () => rigs.forEach((f) => f()),
   };
   return finishKit(k, fin, helm, opts);
+}
+
+// ══ 12/16 1인 쪽배 3안 (나무 쪽배 · 통나무 뗏목 · 돛단 쪽배 — 1단계 한 장씩, protocol DINGHY_DESIGNS) ══
+// 운영자 확정 시안 (~/Desktop/목요일작업/조각배_1216 · 3D 도트 모형 skiff.py와 같은 모양·색). 돌기 그림은 scripts/yacht-turn models2 build_skiff·build_lograft·build_sloop (같은 자리·색).
+// 갑판 평면(dTop~dBot) = 배 안 바닥 (뗏목은 통나무 윗면). 나무·돛단 쪽배는 뱃전이 바닥보다 DINGHY_RIM 높다:
+//  먼 뱃전 안쪽 벽은 선체 층, 가까운 뱃전은 선체 층 + front 층(사람 앞 — 앉은 사람 다리를 가린다). 고물 등불·뗏목 깃발·양동이·노도 사람보다 가까운 쪽이면 front.
+// 자리: 낚시 1 (가운데 좌판 · 아래를 봄) · 키 1 (노 젓는 고물 좌판 — 낚시 자리와 10px) · 오르는 곳 고물 끝 · 가구 0.
+// 돛은 rig 층 (가운데 줄 — 앉은 사람 뒤: 시안처럼 사람이 돛 앞에 보인다).
+/** 3D 모형(scripts/yacht-turn boats.py GEO skiff·lograft·sloop)과 같은 숫자. S = 바닥(뗏목은 통나무 윗면)에서 물까지 */
+export const DINGHY_GEO: Record<"skiff" | "lograft" | "sloop", Geo> = {
+  skiff: { L: 38, D: 10, S: 3, rig: 22, bowStart: 0.62, bowExp: 1.7, sheer: 3, sheerStart: 0.6, rake: 5, rakeExp: 0.75 },
+  lograft: { L: 34, D: 14, S: 3, rig: 22, bowStart: 0.97, bowExp: 1, bowTip: 0.9, sheer: 0, rake: 2, rakeExp: 1 },
+  sloop: { L: 38, D: 10, S: 3, rig: 46, bowStart: 0.55, bowExp: 1.6, sheer: 3, sheerStart: 0.55, rake: 5, rakeExp: 0.75 },
+};
+/** 뱃전 높이 (바닥 위 px — 3D 모형 RIM과 같다) */
+export const DINGHY_RIM = 4;
+/**
+ * 12/17 운영자 「쪽배는 가운데에 앉아서 키 잡는 거고, 낚시도 가운데에서」: 자리는 배 가운데 하나 — 오르는 곳(board) = 키(helm) = 낚시 (키 자리 낚시 YACHT_HELM_SEAT).
+ * 쪽배 자리 (길이 lx — 3D 모형과 같다): seat = helm = board 가운데 좌판 · thw 좌판 [앞, 끝] · lamp 등불 [lx, 동쪽 갑판 y 오프셋(cyI 기준), 기둥 높이] ·
+ * inside 배 안(바닥) lx 범위 (그 밖은 고물 판·앞 갑판 — 뱃전 높이) · oar 노걸이 lx (나무 쪽배) · mast 돛대 lx (돛단 쪽배 — 가운데 앉은 사람 앞, 돛·붐은 머리 위로)
+ * mat 뗏목 짚 방석·판자 깔개 [방석 앞, 방석 끝, 깔개 앞, 깔개 끝]
+ */
+export const DINGHY_PARTS = {
+  skiff: { seat: 17, helm: 17, board: 17, thw: [[16, 18]], lamp: [2, -3, 11], inside: [2, 31], oar: 19 },
+  lograft: { seat: 17, helm: 17, board: 17, thw: [], lamp: [3, -4, 10], inside: [0, 33], flag: [31, 5, 16], bucket: [26, -5], mat: [16, 19, 13, 21] },
+  sloop: { seat: 17, helm: 17, board: 17, thw: [[16, 18]], lamp: [2, -3, 9], inside: [2, 31], mast: 26 },
+} as const;
+const DH_STYLE: Style = {
+  metal: STEEL,
+  wall: [0xe8c08a, 0xc99a62, 0xa8784a, 0x7c5434],
+  roof: [0xe8c08a, 0xc99a62, 0xa8784a],
+  cush: [0xe8c86a, 0xc8a048, 0xa07830],
+  captain: [0xb0845a, 0x8a6240, 0x6a462c],
+};
+const DH_WOOD = [0xe8c08a, 0xc99a62, 0xa8784a, 0x7c5434] as const; // 니스 판자 (고정 — 돛단 쪽배 바닥·노 자루)
+const DH_POST = [0xb0845a, 0x8a6240, 0x6a462c, 0x4a301e] as const; // 기둥·돛대
+const DH_IRON = 0x3a3e48;
+const DH_GLASS = [0xfff0b8, 0xffd27a] as const;
+const DH_LAMP_LIT = 0xffe8a0;
+const DH_WATERLINE = 0x2a2c3a;
+const DH_CANVAS = [0xfffdf6, 0xf4eedf, 0xdcd2bc, 0xb8ac94] as const;
+const DH_STRAW = [0xf4d880, 0xe8c86a, 0xc8a048, 0xa07830] as const;
+const DH_PAIL = [0xd0e6f2, 0xb0d0e4, 0x7a9cb4, 0x5a7890] as const;
+const DH_ROPE = 0xf0e0b0;
+/** 12/17 돛 아래 끝 높이 (가운데 앉은 사람 머리 위 — 붐은 그 한 칸 아래) */
+const DH_SAIL_LO = 15;
+
+function drawDinghy(design: "skiff" | "lograft" | "sloop", opts: YachtOpts): YachtArt {
+  const G = DINGHY_GEO[design];
+  const PT = DINGHY_PARTS[design];
+  const k = makeKit(1, design, G, DH_STYLE, opts);
+  const { X, HC, AC, hull, lit, lights, OX, L, W, H, cyI, CY, dTop, dBot, half, R, waterAt } = k;
+  const raft = design === "lograft";
+  const sloop = design === "sloop";
+  const RIM = raft ? 0 : DINGHY_RIM;
+  /** front 층으로 옮길 칸 — 선체 층에 그린 뒤 finishKit 다음에 그대로 옮긴다 (테두리·눈까지 같게) */
+  const toFront = new Set<number>();
+  const keep = (x: number, y: number) => {
+    if (x >= 0 && y >= 0 && x < W && y < H) toFront.add(y * W + x);
+  };
+  const put = (x: number, y: number, c: Color, front: boolean) => {
+    hull.set(x, y, c);
+    if (front) keep(x, y);
+  };
+  const helm = { x: X(PT.helm), y: cyI + 1, lift: 0 };
+  /** 동쪽 갑판 (x, yE)에 선 것이 이 그림에서 사람 줄(키·낚시 자리)보다 가까운가 → front 층 */
+  const nearOf = (x: number, yE: number) => R(x, yE) > R(helm.x, helm.y);
+  const [in0, in1] = PT.inside;
+  const inside = (lx: number) => lx >= in0 && lx <= in1;
+
+  // ── 바닥 (갑판 평면) ──
+  if (!raft) {
+    k.deck((x) => (sloop ? (x % 3 ? DH_WOOD[1] : DH_WOOD[2]) : x % 3 ? HC[2] : HC[3]));
+  } else {
+    // 통나무 다섯 (동쪽 북 → 남 0~4 · 고물·뱃머리 끝이 엇갈림) · 밧줄 두 묶음 · 가운데 판자 깔개
+    const OFF = [1, 0, 0, 2, 1];
+    const END = [2, 0, 1, 0, 3];
+    for (let x = OX; x < OX + L; x++) {
+      if (half(x) < 0.5) continue;
+      const lx = x - OX;
+      const t = dTop(x);
+      const b = dBot(x);
+      const n = b - t + 1;
+      for (let y = t; y <= b; y++) {
+        const yE = R(x, y);
+        const iE = Math.min(4, Math.floor(((yE - t) * 5) / n));
+        if (lx < OFF[iE] || lx > L - 1 - END[iE]) continue;
+        // 통 안 자리 (이 그림 위 → 아래: 테 · 밝음 · 바탕 · 그늘)
+        const a0 = t + Math.ceil((iE * n) / 5);
+        const a1 = t + Math.ceil(((iE + 1) * n) / 5) - 1;
+        const [top, bot] = k.west ? [R(x, a1), R(x, a0)] : [a0, a1];
+        const q = y - top;
+        let c: Color = q === 0 ? HC[3] : q === 1 ? HC[0] : y === bot ? HC[2] : HC[1];
+        if (q > 0 && hash(Math.floor(lx / 6) + iE * 7, iE, 71) < 0.3 && y !== bot) c = mix(c, HC[2], 0.35);
+        if (lx === OFF[iE] || lx === L - 1 - END[iE]) c = q === 0 ? HC[2] : mix(c, 0xf0d8a8, 0.45);
+        if (lx === 5 || lx === 6 || lx === 30 || lx === 31) c = q === 0 ? mix(AC[2], DH_ROPE, 0.4) : mix(AC[1], DH_ROPE, lx % 2 ? 0.55 : 0.7);
+        hull.set(x, y, c);
+      }
+    }
+  }
+  k.snap();
+
+  // ── 고물 판·앞 갑판 (뱃전 높이 윗면 — 걷지 않는다) · 먼 뱃전 안쪽 벽 ──
+  /** 나무 쪽배: 테 · 판자 · 판자 · 옥색 띠 (3D 모형 hull_f r 0~3) · 돛단 쪽배: 빨강 · 흰 · 빨강 · 흰 */
+  const wallC = (r: number, x: number): Color => {
+    if (sloop) return r === 0 || r === 2 ? AC[1] : r === 3 ? HC[2] : HC[1];
+    if (r === 0) return HC[3];
+    if (r === 3) return AC[1];
+    return r === 1 ? HC[2] : x % 9 === 4 ? HC[2] : HC[1];
+  };
+  if (!raft)
+    for (let x = OX; x < OX + L; x++) {
+      if (half(x) < 0.5) continue;
+      const lx = x - OX;
+      const t = dTop(x);
+      const b = dBot(x);
+      if (!inside(lx)) {
+        for (let y = t - RIM; y <= b - RIM; y++) {
+          hull.set(x, y, y === t - RIM ? HC[0] : (y - t) % 2 ? HC[0] : HC[1]);
+          k.markTop(x, y);
+        }
+        k.occupy(x, x, t, b, 2);
+        continue;
+      }
+      hull.set(x, t - RIM, HC[0]);
+      k.markTop(x, t - RIM);
+      for (let r = 0; r < RIM; r++) hull.set(x, t - RIM + 1 + r, wallC(r, x));
+    }
+  else for (let x = OX; x < OX + L; x++) if (x - OX < 2 || x - OX > L - 4) k.occupy(x, x, dTop(x), dBot(x), 2);
+
+  // ── 좌판 (바닥 위 2px — 걸어서 지나간다) ──
+  const TW = sloop ? DH_WOOD : HC;
+  for (const [a, b0] of PT.thw as readonly (readonly [number, number])[])
+    for (let x = X(a); x <= X(b0); x++)
+      for (let y = dTop(x) - 1; y <= dBot(x) - 3; y++) hull.set(x, y, x === X(b0) || y === dTop(x) - 1 ? TW[1] : TW[0]);
+
+  // ── 뗏목: 판자 깔개 · 짚 방석 (앉는 자리) ──
+  if (raft) {
+    const y0 = Math.round(CY - 3.5);
+    const y1 = Math.round(CY + 3.5);
+    const [ma, mb, pa, pb] = "mat" in PT ? PT.mat : [16, 19, 13, 21];
+    for (let x = X(pa); x <= X(pb); x++)
+      for (let y = y0; y <= y1; y++) hull.set(x, y, (x - OX) % 4 === 0 ? DH_WOOD[2] : y === y0 ? DH_WOOD[0] : DH_WOOD[1]);
+    const m0 = Math.round(CY - 1.5);
+    const m1 = Math.round(CY + 1.5);
+    for (let x = X(ma); x <= X(mb); x++) {
+      for (let y = m0 - 1; y <= m1 - 1; y++) hull.set(x, y, y === m0 - 1 ? DH_STRAW[0] : (x + y) % 3 === 0 ? DH_STRAW[2] : DH_STRAW[1]);
+      hull.set(x, m1, DH_STRAW[3]);
+    }
+  }
+
+  // ── 등불 (기둥 + 쇠 틀 + 유리 — 밤에 켜짐). 표식 staff = 등불 꼭대기 (3D 모형 등불 자리 · 깃발 다는 곳) ──
+  const [llx, lyo, lh] = PT.lamp;
+  const lx0 = X(llx);
+  const lyE = cyI + lyo;
+  const ly = R(lx0, lyE);
+  const lnear = nearOf(lx0, lyE);
+  for (let j = 1; j <= lh - 1; j++) put(lx0, ly - j, j === 1 ? DH_POST[2] : DH_POST[1], lnear);
+  for (const x of [lx0, lx0 + 1]) {
+    put(x, ly - lh, DH_IRON, lnear);
+    for (let j = lh + 1; j <= lh + 3; j++) {
+      put(x, ly - j, x === lx0 ? DH_GLASS[0] : DH_GLASS[1], lnear);
+      lit.set(x, ly - j, DH_LAMP_LIT);
+    }
+    put(x, ly - lh - 4, DH_IRON, lnear);
+  }
+  put(lx0, ly - lh - 5, DH_IRON, lnear);
+  lights.push({ x: lx0 + 1, y: ly - lh - 2, c: LAMP_WARM, r: 10 });
+  k.marks.push({ id: "staff", x: lx0, y: ly, z: lh + 4 });
+  k.marks.push({ id: "helm", x: helm.x, y: R(helm.x, helm.y), z: 2 });
+
+  // ── 뗏목: 양동이 · 뱃머리 모서리 깃대 + 삼각 깃발 (포인트 색) ──
+  if (raft && "bucket" in PT) {
+    const [bl, bo] = PT.bucket;
+    const bx = X(bl);
+    const byE = cyI + bo;
+    const by = R(bx, byE);
+    const bn = nearOf(bx, byE);
+    for (let x = bx; x <= bx + 2; x++) {
+      for (let j = 0; j <= 2; j++) put(x, by - j, x === bx ? DH_PAIL[1] : x === bx + 2 ? DH_PAIL[3] : DH_PAIL[2], bn);
+      put(x, by - 3, x === bx + 1 ? 0x3a6a8a : DH_PAIL[0], bn);
+    }
+    put(bx + 1, by - 1, 0x8a9aa8, bn);
+  }
+  if (raft && "flag" in PT) {
+    const [fl, fo, fh] = PT.flag;
+    const fx = X(fl);
+    const fyE = cyI + fo;
+    const fy = R(fx, fyE);
+    const fn = nearOf(fx, fyE);
+    for (let j = 1; j <= fh; j++) put(fx, fy - j, j === fh ? DH_POST[0] : DH_POST[1], fn);
+    // 삼각 깃발 (위가 넓다 — 뱃머리 쪽으로)
+    for (let j = 0; j < 6; j++) {
+      const w = Math.round((5 - j) * 0.9);
+      for (let i = 1; i <= w + 1; i++) put(fx + i, fy - fh + 1 + j, j === 0 ? AC[0] : i === w + 1 ? AC[2] : AC[1], fn);
+    }
+  }
+
+  // ── 가까운 뱃전 (선체 층 + front 층 — 앉은 사람 앞) ──
+  if (!raft)
+    for (let x = OX; x < OX + L; x++) {
+      if (half(x) < 0.5) continue;
+      const b = dBot(x);
+      if (inside(x - OX)) {
+        hull.set(x, b - RIM, HC[0]);
+        k.markTop(x, b - RIM);
+      }
+      for (let r = 0; r < RIM; r++) hull.set(x, b - RIM + 1 + r, wallC(r, x));
+      for (let y = b - RIM; y <= b; y++) keep(x, y);
+    }
+
+  // ── 옆구리 (가까운 뱃전 아래 — 흘수 띠 짙은 남색) ──
+  if (!raft)
+    k.side((x, y, r, fb) => {
+      if (fb <= 1) return fb === 0 ? mix(DH_WATERLINE, 0x000000, 0.2) : DH_WATERLINE;
+      if (sloop) return r === 0 ? HC[1] : HC[2];
+      return r % 2 ? HC[2] : HC[1];
+    });
+  else {
+    // 가까운 통나무 둥근 옆 (밧줄 묶음은 옆으로도 감긴다)
+    const nearLog = k.west ? 0 : 4;
+    const off = [1, 0, 0, 2, 1][nearLog];
+    const end = [2, 0, 1, 0, 3][nearLog];
+    for (let x = OX + off; x <= OX + L - 1 - end; x++) {
+      const lx = x - OX;
+      const y0 = dBot(x) + 1;
+      const y1 = waterAt(x);
+      for (let y = y0; y <= y1; y++) {
+        const r = y - y0;
+        let c: Color = y === y1 ? mix(HC[3], DH_WATERLINE, 0.45) : r === 0 ? HC[1] : r === 1 ? HC[2] : HC[3];
+        if (lx === 5 || lx === 6 || lx === 30 || lx === 31) c = mix(r < 2 ? AC[1] : AC[2], DH_ROPE, 0.55);
+        if (lx === off || lx === L - 1 - end) c = mix(c, 0xf0d8a8, 0.4);
+        hull.set(x, y, c);
+      }
+    }
+  }
+
+  // ── 노 둘 (나무 쪽배 — 노걸이에서 고물 쪽 물로. 가까운 노는 front 층, 먼 노는 손잡이만 보인다) ──
+  if (design === "skiff" && "oar" in PT) {
+    const ox = X(PT.oar);
+    const tb = dTop(ox);
+    hull.set(ox, tb - RIM - 1, DH_IRON);
+    hull.set(ox + 1, tb - RIM - 2, DH_WOOD[0]);
+    const b = dBot(ox);
+    const ex = X(PT.oar - 6);
+    const ey = dBot(ex) + 6;
+    line(hull, ox + 1, b - RIM - 2, ex, ey, DH_WOOD[0]);
+    line(hull, ox + 2, b - RIM - 2, ex + 1, ey, DH_WOOD[2]);
+    for (let x = ex - 3; x <= ex; x++) {
+      hull.set(x, ey, AC[0]);
+      hull.set(x, ey + 1, AC[2]);
+    }
+    hull.set(ox, b - RIM - 1, DH_IRON);
+    // front 칸 (자루 · 노깃 · 노걸이)
+    const n = Math.max(Math.abs(ex - ox), Math.abs(ey - b)) + 6;
+    for (let i = 0; i <= n; i++) {
+      const tt = i / n;
+      const x = Math.round(ox + 1 + (ex - ox - 1) * tt);
+      const y = Math.round(b - RIM - 2 + (ey - b + RIM + 2) * tt);
+      keep(x, y);
+      keep(x + 1, y);
+    }
+    for (let x = ex - 3; x <= ex; x++) {
+      keep(x, ey);
+      keep(x, ey + 1);
+    }
+    keep(ox, b - RIM - 1);
+  }
+
+  // ── 돛단 쪽배: 돛대 · 세모 돛 (포인트 색 띠) · 붐 — rig 층 ──
+  const rigDraw = () => {
+    if (!sloop || !("mast" in PT)) return;
+    const mx = X(PT.mast);
+    const yc = R(mx, cyI);
+    for (let j = 1; j <= 41; j++) k.rig.set(mx, yc - j, j > 39 ? DH_POST[0] : DH_POST[1]);
+    for (let hz = DH_SAIL_LO; hz <= 39; hz++) {
+      const w = Math.round(((40 - hz) / 33) * 15);
+      const y = yc - hz;
+      for (let x = mx - 1 - w; x <= mx - 1; x++) {
+        const edge = x === mx - 1 - w;
+        let c: Color = edge ? DH_CANVAS[2] : x === mx - 1 ? DH_CANVAS[0] : DH_CANVAS[1];
+        if (hz >= 27 && hz <= 30) c = edge ? AC[2] : AC[1];
+        else if (hz % 6 === 0 && !edge) c = mix(DH_CANVAS[1], DH_CANVAS[2], 0.5);
+        k.rig.set(x, y, c);
+      }
+    }
+    for (let x = mx - 13; x <= mx; x++) k.rig.set(x, yc - DH_SAIL_LO + 1, x === mx - 13 ? DH_POST[2] : DH_POST[1]);
+  };
+
+  const fin: Fin = {
+    rail: "low",
+    mast: { x: lx0, y: ly - lh - 2 },
+    uw: [],
+    flag: { x: lx0, y0: ly - lh - 4, y1: ly },
+    // 12/17 갑판 낚시 자리는 없다 — 가운데 키 자리에서 낚시 (YACHT_HELM_SEAT)
+    seats: [],
+    dinghy: true,
+    boardLx: PT.board,
+    rigDraw,
+  };
+  const art = finishKit(k, fin, helm, opts);
+  // front 층 옮기기 (+ 그 칸 곁 바깥 테두리 — toneOutline 알파 254)
+  for (const i of toFront) {
+    const v = art.hull.px[i];
+    if (v & 255) art.front.px[i] = v;
+  }
+  for (const i of toFront)
+    for (const j of [i - 1, i + 1, i - W, i + W])
+      if (j >= 0 && j < W * H && !toFront.has(j) && (art.hull.px[j] & 255) === 254) art.front.px[j] = art.hull.px[j];
+  return art;
 }
 
 // ── 갑판 가구 (요트 전용 — 예시 몇 개. 원점 = 발 자리 가운데 아래 ax, ay) ──

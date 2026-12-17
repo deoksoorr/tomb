@@ -11,9 +11,9 @@ import {
   SEA_BREAKWATER,
   SEA_BREAKWATER_TIP,
   SEA_GULL_PERCHES,
-  SEA_KAYAK_DOCK,
   SEA_KIOSK,
   SEA_PIER,
+  DINGHY_PIER_WALK,
   SEA_PIER_END,
   tideLineY,
   tideOpen,
@@ -72,7 +72,8 @@ export function shoreSpots(tide: number): FolkSpot[] {
   // 11/30 발굴 현장(1090~1302)이 물가 띠 가운데를 차지해 서쪽 갯바위 쪽까지 넓혀 고른다 (만조에도 다섯 자리 넘게 — 막힌 곳은 roomy가 뺀다)
   for (let x = 396; x <= 1320; x += 52) {
     if (x > SEA_PIER.x - 40 && x < SEA_PIER.x + SEA_PIER.w + 40) continue;
-    if (x > SEA_KAYAK_DOCK.x - 30 && x < SEA_KAYAK_DOCK.x + SEA_KAYAK_DOCK.w + 30) continue; // 카약 선착장 다리
+    // 12/16 해변 쪽배 계류장 다리 (옛 카약 선착장 자리 — protocol seaMarina DINGHY_PIER_WALK)
+    if (x > DINGHY_PIER_WALK.x0 - 40 && x < DINGHY_PIER_WALK.x1 + 40) continue;
     if (roomy(x, y, 20, 8)) out.push(sp(x, y));
   }
   return out;
@@ -89,7 +90,7 @@ const night = (c: FolkCtx) => c.phase === "night";
 const keep = (plans: FolkPlan[]) => plans.filter((p) => p.w > 0 && p.spots.length > 0);
 
 // ── 자리 ──
-/** 해녀 물질 자리 (간조에도 늘 물 — 선착장·카약 선착장·방파제에서 떨어진 바다) */
+/** 해녀 물질 자리 (간조에도 늘 물 — 선착장·방파제에서 떨어진 바다) */
 const DIVE = many([
   [500, 690],
   [1000, 700],
@@ -303,7 +304,7 @@ export const SEA_FOLK: readonly FolkDef[] = [
       { t: "헤엄은 좋은데 너무 멀리는 가지 마요" },
       { t: "물속에서 E 누르면 잠수해요. 숨 조심!" },
       { t: "튜브는 물에서 가까이 가서 E로 타요" },
-      { t: "카약은 둘이 타요. 하나가 노 저어요" },
+      { t: "제트스키는 부잔교에 매어 둔 걸 타요" },
       { t: "안개 끼면 등대가 알아서 불을 켜요", when: "fog" },
       { t: "비 오는 날은 물에 안 들어가는 게 좋아요", when: "rain" },
       { t: "물 빠졌다고 너무 멀리 나가면 안 돼요", when: "low" },
@@ -325,7 +326,7 @@ export const SEA_FOLK: readonly FolkDef[] = [
       { t: "등대 꼭대기 올라가 봤어요? 바다가 다 보여요" },
       { t: "방파제 끝에서 등대 찍으면 엽서 같아요" },
       { t: "우리 1박 2일로 왔어요. 이름도 하루랑 이틀" },
-      { t: "카약 같이 타자고 했는데 이틀이가 무섭대요" },
+      { t: "튜브 같이 타자고 했는데 이틀이가 무섭대요" },
       { t: "노을 사진은 선착장 끝이 최고예요", when: "dusk" },
       { t: "비 와서 사진이 다 뿌예요… 그래도 좋아", when: "rain" },
     ],
@@ -342,7 +343,7 @@ export const SEA_FOLK: readonly FolkDef[] = [
     plans: (c) => touristPlans(c),
     lines: [
       { t: "하루가 사진만 백 장째 찍고 있어요" },
-      { t: "카약은… 물이 너무 파래서 무서워요" },
+      { t: "튜브는… 물이 너무 파래서 무서워요" },
       { t: "매점 오징어구이 먹으면 키가 커져요. 잠깐" },
       { t: "모닥불은 해 질 때 켜져요. 거기 앉아 봐요" },
       { t: "물 빠지면 갯벌로 걸어 나갈 수 있대요" },

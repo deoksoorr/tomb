@@ -4,8 +4,8 @@ import { RECLAIM_DAYS, RECLAIM_SINCE } from "../housing/catalog";
 import { staffAccountId } from "../staff";
 import { getAccounts, getGifts } from "../store";
 import { GIFT_KEEP_MS, type GiftRecord } from "../store/gifts";
-import { berthLabel } from "./catalog";
-import { YACHT_GIFT_FROM, yachtOwnerKey } from "./service";
+import type { YachtKind } from "./catalog";
+import { kindBerthLabel, YACHT_GIFT_FROM, yachtOwnerKey } from "./service";
 import type { YachtStore } from "./store";
 import { PATROL_OWNER } from "./patrol";
 
@@ -16,11 +16,17 @@ import { PATROL_OWNER } from "./patrol";
 //  - 갑판 가구 보관함은 계정에 그대로 (요트 기록과 따로)
 //  - 정리는 마리나 칸 조회(/api/yacht/berths)에서 잠금으로 RECLAIM_SWEEP_MS에 한 번
 
-export const yachtReclaimNote = (points: number, label: string): string =>
-  `${RECLAIM_DAYS}일 동안 접속하지 않아서 ${label} 요트를 칸에서 뺐어요. 요트 값 ${points.toLocaleString("ko-KR")}P를 100% 돌려드려요. 갑판 가구는 보관함에 그대로 있어요.`;
-export const yachtReclaimToast = (points: number, n = 1): string =>
-  `${RECLAIM_DAYS}일 동안 접속하지 않아서 요트${n > 1 ? ` ${n}척을` : "를"} 칸에서 뺐어요. 요트 값 ${points.toLocaleString("ko-KR")}P는 100% 선물함에 넣어 뒀고, 갑판 가구는 그대로 있어요.`;
-export const yachtReclaimGiftId = (yachtId: string, at: number): string => `yr${createHash("sha256").update(`yacht-reclaim:${yachtId}:${at}`).digest("base64url").slice(0, 10)}`;
+// 12/16 쪽배(kind "dinghy")는 같은 규칙 — 쪽지·알림 글만 「쪽배」 (가구가 없어 보관함 말은 뺀다)
+export const yachtReclaimNote = (points: number, label: string, kind: YachtKind = "yacht"): string =>
+  kind === "dinghy"
+    ? `${RECLAIM_DAYS}일 동안 접속하지 않아서 ${label} 쪽배를 칸에서 뺐어요. 쪽배 값 ${points.toLocaleString("ko-KR")}P를 100% 돌려드려요.`
+    : `${RECLAIM_DAYS}일 동안 접속하지 않아서 ${label} 요트를 칸에서 뺐어요. 요트 값 ${points.toLocaleString("ko-KR")}P를 100% 돌려드려요. 갑판 가구는 보관함에 그대로 있어요.`;
+export const yachtReclaimToast = (points: number, n = 1, kind: YachtKind = "yacht"): string =>
+  kind === "dinghy"
+    ? `${RECLAIM_DAYS}일 동안 접속하지 않아서 쪽배를 칸에서 뺐어요. 쪽배 값 ${points.toLocaleString("ko-KR")}P는 100% 선물함에 넣어 뒀어요.`
+    : `${RECLAIM_DAYS}일 동안 접속하지 않아서 요트${n > 1 ? ` ${n}척을` : "를"} 칸에서 뺐어요. 요트 값 ${points.toLocaleString("ko-KR")}P는 100% 선물함에 넣어 뒀고, 갑판 가구는 그대로 있어요.`;
+export const yachtReclaimGiftId = (yachtId: string, at: number, kind: YachtKind = "yacht"): string =>
+  `yr${createHash("sha256").update(`${kind === "dinghy" ? "dinghy" : "yacht"}-reclaim:${yachtId}:${at}`).digest("base64url").slice(0, 10)}`;
 
 export type YachtReclaimReport = { checked: number; reclaimed: { id: string; label: string; points: number; ch: number }[]; kept: number };
 
@@ -38,7 +44,7 @@ export async function sweepYachtReclaim(store: YachtStore, now = Date.now(), opt
     // 12/13 운영자 어업지도단속선(주인 PATROL_OWNER)은 휴면 정리하지 않는다
     if (y.owner === staff || y.owner === PATROL_OWNER || !awaySince(seen[i]?.lastSeenAt ?? 0, cutoff, since)) continue;
     const [s] = await accounts.summaries([y.owner]);
-    const label = berthLabel(y.ch, y.berth);
+    const label = kindBerthLabel(store.kind, y.ch, y.berth);
     const r = await store.reclaim(y.id, { owner: y.owner, tier: y.tier, ch: y.ch, points: y.paid, cutoff, since, lastSeenAt: s?.lastSeenAt ?? 0, label, now, pendingKey: yachtOwnerKey(y.owner) });
     if (typeof r === "object") report.reclaimed.push({ id: y.id, label, points: r.points, ch: y.ch });
     else report.kept++;
@@ -48,11 +54,14 @@ export async function sweepYachtReclaim(store: YachtStore, now = Date.now(), opt
 }
 
 let nextSweepTry = 0;
-/** 마리나 조회용: 이 인스턴스에서 RECLAIM_SWEEP_MS에 한 번만 잠금을 시도한다 */
-export async function sweepYachtReclaimIfDue(store: YachtStore, now = Date.now()): Promise<YachtReclaimReport | null> {
+/** 마리나 조회용: 이 인스턴스에서 RECLAIM_SWEEP_MS에 한 번만 잠금을 시도한다 (12/16 dinghies = 쪽배 저장소도 같이 — 잠금은 저장소마다) */
+export async function sweepYachtReclaimIfDue(store: YachtStore, dinghies?: YachtStore, now = Date.now()): Promise<YachtReclaimReport | null> {
   if (now < nextSweepTry) return null;
   nextSweepTry = now + RECLAIM_SWEEP_MS;
-  return sweepYachtReclaim(store, now);
+  const a = await sweepYachtReclaim(store, now);
+  if (!dinghies) return a;
+  const b = await sweepYachtReclaim(dinghies, now);
+  return { checked: a.checked + b.checked, reclaimed: [...a.reclaimed, ...b.reclaimed], kept: a.kept + b.kept };
 }
 export function resetYachtReclaimGate() {
   nextSweepTry = 0;
@@ -67,9 +76,9 @@ export async function deliverYachtReclaim(store: YachtStore, accountId: string, 
   let total = 0;
   for (const p of rows) {
     const gift: GiftRecord = {
-      id: yachtReclaimGiftId(id, p.at),
+      id: yachtReclaimGiftId(id, p.at, store.kind),
       from: YACHT_GIFT_FROM,
-      note: yachtReclaimNote(p.points, p.label),
+      note: yachtReclaimNote(p.points, p.label, store.kind),
       points: p.points,
       items: [],
       createdAt: now,
@@ -81,5 +90,5 @@ export async function deliverYachtReclaim(store: YachtStore, accountId: string, 
     await store.settleReclaim(id, p.at);
     total += p.points;
   }
-  return yachtReclaimToast(total, rows.length);
+  return yachtReclaimToast(total, rows.length, store.kind);
 }

@@ -4,8 +4,8 @@ import {
   CONN_LOG_BATCH,
   CONN_LOG_BODY_MAX,
   DIR,
+  CAMP_ROWBOATS,
   RIDE_TOGGLE_MS,
-  SEA_KAYAKS,
   STATE,
   encodeEvent,
   encodeMove,
@@ -30,7 +30,7 @@ describe("탈것 알아보기", () => {
   it("좌석 id → 탈것·번호·2인승 자리 (탈것이 아니면 null)", () => {
     expect(rideOf("sea", "pU3")).toEqual({ g: "tube", n: 3 });
     expect(rideOf("sea", "pJ2")).toEqual({ g: "jetski", n: 2 });
-    expect(rideOf("sea", "pK2-1")).toEqual({ g: "kayak", n: 2, k: 1 });
+    expect(rideOf("sea", "pK2-1")).toBeNull(); // 12/16 카약은 뺐다 (옛 자리 id)
     expect(rideOf("camp", "qN1-0")).toEqual({ g: "rowboat", n: 1, k: 0 });
     expect(rideOf("camp", "qZ")).toBeNull(); // 미끄럼틀은 탈것이 아니다
     expect(rideOf("village", "b_1206_850")).toEqual({ g: "boat", n: 1 }); // 1인 조각배
@@ -42,8 +42,8 @@ describe("탈것 알아보기", () => {
   });
 
   it("같은 탈것 안에서 자리만 옮기면 기록 없음, 다른 탈것으로 옮기면 내림 + 탐", () => {
-    expect(rideChange("sea", "pK1-0", "pK1-1")).toEqual({ off: null, on: null });
-    expect(rideChange("sea", "pK1-0", "pK2-0")).toEqual({ off: { g: "kayak", n: 1, k: 0 }, on: { g: "kayak", n: 2, k: 0 } });
+    expect(rideChange("camp", "qN1-0", "qN1-1")).toEqual({ off: null, on: null });
+    expect(rideChange("camp", "qN1-0", "qN2-0")).toEqual({ off: { g: "rowboat", n: 1, k: 0 }, on: { g: "rowboat", n: 2, k: 0 } });
     expect(rideChange("sea", null, "pU1")).toEqual({ off: null, on: { g: "tube", n: 1 } });
     expect(rideChange("sea", "pU1", "someBench")).toEqual({ off: { g: "tube", n: 1 }, on: null });
   });
@@ -179,21 +179,30 @@ function setup() {
 }
 
 describe("채널: 탈것·좌대 기록 줄", () => {
-  it("카약 타고(앞→뒤 자리 바꾸기는 없음) 일어나면 내림, 맵을 옮기면 까닭 map", () => {
+  // 12/16 카약을 빼서 2인 나룻배(캠핑장)로 같은 흐름을 본다
+  it("나룻배 타고(앞→뒤 자리 바꾸기는 없음) 일어나면 내림, 맵을 옮기면 까닭 map", () => {
     const { core, join, acts } = setup();
-    const k = SEA_KAYAKS[0];
-    const a = join("a", { sea: true, map: "sea", known: "sea", spawn: { x: k.x, y: k.y - 26 } });
-    core.message(a, send({ t: "sit", seatId: "pK1-0" }), 2000);
-    core.message(a, send({ t: "sit", seatId: "pK1-1" }), 2100);
+    const b = CAMP_ROWBOATS[0];
+    const a = join("a", { camp: true, map: "camp", known: "camp", spawn: { x: b.x, y: b.y - 20 } });
+    core.message(a, send({ t: "sit", seatId: "qN1-0" }), 2000);
+    core.message(a, send({ t: "sit", seatId: "qN1-1" }), 2100);
     core.message(a, send({ t: "stand" }), 2200);
     expect(acts.map((r) => r.x)).toEqual([
-      { g: "kayak", m: "sea", on: 1, n: 1, k: 0 },
-      expect.objectContaining({ g: "kayak", m: "sea", n: 1 }),
+      { g: "rowboat", m: "camp", on: 1, n: 1, k: 0 },
+      expect.objectContaining({ g: "rowboat", m: "camp", n: 1 }),
     ]);
     expect(acts[1].x).not.toHaveProperty("on");
-    core.message(a, send({ t: "sit", seatId: "pK1-0" }), 2300);
+    core.message(a, send({ t: "sit", seatId: "qN1-0" }), 2300);
     core.message(a, send({ t: "map", m: "village", x: 1000, y: 700 }), 99_000);
-    expect(acts.at(-1)).toMatchObject({ v: "a", x: { g: "kayak", w: "map" } });
+    expect(acts.at(-1)).toMatchObject({ v: "a", x: { g: "rowboat", w: "map" } });
+  });
+
+  it("12/16 옛 화면이 카약 자리(pK)를 달라고 해도 기록 줄 없음", () => {
+    const { core, join, acts } = setup();
+    const a = join("a", { sea: true, map: "sea", known: "sea", spawn: { x: 640, y: 626 } });
+    core.message(a, send({ t: "sit", seatId: "pK1-0" }), 2000);
+    core.message(a, send({ t: "stand" }), 2200);
+    expect(acts).toEqual([]);
   });
 
   it("좌대에서 내려보내면 한 줄 (걸음마다 막혀도 한 줄)", () => {

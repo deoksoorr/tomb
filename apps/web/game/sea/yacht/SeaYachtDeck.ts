@@ -11,6 +11,10 @@ import {
   yachtViewPivot,
   marinaBerthFrontNear,
   isPatrolBerth,
+  isDinghyBerth,
+  isDinghyDesign,
+  isDinghyGeom,
+  yachtRiders,
   isPatrolYachtId,
   PATROL_BERTH_N,
   onYachtDeck,
@@ -32,6 +36,7 @@ import { errorMessage, request } from "@/lib/api";
 import type { MoveVia } from "@/lib/moveLog";
 import { reportMove } from "@/lib/moveReport";
 import { yachtApi } from "@/lib/yacht/client";
+import { dinghySlotNo } from "@/lib/yacht/catalog";
 import type { PublicYacht } from "@/lib/yacht/types";
 import { bridge, type YachtChipState } from "../../bridge";
 import type { Player } from "../../entities/Player";
@@ -151,6 +156,8 @@ export class SeaYachtDeck {
   private rosterCh = 0;
   private boats: { n: number; owner?: string }[] = [];
   private mine: PublicYacht | null | undefined = undefined;
+  /** 12/16 내 쪽배 (계정당 한 척 — 요트와 따로 묻는다, loadMine이 같이) */
+  private mineD: PublicYacht | null = null;
   private mineAt = 0;
   /** 12/10 mine을 물은 채널 */
   private mineCh = 0;
@@ -242,6 +249,8 @@ export class SeaYachtDeck {
     const w = yachtToWorld(dk, ax, ay);
     pl.warp(w.x, w.y, now, null);
     if (face === "bow") pl.dir = dk.flip ? DIR.left : DIR.right;
+    // 12/17 쪽배는 가운데 자리에 앉아서 키를 잡는다
+    if (isDinghyGeom(dk.g)) pl.sit(null, now, null);
     this.last = { x: w.x, y: w.y };
     if (this.rel) {
       this.rel = { x: ax, y: ay };
@@ -270,11 +279,22 @@ export class SeaYachtDeck {
       if (!dock) continue;
       const s = yachtSeatSpots(dock);
       // 12/10 키 자리 낚시 (선장 — 항해 중 닻이 내려가 멈췄을 때만. 내 것은 키를 잡고 있을 때만 E 자리로)
-      const helm = sail?.viewOf(e.id) ? yachtHelmSpot(dock) : null;
+      // 12/17 쪽배는 가운데 자리 하나가 키 = 낚시 자리라 정박 중에도 키 자리 낚시
+      const helm = sail?.viewOf(e.id) || isDinghyDesign(e.d) ? yachtHelmSpot(dock) : null;
       all.push(...s, ...(helm ? [helm] : []));
       if (this.aboard?.id === e.id) mine = helm && this.aboard.own && sail?.holding ? [...s, helm] : s;
     }
     return { all, mine };
+  }
+
+  /** 12/17 쪽배 정박 중 가운데 자리 낚시 (주인 — 키를 안 잡아도. 항해 중엔 seatSpots mine 키 자리 규칙 그대로) */
+  dinghyHelmSpot(): YachtSeatSpot | null {
+    const a = this.aboard;
+    if (!a?.own) return null;
+    const e = this.roster.find((r) => r.id === a.id);
+    const design = e?.d ?? (this.mineD?.id === a.id ? this.mineD.design : undefined);
+    if (!design || !isDinghyDesign(design) || this.d.sail()?.viewOf(a.id)) return null;
+    return yachtHelmSpot(this.dockNow());
   }
 
   // ── 매 프레임 ──
@@ -437,7 +457,7 @@ export class SeaYachtDeck {
     const f = yachtFront(n)!;
     // 12/13 운영자 어업지도단속선
     if (isPatrolBerth(n)) return bridge.last("me:staff")?.on === true ? { x: f.x, y: f.y + 2, text: `${prefix}어업지도단속선 타기` } : { x: f.x, y: f.y + 2, text: "운영자만 탈 수 있어요" };
-    if (this.isMine(n)) return { x: f.x, y: f.y + 2, text: `${prefix}내 요트 타기` };
+    if (this.isMine(n)) return { x: f.x, y: f.y + 2, text: `${prefix}${isDinghyBerth(n) ? "내 쪽배 타기" : "내 요트 타기"}` };
     if (this.boats.some((b) => b.n === n) || this.roster.some((e) => e.b === n)) {
       // 12/10 방금 분양받은 칸 앞인데 아직 모르는 경우 (알아 둔 게 5초 넘게 묵었으면 다시 묻는다 — 그동안은 「남의 배예요」)
       if (!this.refetching && Date.now() - this.mineAt > 5_000) {
@@ -451,7 +471,7 @@ export class SeaYachtDeck {
   }
 
   private isMine(n: number): boolean {
-    const m = this.mine;
+    const m = isDinghyBerth(n) ? this.mineD : this.mine;
     return !!m && m.berth === n && m.ch === this.d.net().channel;
   }
 
@@ -461,7 +481,9 @@ export class SeaYachtDeck {
     if (this.mine !== undefined && this.mineCh === ch && Date.now() - this.mineAt < 60_000) return this.mine;
     try {
       this.mineCh = ch;
-      this.mine = (await yachtApi.mine(ch)).yacht;
+      const [y, d] = await Promise.all([yachtApi.mine(ch), yachtApi.myDinghy(ch).catch(() => null)]);
+      this.mine = y.yacht;
+      this.mineD = d?.yacht ?? null;
       this.mineAt = Date.now();
     } catch {
       this.mine = this.mine ?? null;
@@ -480,21 +502,27 @@ export class SeaYachtDeck {
     this.boarding = true;
     try {
       const net = this.d.net();
-      let mine = await this.loadMine();
+      // 12/16 쪽배 칸(11~14)은 내 쪽배 (요트와 따로)
+      const dinghy = isDinghyBerth(n);
+      const pick = () => (dinghy ? this.mineD : (this.mine ?? null));
+      await this.loadMine();
+      let mine = pick();
       if (!mine || mine.ch !== net.channel || mine.berth !== n) {
         // 12/11 기억해 둔 값이 낡았을 수 있다 (다른 창·채널에서 분양·칸 옮기기) → 한 번 새로 묻고 판단
         this.mineAt = 0;
-        mine = await this.loadMine();
+        await this.loadMine();
+        mine = pick();
       }
       if (!mine || mine.ch !== net.channel || mine.berth !== n) {
-        this.d.toast(occupied ? "남의 배예요." : isTouchUi() ? `${n}번 칸은 분양 중이에요 · 마리나 사무소` : `${n}번 칸은 분양 중이에요. 마리나 사무소에서 분양받을 수 있어요.`);
+        const label = dinghy ? `쪽배 ${dinghySlotNo(n)}번 칸` : `${n}번 칸`;
+        this.d.toast(occupied ? "남의 배예요." : isTouchUi() ? `${label}은 분양 중이에요 · 마리나 사무소` : `${label}은 분양 중이에요. 마리나 사무소에서 분양받을 수 있어요.`);
         return;
       }
       if (!net.online || net.channel === null) {
         this.d.toast("연결이 돌아오면 다시 해 주세요.");
         return;
       }
-      const r = await request<{ grant: string; berth: number }>("/api/yacht/board", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ch: net.channel }) });
+      const r = await request<{ grant: string; berth: number }>("/api/yacht/board", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ch: net.channel, ...(dinghy ? { kind: "dinghy" } : {}) }) });
       net.yBoard(r.grant);
     } catch (e) {
       this.d.toast(errorMessage(e));
@@ -517,7 +545,7 @@ export class SeaYachtDeck {
   private onIn(id: string, x: number, y: number, own: boolean, r?: [number, number]): void {
     const e = this.roster.find((r) => r.id === id);
     // 12/13 표가 아직 안 왔을 때: 내 요트(같은 배 id만 — 운영자는 자기 요트와 어업지도단속선이 다른 배) · 어업지도단속선(id로 안다)
-    const mine = own && this.mine?.id === id ? this.mine : null;
+    const mine = own && this.mine?.id === id ? this.mine : own && this.mineD?.id === id ? this.mineD : null;
     const patrol = isPatrolYachtId(id);
     const b = e?.b ?? mine?.berth ?? (patrol ? PATROL_BERTH_N : yachtJoin()?.b);
     const tier = e?.tier ?? mine?.tier ?? (patrol ? 1 : undefined);
@@ -547,6 +575,11 @@ export class SeaYachtDeck {
       this.d.recenter();
     }
     this.last = { x, y };
+    // 12/17 쪽배: 오르면 바로 가운데 자리(키 = 낚시 자리 — 서버 yachtBoardPoint)에 앉는다
+    if (!was && !r && isDinghyDesign(design) && !pl.sitting) {
+      pl.sit(null, now, null);
+      pl.dir = dock.flip ? DIR.left : DIR.right;
+    }
     const intent = yachtJoin();
     if (!was) {
       reportMove({ m: "yachtOn", via: own ? "yachtE" : intent?.y === id ? "yachtAccept" : "reload", tgt: this.target(dock.berth.n, e?.nm ?? intent?.nm) });
@@ -574,7 +607,8 @@ export class SeaYachtDeck {
     };
     const sail = this.d.sail();
     // 12/10 [귀항]으로 정박해 내림: 앉아 낚시하던 사람은 일어선다 (스스로 [내리기]와 같은 길 — 낚시·자동 낚시 끝)
-    if (why === "home" && pl.sitting) pl.stand(this.d.scene.time.now, null);
+    // 12/17 선장이 나가 배가 닫혔다(owner·captain)·내려 줌도 같다: 탔던 사람이 앉아 있으면 바로 일어선다 (낚시 창이 닫히며 자동 낚시를 그 순간 끈다 — 연출을 기다리지 않는다)
+    if (was && pl.sitting) pl.stand(this.d.scene.time.now, null);
     // 12/10 항해 중 선장이 떠났다: 펑 → 알림 → 물보라가 덮이면 부잔교로 (연출이 알림을 띄운다 — 덮일 때까지 배 위에 그대로).
     // 12/10 연안이면 서버가 자동 항해로 칸까지 몰고 온 배(sl.cg)라 물보라 없이 바로 부잔교로
     const home = why === "captain" && !!was && !!sail?.viewOf(was.id)?.cg;
@@ -645,7 +679,7 @@ export class SeaYachtDeck {
 
   /** 기록 대상 「3채널 마리나 4번 칸 · 달물결호」 */
   private target(b: number, nm?: string): string {
-    return `${this.rosterCh || this.d.net().channel || "?"}채널 마리나 ${b}번 칸${nm ? ` · ${nm}` : ""}`.slice(0, 40);
+    return `${this.rosterCh || this.d.net().channel || "?"}채널 마리나 ${isDinghyBerth(b) ? `쪽배 ${dinghySlotNo(b)}번` : `${b}번`} 칸${nm ? ` · ${nm}` : ""}`.slice(0, 40);
   }
 
   /** 칩 상태 (바뀔 때만) · 낚시 자리 (바뀔 때만 Foraging에) */
@@ -661,7 +695,8 @@ export class SeaYachtDeck {
           nm: e?.nm ?? "",
           owner: e?.ow ?? "",
           n: e?.on.length ?? 1,
-          max: YACHT_RIDERS[e?.tier ?? 1],
+          max: e ? yachtRiders(e.d, e.tier) : YACHT_RIDERS[1],
+          ...(e && isDinghyDesign(e.d) ? { dinghy: true } : {}),
           guests: (e?.on ?? []).filter((s) => s !== e?.o && s !== me).map((sid) => ({ sid, name: this.d.nameOf(sid) ?? "손님" })),
           atSea: e?.sea === true,
           ...(this.d.sail()?.chipExtra(a.id, a.b) ?? {}),

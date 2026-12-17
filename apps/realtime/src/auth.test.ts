@@ -12,6 +12,12 @@ describe("origins", () => {
   });
   it("matches exact origins only", () => {
     expect(isAllowedOrigin("http://localhost:3000", allowed)).toBe(true);
+    // 12/17 로컬: http://*:3123 = 그 포트의 아무 주소만
+    const local = parseOrigins("http://*:3123");
+    expect(isAllowedOrigin("http://10.6.2.162:3123", local)).toBe(true);
+    expect(isAllowedOrigin("http://192.168.0.9:3123", local)).toBe(true);
+    expect(isAllowedOrigin("http://10.6.2.162:4000", local)).toBe(false);
+    expect(isAllowedOrigin("https://evil.com:3123", local)).toBe(false);
     expect(isAllowedOrigin("https://example.com", allowed)).toBe(true);
     expect(isAllowedOrigin("https://evil.example.com", allowed)).toBe(false);
     expect(isAllowedOrigin(null, allowed)).toBe(false);

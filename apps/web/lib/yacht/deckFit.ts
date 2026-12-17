@@ -72,4 +72,8 @@ export const YACHT_DECK_FIT: Record<YachtDesignId, Record<YachtTierId, { rows: s
     2: { rows: "66.13.123 72.13.124", px: "13.3.92.66 14.3.98.66 13.4.92.72" },
     3: { rows: "66.13.123 72.13.124", px: "13.3.92.66 14.3.98.66 13.4.92.72" },
   },
+  // 12/16 쪽배 3안 — 가구 0개 (꾸미기 없음)
+  skiff: { 1: { rows: "", px: "" }, 2: { rows: "", px: "" }, 3: { rows: "", px: "" } },
+  lograft: { 1: { rows: "", px: "" }, 2: { rows: "", px: "" }, 3: { rows: "", px: "" } },
+  sloop: { 1: { rows: "", px: "" }, 2: { rows: "", px: "" }, 3: { rows: "", px: "" } },
 };

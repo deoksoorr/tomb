@@ -8,7 +8,6 @@ import {
   SEA_DECKS,
   SEA_GHOST_BERTH,
   SEA_HEIGHT,
-  SEA_KAYAK_DOCK,
   SEA_TUBE_DRIFT,
   SEA_TUBES,
   SEA_WIDTH,
@@ -32,11 +31,15 @@ import {
   MARINA_HEAD,
   MARINA_RESTS,
   MARINA_SHOP_COUNTER,
-  MARINA_BERTH_OPEN,
   MARINA_POST_BOXES,
   inMarinaBerth,
   marinaBerthOpen,
   marinaBerths,
+  DINGHY_BERTHS,
+  DINGHY_BOARDS,
+  MARINA_ALL_BERTHS,
+  isDinghyBerth,
+  marinaBerth,
 } from "./seaMarina";
 
 // 12/9 달물결 마리나 (요트 선착장) — 판 위 걷기 · 칸 물 막기 · 건물 막기 · 다른 것과 안 겹침
@@ -50,9 +53,9 @@ describe("달물결 마리나", () => {
     expect(MARINA_AREA.y1).toBeLessThan(SEA_HEIGHT - 64);
   });
 
-  it("칸 9 (12/10 12 → 6, 12/13 9 — 분양은 8): 번호 1~9 · 칸 190×125 · 서로 안 겹침 · marinaBerths", () => {
+  it("요트 칸 8 (12/10 12 → 6, 12/13 8 · 12/16 옛 9번 자리는 쪽배 칸): 번호 1~8 · 칸 190×125 · 서로 안 겹침 · marinaBerths", () => {
     expect(marinaBerths()).toBe(MARINA_BERTHS);
-    expect(MARINA_BERTHS.map((b) => b.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(MARINA_BERTHS.map((b) => b.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     // 1~6번 칸 자리는 예전 그대로 (실서버 칸 번호·배 자리 그대로)
     expect(MARINA_BERTHS.slice(0, 6).map((b) => [b.finger, b.side, b.row, b.box.x0, b.box.y0])).toEqual([
       [0, "W", 0, 29, 914],
@@ -62,18 +65,17 @@ describe("달물결 마리나", () => {
       [1, "E", 1, 727, 1044],
       [1, "E", 2, 727, 1174],
     ]);
-    // 12/13 7·8번 = 손가락 B 서쪽 셋째·넷째 줄 (3번 바로 아래 둘째 줄은 3번이 빠지는 길로 비움) · 9번 = 손가락 B 동쪽 넷째 줄
+    // 12/13 7·8번 = 손가락 B 서쪽 셋째·넷째 줄 (3번 바로 아래 둘째 줄은 3번이 빠지는 길로 비움)
     expect(MARINA_BERTHS.slice(6).map((b) => [b.finger, b.side, b.row])).toEqual([
       [1, "W", 2],
       [1, "W", 3],
-      [1, "E", 3],
     ]);
-    expect(MARINA_BERTH_OPEN).toBe(8);
-    expect(MARINA_BERTHS.map((b) => marinaBerthOpen(b.n))).toEqual([true, true, true, true, true, true, true, true, false]);
-    // 닫힌 9번은 번호 말뚝 대신 가로등 (빈 부잔교)
-    expect(MARINA_POST_BOXES).toHaveLength(8);
-    const b9 = MARINA_BERTHS[8];
-    expect(MARINA_PROPS.some((q) => q.kind === "lamp" && Math.abs(q.x - b9.post.x) <= 2 && Math.abs(q.y - (b9.box.y0 + 8)) <= 1)).toBe(true);
+    expect(MARINA_BERTHS.map((b) => marinaBerthOpen(b.n))).toEqual([true, true, true, true, true, true, true, true]);
+    expect([9, 10, 11, 14].map(marinaBerthOpen)).toEqual([false, false, false, false]);
+    // 번호 말뚝 8 + 12/16 쪽배 칸 끝 계선주 4
+    expect(MARINA_POST_BOXES).toHaveLength(12);
+    // 손가락 B 동쪽 넷째 줄(옛 9번 자리)에는 가로등이 없다 (쪽배 칸 — 짧은 손가락 판)
+    expect(MARINA_PROPS.some((q) => q.kind === "lamp" && q.x === MARINA_FINGERS[1].x1 - 4 && q.y === 914 + 3 * 130 + 8)).toBe(false);
     for (const b of MARINA_BERTHS) expect(b.box.y1).toBeLessThanOrEqual(MARINA_FINGERS[b.finger].y1);
     for (const a of MARINA_BERTHS) {
       expect(a.box.x1 - a.box.x0 + 1).toBe(190);
@@ -148,7 +150,7 @@ describe("달물결 마리나", () => {
     expect(hit((f.x0 + f.x1) / 2, MARINA_RESTS[1].y1 + 6)).toBe(true);
   });
 
-  it("튜브·부표·카약·유령선 자리·양식장·배 길과 안 겹침", () => {
+  it("튜브·부표·유령선 자리·양식장·배 길과 안 겹침", () => {
     const inArea = (x: number, y: number, pad: number) => x >= MARINA_AREA.x0 - pad && x <= MARINA_AREA.x1 + pad && y >= MARINA_AREA.y0 - pad && y <= MARINA_AREA.y1 + pad;
     for (const t of SEA_TUBES) {
       // 튜브가 떠다니는 폭(좌우 40·위아래 12) + 몸 반 폭까지 마리나 밖, 물 위
@@ -161,7 +163,6 @@ describe("달물결 마리나", () => {
     const apart = (r: { x: number; y: number; w: number; h: number }) => G.x > r.x + r.w || G.x + G.w < r.x || G.y > r.y + r.h || G.y + G.h < r.y;
     for (const d of MARINA_DECKS) expect(apart(d)).toBe(true);
     for (const b of MARINA_BERTHS) expect(apart({ x: b.box.x0, y: b.box.y0, w: b.box.x1 - b.box.x0, h: b.box.y1 - b.box.y0 })).toBe(true);
-    expect(SEA_KAYAK_DOCK.x).toBeGreaterThan(MARINA_AREA.x0);
     expect(SEA_FARM_X0).toBeGreaterThan(MARINA_AREA.x1 + 200);
     expect(SEA_FARM_Y0 + SEA_FARM_H).toBeLessThan(SEA_HEIGHT - 64 - 30);
     expect(SEA_FARM_X0 + SEA_FARM_W).toBeLessThanOrEqual(SEA_WIDTH);
@@ -205,5 +206,28 @@ describe("마리나 벤치 앉기", () => {
       if (s.y > MARINA_SPINE.y1) expect(s.standDy, s.id).toBeLessThan(0);
       else expect(s.standDy, s.id).toBeUndefined();
     }
+  });
+});
+
+describe("12/16 마리나 쪽배 칸 4개 (옛 닫힌 9번 칸 자리 — 시안 05 · 해변 계류장 15~18은 yachtDinghy.test)", () => {
+  it("칸 번호 11~14 · marinaBerth로 찾는다 · 손가락 B 동쪽 넷째 줄 안 · 서로·요트 칸과 안 겹침", () => {
+    const M = DINGHY_BERTHS.filter((b) => b.finger === 1);
+    expect(M.map((b) => b.n)).toEqual([11, 12, 13, 14]);
+    expect([11, 12, 13, 14, 15, 18].every(isDinghyBerth)).toBe(true);
+    expect([1, 8, 9, 10, 19].some(isDinghyBerth)).toBe(false);
+    for (const b of M) {
+      expect(marinaBerth(b.n)).toBe(b);
+      expect(MARINA_ALL_BERTHS).toContain(b);
+      expect([b.finger, b.side]).toEqual([1, "E"]);
+      expect(b.box.x0).toBeGreaterThanOrEqual(727);
+      expect(b.box.y0).toBeGreaterThanOrEqual(1302);
+      expect(b.box.y1).toBeLessThanOrEqual(1434);
+      for (const y of MARINA_BERTHS) expect(b.box.x1 < y.box.x0 || y.box.x1 < b.box.x0 || b.box.y1 < y.box.y0 || y.box.y1 < b.box.y0, `${b.n}↔${y.n}`).toBe(true);
+      for (const o of M) if (o !== b) expect(b.box.y1 < o.box.y0 || o.box.y1 < b.box.y0).toBe(true);
+      // 타는 자리(칸 앞)는 손가락 B 판 위 · 다른 칸 앞과 겹치지 않게 (E 반지름 안에서 가장 가까운 칸)
+      expect(onSeaDeck(b.front.x, b.front.y)).toBe(true);
+    }
+    expect(DINGHY_BOARDS).toHaveLength(4);
+    for (const d of DINGHY_BOARDS) expect([d.x1 - d.x0 + 1, d.y1 - d.y0 + 1]).toEqual([26, 8]);
   });
 });

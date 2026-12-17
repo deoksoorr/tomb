@@ -1,5 +1,5 @@
 import { HOUSING_CHANNELS, isHousingChannel } from "../housing/catalog";
-import { MARINA_BERTH_OPEN } from "@tomb/protocol";
+import { DINGHY_BERTH_COUNT, DINGHY_BERTH_N0, DINGHY_DESIGNS, MARINA_BERTH_COUNT as PROTOCOL_MARINA_BERTH_COUNT, isDinghyBeachBerth, isDinghyBerth, isDinghyDesign, type DinghyDesign } from "@tomb/protocol";
 
 // 12/9 달물결 마리나 요트 1차 (정박) 값·규칙표. 서버·화면이 같이 쓴다 — 그림(game/sea/yacht/yachtArt.ts)은 여기서 부르지 않는다 (서버 번들 가볍게).
 // 디자인 이름·가구 상한은 yachtArt와 같아야 한다 (catalog.test.ts가 그림 쪽 YACHT_DESIGNS·deckGrid.cap·seats와 맞춰 본다).
@@ -23,11 +23,11 @@ export const isYachtTier = (n: unknown): n is YachtTierId => n === 1 || n === 2 
 export const YACHT_DESIGN_IDS = ["modern", "runabout", "catamaran", "trawler", "party"] as const;
 /** 판매 디자인 (분양·디자인 바꾸기) */
 export type YachtSellDesignId = (typeof YACHT_DESIGN_IDS)[number];
-/** 12/13 patrol = 운영자 어업지도단속선 (채널마다 운영자에게 한 척 — 판매 목록·분양 창엔 없다: lib/yacht/patrol) */
-export type YachtDesignId = YachtSellDesignId | "patrol";
+/** 12/13 patrol = 운영자 어업지도단속선 (채널마다 운영자에게 한 척 — 판매 목록·분양 창엔 없다: lib/yacht/patrol). 12/16 쪽배 3안 (따로 저장 — getDinghyStore) */
+export type YachtDesignId = YachtSellDesignId | "patrol" | DinghyDesign;
 export const isYachtDesign = (s: unknown): s is YachtSellDesignId => typeof s === "string" && (YACHT_DESIGN_IDS as readonly string[]).includes(s);
-/** 저장소에서 읽을 때 (판매 디자인 + 어업지도단속선) */
-export const isAnyYachtDesign = (s: unknown): s is YachtDesignId => isYachtDesign(s) || s === "patrol";
+/** 저장소에서 읽을 때 (판매 디자인 + 어업지도단속선 + 쪽배) */
+export const isAnyYachtDesign = (s: unknown): s is YachtDesignId => isYachtDesign(s) || s === "patrol" || isDinghyDesign(s);
 export const YACHT_DEFAULT_DESIGN_ID: YachtDesignId = "modern";
 
 /** 디자인 이름·단계별 이름·한 줄 설명 (yachtArt YACHT_DESIGNS와 같게) */
@@ -38,6 +38,10 @@ export const YACHT_DESIGN_INFO: Record<YachtDesignId, { name: string; desc: stri
   trawler: { name: "익스페디션 트롤러", desc: "무광 회색 · 주황 포인트 · 우뚝한 조타실 · 크레인", tierNames: ["포켓 트롤러", "익스페디션 트롤러", "탐사 요트"] },
   party: { name: "네온 파티 보트", desc: "폰툰 선체 · 캐노피 · 2층 파티 데크 · 밤엔 네온", tierNames: ["폰툰 보트", "더블데커", "네온 파티 요트"] },
   patrol: { name: "어업지도단속선", desc: "운영자 전용 단속정 · 경광등 · 물대포 · 조명탄", tierNames: ["어업지도단속선", "어업지도단속선", "어업지도단속선"] },
+  // 12/16 쪽배 3안 (1단계 하나 — 단계 이름도 같다)
+  skiff: { name: "나무 쪽배", desc: "니스 바른 판자 배 · 옥색 띠 · 노 둘 · 고물 등불", tierNames: ["나무 쪽배", "나무 쪽배", "나무 쪽배"] },
+  lograft: { name: "통나무 뗏목", desc: "통나무 다섯 · 밧줄 · 짚 방석 · 주황 깃발 · 등불", tierNames: ["통나무 뗏목", "통나무 뗏목", "통나무 뗏목"] },
+  sloop: { name: "돛단 쪽배", desc: "흰 선체 · 빨간 줄 · 세모 돛 · 등불", tierNames: ["돛단 쪽배", "돛단 쪽배", "돛단 쪽배"] },
 };
 
 /** 디자인 기본 색 (#rrggbb — yachtArt YACHT_DESIGN_DYE와 같게). 염색하지 않은 칸은 이 색으로 그린다 */
@@ -48,6 +52,9 @@ export const YACHT_DESIGN_COLORS: Record<YachtDesignId, { hull: string; accent: 
   trawler: { hull: "#4e5862", accent: "#f07a28" },
   party: { hull: "#f6f7f9", accent: "#ff3ad8" },
   patrol: { hull: "#f4f6f8", accent: "#22397a" },
+  skiff: { hull: "#c99a62", accent: "#3aa8a8" },
+  lograft: { hull: "#b88a58", accent: "#f07a28" },
+  sloop: { hull: "#f4ead8", accent: "#e0503a" },
 };
 
 /** 단계: 올리는 값(1단계 = 분양가) · 탑승 인원(주인 포함) · 갑판 낚시 자리 · 속도 배수(2차 출항) */
@@ -74,11 +81,15 @@ export const YACHT_FURNITURE_CAP: Record<YachtDesignId, Record<YachtTierId, numb
   party: { 1: 8, 2: 13, 3: 20 },
   // 12/13 어업지도단속선 (1단계 한 장 — 조타실·키·깃대가 갑판 대부분이라 앞 갑판 둘)
   patrol: { 1: 2, 2: 2, 3: 2 },
+  // 12/16 쪽배는 가구 0개 (1인 크기 — 등불·양동이는 그림에 있다. 꾸미기 없음)
+  skiff: { 1: 0, 2: 0, 3: 0 },
+  lograft: { 1: 0, 2: 0, 3: 0 },
+  sloop: { 1: 0, 2: 0, 3: 0 },
 };
 export const yachtFurnitureCap = (design: YachtDesignId, tier: YachtTierId): number => YACHT_FURNITURE_CAP[design][tier];
 
-/** 채널마다 분양하는 정박 칸 수 (12/10 운영자 「6대까지만」 12 → 6, 12/13 8 — 칸 자리는 protocol seaMarina, 자리만 있는 9번은 protocol MARINA_BERTH_OPEN으로 연다) */
-export const MARINA_BERTH_COUNT = MARINA_BERTH_OPEN;
+/** 채널마다 분양하는 요트 정박 칸 수 (12/10 운영자 「6대까지만」 12 → 6, 12/13 8 — 칸 자리는 protocol seaMarina. 12/16 옛 9번 자리는 쪽배 칸) */
+export const MARINA_BERTH_COUNT = PROTOCOL_MARINA_BERTH_COUNT;
 export const isBerth = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= MARINA_BERTH_COUNT;
 /** 마리나가 있는 채널 (집 채널과 같다) */
 export const MARINA_CHANNELS = HOUSING_CHANNELS;
@@ -141,5 +152,43 @@ export const yachtFurnDyeU = (target: unknown): string | null => {
   const m = typeof target === "string" ? YACHT_FURN_DYE_RE.exec(target) : null;
   return m ? m[1] : null;
 };
-/** 요트 염색 대상 (선체·띠·갑판 가구) — 염색 창이 캐릭터 대신 요트 그림을 쓴다 */
-export const isYachtDyeTarget = (target: unknown): boolean => yachtDyePartOf(target) !== null || yachtFurnDyeU(target) !== null;
+/**
+ * 12/16 운영자 「쪽배 염색 허용」: 쪽배 선체·포인트 띠 "dinghy:hull"·"dinghy:accent" (12/17 채널마다 한 척 — 뒤에 :채널. 요트 대상 yacht:*와 섞이지 않는다).
+ * 요트와 같은 염색권(무작위·색 확정·고정·특수색)으로 칠하고, 칠한 색은 쪽배 기록(hull·accent)에 남는다 (lib/dye/service changed → syncDinghyDye)
+ */
+export const DINGHY_DYE_TARGETS: Record<YachtDyePart, string> = { hull: "dinghy:hull", accent: "dinghy:accent" };
+/** 12/17 채널마다 한 척: "dinghy:hull:3" = 그 채널의 내 쪽배 (채널 없는 옛 대상은 가장 먼저 분양받은 배) */
+export const dinghyDyeTarget = (part: YachtDyePart, ch: number): string => `${DINGHY_DYE_TARGETS[part]}:${ch}`;
+/** 12/17 운영자 「염색은 선체만」: 쪽배는 선체·띠가 똑같아 보여 포인트 띠(accent) 염색 없음 — dinghy:accent 대상은 거절 (옛 accent 값은 그대로 둔다) */
+export const DINGHY_DYE_PARTS: readonly YachtDyePart[] = ["hull"];
+const DINGHY_DYE_RE = /^dinghy:(hull)(?::([1-9][0-9]?))?$/;
+export const dinghyDyePartOf = (target: unknown): YachtDyePart | null => {
+  const m = typeof target === "string" ? DINGHY_DYE_RE.exec(target) : null;
+  return m ? (m[1] as YachtDyePart) : null;
+};
+export const dinghyDyeChOf = (target: unknown): number | null => {
+  const m = typeof target === "string" ? DINGHY_DYE_RE.exec(target) : null;
+  return m?.[2] ? Number(m[2]) : null;
+};
+/** 요트 염색 대상 (선체·띠·갑판 가구 · 12/16 쪽배 선체·띠) — 염색 창이 캐릭터 대신 배 그림을 쓴다 */
+export const isYachtDyeTarget = (target: unknown): boolean => yachtDyePartOf(target) !== null || yachtFurnDyeU(target) !== null || dinghyDyePartOf(target) !== null;
+
+// ── 12/16 1인 쪽배 (운영자 확정 — 기획 ~/Desktop/목요일작업/조각배_1216 · protocol dinghy) ──
+// 요트와 저장소가 따로 (getDinghyStore — Redis 키 dinghy:* · 배 id도 다른 HMAC) — 같은 채널에 요트·쪽배를 둔 사람도 선장·염색·탑승 대상이 섞이지 않는다.
+//  - 값 35,000P (운영자 「어차피 요트는 다 완판됐다」 — 기획서 20,000 대신) · 12/17 채널마다 한 척 · 요트 주인도 산다 · 단계 없음 (1단계)
+//  - 디자인 3안 고르기 무료 · 바꾸기 = 쪽배 값의 10% · 칸 옮기기 = 같은 채널 쪽배 칸끼리, 이전비 50%, 7일에 한 번 (요트와 같은 규칙)
+//  - 스스로 팔기 없음 · 7일 접속 없으면 칸에서 빼고 낸 값 100% 선물함 (요트와 같다) · 가구 0개 · 선체 염색은 아직 없음 (운영자 결정 대기)
+export type YachtKind = "yacht" | "dinghy";
+export { DINGHY_DESIGNS, isDinghyDesign };
+export const DINGHY_PRICE = 35_000;
+/** 12/17 운영자 「쪽배도 요트처럼 두 번째 배부터 10배」: 다른 채널에 내 쪽배가 있으면 분양가 ×10 (yachtBuyPrice와 같은 규칙) */
+export const dinghyBuyPrice = (others: number): number => (others > 0 ? DINGHY_PRICE * YACHT_EXTRA_BUY_MULT : DINGHY_PRICE);
+export const DINGHY_DEFAULT_DESIGN_ID: DinghyDesign = "skiff";
+/** 쪽배 칸 번호 11~18 (채널마다 8칸 — 마리나 11~14 · 해변 계류장 15~18, protocol seaMarina DINGHY_BERTHS) */
+export const DINGHY_BERTH_NS: readonly number[] = Array.from({ length: DINGHY_BERTH_COUNT }, (_, i) => DINGHY_BERTH_N0 + i);
+export const isDinghyBerthN = (n: unknown): n is number => typeof n === "number" && isDinghyBerth(n);
+/** 쪽배 칸 표시 번호 (칸 11 → 1) */
+export const dinghySlotNo = (berth: number): number => berth - DINGHY_BERTH_N0 + 1;
+export const dinghyBerthLabel = (ch: number, berth: number) => `${ch}채널 ${isDinghyBeachBerth(berth) ? "해변 계류장" : "마리나"} 쪽배 ${dinghySlotNo(berth)}번 칸`;
+/** 디자인 바꾸기 값 (쪽배 값의 10% — 3,500P) */
+export const dinghyDesignFee = (): number => Math.ceil((DINGHY_PRICE * YACHT_DESIGN_FEE_RATE) / 10) * 10;

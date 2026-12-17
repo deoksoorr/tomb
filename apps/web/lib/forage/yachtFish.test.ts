@@ -13,7 +13,9 @@ describe("12/9 요트 갑판 낚시", () => {
   it("낚시 API가 갑판 자리 id를 받는다 (손낚시·자동)", () => {
     expect(CastSchema.parse({ spot: "f_y4_0" })).toEqual({ spot: "f_y4_0" });
     expect(AutoFishSchema.parse({ action: "start", spot: "f_y6_6", ch: 1 })).toMatchObject({ spot: "f_y6_6" });
-    expect(() => CastSchema.parse({ spot: "f_y13_0" })).toThrow();
+    // 12/16 쪽배 칸 11~18도 갑판 자리 (19번은 없다)
+    expect(CastSchema.parse({ spot: "f_y13_0" })).toEqual({ spot: "f_y13_0" });
+    expect(() => CastSchema.parse({ spot: "f_y19_0" })).toThrow();
     expect(autoSpotMap("f_y4_1")).toBe("sea");
   });
   it("그 배(그 칸)에 타 있을 때만", () => {

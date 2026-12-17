@@ -31,7 +31,7 @@ export function securityHeaders(e: NodeJS.ProcessEnv = process.env): { key: stri
     `img-src ${src("'self'", "data:", "blob:", "https://*.public.blob.vercel-storage.com", ...live, preview && "https://vercel.com")}`,
     `font-src ${src("'self'", "data:", ...live, preview && "https://assets.vercel.com")}`,
     `media-src ${src("'self'", "data:", "blob:", bgm)}`,
-    `connect-src ${src("'self'", realtime, realtimeWs, bgm, "https://vercel.com", "https://*.blob.vercel-storage.com", ...live, preview && "wss://ws-us3.pusher.com", dev && "ws:")}`,
+    `connect-src ${src("'self'", realtime, realtimeWs, bgm, "https://vercel.com", "https://*.blob.vercel-storage.com", ...live, preview && "wss://ws-us3.pusher.com", dev && "ws:", dev && "http:")}`, // 12/17 로컬: 폰이 컴퓨터 IP:8787로 붙는다 (IP가 바뀌어도)
     "worker-src 'self' blob:",
     `frame-src ${src("'self'", ...live)}`,
     "frame-ancestors 'none'",

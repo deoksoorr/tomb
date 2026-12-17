@@ -1,6 +1,6 @@
 import type { YachtGeom } from "./yachtDeck";
 import { YACHT_FULL_MUL, YACHT_SAIL_SPEED, YACHT_SPEED_MAX, yachtWetRect, type YachtPose } from "./yachtSail";
-import { OPEN_SEA, openSeaOk, openSeaStart } from "./openSea";
+import { OPEN_SEA, OPEN_SEA_START_N, openSeaOk, openSeaStart } from "./openSea";
 import { SEA_FARM_BOAT, SEA_FARM_BRIDGE, SEA_FARM_C, SEA_FARM_LAND, SEA_FARM_RO } from "./seaFarm";
 
 // 12/10 「같은 바다」 (운영자 확정 A안) — 같은 채널 먼바다(와 연안)에 나온 배끼리 만나기 (서버·화면·테스트 공통 순수 함수).
@@ -193,7 +193,7 @@ export function openSeaStartFree(berthN: number, g: YachtGeom, taken: readonly {
   const good = (p: YachtPose) => openSeaOk(g, p) && !rs.some((r) => touch(yachtBumpRect(g, p), r, YACHT_START_CLEAR));
   const home = openSeaStart(berthN);
   if (good(home)) return home;
-  const slots = Array.from({ length: 12 }, (_, i) => openSeaStart(((berthN - 1 + i) % 12) + 1));
+  const slots = Array.from({ length: OPEN_SEA_START_N }, (_, i) => openSeaStart(((berthN - 1 + i) % OPEN_SEA_START_N) + 1));
   for (const s of slots) if (good(s)) return s;
   // 칸 자리가 다 찼으면 내 칸 자리 둘레 (바깥으로 한 바퀴씩)
   for (let ring = 1; ring <= 8; ring++)

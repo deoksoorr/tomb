@@ -1,7 +1,7 @@
 import { nanoid } from "nanoid";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PeerWhere } from "@tomb/protocol";
-import { AUTO_FISH_EVERY_MS } from "./auto";
+import { YACHT_SEAT_IDS, type PeerWhere } from "@tomb/protocol";
+import { AUTO_FISH_EVERY_MS, newAutoSession } from "./auto";
 import { autoLeftSpot, autoSpotMap } from "./autoSpot";
 import { getForageStore } from "./store";
 
@@ -10,7 +10,14 @@ import { getForageStore } from "./store";
 const where = vi.hoisted(() => ({ value: null as Record<string, PeerWhere> | null }));
 vi.mock("../ban", async (orig) => ({ ...(await orig<typeof import("../ban")>()), whereOf: vi.fn(async () => where.value) }));
 
-const { beatAutoFishAt, endAutoFishOnLeave, startAutoFish, syncAutoFish } = await import("./service");
+const { beatAutoFishAt, endAutoFishOnLeave, markAutoClosing, startAutoFish, stopAutoFish, syncAutoFish } = await import("./service");
+/** 요트 세션 신호 (실시간 서버를 모를 때 — 늘리기만) */
+const syncAutoFishBeat = async (a: string, t: number) => {
+  const prev = where.value;
+  where.value = null;
+  await beatAutoFishAt(a, t);
+  where.value = prev;
+};
 const { getOpsLog } = await import("../store/opsLog");
 
 beforeAll(() => {
@@ -24,6 +31,7 @@ afterEach(() => vi.clearAllMocks());
 
 const MIN = 60_000;
 const PIER = "f_1172_932"; // 마을 호수 잔교 끝
+const YACHT_SEAT = YACHT_SEAT_IDS[0]!;
 const T0 = Date.UTC(2026, 10, 12, 3, 0);
 const acct = () => `t-leave-${nanoid(8)}`;
 const at = (ch: number, map?: "camp" | "sea", away?: true): PeerWhere => ({ ch, sid: 1, x: 1172, y: 940, ...(map ? { map } : {}), ...(away ? { away } : {}) });
@@ -106,18 +114,86 @@ describe("자리를 떠나면 서버가 자동 낚시를 끈다", () => {
     expect((await stops(a))[0]).toEqual(expect.objectContaining({ via: "fishChannel" }));
   });
 
-  it("강제 종료 뒤 다시 들어옴(재접속 유예가 지나 연결 없음): 끊긴 동안은 안 치고 마지막 신호까지만", async () => {
+  it("12/17 연결 끊김(drop) 뒤 다시 들어옴(유예가 지나 연결 없음): 끄지 않고 이어 간다 · 끊긴 동안은 최대 10분만", async () => {
     const a = acct();
     where.value = { [a]: at(1) };
     await startAutoFish(a, PIER, 1, T0);
     await syncAutoFish(a, T0 + 4 * MIN);
-    // 탭을 강제로 닫고 30분 뒤 같은 채널로 다시 들어온다 (예전에는 40분 안이면 그 사이도 쳤다)
+    // 끊긴 동안 정산이 와도 늘리지 않는다
     where.value = {};
-    const r = await endAutoFishOnLeave(a, T0 + 34 * MIN, null, undefined, { channel: 1 });
+    const mid = await syncAutoFish(a, T0 + 20 * MIN);
+    expect(mid.auto).not.toBeNull();
+    expect((await session(a))!.beat).toBe(T0 + 4 * MIN);
+    // 30분 뒤 같은 채널로 다시 들어온다 → 이어 감, 4분 + 10분만
+    expect(await endAutoFishOnLeave(a, T0 + 34 * MIN, null, undefined, { channel: 1 })).toBeNull();
+    const s = (await session(a))!;
+    expect(s.beat).toBe(T0 + 34 * MIN);
+    expect(aliveMs(s)).toBe(14 * MIN);
+    expect((await stops(a)).filter((e) => e.m === "fishStop")).toEqual([]);
+    // 다시 붙은 뒤로는 평소처럼
+    where.value = { [a]: at(1) };
+    const r = await syncAutoFish(a, T0 + 37 * MIN);
+    expect(r.auto).not.toBeNull();
+    expect(aliveMs((await session(a))!)).toBe(17 * MIN);
+  });
+
+  it("12/17 짧은 끊김(10분 안)은 끊긴 시간을 다 친다", async () => {
+    const a = acct();
+    where.value = { [a]: at(1) };
+    await startAutoFish(a, PIER, 1, T0);
+    where.value = {};
+    expect(await endAutoFishOnLeave(a, T0 + 6 * MIN, null, undefined, { channel: "auto" })).toBeNull();
+    expect(aliveMs((await session(a))!)).toBe(6 * MIN);
+  });
+
+  it("12/17 창 닫힘 후보: 유예 안에 다시 붙으면(새로고침) 이어 가고, 유예가 지나 돌아오면 마지막 신호까지만 치고 끈다", async () => {
+    const a = acct();
+    where.value = { [a]: at(1) };
+    await startAutoFish(a, PIER, 1, T0);
+    // 새로고침: 표시 → 유예 안(아직 접속 중)에 다시 입장 → 이어 감, 표시 지움
+    await markAutoClosing(a, T0 + 2 * MIN);
+    expect(await endAutoFishOnLeave(a, T0 + 2 * MIN + 5_000, null, undefined, { channel: 1 })).toBeNull();
+    expect((await session(a)) as { cl?: number }).not.toHaveProperty("cl");
+    // 창 닫기: 표시 → 유예가 지나 30분 뒤 들어옴 → 마지막 신호(5분)까지만, 끝
+    await markAutoClosing(a, T0 + 5 * MIN);
+    where.value = {};
+    const r = await endAutoFishOnLeave(a, T0 + 35 * MIN, null, undefined, { channel: 1 });
     expect(r?.ended).toBe("stop");
-    expect((await stops(a))[0]).toEqual(expect.objectContaining({ via: "fishQuit" }));
-    // 4분어치(8번 시도)만 — 받은 것 + 놓친 것 ≤ 8
-    expect(r!.items.length + r!.missed + r!.gear.length).toBeLessThanOrEqual(Math.floor((4 * MIN) / AUTO_FISH_EVERY_MS));
+    expect(await getForageStore().autoGet(a)).toBeNull();
+    expect((await stops(a)).find((e) => e.m === "fishStop")).toEqual(expect.objectContaining({ via: "fishQuit" }));
+    expect(r!.items.length + r!.missed + r!.gear.length).toBeLessThanOrEqual(Math.floor((5 * MIN) / AUTO_FISH_EVERY_MS));
+  });
+
+  it("12/17 나가기 버튼(끄기)은 바로 끝, 다시 들어와도 되살아나지 않는다", async () => {
+    const a = acct();
+    where.value = { [a]: at(1) };
+    await startAutoFish(a, PIER, 1, T0);
+    await stopAutoFish(a, T0 + 5 * MIN);
+    expect(await getForageStore().autoGet(a)).toBeNull();
+    where.value = {};
+    expect(await endAutoFishOnLeave(a, T0 + 8 * MIN, null, undefined, { channel: 1 })).toBeNull();
+  });
+
+  it("12/17 요트 갑판 자리: 배가 닫혀(선장 나감) 내려졌으면 다음 정산에서 마지막 신호까지만 치고 바로 끝", async () => {
+    const a = acct();
+    const seat = YACHT_SEAT;
+    await getForageStore().autoSwap(a, null, JSON.stringify(newAutoSession(1, seat, "sea", 1, T0)));
+    await syncAutoFishBeat(a, T0 + 3 * MIN);
+    // 선장이 나가 배가 닫히고 부잔교로 (실시간 서버 위치에 배가 없다)
+    where.value = { [a]: { ...at(1, "sea") } };
+    const r = await syncAutoFish(a, T0 + 30 * MIN);
+    expect(r.auto).toBeNull();
+    expect((await stops(a))[0]).toEqual(expect.objectContaining({ via: "fishYacht" }));
+  });
+
+  it("12/17 요트 갑판 자리에서 끊겨 유예가 지난 뒤 다시 들어옴: 배에서 내려졌으니 이어 가지 않고 마지막 신호까지만", async () => {
+    const a = acct();
+    await getForageStore().autoSwap(a, null, JSON.stringify(newAutoSession(1, YACHT_SEAT, "sea", 1, T0)));
+    where.value = {};
+    const r = await endAutoFishOnLeave(a, T0 + 30 * MIN, null, undefined, { channel: 1 });
+    expect(r?.ended).toBe("stop");
+    expect(await getForageStore().autoGet(a)).toBeNull();
+    expect((await stops(a))[0]).toEqual(expect.objectContaining({ via: "fishYacht" }));
   });
 
   it("실시간 서버에 닿지 못하면 신호는 예전처럼 늘리고, 집 들어감은 그래도 끈다", async () => {

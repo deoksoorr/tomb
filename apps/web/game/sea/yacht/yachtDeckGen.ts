@@ -1,8 +1,8 @@
 import type { YachtGeomRaw } from "@tomb/protocol";
-import { yachtArt, type YachtDesign, type YachtTier } from "./yachtArt";
+import { DINGHY_ART_DESIGNS, yachtArt, type YachtDesign, type YachtTier } from "./yachtArt";
 
 // 12/9 요트 갑판 자리표 뽑기 (그림 → protocol yachtDeckGeom). 만들기 스크립트(scripts/gen-yacht-deck.ts)와 어긋남 시험(yachtDeck.test.ts)이 같이 쓴다.
-// 판매 디자인 5종 × 3단계 + 12/13 어업지도단속선(patrol 1단계). 판(겨울·크리스마스)은 걷는 줄·자리를 바꾸지 않는다 (장식만).
+// 판매 디자인 5종 × 3단계 + 12/13 어업지도단속선(patrol 1단계) + 12/16 쪽배 3안(skiff·lograft·sloop 1단계). 판(겨울·크리스마스)은 걷는 줄·자리를 바꾸지 않는다 (장식만).
 
 const DESIGNS: readonly YachtDesign[] = ["modern", "runabout", "catamaran", "trawler", "party"];
 const FACE = { down: 0, right: 1, up: 2, left: 3 } as const;
@@ -175,5 +175,7 @@ export function yachtDeckGeomTable(): Record<string, YachtGeomRaw> {
   for (const d of DESIGNS) for (const t of [1, 2, 3] as const) out[`${d}${t}`] = yachtDeckGeomRaw(d, t);
   // 12/13 운영자 어업지도단속선 (1단계 한 장)
   out.patrol1 = yachtDeckGeomRaw("patrol", 1);
+  // 12/16 1인 쪽배 3안 (1단계 한 장씩)
+  for (const d of DINGHY_ART_DESIGNS) out[`${d}1`] = yachtDeckGeomRaw(d, 1);
   return out;
 }

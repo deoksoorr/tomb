@@ -1,7 +1,7 @@
-import { DIR, seaKayakWater, seaTubeWater, type DirId } from "@tomb/protocol";
+import { DIR, seaTubeWater, type DirId } from "@tomb/protocol";
 import { rideFacing } from "./seaRideLogic";
 
-// 11/17 사용자 버그 "버려 둔 카약이 선착장으로 돌아갈 때 다리 위를 지나가요" → 빈 놀거리(카약·튜브)는 물 위로만 길을 찾아 돌아가요.
+// 11/17 사용자 버그 "버려 둔 카약이 선착장으로 돌아갈 때 다리 위를 지나가요" → 빈 놀거리(튜브 — 카약은 12/16에 뺐다)는 물 위로만 길을 찾아 돌아가요.
 // 예전엔 내린 자리에서 매어 둔 자리까지 곧게 미끄러져서 선착장·방파제·모래를 가로질렀어요.
 //  - 곧은 길이 모두 물이면 그대로, 아니면 8px 칸 A* (8방향)로 물 칸만 이어 찾고, 보이는 칸끼리 이어 줄여요 (꺾임이 적게)
 //  - 길이 없거나 너무 멀면 (MAX_PATH) 그 자리에서 물결과 함께 서서히 사라졌다가 매어 둔 자리에 서서히 나타나요
@@ -30,10 +30,7 @@ const SNAP_PX = 40;
 /** A* 칸을 너무 많이 열면 그만 (맵 전체 220×120 = 26,400 칸) */
 const MAX_OPEN = 30_000;
 
-/** 놀거리 몸이 데크·바위에 닿지 않을 만큼 넉넉한 물 (가운데 + 앞뒤·위아래) */
-export function kayakReturnWater(level: number): (x: number, y: number) => boolean {
-  return (x, y) => seaKayakWater(x, y, level) && seaKayakWater(x - 13, y, level) && seaKayakWater(x + 13, y, level) && seaKayakWater(x, y - 5, level) && seaKayakWater(x, y + 5, level);
-}
+/** 놀거리 몸이 데크·바위에 닿지 않을 만큼 넉넉한 물 (가운데 + 양옆). 12/16 카약(kayakReturnWater)은 뺐다 */
 export function tubeReturnWater(level: number): (x: number, y: number) => boolean {
   return (x, y) => seaTubeWater(x, y, level) && seaTubeWater(x - 6, y, level) && seaTubeWater(x + 6, y, level);
 }
@@ -57,7 +54,7 @@ function finish(pts: Pt[]): ReturnPlan {
 
 /**
  * 빈 놀거리가 from(내린 자리)에서 to(매어 둔 자리·떠다니는 길 가운데)로 돌아가는 길.
- * water = 놀거리가 뜰 수 있는 물 (kayakReturnWater·tubeReturnWater), W·H = 맵 크기
+ * water = 놀거리가 뜰 수 있는 물 (tubeReturnWater), W·H = 맵 크기
  */
 export function planRideReturn(from: Pt, to: Pt, water: (x: number, y: number) => boolean, W: number, H: number): ReturnPlan {
   if (Math.hypot(to.x - from.x, to.y - from.y) < 1) return finish([from, to]);

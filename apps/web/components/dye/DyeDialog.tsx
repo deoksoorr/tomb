@@ -28,7 +28,7 @@ import { colorText, SlotPicker, TargetPicker } from "./DyeTargetPicker";
 import ZoomStage from "./ZoomStage";
 import styles from "./DyeDialog.module.css";
 import { OddsLink } from "../odds/OddsLayer";
-import { isYachtDyeTarget, yachtDyePartOf, yachtFurnDyeU } from "@/lib/yacht/catalog";
+import { dinghyDyePartOf, isYachtDyeTarget, yachtDyePartOf, yachtFurnDyeU } from "@/lib/yacht/catalog";
 
 /**
  * 12/9 캐릭터가 아닌 대상(요트 선체·포인트 띠 — 염색권 같은 길)의 미리보기: 캐릭터 그림 대신 render(색)을 그린다.
@@ -338,7 +338,7 @@ export default function DyeDialog({ ticket, resume, avatar, look: wornLook, onCl
             />
             {!result.kept && (
               <p className={styles.note}>
-                {yachtFurnDyeU(result.part) ? "갑판 꾸미기에서 가구를 고르면 기본색으로 되돌릴 수 있어요." : yachtDyePartOf(result.part) ? "마리나 사무소 [내 요트]에서 기본색으로 되돌릴 수 있어요." : isCharDyePart(result.part) ? "원래 색으로 되돌리기는 상점의 염색·외형에서 할 수 있어요." : "가방 [꾸미기]의 색 보관함에서 언제든 다른 칸 색으로 바꿔 입어요."}
+                {yachtFurnDyeU(result.part) ? "갑판 꾸미기에서 가구를 고르면 기본색으로 되돌릴 수 있어요." : yachtDyePartOf(result.part) ? "마리나 사무소 [내 요트]에서 기본색으로 되돌릴 수 있어요." : dinghyDyePartOf(result.part) ? "마리나 사무소 쪽배 [염색]에서 기본색으로 되돌릴 수 있어요." : isCharDyePart(result.part) ? "원래 색으로 되돌리기는 상점의 염색·외형에서 할 수 있어요." : "가방 [꾸미기]의 색 보관함에서 언제든 다른 칸 색으로 바꿔 입어요."}
               </p>
             )}
             <div className={styles.actions}>

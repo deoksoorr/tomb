@@ -12,9 +12,6 @@ import {
   SEA_PIER,
   SEA_PIER_END,
   SEA_PIER_ARM,
-  SEA_KAYAK_WALK,
-  SEA_KAYAK_DOCK,
-  SEA_KAYAK_WALK_HEAD,
   SEA_LOTS,
   SEA_PONTOON,
   SEA_PONTOON_RAMP,
@@ -36,7 +33,7 @@ import { padded, padOfGrid, type SeaPad } from "./seaPad";
 import { fillChunkTail } from "../sprites/chunkTail";
 
 // ── 11/26 둘레 여백 (seaPad · seaSpriteEdge.test) ── 그림을 캔버스 끝 열·줄까지 칠해 윤곽이 잘리거나(옆·위), 눈판에서 윗면 눈이 맨 윗줄에 닿던 그림.
-// 원점 바닥 가운데(0.5, 1)면 좌우 같은 폭·위만(아래 0) → 맵 자리가 픽셀 그대로. 가운데 원점(카약·노)은 위아래도 같은 폭.
+// 원점 바닥 가운데(0.5, 1)면 좌우 같은 폭·위만(아래 0) → 맵 자리가 픽셀 그대로. 가운데 원점(튜브 등)은 위아래도 같은 폭.
 // 그림 안 좌표를 쓰는 곳(정류장 앞 조각·처마 전구 자리·등대 나선·배 장식 줄·터 기하·자르기 줄)은 이 여백만큼 옮겨 쓴다
 const pad = (x: number, top: number, bottom = 0): SeaPad => ({ x, top, bottom });
 export const PINE_PAD = pad(0, 2);
@@ -67,9 +64,6 @@ export const DRIFTLOG_PAD = pad(0, 2);
 export const CUSHION_PAD = pad(1, 1);
 export const CRAB_PAD = pad(1, 1);
 export const TUBE_PAD = pad(1, 2, 1);
-export const KAYAK_SIDE_PAD = pad(0, 2, 2);
-export const KAYAK_VERT_PAD = pad(1, 1, 1);
-export const PADDLE_PAD = pad(2, 1, 1);
 /** 먼바다 배 (맨 아래 줄은 물높이 줄 — 일부러 끝까지) */
 export const SHIP_PAD = pad(1, 3);
 /** 돗자리 (앞뒤 술이 맨 윗줄 바로 아래 — 위 윤곽이 맨 윗줄) */
@@ -280,12 +274,6 @@ export const SEA_TEX = {
   squid: `${P}squid`,
   squidLamps: `${P}squidLamps`,
   lightColumn: `${P}lightColumn`,
-  /** 11/16 r18 카약(색 셋, 옆·세로) · 노 · 카약 선착장 다리·데크 */
-  kayak: (d: "side" | "vert", v: number) => `${P}kayak-${d}${v}`,
-  paddle: `${P}paddle`,
-  kayakWalk: `${P}kayakWalk`,
-  kayakDock: `${P}kayakDock`,
-  kayakHead: `${P}kayakHead`,
   pontoon: `${P}pontoon`,
   pierArm: `${P}pierArm`,
   pontoonRamp: `${P}pontoonRamp`,
@@ -2572,93 +2560,4 @@ export function stoneBlocks(g: Grid, b: Box, bw = 12, bh = 7, salt = 0): void {
   });
 }
 
-// ── 11/16 r18 2인승 카약 (밝은 색 셋 — 산호·노랑·청록, 부드러운 단계·제 색 테두리) ──
-const KAYAK_COLORS = [hexes(["#ffc8b8", "#f4a08c", "#e07e6c"]), hexes(["#fff0b0", "#f8d878", "#e8b850"]), hexes(["#bfeee0", "#8ed8c4", "#62bca8"])];
-const KAYAK_SIDE_ART_W = 44;
-const KAYAK_SIDE_ART_H = 12;
-const KAYAK_VERT_ART_W = 12;
-const KAYAK_VERT_ART_H = 42;
-/** 텍스처 크기 (그린 크기 + 둘레 여백 — SeaKayaks 덮개 자르기 줄은 여백 top만큼 더해요) */
-export const KAYAK_SIDE_W = KAYAK_SIDE_ART_W + KAYAK_SIDE_PAD.x * 2;
-export const KAYAK_SIDE_H = KAYAK_SIDE_ART_H + KAYAK_SIDE_PAD.top + KAYAK_SIDE_PAD.bottom;
-export const KAYAK_VERT_W = KAYAK_VERT_ART_W + KAYAK_VERT_PAD.x * 2;
-export const KAYAK_VERT_H = KAYAK_VERT_ART_H + KAYAK_VERT_PAD.top + KAYAK_VERT_PAD.bottom;
-/** 옆모습 (오른쪽이 뱃머리 — 왼쪽은 뒤집어 그려요). 원점 = 가운데 물높이 */
-export function kayakSideArt(v: number): Grid {
-  const H = KAYAK_COLORS[v % 3];
-  const g = padded(KAYAK_SIDE_ART_W, KAYAK_SIDE_ART_H, KAYAK_SIDE_PAD);
-  for (let x = 1; x < KAYAK_SIDE_ART_W - 1; x++) {
-    const u = (x + 0.5) / KAYAK_SIDE_ART_W;
-    const half = Math.round(4 * Math.sin(Math.PI * Math.min(1, u * 1.05)));
-    if (half <= 0) continue;
-    for (let y = 6 - half; y <= 6 + Math.min(2, half); y++) g.set(x, y, y < 6 - half + 1 ? H[0] : y >= 7 ? H[2] : H[1]);
-  }
-  // 앉는 구멍 둘 (짙은 남색) · 옆 띠
-  for (const cx of [14, 30]) g.rect(cx - 3, 3, 7, 2, 0x4a5878);
-  g.hline(6, KAYAK_SIDE_ART_W - 7, 7, 0xffffff);
-  softOutline(g, true);
-  return g.done();
-}
-/** 위에서 본 세로 모습 (아래로 가요 — 위로 가면 뒤집어 그려요). 원점 = 가운데 */
-export function kayakVertArt(v: number): Grid {
-  const H = KAYAK_COLORS[v % 3];
-  const g = padded(KAYAK_VERT_ART_W, KAYAK_VERT_ART_H, KAYAK_VERT_PAD);
-  const cx = KAYAK_VERT_ART_W / 2;
-  for (let y = 1; y < KAYAK_VERT_ART_H - 1; y++) {
-    const u = (y + 0.5) / KAYAK_VERT_ART_H;
-    const half = 4.6 * Math.sin(Math.PI * u);
-    for (let x = Math.round(cx - half); x < Math.round(cx + half); x++) g.set(x, y, x < cx - half + 1.5 ? H[0] : x > cx + half - 2 ? H[2] : H[1]);
-  }
-  for (const cy of [13, 29]) g.rect(cx - 2, cy - 3, 4, 6, 0x4a5878);
-  g.vline(cx, 3, 8, 0xffffff);
-  g.vline(cx, KAYAK_VERT_ART_H - 9, KAYAK_VERT_ART_H - 4, 0xffffff);
-  softOutline(g, true);
-  return g.done();
-}
-/** 노 (양쪽 날, 가운데가 원점 — 그리는 쪽에서 앞뒤로 기울여 저어요) */
-export function paddleArt(): Grid {
-  const g = padded(22, 5, PADDLE_PAD);
-  g.hline(3, 18, 2, 0xc8a070);
-  for (const x of [0, 19]) g.rect(x, 1, 3, 3, 0xf0d060);
-  softOutline(g, true);
-  return g.done();
-}
-/** 카약 선착장 다리 (세로 판자) · 뜬 데크 (가로 판자 + 양옆 부표 통) */
-export function kayakWalkArt(): Grid {
-  const W = SEA_KAYAK_WALK.w;
-  const H = SEA_KAYAK_WALK.h;
-  const g = new Grid(W, H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g.set(x, y, y % 6 === 5 ? DECK.line : y % 6 === 0 ? DECK.hi : DECK.mid);
-  for (let y = 0; y < H; y++) {
-    g.set(0, y, 0xc8b070);
-    g.set(W - 1, y, 0xc8b070);
-  }
-  planks(g, { x0: 1, y0: 0, x1: W - 2, y1: H - 1 }, 6, false, 24, 13);
-  softOutline(g);
-  return g;
-}
-/** 11/16 r19 카약 선착장 다리 입구 (백사장 쪽으로 넓게 벌린 가로 판자 — 다리보다 살짝 밝게, 위 끝은 모래에 묻혀요) */
-export function kayakHeadArt(): Grid {
-  const W = SEA_KAYAK_WALK_HEAD.w;
-  const H = SEA_KAYAK_WALK_HEAD.h;
-  const g = new Grid(W, H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g.set(x, y, x % 7 === 6 ? DECK.line : x % 7 === 0 ? DECK.hi : DECK.mid);
-  g.rect(0, H - 2, W, 2, DECK.lo);
-  planks(g, { x0: 0, y0: 0, x1: W - 1, y1: H - 3 }, 7, true, 30, 11);
-  softOutline(g);
-  return g;
-}
-export function kayakDockArt(): Grid {
-  const W = SEA_KAYAK_DOCK.w;
-  const H = SEA_KAYAK_DOCK.h + 4;
-  const g = new Grid(W + 4, H);
-  for (let y = 0; y < H - 4; y++) for (let x = 2; x < W + 2; x++) g.set(x, y, (x - 2) % 7 === 6 ? DECK.line : x % 7 === 0 ? DECK.hi : mix(DECK.mid, DECK.lo, 0.25));
-  g.rect(2, H - 4, W, 2, DECK.lo);
-  g.rect(2, H - 2, W, 2, 0x9ac8c8);
-  for (let x = 8; x < W - 4; x += 26) {
-    g.rect(x, H - 3, 10, 2, 0x8ec8e8);
-  }
-  planks(g, { x0: 2, y0: 0, x1: W + 1, y1: H - 5 }, 7, true, 40, 17);
-  softOutline(g);
-  return g;
-}
+// 11/16 r18 2인승 카약·노·카약 선착장 그림은 12/16 운영자 「카약도 없애 버려」로 뺐다

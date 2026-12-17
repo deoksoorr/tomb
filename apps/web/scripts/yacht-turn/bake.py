@@ -20,7 +20,9 @@ VIEWS = [("f", 90.0), ("b", 270.0), ("d1", 22.5), ("d2", 45.0), ("d3", 67.5), ("
 #  p1~p3 앞모습 너머(157.5·135·112.5°) · q1~q3 뒷모습 너머(202.5·225·247.5°)
 VIEWS += [("p1", 157.5), ("p2", 135.0), ("p3", 112.5), ("q1", 202.5), ("q2", 225.0), ("q3", 247.5)]
 DMY = 3  # 조각 두께 (지도 u 단위)
-BUILD = {"modern": build_modern, "runabout": build_runabout, "catamaran": build_catamaran, "trawler": build_trawler, "party": build_party, "patrol": build_patrol}
+BUILD = {"modern": build_modern, "runabout": build_runabout, "catamaran": build_catamaran, "trawler": build_trawler, "party": build_party, "patrol": build_patrol, "skiff": build_skiff, "lograft": build_lograft, "sloop": build_sloop}
+# 1단계 한 장만 굽는 배 (12/13 어업지도단속선 · 12/16 쪽배 3안)
+ONE_TIER = ("patrol",) + DINGHY
 # 옆모습 불 색 → 테마 가능한 색 (yachtShopArt yachtLightTheme가 알아보는 색)
 NAV_LIGHT = {NAV_RED: (0xff8a7a, 0xff6a5a), NAV_GREEN: (0x9affb0, 0x7aff9a)}
 
@@ -90,9 +92,11 @@ def bake_one(design, tier, geo):
     M = b.M
     g = geo[f"{design}{tier}"]
     hb = g["hb"]
-    b.fish_spots(g["seats"], hb)
+    # 12/16 쪽배는 낚시 매트·깃발·수중등이 없다 (옆모습 drawDinghy와 같다)
+    if design not in DINGHY:
+        b.fish_spots(g["seats"], hb)
     # 옆구리 수중등 (옆모습 uw처럼 — 앞·뒷모습에선 양쪽 물빛)
-    for t in (0.22, 0.52, 0.82):
+    for t in (() if design in DINGHY else (0.22, 0.52, 0.82)):
         lx = round(b.Lh * t)
         if b.halfD(lx) > 2:
             for sg in (-1, 1):
@@ -208,6 +212,6 @@ def bake_one(design, tier, geo):
 if __name__ == "__main__":
     geo = geom_raw()
     # 12/13 어업지도단속선(patrol)은 1단계 한 장
-    want = sys.argv[1:] or [f"{d}{t}" for d in BUILD for t in ((1,) if d == "patrol" else (1, 2, 3))]
+    want = sys.argv[1:] or [f"{d}{t}" for d in BUILD for t in ((1,) if d in ONE_TIER else (1, 2, 3))]
     for k in want:
         bake_one(k[:-1], int(k[-1]), geo)

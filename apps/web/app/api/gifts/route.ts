@@ -7,7 +7,7 @@ import { requireVisitor } from "@/lib/session";
 import { getGifts } from "@/lib/store";
 import type { GiftListResponse } from "@/lib/types";
 import { deliverYachtReclaim } from "@/lib/yacht/reclaim";
-import { getYachtStore } from "@/lib/yacht/service";
+import { getDinghyStore, getYachtStore } from "@/lib/yacht/service";
 
 /**
  * 11번 내 선물함 (최신 먼저, 지운 것·보관 기간이 지난 것 제외). unclaimed = 아직 안 받은 수 (빨간 점).
@@ -25,9 +25,14 @@ export const GET = handler(async (req) => {
     console.error("[gifts] 요트 정리 환불 보내기 실패", e);
     return null;
   });
+  // 12/16 쪽배도 같은 길 (쪽배 저장소의 정리 기록)
+  const dinghyNotice = await deliverYachtReclaim(getDinghyStore(), visitorId, now).catch((e: unknown) => {
+    console.error("[gifts] 쪽배 정리 환불 보내기 실패", e);
+    return null;
+  });
   // 12/12 받은 선물 중 자리가 없어 대기 칸에 남은 집 가구·사냥 물건이 있으면 다시 넣어 본다 (없으면 HLEN 둘만)
   const left = await giftQueuesLeft(visitorId).catch(() => null);
   if (left && (left.house || left.rpg)) await deliverGiftQueues(visitorId, left);
   const gifts = await getGifts().inbox(visitorId, await giftAccountCreatedAt(visitorId, now), now);
-  return json<GiftListResponse>({ gifts, unclaimed: gifts.filter((g) => g.claimedAt === null).length, ...(notice || yachtNotice ? { notice: [notice, yachtNotice].filter(Boolean).join(" ") } : {}) });
+  return json<GiftListResponse>({ gifts, unclaimed: gifts.filter((g) => g.claimedAt === null).length, ...(notice || yachtNotice || dinghyNotice ? { notice: [notice, yachtNotice, dinghyNotice].filter(Boolean).join(" ") } : {}) });
 });

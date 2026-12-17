@@ -1,13 +1,13 @@
 import type * as Phaser from "phaser";
 import {
   YACHT_ANCHOR_UP_STOP,
-  YACHT_AUTO_BACK,
+  yachtAutoBackText,
+  yachtStayDoneText,
   YACHT_BACK_SOON_CAPTAIN,
   YACHT_BACK_SOON_GUEST,
   YACHT_CAPTAIN_GONE,
   YACHT_CAPTAIN_GONE_NAV,
   YACHT_STAY_BTN,
-  YACHT_STAY_DONE,
   YACHT_SAIL_DENY_TEXT,
   yachtBackSoon,
   YACHT_NO_GO_TEXT,
@@ -35,7 +35,8 @@ import {
   yachtHelmR,
   yachtHelmStand,
   yachtToWorld,
-  YACHT_TRAP_R,
+  yachtTrapR,
+  isDinghyGeom,
   YACHT_HELM_SEAT,
   type Sid,
   type YachtGeom,
@@ -687,13 +688,19 @@ export class SeaYachtSail {
     return Math.hypot(r.x - h.x, r.y - h.y) <= yachtHelmR(g);
   }
 
+  /** 12/17 탄 배가 쪽배인지 (자리표 key) */
+  private dinghy(): boolean {
+    const g = this.myBoat()?.base.g ?? this.d.geom?.() ?? null;
+    return !!g && isDinghyGeom(g);
+  }
+
   /** 12/10 트랩 앞인지 (정박 중 [내리기] 자리 — protocol yachtTrapArtPoint) */
   private nearTrap(): boolean {
     const r = this.d.myRel();
     const g = this.d.geom?.() ?? null;
     if (!r || !g) return false;
     const t = yachtTrapArtPoint(g);
-    return Math.hypot(r.x - t.x, r.y - t.y) <= YACHT_TRAP_R;
+    return Math.hypot(r.x - t.x, r.y - t.y) <= yachtTrapR(g);
   }
 
   /** E: 지금 상황 버튼의 첫 번째(E) 동작 (처리했으면 true) — 키 앞 출항·키 잡기/놓기·키 자리 낚시·트랩 내리기 */
@@ -738,24 +745,18 @@ export class SeaYachtSail {
       const ask: YachtAct = { id: "askOff", label: asked ? "요청함" : "내려 달라고 하기", ...eKey, ...(asked ? { dim: true } : {}) };
       return seaNote0 ? { acts: [ask], note: seaNote0 } : { acts: [ask] };
     }
+    // 12/17 쪽배도 요트처럼 [연안 출항]·[먼바다 출항]
+    const sailActs: YachtAct[] = [{ id: "sailCoast", label: "연안 출항", key: "E" }, { id: "sailOpen", label: "먼바다 출항", key: "Q" }];
     if (!sl) {
       // 12/10 키를 잡은 채 칸에 댔다: [연안 출항]·[먼바다 출항]·[키 놓기] (방향키를 누르면 바로 연안 출항)
       if (a.own && this.helm && this.reSail === a.id)
         return {
-          acts: [
-            { id: "sailCoast", label: "연안 출항", key: "E" },
-            { id: "sailOpen", label: "먼바다 출항", key: "Q" },
-            { id: "release", label: "키 놓기", key: "Space" },
-          ],
+          acts: [...sailActs, { id: "release", label: "키 놓기", key: "Space" }],
           note: `칸에 댔어요 · ${isTouchUi() ? "조이스틱으로" : "방향키로"} 다시 몰면 출항해요`,
         };
+      // 12/17 쪽배는 가운데 자리 하나가 키·낚시·오르는 곳 — 출항 둘 + [낚시하기]·[내리기] (누르기)
       if (a.own && this.nearHelm())
-        return {
-          acts: [
-            { id: "sailCoast", label: "연안 출항", key: "E" },
-            { id: "sailOpen", label: "먼바다 출항", key: "Q" },
-          ],
-        };
+        return { acts: this.dinghy() ? [...sailActs, { id: "fish", label: "낚시하기" }, { id: "off", label: "내리기" }] : sailActs };
       if (this.nearTrap()) {
         const guests = a.own ? (this.d.chip?.()?.guests.length ?? 0) : 0;
         if (guests > 0 && now < this.offAsk) return { acts: [{ id: "off", label: "같이 내리기", key: "E", warn: true }], note: `손님 ${guests}명도 같이 부잔교로 내려요` };
@@ -775,15 +776,15 @@ export class SeaYachtSail {
       return { acts: [{ id: "stopHome", label: "귀항 그만두기", key: "Q" }, ...(this.helm ? [{ id: "release", label: "키 놓기", key: "Space" } as YachtAct] : [])], note };
     }
     if (sl.ph !== "sail") return { acts: [] };
-    const other: YachtAct = sl.m === "open" ? { id: "toCoast", label: "연안으로" } : { id: "toOpen", label: "먼바다로" };
+    const other: YachtAct[] = [sl.m === "open" ? { id: "toCoast", label: "연안으로" } : { id: "toOpen", label: "먼바다로" }];
     const home: YachtAct = { id: "home", label: "귀항", key: "Q" };
     const anc = this.ancOf(a.id);
     const mb = this.boats.get(a.id);
     const parked = !!mb && this.parked(mb, mb.still);
     const note = seaNote ?? (anc ? "멈췄어요 · 낚시할 수 있어요" : parked ? `${isTouchUi() ? "조이스틱으로" : "방향키로"} 칸에서 몰고 나가요` : undefined);
     // 12/10 키 자리 E 규칙 하나: 키를 잡고 있으면 E = 낚시 (움직이는 중엔 「멈추면 낚시할 수 있어요」 — 멈추는 즉시 켜진다), 키 놓기는 [키 놓기](Space)로만
-    if (this.helm) return { acts: [{ id: "fish", label: "낚시하기", key: "E", ...(anc ? {} : { dim: true }) }, home, other, { id: "release", label: "키 놓기", key: "Space" }], ...(note ? { note } : {}) };
-    if (this.nearHelm()) return { acts: [{ id: "helm", label: "키 잡기", key: "E" }, home, other], ...(note ? { note } : {}) };
+    if (this.helm) return { acts: [{ id: "fish", label: "낚시하기", key: "E", ...(anc ? {} : { dim: true }) }, home, ...other, { id: "release", label: "키 놓기", key: "Space" }], ...(note ? { note } : {}) };
+    if (this.nearHelm()) return { acts: [{ id: "helm", label: "키 잡기", key: "E" }, home, ...other], ...(note ? { note } : {}) };
     return seaNote ? { acts: [], note: seaNote } : { acts: [] };
   }
 
@@ -828,6 +829,11 @@ export class SeaYachtSail {
         return this.releaseHelm();
       case "fish": {
         const b = this.myBoat();
+        // 12/17 정박한 쪽배는 가운데 자리에서 바로 (배가 멈춰 있다)
+        if (!b && this.dinghy()) {
+          bridge.emit("yacht:helmFish");
+          return;
+        }
         if (!b || !this.ancOf(b.e.id)) {
           this.d.toast(isTouchUi() ? "배가 멈추면 낚시할 수 있어요." : "배가 멈추면 닻이 바로 내려가서 낚시할 수 있어요.");
           return;
@@ -883,7 +889,8 @@ export class SeaYachtSail {
     if (g) {
       // 2층 조타석이면 아래 갑판 가까운 자리로 (SeaYachtDeck이 걷는 줄 안으로 당긴다)
       const h = g.helm;
-      this.d.setMyRel(h.x, h.y + (h.lift ? h.lift : 4), null);
+      // 12/17 쪽배는 가운데 자리 그대로 앉아 있는다
+      this.d.setMyRel(h.x, h.y + (isDinghyGeom(g) ? 0 : h.lift ? h.lift : 4), null);
     }
   }
 
@@ -1382,7 +1389,7 @@ export class SeaYachtSail {
       // 12/10 4시간이 지나 저절로 귀항: 알린다. 3차 QA(동접 우선): 직접 [귀항]·선장 끊김 귀항도 같은 규칙 —
       // 자동 낚시를 켜 두었으면(배가 움직여 잠깐 멈춘 것 포함) 정박한 뒤 같은 갑판 자리에서 다시 켠다 (선장·손님 모두)
       if (sl.ph === "return") {
-        if (sl.au) this.d.toast(YACHT_AUTO_BACK);
+        if (sl.au) this.d.toast(yachtAutoBackText(b.e.d));
         // 12/10 선장 [귀항]은 정박하면 모두 내리니(yOut home) 이어 켜지 않는다 — 4시간 자동 귀항(au)·선장 끊김(cg)만 갑판에서 이어서
         const keep = sl.au === true || sl.cg === true;
         const spot = keep ? (resumeAfterAutoBack(true, this.d.fishing.spot(), bridge.last("forage:auto")?.spot) ?? (this.pausedAuto && this.pausedSpot?.startsWith("f_y") ? this.pausedSpot : null)) : null;
@@ -1427,7 +1434,7 @@ export class SeaYachtSail {
     // 12/10 QA: 출항·귀항 단계에서 지난 항해 기록을 지운다 — 남겨 두면 다음 출항의 새 마감(dl)이 더 늦어서 [좀 더 머물기]를 안 눌렀는데도 「4시간 더 머물러요」가 떴다
     if (sl.ph !== "sail") this.lastDl = null;
     if (sl.ph !== "sail" || sl.dl === undefined) return;
-    if (own && this.lastDl?.id === b.e.id && sl.dl > this.lastDl.dl) this.d.toast(YACHT_STAY_DONE);
+    if (own && this.lastDl?.id === b.e.id && sl.dl > this.lastDl.dl) this.d.toast(yachtStayDoneText(b.e.d));
     this.lastDl = { id: b.e.id, dl: sl.dl };
     const key = `${b.e.id}:${sl.wa}`;
     if (this.soonKey === key || !yachtBackSoon(sl, this.d.net().serverNow())) return;

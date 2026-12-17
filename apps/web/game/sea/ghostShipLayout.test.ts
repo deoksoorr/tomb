@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SEA_GHOST_BERTH, SEA_KAYAK_DOCK, SEA_KAYAKS, SEA_PIER_END, SEA_TUBE_DRIFT, SEA_TUBES, TIDE_LOW_Y, seaColliders, seaWet } from "@tomb/protocol";
+import { SEA_GHOST_BERTH, SEA_PIER_END, SEA_TUBE_DRIFT, SEA_TUBES, TIDE_LOW_Y, seaColliders, seaWet } from "@tomb/protocol";
 import { ghostBackArt } from "./ghostShipArt";
 import {
   clampGhostDeck,
@@ -35,12 +35,9 @@ function countCells(f: (x: number, y: number) => boolean): number {
 
 // 11/17 유령선 자리: 비워 둔 깊은 물에 대고, 널빤지는 선착장 끝 데크에 닿고, 갑판은 걸을 수 있어요
 describe("유령선 자리 (ghostShipLayout)", () => {
-  it("배 몸은 카약 선착장 남쪽 깊은 물 (y 722 아래)이고 간조에도 물이에요", () => {
+  it("배 몸은 선착장 서쪽 남쪽 깊은 물 (y 722 아래)이고 간조에도 물이에요", () => {
     expect(GHOST_HULL.y).toBeGreaterThanOrEqual(SEA_GHOST_BERTH.clear.y);
-    expect(GHOST_HULL.y).toBeGreaterThan(SEA_KAYAK_DOCK.y + SEA_KAYAK_DOCK.h + 40);
     expect(GHOST_HULL.y).toBeGreaterThan(TIDE_LOW_Y);
-    // 매어 둔 카약과 겹치지 않아요
-    for (const k of SEA_KAYAKS) expect(k.y + 10).toBeLessThan(GHOST_HULL.y);
     // 막는 바위·난간이 배 몸 안에 없어요 (선착장 끝 서쪽 난간과도 떨어져요)
     const H = GHOST_HULL;
     const inside = seaColliders().filter((r) => r.x < H.x + H.w && r.x + r.w > H.x && r.y < H.y + H.h && r.y + r.h > H.y);

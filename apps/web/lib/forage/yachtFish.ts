@@ -1,4 +1,4 @@
-import { YACHT_TOGETHER_BITE_CUT, YACHT_TOGETHER_MIN, isPatrolBerth, parseYachtSeatId, type PeerWhere } from "@tomb/protocol";
+import { YACHT_TOGETHER_BITE_CUT, YACHT_TOGETHER_MIN, isDinghyBerth, isPatrolBerth, parseYachtSeatId, type PeerWhere } from "@tomb/protocol";
 import { isStaff } from "../staff";
 import { whereOf } from "../ban";
 import { HttpError } from "../http";
@@ -54,6 +54,8 @@ export async function yachtCaptainOf(acct: string, spot: string, w: PeerWhere | 
   if (!ys || !w || !yachtSpotAboard(spot, w)) return false;
   // 12/13 운영자 어업지도단속선 (10번 칸): 운영자 계정이 선장
   if (isPatrolBerth(ys.berth)) return isStaff(acct).catch(() => false);
+  // 12/16 쪽배 칸(11~14)은 선장 보너스 없음 (운영자 확정 — 요트 갑판 규칙에서 선장 보너스만 뺀다). 요트 저장소에도 쪽배 칸 배는 없다
+  if (isDinghyBerth(ys.berth)) return false;
   const list = await getYachtStore()
     .mine(acct)
     .catch(() => []);

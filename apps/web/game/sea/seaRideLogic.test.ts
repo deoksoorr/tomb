@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DIR, MAX_VALID_SPEED, SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0, SEA_JET_MIN_Y, SEA_JETSKI_SPEED, SEA_JETSKIS, SEA_KAYAK_SPEED, SEA_PIER, SEA_PIER_END, SEA_TUBE_SPEED, seaFarmSolid, seaJetWater, tideLineY } from "@tomb/protocol";
+import { DIR, MAX_VALID_SPEED, SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0, SEA_JET_MIN_Y, SEA_JETSKI_SPEED, SEA_JETSKIS, SEA_PIER, SEA_PIER_END, SEA_TUBE_SPEED, seaFarmSolid, seaJetWater, tideLineY } from "@tomb/protocol";
 import { ROW_SPEED } from "../logic/boat";
-import { kayakSeatOffset, rideFacing, seaRideKey, stepJet, stepKayak, stepTube, tubeReturnK, type RideMotion } from "./seaRideLogic";
+import { rideFacing, seaRideKey, stepJet, stepTube, tubeReturnK, type RideMotion } from "./seaRideLogic";
 
 const at = (x: number, y: number): RideMotion => ({ x, y, vx: 0, vy: 0, dir: DIR.down });
 
@@ -80,31 +80,10 @@ describe("seaRideLogic (11/16 r13)", () => {
     expect(tubeReturnK(100, 60_000)).toBe(1);
     expect(tubeReturnK(100, 2_500)).toBeGreaterThan(0.2);
   });
-  // 11/16 r18 카약
-  it("카약: 얕은 물은 다니고, 마른 갯벌 쪽으로 저으면 모래에 대며 내려요, 선착장 몸통은 못 지나가요", () => {
-    const level = 0.5;
-    const line = tideLineY(level);
-    const m = at(1300, line + 40);
-    let land: { x: number; y: number } | null = null;
-    for (let i = 0; i < 600 && !land; i++) land = stepKayak(m, { ax: 0, ay: -1 }, 16, level, 0).land;
-    expect(land).not.toBeNull();
-    expect(land!.y).toBeLessThan(line + 4);
-    // 선착장 몸통 서쪽에서 동쪽으로 → 막혀요
-    const k = at(SEA_PIER.x - 20, 700);
-    for (let i = 0; i < 300; i++) stepKayak(k, { ax: 1, ay: 0 }, 16, 1, 0);
-    expect(k.x).toBeLessThan(SEA_PIER.x);
-    // 가만히 있어도 물결 따라 떠다녀요 (속도는 카약 속도보다 작아요)
-    const d = at(500, 820);
-    for (let i = 0; i < 2000; i++) stepKayak(d, { ax: 0, ay: 0 }, 16, 0.5, i * 16, 2.3);
-    expect(Math.hypot(d.x - 500, d.y - 820)).toBeGreaterThan(6);
-    expect(SEA_KAYAK_SPEED).toBe(36);
-    // 먼저 탄 사람(자리 0)은 앞에서 조종, 같이 탄 사람(자리 1)은 뒤
-    expect(kayakSeatOffset(DIR.right, 0).dx).toBeGreaterThan(0);
-    expect(kayakSeatOffset(DIR.right, 1).dx).toBeLessThan(0);
-  });
+  // 11/16 r18 카약 시험은 12/16 카약을 빼며 지웠다
 });
 
-describe("12/10 E·[상호작용] 튜브·제트스키·카약 차례 (seaRideKey)", () => {
+describe("12/10 E·[상호작용] 튜브·제트스키 차례 (seaRideKey)", () => {
   it("안내(「E 튜브 타기」)가 떠 있으면 움직이는 중이어도 탄다 — 잠수로 넘어가지 않는다", () => {
     // 움직임 여부를 받지 않는다: 떠다니는 튜브를 쫓아가며 눌러도 같은 결과
     expect(seaRideKey({ near: true, onYacht: false })).toBe("ride");
@@ -118,7 +97,7 @@ describe("12/10 E·[상호작용] 튜브·제트스키·카약 차례 (seaRideKe
   });
 });
 
-// 12/10 운영자 「보트 타고 양식장 뚫어 버리는데?」 → 튜브·제트스키·카약은 양식장(그림 사각형 + 여유)에 부딪혀 멈춘다 · 양식장 판 위에서는 못 탄다
+// 12/10 운영자 「보트 타고 양식장 뚫어 버리는데?」 → 튜브·제트스키는 양식장(그림 사각형 + 여유)에 부딪혀 멈춘다 · 양식장 판 위에서는 못 탄다
 describe("12/10 양식장은 놀거리로 못 들어간다", () => {
   const cy = SEA_FARM_Y0 + Math.round(SEA_FARM_H / 2);
   const cx = SEA_FARM_X0 + Math.round(SEA_FARM_W / 2);
@@ -126,19 +105,18 @@ describe("12/10 양식장은 놀거리로 못 들어간다", () => {
     for (let i = 0; i < 400; i++) step(m);
     return m;
   };
-  it("서쪽에서 동쪽으로 달려도 양식장 그림 앞에서 멈춘다 (튜브·제트스키·카약)", () => {
+  it("서쪽에서 동쪽으로 달려도 양식장 그림 앞에서 멈춘다 (튜브·제트스키)", () => {
     const jet = run((m) => stepJet(m, { ax: 1, ay: 0 }, 50), at(SEA_FARM_X0 - 120, cy));
     expect(jet.x).toBeLessThan(SEA_FARM_X0);
     const tube = run((m) => stepTube(m, { ax: 1, ay: 0 }, 50, 1, 0), at(SEA_FARM_X0 - 60, cy));
     expect(tube.x).toBeLessThan(SEA_FARM_X0);
-    const kayak = run((m) => stepKayak(m, { ax: 1, ay: 0 }, 50, 1, 0), at(SEA_FARM_X0 - 60, cy));
-    expect(kayak.x).toBeLessThan(SEA_FARM_X0);
   });
   it("남쪽에서 북쪽으로 달려도 양식장 그림 아래에서 멈춘다", () => {
     const jet = run((m) => stepJet(m, { ax: 0, ay: -1 }, 50), at(cx, SEA_FARM_Y0 + SEA_FARM_H + 120));
     expect(jet.y).toBeGreaterThan(SEA_FARM_Y0 + SEA_FARM_H);
-    const kayak = run((m) => stepKayak(m, { ax: 0, ay: -1 }, 50, 1, 0), at(cx, SEA_FARM_Y0 + SEA_FARM_H + 60));
-    expect(kayak.y).toBeGreaterThan(SEA_FARM_Y0 + SEA_FARM_H);
+    // 튜브는 몸이 작아 둥근 아래 끝 안쪽까지 붙지만 양식장 몸 안으로는 안 들어간다
+    const tube = run((m) => stepTube(m, { ax: 0, ay: -1 }, 50, 1, 0), at(cx, SEA_FARM_Y0 + SEA_FARM_H + 60));
+    expect(seaFarmSolid(tube.x, tube.y, 2)).toBe(false);
   });
   // 12/12 둥근 양식장: 북쪽은 입구 마루(폭 146)만 — 막히면 옆으로 미끄러져 마루 옆을 지나갈 수 있다. 양식장 몸 안으로는 안 들어간다
   it("북쪽(사다리 쪽)에서 남쪽으로 달려도 양식장 몸 안으로 들어가지 않는다", () => {
@@ -147,14 +125,14 @@ describe("12/10 양식장은 놀거리로 못 들어간다", () => {
     const tube = run((m) => stepTube(m, { ax: 0, ay: 1 }, 50, 1, 0), at(cx, SEA_FARM_Y0 - 50));
     expect(seaFarmSolid(tube.x, tube.y, 2)).toBe(false);
   });
-  // 12/12 운영자 「부딪히면 다 튕겨 나가야」: 둥근 둘레에 막히면 원 바깥 방향으로 튕긴다 (제트스키·카약 — Bounce.hit에 넘기는 면)
-  it("둥근 둘레에 정면·비스듬히 들이받으면 막힌 면이 원 바깥 방향 (제트스키·카약)", () => {
+  // 12/12 운영자 「부딪히면 다 튕겨 나가야」: 둥근 둘레에 막히면 원 바깥 방향으로 튕긴다 (제트스키 — Bounce.hit에 넘기는 면)
+  it("둥근 둘레에 정면·비스듬히 들이받으면 막힌 면이 원 바깥 방향 (제트스키)", () => {
     const C = { x: 1480, y: 1108 };
     for (const deg of [180, 225, 135, 90, 200]) {
       const a = (deg * Math.PI) / 180;
       const ux = Math.cos(a);
       const uy = Math.sin(a);
-      for (const kind of ["jet", "kayak"] as const) {
+      for (const kind of ["jet"] as const) {
         // 가운데 쪽(정면) · 30° 비껴서(비스듬히)
         for (const skew of [0, 0.5]) {
           const m = at(C.x + ux * 290, C.y + uy * 290);
@@ -162,7 +140,7 @@ describe("12/10 양식장은 놀거리로 못 들어간다", () => {
           const dy = -uy + ux * skew;
           const L = Math.hypot(dx, dy);
           let hit: { nx: number; ny: number } | undefined;
-          for (let i = 0; i < 400 && !hit; i++) hit = (kind === "jet" ? stepJet(m, { ax: dx / L, ay: dy / L }, 50) : stepKayak(m, { ax: dx / L, ay: dy / L }, 50, 1, 0)).hit;
+          for (let i = 0; i < 400 && !hit; i++) hit = stepJet(m, { ax: dx / L, ay: dy / L }, 50).hit;
           expect(hit, `${kind} ${deg}° ${skew}`).toBeDefined();
           const d = Math.hypot(m.x - C.x, m.y - C.y);
           expect(Math.abs(hit!.nx - (m.x - C.x) / d)).toBeLessThan(0.06);

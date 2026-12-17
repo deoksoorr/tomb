@@ -1,7 +1,7 @@
 import { serverNow } from "@/lib/devClock";
 import { handler, json } from "@/lib/http";
 import { AutoFishSchema } from "@/lib/forage/schemas";
-import { startAutoFish, stopAutoFish, syncAutoFish } from "@/lib/forage/service";
+import { markAutoClosing, startAutoFish, stopAutoFish, syncAutoFish } from "@/lib/forage/service";
 import type { AutoFishResponse } from "@/lib/forage/types";
 import { ipHash, requireVisitor } from "@/lib/session";
 import { rateLimit } from "@/lib/ratelimit";
@@ -17,6 +17,10 @@ export const POST = handler(async (req) => {
   const body = await readBody(req, AutoFishSchema);
   const now = serverNow(visitorId); // 운영은 Date.now() (개발 QA만 시계를 앞당길 수 있다)
   const ip = ipHash(req);
+  if (body.action === "closing") {
+    await markAutoClosing(visitorId, now);
+    return json({ ok: true });
+  }
   const r =
     body.action === "start"
       ? await startAutoFish(visitorId, body.spot, body.ch ?? null, now, ip)

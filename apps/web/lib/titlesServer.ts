@@ -386,6 +386,8 @@ export type TitleStatus = {
   progress: Partial<Record<TitleMetric, number>>;
   /** 운영자 계정 (모든 칭호를 쓸 수 있다) */
   staff?: true;
+  /** 12/17 즐겨찾기 칭호 (누른 순서 · 지금 가진 것만) */
+  favs: string[];
 };
 
 /** 운영자 계정이 얻은 것으로 보는 칭호: 전부 — 매니저 전용은 매니저일 때만. 12/7 운영자 「B」: 평생 소각 칭호도 확인용으로 다 열어 둔다 (운영자는 소각·순위·동상에서는 빠진다) */
@@ -415,7 +417,9 @@ export async function titleStatus(accountId: string, now = Date.now()): Promise<
       })
       .catch(() => ({ equipped: null, perk: null }));
     // 운영자도 매니저 전용 칭호는 매니저로 임명됐을 때만. 12/7 평생 소각 칭호는 빼고 (운영자 계정은 소각이 막혀 있다)
-    return { earned: staffTitleIds(manager), fresh: [], unseen: [], first: false, equipped, perk, progress: {}, staff: true };
+    const earned = staffTitleIds(manager);
+    const favs = (await getTitleMarks().get(accountId).catch(() => null))?.favs.filter((id) => earned.includes(id)) ?? [];
+    return { earned, fresh: [], unseen: [], first: false, equipped, perk, progress: {}, staff: true, favs };
   }
   const hit = await cached(accountId, now);
   const { facts, marks } = hit;
@@ -455,6 +459,8 @@ export async function titleStatus(accountId: string, now = Date.now()): Promise<
     equipped,
     perk,
     progress: facts.metrics,
+    // 12/17 잃은 칭호(회수·기간 끝)는 즐겨찾기에서 저절로 빠진다 (저장은 그대로 — 다음 저장 때 정리)
+    favs: marks.favs.filter((id: string) => (earned as readonly string[]).includes(id)),
   };
 }
 

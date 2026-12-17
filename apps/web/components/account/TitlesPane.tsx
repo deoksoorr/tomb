@@ -77,8 +77,11 @@ const lastSeen = new Map<
     earned: string[];
     progress: Record<string, number>;
     holders: Record<string, number>;
+    favs: string[];
   }
 >();
+/** 12/17 즐겨찾기 칭호 최대 수 (운영자 5 → 3 — 서버 lib/store/titleMarks TITLE_FAV_MAX와 같다) */
+const FAV_MAX = 3;
 /** 12/5 펼친 갈래 (계정마다, 이 화면 메모리 — 가방을 닫았다 열어도 그대로) */
 const openMemo = new Map<string, { open: string[]; own: boolean }>();
 
@@ -147,6 +150,8 @@ export default function TitlesPane({
     () => lastSeen.get(me.accountId)?.holders ?? {},
   );
   const [staff, setStaff] = useState(me.staff === true);
+  /** 12/17 즐겨찾기 칭호 (누른 순서) */
+  const [favs, setFavs] = useState<string[]>(() => lastSeen.get(me.accountId)?.favs ?? []);
   const [error, setError] = useState<string | null>(null);
   // 지금 낀 칭호는 내 정보에서 — 끼우고 빼면 바로 바뀐다. 12/9 보이는 칭호 = 착용 목록, 능력 칭호 = me.perkTitle
   const equipped = titleOfLook(me.equipped.map((e) => e.itemId));
@@ -177,10 +182,12 @@ export default function TitlesPane({
         setProgress(r.progress ?? {});
         setHolders(r.holders ?? {});
         setStaff(r.staff === true);
+        setFavs(r.favs ?? []);
         lastSeen.set(me.accountId, {
           earned: r.earned,
           progress: r.progress ?? {},
           holders: r.holders ?? {},
+          favs: r.favs ?? [],
         });
         // 칸을 열었으니 본 것으로 (가방 단추 점이 꺼진다)
         if (r.unseen.length)
@@ -223,6 +230,45 @@ export default function TitlesPane({
         () => wearTitle(t.id, "look"),
         `칭호 「${t.name}」을(를) 머리 위에 달았어요.`,
       );
+  }
+
+  /** 12/17 즐겨찾기 켜기·끄기 (5개가 차 있으면 안내만) */
+  function toggleFav(t: TitleDef) {
+    const on = !favs.includes(t.id);
+    if (on && favs.length >= FAV_MAX) {
+      void act(async () => undefined, `즐겨찾기는 ${FAV_MAX}개까지예요`);
+      return;
+    }
+    void act(async () => {
+      const r = await api.titleFav(t.id, on);
+      setFavs(r.favs);
+      const last = lastSeen.get(me.accountId);
+      if (last) last.favs = r.favs;
+    }, on ? `「${t.name}」을(를) 즐겨찾기에 넣었어요.` : `「${t.name}」을(를) 즐겨찾기에서 뺐어요.`);
+  }
+
+  /** 칭호 카드 한 칸 (얻은 칭호는 오른쪽 위에 즐겨찾기 별 — 카드 단추 밖 형제로) */
+  function cell(t: TitleDef, only?: string) {
+    const got = !!earned?.has(t.id);
+    const fav = favs.includes(t.id);
+    return (
+      <li key={t.id} className={styles.cell}>
+        {card(t, only)}
+        {got && (
+          <button
+            type="button"
+            className={styles.fav}
+            data-on={fav || undefined}
+            aria-pressed={fav}
+            aria-label={fav ? `${t.name} 즐겨찾기 빼기` : `${t.name} 즐겨찾기`}
+            disabled={pending}
+            onClick={() => toggleFav(t)}
+          >
+            {fav ? "★" : "☆"}
+          </button>
+        )}
+      </li>
+    );
   }
 
   /** 갈래·세부 종류 접기·펼치기 (처음 펼치는 칸은 그려 놓고 다음 프레임에 펼쳐 미끄러지게) */
@@ -460,7 +506,7 @@ export default function TitlesPane({
             {mounted.has(id) && (
               <ul className={styles.list}>
                 {shownOf(list).map((t) => (
-                  <li key={t.id}>{card(t)}</li>
+                  cell(t)
                 ))}
               </ul>
             )}
@@ -594,13 +640,27 @@ export default function TitlesPane({
         )}
       </section>
       {error && <p className={ui.error}>{error}</p>}
+      {/* 12/17 즐겨찾기 줄 (PC 한 줄 다섯 칸 · 폰은 원래 칸 수대로). 원래 갈래 목록에도 그대로 있다 */}
+      {earned && favs.some((id) => earned.has(id)) && (
+        <section className={styles.group} aria-label="즐겨찾기 칭호">
+          <h3 className={styles.heading}>
+            즐겨찾기<span className={styles.count}> {favs.filter((id) => earned.has(id)).length}/{FAV_MAX}</span>
+          </h3>
+          <ul className={cx(styles.list, styles.favList)}>
+            {favs.flatMap((id) => {
+              const t = titleDef(id);
+              return t && earned.has(id) ? [cell(t)] : [];
+            })}
+          </ul>
+        </section>
+      )}
       {staff && STAFF_DEF && (
         <section className={styles.group} aria-label="운영자 전용 칭호">
           <h3 className={styles.heading}>
             운영자 전용<span className={styles.count}> 1/1</span>
           </h3>
           <ul className={styles.list}>
-            <li>{card(STAFF_DEF, "운영자 전용 칭호")}</li>
+            {cell(STAFF_DEF, "운영자 전용 칭호")}
           </ul>
         </section>
       )}
@@ -610,7 +670,7 @@ export default function TitlesPane({
             매니저 전용<span className={styles.count}> 1/1</span>
           </h3>
           <ul className={styles.list}>
-            <li>{card(MGR_DEF, "매니저 전용 칭호")}</li>
+            {cell(MGR_DEF, "매니저 전용 칭호")}
           </ul>
         </section>
       )}
@@ -656,7 +716,7 @@ export default function TitlesPane({
                     ) : (
                       <ul className={styles.list}>
                         {shownOf(list).map((t) => (
-                          <li key={t.id}>{card(t)}</li>
+                          cell(t)
                         ))}
                       </ul>
                     )}

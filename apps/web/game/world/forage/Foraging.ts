@@ -19,7 +19,7 @@ import { WHARF_BOARD, WHARF_PLACARD } from "../fishZone";
 import { SEA_BUYER, SEA_BUYER_STALL } from "../../sea/seaLayout";
 import { destroyAura, ensureNodeFxTextures, gatheredFx, makeAura, spawnFx, updateAura, vanishFx, type NodeAura } from "./nodeFx";
 import { ForageSfx } from "./sounds";
-import { itemById, isYachtSeatId, YACHT_FISH_R } from "@tomb/protocol";
+import { itemById, isYachtSeatId, yachtSeatR } from "@tomb/protocol";
 import { itemIconCanvas } from "../../sprites/itemIcons";
 import { CAST_DIST, castHome, followLiveSpot } from "./castSpot";
 
@@ -256,8 +256,8 @@ export class Foraging {
     for (const s of [...this.spots, ...(this.d.extraSpots?.().mine ?? [])]) {
       // 앉아 있는 동안은 낚시 창이 조작을 맡는다 (E 안내를 띄우지 않는다). 누가 앉은 자리의 회색 안내는 WorldScene이 (spots.ts spotOf)
       if (this.fishing?.id === s.id) continue;
-      // 12/10 요트 갑판 낚시 자리는 반지름 12 (트랩·키 E 반지름과 안 겹치게 — protocol YACHT_FISH_R)
-      items.push({ id: `forage:fish:${s.id}`, kind: "forage", forage: `fish:${s.id}`, x: s.x, y: s.y, r: isYachtSeatId(s.id) ? YACHT_FISH_R : 16, ax: s.x, ay: s.y, label: "낚시하기" });
+      // 12/10 요트 갑판 낚시 자리는 반지름 12 (트랩·키 E 반지름과 안 겹치게 — protocol YACHT_FISH_R · 12/16 쪽배 DINGHY_E_R — yachtSeatR)
+      items.push({ id: `forage:fish:${s.id}`, kind: "forage", forage: `fish:${s.id}`, x: s.x, y: s.y, r: isYachtSeatId(s.id) ? yachtSeatR(s.id) : 16, ax: s.x, ay: s.y, label: "낚시하기" });
     }
     for (const n of this.npcs)
       items.push({ id: `forage:npc:${n.id}`, kind: "forage", forage: `npc:${n.id}`, x: n.x, y: n.y + 10, r: 20, ax: n.x, ay: n.y + 10, label: `${n.name}에게 팔기` });

@@ -1,6 +1,6 @@
 import * as Phaser from "phaser";
 import { artTopOf } from "../yacht/artTop";
-import { MARINA_ALL_BERTHS, MARINA_BERTHS, isPatrolBerth, marinaBerth, marinaBerthOpen, MARINA_COUNTER, MARINA_COUNTER_R, MARINA_OFFICE, MARINA_PROPS, MARINA_SHOP, MARINA_SHOP_COUNTER, yachtDock, yachtDockPose, yachtWetRect, type MarinaBerth, type Sid, type YachtDock } from "@tomb/protocol";
+import { MARINA_ALL_BERTHS, MARINA_BERTHS, DINGHY_BERTH_N0, isDinghyBerth, isPatrolBerth, marinaBerth, MARINA_COUNTER, MARINA_COUNTER_R, MARINA_OFFICE, MARINA_PROPS, MARINA_SHOP, MARINA_SHOP_COUNTER, yachtDock, yachtDockPose, yachtWetRect, type MarinaBerth, type Sid, type YachtDock } from "@tomb/protocol";
 import { bridge } from "../../bridge";
 import type { MapConcept } from "@/lib/mapConcept";
 import { DEPTH } from "../../config";
@@ -9,7 +9,7 @@ import { PLATE_LOT_FREE, PLATE_LOT_HOUSE, type SignPlate } from "../../world/Sig
 import { seaConceptNow } from "../SeaConceptDecor";
 import type { G } from "../farm/seaFarmArt";
 import type { SeaInteractable } from "../seaTypes";
-import { yachtArt, type YachtArt, type YachtDesign, type YachtTier } from "../yacht/yachtArt";
+import { isDinghyArt, yachtArt, type YachtArt, type YachtDesign, type YachtTier } from "../yacht/yachtArt";
 import { bakeYachtFx, fxSpot, glowSpots, maskPixels, packFrames, yachtFxLook, yachtFxMasks, yachtFxSpan, YACHT_FX_NIGHT, type YachtDyePart, type YachtFxBake, type YachtFxLayer } from "../yacht/yachtDyeFx";
 import type { DyeFxPart } from "../../sprites/dyeFxCore";
 import { TEX } from "../../assets/manifest";
@@ -162,6 +162,9 @@ const TAG_HOUSE = 0xf2ead3;
 const TAG_MINE = 0xffe39a;
 /** 칸 이름표: 칸 폭에서 양옆으로 비울 여백 (월드 px, 합) · 물높이(선체 아래 끝)에서 글씨 위 끝까지 (월드 px) */
 const TAG_PAD = 14;
+/** 12/16 쪽배 칸 이름표: 글씨 폭(월드 px) · 물높이 위로 (배 옆 가운데쯤) */
+const DINGHY_TAG_ROOM = 170;
+const DINGHY_TAG_UP = 15;
 export const MARINA_TAG_DY = 4;
 /** 그림을 피해 아래로 더 내려도 되는 만큼 (월드 px — 아래 칸 위 끝 26px 앞까지) */
 const TAG_SLIDE_Y = 4;
@@ -410,8 +413,6 @@ export class SeaMarina {
     this.postLights = [];
     const taken = new Set(this.cfg.map((b) => b.n));
     for (const b of MARINA_BERTHS) {
-      // 12/13 아직 분양하지 않는 칸(9번)은 말뚝 없이 빈 부잔교 (protocol MARINA_PROPS가 그 자리에 가로등)
-      if (!marinaBerthOpen(b.n) && !taken.has(b.n)) continue;
       const free = !taken.has(b.n);
       const p = postArt(b.n, this.concept, free);
       const key = this.canvasTex(`post${b.n}-${free ? 1 : 0}`, p.g);
@@ -469,8 +470,9 @@ export class SeaMarina {
     const ls = this.d.labelScale();
     for (const b of MARINA_ALL_BERTHS) {
       const cfg = this.cfg.find((q) => q.n === b.n);
-      // 12/13 아직 분양하지 않는 칸(9번)은 이름표 없이 (「분양 중」이 아니다) · 어업지도단속선 칸(10번)은 배가 있을 때만
-      if (!cfg && !marinaBerthOpen(b.n)) continue;
+      // 12/13 어업지도단속선 칸(10번)은 배가 있을 때만 · 12/16 쪽배 칸(11~14)은 빈 칸도 「쪽배 N 분양 중」
+      if (!cfg && isPatrolBerth(b.n)) continue;
+      const dinghy = isDinghyBerth(b.n);
       const my = !!cfg && (cfg.mine === true || mine.has(b.n));
       const away = !!cfg && sea.has(b.n);
       const owner = cfg?.owner ?? "";
@@ -482,9 +484,11 @@ export class SeaMarina {
         old.delete(b.n);
         continue;
       }
-      const room = b.box.x1 - b.box.x0 + 1 - TAG_PAD;
+      // 12/16 쪽배 칸은 칸이 작아 이름표를 배 동쪽 물 위에 (시안 05) — 폭은 넉넉히
+      const room = dinghy ? DINGHY_TAG_ROOM : b.box.x1 - b.box.x0 + 1 - TAG_PAD;
       // 12/13 어업지도단속선: 칸 번호·주인 이름 없이 「어업지도단속선」 (내 요트 표시 없음)
-      const info: MarinaTagInfo = cfg ? { n: b.n, owner, ship, mine: my && !isPatrolBerth(b.n), away, ...(isPatrolBerth(b.n) ? { noNum: true } : {}) } : { n: b.n };
+      const dl = dinghy ? { label: `쪽배 ${b.n - DINGHY_BERTH_N0 + 1}`, mineText: "(내 쪽배)", ...(b.finger === 3 ? { compact: true } : {}) } : {};
+      const info: MarinaTagInfo = cfg ? { n: b.n, owner, ship, mine: my && !isPatrolBerth(b.n), away, ...(isPatrolBerth(b.n) ? { noNum: true } : {}), ...dl } : { n: b.n, ...dl };
       // 12/12 고른 글씨는 꼭 아틀라스에 올린다 (없는 글자는 BitmapText가 건너뛴다 — 배 0척 채널에서 빈 칸이 「분양 중」만 보이던 것)
       const ready = (s: string) => {
         this.d.atlas.ensure(s);
@@ -526,6 +530,15 @@ export class SeaMarina {
       const inkH = t.text.height - (padT + padB) * ls;
       if (!this.bands.has(b.n)) this.bands.set(b.n, this.tagBand(b));
       const occ = this.bands.get(b.n) ?? null;
+      // 12/16 쪽배 칸: 마리나 칸은 배 동쪽 물 위 (칸 오른쪽 끝에서 왼쪽 맞춤 · 물높이 위로), 해변 계류장은 배 바로 아래 (칸 이름만 — 시안 06)
+      if (isDinghyBerth(b.n)) {
+        const beach = b.finger === 3;
+        const x = beach ? (b.box.x0 + b.box.x1) / 2 : b.box.x1 + 4 + w / 2;
+        const y = beach ? b.waterY + 3 : b.waterY - DINGHY_TAG_UP;
+        t.text.setPosition(x, y - padT * ls);
+        t.home = { x, y: y - padT * ls, text: s, w };
+        continue;
+      }
       const lo = b.box.x0 + TAG_PAD / 2;
       const hi = b.box.x1 - TAG_PAD / 2;
       const mid = Math.round((b.box.x0 + b.box.x1) / 2);
@@ -577,6 +590,8 @@ export class SeaMarina {
       const h = t.home;
       if (!h) continue;
       const b = marinaBerth(t.n)!;
+      // 12/16 쪽배 칸 이름표는 칸 밖(동쪽 물)이라 칸 안으로 밀지 않는다
+      if (isDinghyBerth(b.n)) continue;
       const lo = Math.max(b.box.x0 + TAG_PAD / 2, v.x + m);
       const hi = Math.min(b.box.x1 - TAG_PAD / 2, v.right - m);
       const inY = h.y < v.bottom && h.y + t.text.height > v.y;
@@ -742,6 +757,8 @@ export class SeaMarina {
       open: trapImg(yachtTrapOpen(art.hullBox.x, art.board.y, this.concept), "open", art.board.y - 6).setVisible(atHome),
       fold: trapImg(yachtTrapFolded(art.hullBox.x, art.board.y, this.concept), "fold", art.board.y + 2).setVisible(!atHome),
     };
+    // 12/16 쪽배는 작아서 트랩 발판이 없다 (칸 앞에서 바로 오르내린다 — 해변 계류장은 판이 배 옆이라 고물 발판이 물로 걸친다)
+    if (isDinghyArt(cfg.design)) for (const o of [trap.open, trap.fold]) o.setAlpha(0);
     objs.push(trap.open, trap.fold);
     // 12/10 층마다 칸 자리 깊이 규칙을 적어 둔다 (움직이는 배는 이걸로 한 덩어리 깊이를 다시 매긴다 — yachtDepth)
     const zs = new Map<Phaser.GameObjects.GameObject, { u?: number; r?: number }>();
@@ -1286,10 +1303,10 @@ export class SeaMarina {
 }
 
 /** 12/14 칸 배의 특수 색 부위들 (바탕 색이 있는 부위만 — 특수 색은 늘 색이 있다) */
-export function marinaFxParts(cfg: Pick<MarinaBoat, "hull" | "sail" | "hullFx" | "sailFx">): DyeFxPart[] {
+export function marinaFxParts(cfg: Pick<MarinaBoat, "hull" | "sail" | "hullFx" | "sailFx"> & { design?: string }): DyeFxPart[] {
   const out: DyeFxPart[] = [];
   if (cfg.hullFx && cfg.hull !== undefined) out.push({ part: "hull", kind: cfg.hullFx, color: cfg.hull });
-  if (cfg.sailFx && cfg.sail !== undefined) out.push({ part: "accent", kind: cfg.sailFx, color: cfg.sail });
+  if (cfg.sailFx && cfg.sail !== undefined && !isDinghyArt(cfg.design)) out.push({ part: "accent", kind: cfg.sailFx, color: cfg.sail });
   return out;
 }
 

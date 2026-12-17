@@ -1,4 +1,4 @@
-import { YACHT_BACK_SOON_CAPTAIN, YACHT_BACK_SOON_GUEST, YACHT_STAY_BTN } from "@tomb/protocol";
+import { DINGHY_STAY_ADD_MS, YACHT_BACK_SOON_CAPTAIN, YACHT_BACK_SOON_GUEST, YACHT_STAY_BTN } from "@tomb/protocol";
 import { bridge, type YachtAct, type YachtActs, type YachtChipState } from "@/game/bridge";
 import { showToast } from "@/lib/hooks/useToasts";
 
@@ -41,6 +41,8 @@ function rank(b: DockBtn): number {
  *  [친구 초대]는 버튼 줄 바로 위에 친구 목록을 펼친다 (onInvite — 칩 목록과 같은 YachtInviteList)
  *  게임 버튼과 같은 동작이면 게임 것(단축키 표시)을 쓴다. 폰은 그대로 (칩·[상호작용]이 맡는다)
  */
+/** 12/16 쪽배 [좀 더 머물기] 한 번에 더하는 시간 */
+const DINGHY_STAY_HOURS = Math.round(DINGHY_STAY_ADD_MS / 3_600_000);
 export function pcYachtDock(st: YachtChipState | null, acts0: YachtActs | null, onInvite: () => void = () => {}, patrolLeft?: { jet: number; flare: number }): { btns: DockBtn[]; note?: string } {
   const game: DockBtn[] = (acts0?.acts ?? []).map((a) => ({ ...a, run: () => bridge.emit("yacht:act", { id: a.id }) }));
   if (!st) return { btns: game, ...(acts0?.note ? { note: acts0.note } : {}) };
@@ -53,7 +55,7 @@ export function pcYachtDock(st: YachtChipState | null, acts0: YachtActs | null, 
     if (!has.has(b.id)) extra.push(b);
   };
   if (st.own) {
-    if (soon) add({ id: "stay", label: `${YACHT_STAY_BTN} (+4시간)`, run: () => bridge.emit("yacht:stay") });
+    if (soon) add({ id: "stay", label: `${YACHT_STAY_BTN} (+${st.dinghy ? DINGHY_STAY_HOURS : 4}시간)`, run: () => bridge.emit("yacht:stay") });
     // 12/13 운영자 어업지도단속선 (키 앞) — 쿨타임이면 남은 초 (left — SeaViewHud가 0.25초마다 다시 센다)
     if (st.patrol?.on) {
       const jl = patrolLeft?.jet ?? 0;
@@ -61,6 +63,8 @@ export function pcYachtDock(st: YachtChipState | null, acts0: YachtActs | null, 
       add({ id: "jet", label: jl > 0 ? `물대포 ${jl}초` : "물대포", ...(jl > 0 ? { dim: true } : { key: "F" as const }), run: () => bridge.emit("yacht:jet") });
       add({ id: "flare", label: fl > 0 ? `조명탄 ${fl}초` : "조명탄", ...(fl > 0 ? { dim: true } : { key: "G" as const }), run: () => bridge.emit("yacht:flare") });
     }
+    // 12/16 쪽배: 초대·꾸미기 없음 · 12/17 출항·바다 바꾸기는 요트와 같다 (연안·먼바다)
+    const dinghy = st.dinghy === true;
     if (docked) {
       add({ id: "sailCoast", label: "연안 출항", run: () => bridge.emit("yacht:sail", { m: "coast" }) });
       add({ id: "sailOpen", label: "먼바다 출항", run: () => bridge.emit("yacht:sail", { m: "open" }) });
@@ -70,7 +74,7 @@ export function pcYachtDock(st: YachtChipState | null, acts0: YachtActs | null, 
       if (st.mode === "open") add({ id: "toCoast", label: "연안으로", run: () => bridge.emit("yacht:sail", { m: "coast" }) });
       else add({ id: "toOpen", label: "먼바다로", run: () => bridge.emit("yacht:sail", { m: "open" }) });
     }
-    if (docked || sailing) {
+    if ((docked || sailing) && !dinghy) {
       const full = st.n >= st.max;
       // 12/10 QA: 항해 중 초대는 받은 사람이 부잔교에 와도 탈 수 없다 → 흐리게, 누르면 안내 (칩과 같은 규칙)
       add({
@@ -80,7 +84,7 @@ export function pcYachtDock(st: YachtChipState | null, acts0: YachtActs | null, 
         run: () => (st.atSea ? showToast("배가 마리나에 있을 때 초대할 수 있어요.") : full ? showToast("배가 꽉 찼어요.") : onInvite()),
       });
     }
-    if (docked) add({ id: "deck", label: "꾸미기", run: () => bridge.emit("yacht:deck:open") });
+    if (docked && !dinghy) add({ id: "deck", label: "꾸미기", run: () => bridge.emit("yacht:deck:open") });
   } else if (st.atSea) {
     add({ id: "askOff", label: "내려 달라고 하기", run: () => bridge.emit("yacht:askOff") });
   }

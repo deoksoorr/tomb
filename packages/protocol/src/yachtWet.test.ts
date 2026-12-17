@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MARINA_BERTHS, MARINA_FINGERS, MARINA_PLAZA, MARINA_SPINE } from "./seaMarina";
-import { SEA_JETSKIS, SEA_KAYAKS, seaMarinaRideBlocked, seaRideBlocked, seaRideBoxBlocked } from "./sea";
+import { SEA_JETSKIS, seaMarinaRideBlocked, seaRideBlocked, seaRideBoxBlocked } from "./sea";
 import { YACHT_DECK_DESIGNS, YACHT_GEOM_RAW, yachtDock, yachtGeom } from "./yachtDeck";
 import { YACHT_WET_SERVER_SLACK, inYachtWet, yachtDockPose, yachtHullRect, yachtWetRect } from "./yachtSail";
 
@@ -75,12 +75,8 @@ describe("12/10 마리나 부잔교·말뚝·마루 — 놀거리 몸 상자", (
     expect(seaRideBoxBlocked(kayakSide((b.box.x0 + b.box.x1) / 2, (b.box.y0 + b.box.y1) / 2))).toBe(false);
     expect(seaRideBoxBlocked(kayakSide(b.post.x + 20, b.post.y))).toBe(true);
   });
-  it("매어 둔 제트스키·카약 자리는 그대로 탈 수 있다", () => {
+  it("매어 둔 제트스키 자리는 그대로 탈 수 있다", () => {
     for (const j of SEA_JETSKIS) expect(seaRideBoxBlocked({ x: j.x - 14, y: j.y - 6, w: 28, h: 8 })).toBe(false);
-    for (const k of SEA_KAYAKS) {
-      expect(seaRideBoxBlocked(kayakSide(k.x, k.y))).toBe(false);
-      expect(seaRideBoxBlocked(kayakUp(k.x, k.y))).toBe(false);
-    }
   });
   it("서버: 마리나 판 위 놀거리 자리는 받지 않는다 (12/11 빈 칸 물은 받는다)", () => {
     expect(seaMarinaRideBlocked(600, 886)).toBe(true);

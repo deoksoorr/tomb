@@ -731,3 +731,243 @@ def build_patrol(tier=1, hull=None, accent=None, flag="yg_moon", frame=0):
     b.light(70, hD(70) - 1, zt(70) + 5, NAV_GREEN, 5)
     b.light(0, 0, zt(0) + 2, 0xfff6e0, 4)
     return b
+
+
+# ══ 12/16 1인 쪽배 3안 (나무 쪽배 · 통나무 뗏목 · 돛단 쪽배 — 1단계 한 장씩) ══
+# 운영자 확정 시안 (~/Desktop/목요일작업/조각배_1216 skiff.py)을 Boat 틀로 — 옆모습 yachtArt drawDinghy·DINGHY_PARTS와 같은 자리·색.
+# zt(lx) = 배 안 바닥(뗏목은 통나무 윗면), 뱃전은 그 위 DH_RIM. 등불 자리 = 손그림 표식 staff (flag_top = 등불 꼭대기).
+DH_RIM = 4
+DH_WOOD = [0xe8c08a, 0xc99a62, 0xa8784a, 0x7c5434]
+DH_POST = [0xb0845a, 0x8a6240, 0x6a462c, 0x4a301e]
+DH_IRON = 0x3a3e48
+DH_GLASS = [0xfff0b8, 0xffd27a]
+DH_LAMP_LIT = 0xffe8a0
+DH_WATERLINE = 0x2a2c3a
+DH_CANVAS = [0xfffdf6, 0xf4eedf, 0xdcd2bc, 0xb8ac94]
+DH_STRAW = [0xf4d880, 0xe8c86a, 0xc8a048, 0xa07830]
+DH_PAIL = [0xd0e6f2, 0xb0d0e4, 0x7a9cb4, 0x5a7890]
+DH_ROPE = 0xf0e0b0
+DH_SAIL_LO = 15  # 12/17 돛 아래 끝 (가운데 앉은 사람 머리 위)
+DH_PARTS = {
+    # 12/17 자리는 가운데 하나 (오르는 곳 = 키 = 낚시 — yachtArt DINGHY_PARTS와 같게)
+    "skiff": dict(seat=17, helm=17, board=17, thw=[(16, 18)], lamp=(2, -3, 11), inside=(2, 31), oar=19),
+    "lograft": dict(seat=17, helm=17, board=17, thw=[], lamp=(3, -4, 10), inside=(0, 33), flag=(31, 5, 16), bucket=(26, -5), mat=(16, 19, 13, 21)),
+    "sloop": dict(seat=17, helm=17, board=17, thw=[(16, 18)], lamp=(2, -3, 9), inside=(2, 31), mast=26),
+}
+
+
+def _dh_cy_u(b, dy):
+    """옆모습 동쪽 갑판 y = cyI + dy → u (cyI = round(CY))"""
+    CY = (b.D - 1) / 2
+    return b.U(math.floor(CY + 0.5) + dy - CY)
+
+
+def _dh_lantern(b, h):
+    """등불 (기둥 + 쇠 틀 + 유리 — 밤에 켜짐) · 손그림 표식 staff 자리 · 깃발 다는 곳 = 등불 꼭대기 한 칸 위"""
+    M = b.M
+    mk = b.art_mark("staff")
+    if mk:
+        lx, u, z0 = int(round(mk[0])), int(round(mk[1])), mk[2]
+    else:
+        p = DH_PARTS[b.design]["lamp"]
+        lx, u, z0 = p[0], int(round(_dh_cy_u(b, p[1]))), b.zt(p[0])
+    v = b.V(lx)
+    mp = M.mat(lambda c: DH_POST[0] if c.face == "top" else toned(DH_POST, c.tone, 1), snow=False)
+    mf = M.mat(lambda c: DH_IRON, snow=False)
+    mg = M.mat(lambda c: DH_GLASS[0] if (c.face == "top" or c.v == v) else DH_GLASS[1], lambda c: DH_LAMP_LIT, snow=False)
+    M.fill(v, v, u, u, z0, z0 + h - 1, mp)
+    M.fill(v, v + 1, u - 1, u, z0 + h - 1, z0 + h, mf)
+    M.fill(v, v + 1, u - 1, u, z0 + h, z0 + h + 3, mg)
+    M.fill(v, v + 1, u - 1, u, z0 + h + 3, z0 + h + 4, mf)
+    M.setp(v, u, z0 + h + 4, mf)
+    b.flag_top = (u, v, z0 + h + 5)
+    b.light(lx + 0.5, (u - 0.5 - b.uc) * C, z0 + h + 1.5, LAMP_WARM, 10)
+
+
+def _dh_hull(b, wallc, rimtop, floorc, inside):
+    """판자 배 선체: 바깥은 바닥(zb) ~ 뱃전(zt + DH_RIM), 배 안(inside lx)은 뱃전 두께 1.3u만 남기고 바닥까지 파낸다"""
+    M, L, uc = b.M, b.Lh, b.uc
+    zt, zb = b.zt, b.zb
+
+    def f(c):
+        lx = c.v - VS
+        li = max(0, min(L - 1, lx))
+        top = zt(li) + DH_RIM
+        if c.face == "top":
+            return rimtop(c, lx) if c.z + 1 >= top else floorc(c, lx)
+        return wallc(c, lx, top - 1 - c.z, c.z - zb(li))
+    m = M.mat(f)
+    b.m_hull = m
+    for lx in range(L):
+        h = b.hw(lx)
+        if h < 0.4:
+            continue
+        v = b.V(lx)
+        M.fill(v, v, uc - h, uc + h, zb(lx), zt(lx) + DH_RIM, m)
+        if inside(lx):
+            hi = h - 1.3
+            if hi > 0:
+                M.vox[v, int(round(uc - hi)):int(round(uc + hi)) + 1, zt(lx):zt(lx) + DH_RIM] = 0
+
+
+def _dh_thwarts(b, pal):
+    M = b.M
+    m = M.mat(lambda c: (pal[0] if not c.bedge else pal[1]) if c.face == "top" else toned(pal, c.tone, 2))
+    for (a, e) in DH_PARTS[b.design]["thw"]:
+        for lx in range(a, e + 1):
+            h = b.hw(lx) - 1.0
+            M.fill(b.V(lx), b.V(lx), b.uc - h, b.uc + h, b.zt(lx) + 1, b.zt(lx) + 2, m)
+
+
+def build_skiff(tier=1, hull=None, accent=None, flag="yg_moon", frame=0):
+    b = Boat("skiff", 1, hull, accent, flag)
+    HC, AC = b.HC, b.AC
+    P = DH_PARTS["skiff"]
+    inside = lambda lx: P["inside"][0] <= lx <= P["inside"][1]
+
+    def wallc(c, lx, r, fb):
+        if r >= DH_RIM:
+            if fb <= 1:
+                return DH_WATERLINE
+            return toned(HC, c.tone, 2 if (r - DH_RIM) % 2 else 1)
+        if r == 0:
+            return toned(HC, c.tone, 3)
+        if r == 3:
+            return toned(AC, c.tone, 1)
+        return toned(HC, c.tone, 2 if (r == 1 or lx % 9 == 4) else 1)
+    rimtop = lambda c, lx: HC[0] if (inside(lx) or c.u % 2) else HC[1]
+    floorc = lambda c, lx: HC[2] if c.v % 3 else HC[3]
+    _dh_hull(b, wallc, rimtop, floorc, inside)
+    _dh_thwarts(b, HC)
+    # 노 둘 (노걸이에서 고물 쪽 물로 — 노깃은 포인트 색)
+    M = b.M
+    moar = M.mat(lambda c: DH_WOOD[0] if c.face == "top" else toned(DH_WOOD, c.tone, 1))
+    mblade = M.mat(lambda c: AC[0] if c.face == "top" else toned(AC, c.tone, 1))
+    mlock = M.mat(lambda c: DH_IRON)
+    ol = P["oar"]
+    for sg in (-1, 1):
+        u0 = b.uc + sg * (b.hw(ol) + 0.3)
+        zr = b.zt(ol) + DH_RIM
+        M.setp(b.V(ol), u0, zr, mlock)
+        M.line3((b.V(ol + 1), u0 - sg * 0.6, zr + 1), (b.V(ol - 6), u0 + sg * 5, 1), moar)
+        M.fill(b.V(ol - 9), b.V(ol - 6), u0 + sg * 5 - 0.6, u0 + sg * 5 + 0.6, 0, 1, mblade)
+    _dh_lantern(b, P["lamp"][2])
+    return b
+
+
+def build_sloop(tier=1, hull=None, accent=None, flag="yg_moon", frame=0):
+    b = Boat("sloop", 1, hull, accent, flag)
+    HC, AC = b.HC, b.AC
+    P = DH_PARTS["sloop"]
+    inside = lambda lx: P["inside"][0] <= lx <= P["inside"][1]
+
+    def wallc(c, lx, r, fb):
+        if r >= DH_RIM:
+            if fb <= 1:
+                return DH_WATERLINE
+            return toned(HC, c.tone, 1 if r == DH_RIM else 2)
+        if r in (0, 2):
+            return toned(AC, c.tone, 1)
+        return toned(HC, c.tone, 2 if r == 3 else 1)
+    rimtop = lambda c, lx: HC[0] if (inside(lx) or c.u % 2) else HC[1]
+    floorc = lambda c, lx: DH_WOOD[1] if c.v % 3 else DH_WOOD[2]
+    _dh_hull(b, wallc, rimtop, floorc, inside)
+    _dh_thwarts(b, DH_WOOD)
+    # 돛대 · 세모 돛 (포인트 색 띠) · 붐 — 가운데 줄
+    M = b.M
+    ml = P["mast"]
+    u = int(round(_dh_cy_u(b, 0)))
+    z0 = b.zt(ml)
+    mm = M.mat(lambda c: DH_POST[0] if c.face == "top" else toned(DH_POST, c.tone, 1), snow=False)
+    M.fill(b.V(ml), b.V(ml), u, u, z0, z0 + 41, mm)
+    edge = {}
+
+    def sailf(c):
+        hz = c.z - z0 + 1
+        if edge.get((c.v, c.z)):
+            return toned(AC, c.tone, 2) if 27 <= hz <= 30 else toned(DH_CANVAS, c.tone, 2)
+        if 27 <= hz <= 30:
+            return toned(AC, c.tone, 1)
+        if hz % 6 == 0:
+            return mix(toned(DH_CANVAS, c.tone, 1), DH_CANVAS[2], 0.5)
+        return toned(DH_CANVAS, c.tone, 1)
+    ms = M.mat(sailf, snow=False)
+    for hz in range(DH_SAIL_LO, 40):
+        w = round((40 - hz) / 33 * 15)
+        lx0 = ml - 1 - w
+        edge[(b.V(lx0), z0 + hz - 1)] = True
+        M.fill(b.V(lx0), b.V(ml - 1), u, u, z0 + hz - 1, z0 + hz, ms)
+    M.fill(b.V(ml - 13), b.V(ml), u, u, z0 + DH_SAIL_LO - 2, z0 + DH_SAIL_LO - 1, mm)
+    _dh_lantern(b, P["lamp"][2])
+    return b
+
+
+def build_lograft(tier=1, hull=None, accent=None, flag="yg_moon", frame=0):
+    b = Boat("lograft", 1, hull, accent, flag)
+    HC, AC = b.HC, b.AC
+    P = DH_PARTS["lograft"]
+    M, L, uc, D = b.M, b.Lh, b.uc, b.D
+    OFF = [1, 0, 0, 2, 1]
+    END = [2, 0, 1, 0, 3]
+    lw = D / C / 5  # 통나무 한 개 폭 (u)
+    u_n = uc - D / C / 2  # 북쪽 끝
+    rope = lambda lx: lx in (5, 6, 30, 31)
+    plank = lambda lx, u: P["mat"][2] <= lx <= P["mat"][3] and abs(u - uc) * C <= 3.5
+
+    def kof(u):
+        return max(0, min(4, int((u - u_n + 0.5) // lw)))
+
+    def logf(c):
+        lx = c.v - VS
+        k = kof(c.u)
+        q = (c.u - u_n + 0.5) - k * lw  # 통 안 자리 (북 → 남, u)
+        endcol = lx in (OFF[k], L - 1 - END[k])
+        if c.face == "top":
+            if plank(lx, c.u):
+                return DH_WOOD[2] if lx % 4 == 0 else DH_WOOD[1]
+            if rope(lx):
+                return mix(AC[2], DH_ROPE, 0.4) if q < 1 else mix(AC[1], DH_ROPE, 0.55 if lx % 2 else 0.7)
+            cc = HC[3] if q < 1 else HC[0] if q < 2 else HC[2] if q > lw - 1 else HC[1]
+            if endcol:
+                cc = HC[2] if q < 1 else mix(cc, 0xf0d8a8, 0.45)
+            return cc
+        if c.face == "wall" and c.nv is not None and abs(c.nv) > 0.5:
+            return 0xe0c08a if (c.u + c.z) % 3 else 0xc8a070
+        if rope(lx):
+            return mix(toned(AC, c.tone, 1), DH_ROPE, 0.55)
+        fb = c.z - b.zb(max(0, min(L - 1, lx)))
+        cc = toned(HC, c.tone, 1 if c.z >= b.zt(max(0, min(L - 1, lx))) - 1 else 2)
+        if fb == 0:
+            cc = mix(toned(HC, c.tone, 3), DH_WATERLINE, 0.45)
+        return cc
+    m = M.mat(logf)
+    b.m_hull = m
+    for k in range(5):
+        a = u_n + k * lw
+        for lx in range(OFF[k], L - END[k]):
+            if b.hw(lx) < 0.4:
+                continue
+            v = b.V(lx)
+            M.fill(v, v, a, a + lw - 1, b.zb(lx), b.zt(lx), m)
+    # 짚 방석 (앉는 자리 — 1 높게)
+    mmat = M.mat(lambda c: (DH_STRAW[0] if c.fedge else DH_STRAW[1]) if c.face == "top" else toned(DH_STRAW, c.tone, 2))
+    ma, mb = P["mat"][0], P["mat"][1]
+    M.fill(b.V(ma), b.V(mb), uc - 1.5 / C, uc + 1.5 / C, b.zt(ma), b.zt(ma) + 1, mmat)
+    # 양동이
+    bl, bo = P["bucket"]
+    bu = _dh_cy_u(b, bo)
+    mb = M.mat(lambda c: 0x3a6a8a if c.face == "top" else toned(DH_PAIL, c.tone, 1))
+    M.fill(b.V(bl), b.V(bl + 2), bu - 1, bu + 1, b.zt(bl), b.zt(bl) + 3, mb)
+    # 뱃머리 모서리 깃대 + 삼각 깃발 (포인트 색 — 위가 넓다, 뱃머리 쪽으로)
+    fl, fo, fh = P["flag"]
+    fu = int(round(_dh_cy_u(b, fo)))
+    zf = b.zt(fl)
+    mpole = M.mat(lambda c: DH_POST[0] if c.face == "top" else toned(DH_POST, c.tone, 1))
+    M.fill(b.V(fl), b.V(fl), fu, fu, zf, zf + fh, mpole)
+    mflag = M.mat(lambda c: AC[0] if c.face == "top" else toned(AC, c.tone, 1))
+    for j in range(6):
+        w = round((5 - j) * 0.9)
+        z = zf + fh - 2 - j
+        M.fill(b.V(fl) + 1, b.V(fl) + 1 + w, fu, fu, z, z + 1, mflag)
+    _dh_lantern(b, P["lamp"][2])
+    return b

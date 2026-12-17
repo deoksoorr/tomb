@@ -1,4 +1,4 @@
-import { AVATAR_COLORS, CAMP_ARRIVE, DIR, SEA_ARRIVE, SEA_KAYAKS, SEA_KAYAK_SPEED, SEA_JETSKIS, SEA_JETSKI_SPEED, SEA_TUBE_SPEED, SPAWN, STATE, decodeSnapshot, encodeEvent, encodeMove, seaSeatById, SEA_FISHING_SPOTS, SEA_REST_SEATS, signJoinToken, type C2S, type S2C, type StateId } from "@tomb/protocol";
+import { AVATAR_COLORS, CAMP_ARRIVE, DIR, SEA_ARRIVE, SEA_JETSKIS, SEA_JETSKI_SPEED, SEA_TUBE_SPEED, SPAWN, STATE, decodeSnapshot, encodeEvent, encodeMove, seaSeatById, SEA_FISHING_SPOTS, SEA_REST_SEATS, signJoinToken, type C2S, type S2C, type StateId } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
 import type { Grant } from "@tomb/protocol";
 import { admit } from "./auth";
@@ -267,48 +267,42 @@ describe("sea map (11/16 달물결 포구)", () => {
     expect(core.peer(2)).toMatchObject({ seatId: "pJ1", x: Math.round(x), y: Math.round(y) });
   });
 
-  // 11/16 r18 2인승 카약: 노 젓는 사람(뒤 자리) + 같이 탄 사람(앞 자리). 같이 타기는 노 젓는 사람 곁이면 바다 위에서도
-  it("11/16 r18 two riders share a kayak: driver at the dock, a passenger joins beside the driver out at sea, both move at kayak speed", () => {
+  // 12/16 운영자 「카약도 없애 버려」: 옛 화면이 카약 자리(pK)를 달라고 해도 오류 없이 거절, 배포 전 카약에 타 있던 사람은 헤엄으로 되살린다
+  it("12/16 kayaks are gone: an old client's kayak seat is refused quietly, a revived kayak rider comes back swimming", () => {
     const { core, join } = setup();
-    const k = SEA_KAYAKS[0];
-    const w = join("w", { sea: true, map: "sea", spawn: { x: k.x, y: k.y - 30 } });
-    const a = join("a", { sea: true, map: "sea", spawn: { x: k.x, y: k.y - 26 } });
+    const w = join("w", { sea: true, map: "sea", spawn: { x: 640, y: 620 } });
+    const a = join("a", { sea: true, map: "sea", spawn: { x: 640, y: 626 } });
+    clear(w, a);
     core.message(a, send({ t: "sit", seatId: "pK1-0" }), 1000);
-    expect(core.peer(2)).toMatchObject({ seatId: "pK1-0", state: STATE.boat });
-    // 노 저어 바다로 2초 (카약 속도)
-    let x = k.x;
-    let y = k.y;
-    for (let t = 1100; t <= 3000; t += 100) {
-      y += SEA_KAYAK_SPEED * 0.1;
-      core.message(a, move(Math.round(x), Math.round(y), STATE.boat), t);
-    }
-    expect(core.peer(2)).toMatchObject({ seatId: "pK1-0", y: Math.round(y) });
-    // 헤엄쳐 온 사람이 곁에서 앞 자리에 같이 타요 (매어 둔 자리에서 멀어도)
-    const b = join("b", { sea: true, map: "sea", spawn: { x: Math.round(x), y: Math.round(y) + 10 } });
-    core.message(b, send({ t: "sit", seatId: "pK1-1" }), 3100);
-    expect(events(b)).not.toContainEqual({ t: "seatDenied", seatId: "pK1-1" });
-    expect(core.peer(3)).toMatchObject({ seatId: "pK1-1", state: STATE.boat });
-    expect(events(w)).toContainEqual({ t: "seat", seatId: "pK1-1", sid: 3 });
-    // 같은 카약 두 자리는 한 사람씩
-    const c = join("c", { sea: true, map: "sea", spawn: { x: Math.round(x), y: Math.round(y) + 12 } });
-    core.message(c, send({ t: "sit", seatId: "pK1-1" }), 3200);
-    expect(events(c)).toContainEqual({ t: "seatDenied", seatId: "pK1-1" });
+    expect(events(a)).toEqual([{ t: "seatDenied", seatId: "pK1-0" }]);
+    expect(events(w)).toEqual([]);
+    expect(core.peer(2)).toMatchObject({ seatId: null });
+    // 옛 화면이 계속 카약 자세(boat)로 MOVE를 보내도 자리 없이 서 있는 것으로
+    core.message(a, move(640, 640, STATE.boat), 1200);
+    expect(core.peer(2)).toMatchObject({ seatId: null });
+    expect(core.peer(2)?.state).not.toBe(STATE.boat);
+    // 재배포: 배포 전 스냅샷에 카약 자리가 남아 있어도 자리는 놓고 그 물에서 헤엄
+    const live = core.liveRecords().map((r) => (r.visitorId === "a" ? { ...r, seatId: "pK1-0", state: STATE.boat } : r));
+    const next = setup();
+    next.core.restore([], [], 10_000, live, 60_000);
+    expect(next.core.peer(2)).toMatchObject({ seatId: null, state: STATE.swim });
+    expect(next.core.peer(1)).toMatchObject({ seatId: null });
   });
 
-  // 11/17 사용자: 술에 취한 동안엔 바다 놀거리를 못 타요 (튜브·제트스키·카약), 바닷가 벤치는 그대로
+  // 11/17 사용자: 술에 취한 동안엔 바다 놀거리를 못 타요 (튜브·제트스키), 바닷가 벤치는 그대로
   it("11/17 drunk peers are refused sea rides until sober, benches still work", async () => {
     const { core, join } = setup({ grants: true });
-    const k = SEA_KAYAKS[0];
-    const a = join("a", { sea: true, map: "sea", spawn: { x: k.x, y: k.y - 26 } });
+    const j = SEA_JETSKIS[0];
+    const a = join("a", { sea: true, map: "sea", spawn: { x: j.x, y: j.y - 24 } });
     core.message(a, send({ t: "bbq", grant: JSON.stringify({ kind: "bbq", visitorId: "a", exp: 9e12, item: "soju", until: 1_000 + 600_000, lv: 1, at: 1_000, nonce: "s1" }) }), 1_000);
     await new Promise((r) => setTimeout(r, 0));
     expect(core.peer(1)?.drunk).toEqual({ lv: 1, at: 1_000 });
-    core.message(a, send({ t: "sit", seatId: "pK1-0" }), 2_000);
-    expect(events(a)).toContainEqual({ t: "seatDenied", seatId: "pK1-0" });
+    core.message(a, send({ t: "sit", seatId: "pJ1" }), 2_000);
+    expect(events(a)).toContainEqual({ t: "seatDenied", seatId: "pJ1" });
     expect(core.peer(1)?.seatId ?? null).toBeNull();
     // 10분 뒤 술이 깨면 탈 수 있어요
-    core.message(a, send({ t: "sit", seatId: "pK1-0" }), 1_000 + 600_000);
-    expect(core.peer(1)).toMatchObject({ seatId: "pK1-0", state: STATE.boat });
+    core.message(a, send({ t: "sit", seatId: "pJ1" }), 1_000 + 600_000);
+    expect(core.peer(1)).toMatchObject({ seatId: "pJ1", state: STATE.boat });
   });
 
   it("?m=sea goes to the sea only with the sea claim", async () => {

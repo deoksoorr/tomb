@@ -9,7 +9,7 @@
 // 낚시 자리(매트·꽂힌 낚싯대·주황 낚시 깃발)는 모형에 들어 있어 앞·뒷모습·돌기 어디서나 보인다.
 import type { MapConcept } from "@/lib/mapConcept";
 import { Grid, mix, type Color } from "../../sprites/pixel";
-import { cloth, woodTone, YACHT_DESIGN_DYE } from "./yachtArt";
+import { cloth, isDinghyArt, woodTone, YACHT_DESIGN_DYE, yachtWoodHull } from "./yachtArt";
 import { DECK_LIGHTS, NAV_LIGHTS, UNDER_LIGHTS, yachtWakeArt, type DeckLightId, type NavLightId, type UnderLightId, type YachtWakeId, type YfDir } from "./yachtShopArt";
 
 export const TURN_VIEWS = ["f", "b", "d1", "d2", "d3", "u1", "u2", "u3", "p1", "p2", "p3", "q1", "q2", "q3"] as const;
@@ -152,8 +152,9 @@ export function turnTheme(nav?: string | null, deck?: string | null, under?: str
 export function turnPalette(d: TurnData, hull?: Color, accent?: Color, theme: TurnLightTheme = TURN_THEME_DEFAULT): Uint32Array {
   const dye = YACHT_DESIGN_DYE[d.design as keyof typeof YACHT_DESIGN_DYE] ?? YACHT_DESIGN_DYE.modern;
   const hc = hull ?? dye.hull;
-  const ac = accent ?? dye.accent;
-  const tones = [...(d.design === "runabout" ? woodTone(hc) : cloth(hc)), ...cloth(ac)];
+  // 12/17 쪽배는 띠 염색 없음 — 늘 디자인 기본 띠 색
+  const ac = isDinghyArt(d.design) ? dye.accent : (accent ?? dye.accent);
+  const tones = [...(yachtWoodHull(d.design) ? woodTone(hc) : cloth(hc)), ...cloth(ac)];
   const out = new Uint32Array(d.pal.length + 1);
   const cl = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
   for (let i = 0; i < d.pal.length; i++) {

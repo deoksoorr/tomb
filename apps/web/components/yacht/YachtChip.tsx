@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import { YACHT_BACK_SOON_CAPTAIN, YACHT_BACK_SOON_GUEST, YACHT_STAY_BTN, type Sid } from "@tomb/protocol";
+import { DINGHY_NO_INVITE, DINGHY_STAY_ADD_MS, YACHT_BACK_SOON_CAPTAIN, YACHT_BACK_SOON_GUEST, YACHT_STAY_ADD_MS, YACHT_STAY_BTN, type Sid } from "@tomb/protocol";
 import { bridge, type YachtChipState } from "@/game/bridge";
 import { isTouchUi } from "@/game/input/keyHint";
 import { errorMessage } from "@/lib/api";
@@ -36,6 +36,7 @@ const INV_DENY_TEXT: Record<string, string> = {
   here: "이미 배에 타 있어요.",
   busy: "방금 초대했어요. 잠시 뒤 다시 해 주세요.",
   err: "지금은 초대를 보낼 수 없어요. 잠시 뒤 다시 해 주세요.",
+  solo: DINGHY_NO_INVITE,
 };
 
 /** 12/13 어업지도단속선 초대에서 다르게 말하는 것 (나머지는 INV_DENY_TEXT) */
@@ -201,7 +202,10 @@ function Chip({ st }: { st: YachtChipState }) {
   const ground = st.ground && st.ph === "sail" && st.mode === "open" ? st.ground : undefined;
   /** 12/10 4시간 귀항 5분 전 */
   const soon = st.soon === true && st.ph === "sail";
-  const title = st.nm || "요트";
+  const title = st.nm || (st.dinghy ? "쪽배" : "요트");
+  // 12/16 쪽배: [출항] = 바로 먼바다 · 먼바다에선 [귀항]만 · 초대·꾸미기 없음 · 머물기 +2시간
+  const dinghy = st.dinghy === true;
+  const stayH = Math.round((dinghy ? DINGHY_STAY_ADD_MS : YACHT_STAY_ADD_MS) / 3_600_000);
   const close = () => (touch ? setOpen(false) : setPcOpen(false));
   // 12/10 항해 단계 (없으면 정박)
   const ph = st.ph;
@@ -308,7 +312,7 @@ function Chip({ st }: { st: YachtChipState }) {
           <div className={styles.confirm}>
             <span className={styles.soonNote}>{YACHT_BACK_SOON_CAPTAIN}</span>
             <button type="button" className={cx(styles.btn, styles.sail)} onClick={go(() => bridge.emit("yacht:stay"))}>
-              {YACHT_STAY_BTN} (+4시간)
+              {YACHT_STAY_BTN} (+{stayH}시간)
             </button>
           </div>
         ) : (
@@ -316,7 +320,7 @@ function Chip({ st }: { st: YachtChipState }) {
         ))}
       {st.own && st.patrol?.on && <PatrolRow p={st.patrol} touch={touch} />}
       {sailBox}
-      {st.own && (
+      {st.own && !dinghy && (
         <>
           {/* 12/10 QA: 항해 중 초대는 받은 사람이 부잔교에 와도 탈 수 없다 → 흐리게, 누르면 안내 */}
           <button
@@ -382,7 +386,7 @@ function Chip({ st }: { st: YachtChipState }) {
             style={{ "--chip-accent": soon || ground ? "#ffc83a" : "#5ab0d8" } as CSSProperties}
             onClick={toggle}
             aria-expanded={shown}
-            aria-label={soon ? `${title} 요트, ${st.own ? YACHT_BACK_SOON_CAPTAIN : YACHT_BACK_SOON_GUEST}` : `${title} 요트, ${status}, 탑승 ${st.n}/${st.max}명(선장 포함)`}
+            aria-label={soon ? `${title} ${dinghy ? "쪽배" : "요트"}, ${st.own ? YACHT_BACK_SOON_CAPTAIN : YACHT_BACK_SOON_GUEST}` : `${title} 요트, ${status}, 탑승 ${st.n}/${st.max}명(선장 포함)`}
           >
             <BoatGlyph />
             {!touch && <span className={hc.clip}>{title}</span>}

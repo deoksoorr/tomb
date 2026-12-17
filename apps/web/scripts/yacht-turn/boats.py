@@ -32,7 +32,21 @@ GEO = {
     "patrol": {
         1: dict(L=112, D=30, S=16, rig=46, bowStart=0.58, bowExp=1.5, sheer=6, sheerStart=0.5, rake=20, rakeExp=0.7),
     },
+    # 12/16 1인 쪽배 3안 (1단계만 — 옆모습 yachtArt DINGHY_GEO와 같다. S = 배 안 바닥(뗏목은 통나무 윗면)에서 물까지 · 뱃전은 바닥 위 DH_RIM)
+    "skiff": {
+        1: dict(L=38, D=10, S=3, rig=22, bowStart=0.62, bowExp=1.7, sheer=3, sheerStart=0.6, rake=5, rakeExp=0.75),
+    },
+    "lograft": {
+        1: dict(L=34, D=14, S=3, rig=22, bowStart=0.97, bowExp=1, bowTip=0.9, sheer=0, rake=2, rakeExp=1),
+    },
+    "sloop": {
+        1: dict(L=38, D=10, S=3, rig=46, bowStart=0.55, bowExp=1.6, sheer=3, sheerStart=0.55, rake=5, rakeExp=0.75),
+    },
 }
+# 12/16 쪽배 (1인 작은 배 — 굽기·낚시 매트 없음)
+DINGHY = ("skiff", "lograft", "sloop")
+# 선체 명암이 나무 결(woodTone)인 디자인 (옆모습 yachtArt yachtWoodHull과 같다)
+WOOD_HULL = ("runabout", "skiff", "lograft")
 DYE = {
     "modern": (0xf6f7f8, 0x2c3442),
     "runabout": (0x8e3e1e, 0xf4eee2),
@@ -40,6 +54,9 @@ DYE = {
     "trawler": (0x4e5862, 0xf07a28),
     "party": (0xf6f7f9, 0xff3ad8),
     "patrol": (0xf4f6f8, 0x22397a),
+    "skiff": (0xc99a62, 0x3aa8a8),
+    "lograft": (0xb88a58, 0xf07a28),
+    "sloop": (0xf4ead8, 0xe0503a),
 }
 STYLE = {
     "modern": dict(wall=[0xffffff, 0xf1f2f4, 0xd6dae0, 0xaeb4bc], roof=[0xffffff, 0xeceff2, 0xcdd2d9], cush=[0xf7f8f9, 0xe3e6ea, 0x9aa3b0], captain=[0x6a7080, 0x3a3e48, 0x22252c]),
@@ -49,6 +66,8 @@ STYLE = {
     "party": dict(wall=[0xffffff, 0xf2f4f6, 0xd8dde2, 0xb2b8c0], roof=[0xdaf4f4, 0xc4e8ea, 0x9ccfd4], cush=[0xffffff, 0xeef0f4, 0xb8c0cc], captain=[0x5a5e6a, 0x33363e, 0x1d1f24]),
     "patrol": dict(wall=[0xffffff, 0xf4f6f8, 0xdde2e8, 0xb4bcc6], roof=[0xffffff, 0xeef1f4, 0xcfd5dc], cush=[0xf4f6f8, 0xdde2e8, 0x9aa4b0], captain=[0x3a5aa8, 0x22397a, 0x182a5c]),
 }
+for _d in DINGHY:
+    STYLE[_d] = dict(wall=[0xe8c08a, 0xc99a62, 0xa8784a, 0x7c5434], roof=[0xe8c08a, 0xc99a62, 0xa8784a], cush=[0xe8c86a, 0xc8a048, 0xa07830], captain=[0xb0845a, 0x8a6240, 0x6a462c])
 
 # 12/12 동쪽 손그림 표식 (scripts/gen-yacht-marks.ts → marks.json): 낚시 깃발 기둥·고물 깃대를 손그림과 같은 갑판 자리에 세운다.
 # bake.py가 채운다 — 키 = 디자인+단계 → { "hb": [x, y, w, h], id: (x, y, z) } (그림 좌표 · 갑판 위 높이)
@@ -80,7 +99,7 @@ class Boat:
         hc = hull if hull is not None else h0
         ac = accent if accent is not None else a0
         # 염색: 기본 색 명암은 밝기 판단용, 그림에는 조리법(Sym)으로 남긴다
-        Sym.DEF = (woodTone(hc) if design == "runabout" else cloth(hc)) + cloth(ac)
+        Sym.DEF = (woodTone(hc) if design in WOOD_HULL else cloth(hc)) + cloth(ac)
         self.HC = [Sym.slot(i) for i in range(4)]
         self.AC = [Sym.slot(4 + i) for i in range(4)]
         self.boxes = []

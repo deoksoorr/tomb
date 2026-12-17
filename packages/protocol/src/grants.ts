@@ -8,7 +8,8 @@ import { isRaftNum, RAFT_RENEW_WINDOW_MS, RAFT_TICKET_MS } from "./raft";
 import { COOK_FX_MAX_MS, sanitizeCookFx, type CookFx } from "./cookFx";
 import { COOK_FOOD_ID_RE, COOK_SHARE_ID_RE, COOK_SHARE_MS, cookSpotById } from "./cookShare";
 import { NAME_MAX } from "./names";
-import { MARINA_BERTH_COUNT, PATROL_BERTH_N } from "./seaMarina";
+import { MARINA_BERTH_COUNT, PATROL_BERTH_N, isDinghyBerth } from "./seaMarina";
+import { DINGHY_TIER, isDinghyDesign } from "./dinghy";
 import { isPatrolYachtId, isYachtDeckDesign, isYachtDeckTier, PATROL_TIER, YACHT_ID_RE, YACHT_PATROL_DESIGN, YACHT_SHIP_NAME_MAX, type YachtDeckDesign, type YachtDeckTier } from "./yachtDeck";
 
 // Vercel(포인트·가방의 원천)이 서명하고 실시간 서버가 검증하는 짧은 증서. 비밀키는 JOIN_SECRET.
@@ -165,8 +166,12 @@ export async function verifyGrant(
     g.b >= 1 &&
     isYachtDeckTier(g.tier) &&
     isYachtDeckDesign(g.d) &&
-    // 12/13 어업지도단속선: 10번 칸 ↔ 디자인 patrol 1단계 (둘 다이거나 둘 다 아니거나)
-    (g.b === PATROL_BERTH_N ? g.d === YACHT_PATROL_DESIGN && g.tier === PATROL_TIER && isPatrolYachtId(g.id) : g.b <= MARINA_BERTH_COUNT && g.d !== YACHT_PATROL_DESIGN) &&
+    // 12/13 어업지도단속선: 10번 칸 ↔ 디자인 patrol 1단계 (둘 다이거나 둘 다 아니거나) · 12/16 쪽배: 11~14번 칸 ↔ 쪽배 디자인 1단계
+    (g.b === PATROL_BERTH_N
+      ? g.d === YACHT_PATROL_DESIGN && g.tier === PATROL_TIER && isPatrolYachtId(g.id)
+      : isDinghyBerth(g.b)
+        ? isDinghyDesign(g.d) && g.tier === DINGHY_TIER
+        : g.b <= MARINA_BERTH_COUNT && g.d !== YACHT_PATROL_DESIGN && !isDinghyDesign(g.d)) &&
     typeof g.nm === "string" &&
     [...g.nm].length >= 1 &&
     [...g.nm].length <= YACHT_SHIP_NAME_MAX

@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DIR, YACHT_DECK_DESIGNS, yachtFlipY, yachtGeom, yachtViewPivot, yachtViewToWorld } from "@tomb/protocol";
-import { yachtArt, type YachtDesign } from "./yachtArt";
+import { isDinghyArt, yachtArt, type YachtDesign } from "./yachtArt";
 import { loadTurn, setTurnLoader, type TurnData } from "./yachtTurnArt";
 import { deckQuarter, turnDir } from "./SeaYachtDeck";
-const SHIPS = [...YACHT_DECK_DESIGNS.flatMap((d) => ([1, 2, 3] as const).map((t) => [d, t] as const)), ["patrol", 1] as const] as const; // 12/13 + 운영자 어업지도단속선(1단계 한 장)
+const SHIPS = [...YACHT_DECK_DESIGNS.flatMap((d) => ([1, 2, 3] as const).map((t) => [d, t] as const)), ["patrol", 1] as const, ...(["skiff", "lograft", "sloop"] as const).map((d) => [d, 1] as const)] as const; // 12/13 + 운영자 어업지도단속선(1단계 한 장) · 12/16 + 1인 쪽배 3안(1단계 한 장씩)
 
 // 12/12 운영자 「요트 모양 바뀐 거 하나도 없잖아」·「270°의 오른쪽 위 깃발이 반대편으로 가면 왼쪽 아래로 가야 하는데 엉망」:
 // 서쪽 옆모습은 거울이 아니라 배를 실제로 180° 돌린 그림, 돌기 16각(구운 3D 모형)도 동쪽 손그림(원본)과 같은 갑판 자리에 붙이를 세운다.
@@ -36,7 +36,8 @@ describe("요트 반대편 = 실제 180° 회전 (표식 기하)", { timeout: 60
         expect(w.west, `${d}${t}`).toBe(true);
         expect([w.w, w.h], `${d}${t} 크기`).toEqual([e.w, e.h]);
         const wm = new Map((w.marks ?? []).map((m) => [m.id, m]));
-        expect(e.marks?.length, `${d}${t} 표식`).toBeGreaterThan(3);
+        // 12/17 쪽배 표식은 등불(staff)·가운데 자리(helm)·이름판 정도 (낚시 좌판 표식 없음)
+        expect(e.marks?.length, `${d}${t} 표식`).toBeGreaterThan(isDinghyArt(d) ? 1 : 3);
         for (const m of e.marks ?? []) {
           const q = wm.get(m.id);
           expect(q, `${d}${t} ${m.id}`).toBeTruthy();

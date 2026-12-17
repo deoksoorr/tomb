@@ -2,7 +2,7 @@ import type { Redis } from "@upstash/redis";
 import type { PendingReclaim } from "../housing/store";
 import { redisClient } from "../redisUsage";
 import { K } from "../store/keys";
-import { isAnyYachtDesign, isMarinaChannel, isYachtTier, YACHT_DEFAULT_DESIGN_ID, type YachtDesignId, type YachtDyePart, type YachtTierId } from "./catalog";
+import { isAnyYachtDesign, isMarinaChannel, isYachtTier, YACHT_DEFAULT_DESIGN_ID, type YachtDesignId, type YachtDyePart, type YachtKind, type YachtTierId } from "./catalog";
 import type {
   DeckSaveResult,
   NewYacht,
@@ -33,6 +33,16 @@ export const YK = {
   owner: (owner: string) => `yachts:owner:${owner}`,
   reclaimed: (key: string) => `yacht:${key}:reclaimed`,
   reclaimLock: "yachts:reclaim:lock",
+};
+// 12/16 쪽배 저장소 (요트와 같은 짜임 · 다른 키 — 12/17 채널마다 한 척 — dinghies:owner:{계정}은 채널 → 쪽배 id)
+//  dinghy:{id} · dinghies:berths:{ch} (칸 11~14) · dinghies:all · dinghies:owner:{계정} · dinghy:{key}:reclaimed · dinghies:reclaim:lock
+export const DINGHY_YK: typeof YK = {
+  meta: (id: string) => `dinghy:${id}`,
+  berths: (ch: number) => `dinghies:berths:${ch}`,
+  all: "dinghies:all",
+  owner: (owner: string) => `dinghies:owner:${owner}`,
+  reclaimed: (key: string) => `dinghy:${key}:reclaimed`,
+  reclaimLock: "dinghies:reclaim:lock",
 };
 
 const FIELDS = ["owner", "ownerName", "name", "ch", "berth", "tier", "design", "hull", "accent", "deck", "paid", "createdAt", "updatedAt", "movedAt", "gear"] as const;
@@ -257,26 +267,31 @@ function toRecord(id: string, m: Map<string, string>): YachtRecord | null {
 export class RedisYachtStore implements YachtStore {
   private redis: Redis;
 
-  constructor(conn: { url: string; token: string }) {
-    this.redis = redisClient(conn, "yacht/store");
+  private readonly k: typeof YK;
+  constructor(
+    conn: { url: string; token: string },
+    readonly kind: YachtKind = "yacht",
+  ) {
+    this.redis = redisClient(conn, kind === "dinghy" ? "yacht/dinghy" : "yacht/store");
+    this.k = kind === "dinghy" ? DINGHY_YK : YK;
   }
 
   async get(id: string) {
-    return toRecord(id, hmgetMap(await this.redis.hmget(YK.meta(id), ...FIELDS), FIELDS));
+    return toRecord(id, hmgetMap(await this.redis.hmget(this.k.meta(id), ...FIELDS), FIELDS));
   }
 
   private async records(ids: readonly string[]): Promise<YachtRecord[]> {
     if (!ids.length) return [];
     const p = this.redis.pipeline();
-    for (const id of ids) p.hmget(YK.meta(id), ...FIELDS);
+    for (const id of ids) p.hmget(this.k.meta(id), ...FIELDS);
     const res = await p.exec<unknown[]>();
     return ids.map((id, i) => toRecord(id, hmgetMap(res[i], FIELDS))).filter((r): r is YachtRecord => !!r);
   }
 
   /** 칸이 낡았으면(가리키는 배가 없거나 다른 칸) 먼저 비운다 */
   private async clearStale(ch: number, berth: number): Promise<void> {
-    const holder = await this.redis.hget<string>(YK.berths(ch), String(berth));
-    if (holder) await this.redis.eval<string[], number>(CLEAR_STALE_LUA, [YK.berths(ch), YK.meta(String(holder))], [String(berth), String(holder), String(ch)]);
+    const holder = await this.redis.hget<string>(this.k.berths(ch), String(berth));
+    if (holder) await this.redis.eval<string[], number>(CLEAR_STALE_LUA, [this.k.berths(ch), this.k.meta(String(holder))], [String(berth), String(holder), String(ch)]);
   }
 
   async create(n: NewYacht): Promise<YachtCreateResult> {
@@ -284,7 +299,7 @@ export class RedisYachtStore implements YachtStore {
     const r = Number(
       await this.redis.eval<string[], number>(
         CREATE_LUA,
-        [YK.meta(n.id), YK.berths(n.ch), YK.all, YK.owner(n.owner)],
+        [this.k.meta(n.id), this.k.berths(n.ch), this.k.all, this.k.owner(n.owner)],
         [n.id, n.owner, n.ownerName, n.name, String(n.ch), String(n.berth), n.design, String(n.paid), String(n.now), String(n.others)],
       ),
     );
@@ -293,36 +308,36 @@ export class RedisYachtStore implements YachtStore {
 
   /** 12/10 주인 색인 (채널 → id) 중 기록과 맞는 것만. 낡은 칸(지운 배·다른 채널로 간 배)은 비운다 */
   async mine(owner: string) {
-    const flat = (await this.redis.hgetall(YK.owner(owner))) as unknown as string[] | null;
+    const flat = (await this.redis.hgetall(this.k.owner(owner))) as unknown as string[] | null;
     const idx = pairs(flat);
     const list = await this.records([...new Set(idx.values())]);
     const ok = list.filter((y) => y.owner === owner && idx.get(String(y.ch)) === y.id);
-    for (const [ch, id] of idx) if (!ok.some((y) => y.id === id && String(y.ch) === ch)) await this.redis.eval(CLEAR_OWNER_LUA, [YK.owner(owner), YK.meta(id)], [ch, id, owner]);
+    for (const [ch, id] of idx) if (!ok.some((y) => y.id === id && String(y.ch) === ch)) await this.redis.eval(CLEAR_OWNER_LUA, [this.k.owner(owner), this.k.meta(id)], [ch, id, owner]);
     return ok.sort((a, b) => a.ch - b.ch || a.createdAt - b.createdAt);
   }
 
   async marina(ch: number) {
-    const flat = (await this.redis.hgetall(YK.berths(ch))) as unknown as string[] | null;
+    const flat = (await this.redis.hgetall(this.k.berths(ch))) as unknown as string[] | null;
     const ids = [...new Set([...pairs(flat).values()])];
     // 칸 색인과 기록이 맞는 것만 (삭제 도중·낡은 칸은 빠진다)
     return (await this.records(ids)).filter((y) => y.ch === ch && pairs(flat).get(String(y.berth)) === y.id).sort((a, b) => a.berth - b.berth);
   }
 
   async listAll() {
-    const ids = await this.redis.zrange<string[]>(YK.all, 0, 1999, { rev: true });
+    const ids = await this.redis.zrange<string[]>(this.k.all, 0, 1999, { rev: true });
     return this.records(ids);
   }
 
   async upgrade(id: string, from: YachtTierId, to: YachtTierId, now: number, price: number) {
-    return Number(await this.redis.eval<string[], number>(UPGRADE_LUA, [YK.meta(id)], [String(from), String(to), String(now), String(Math.max(0, Math.floor(price)))])) === 1;
+    return Number(await this.redis.eval<string[], number>(UPGRADE_LUA, [this.k.meta(id)], [String(from), String(to), String(now), String(Math.max(0, Math.floor(price)))])) === 1;
   }
 
   async setDesign(id: string, from: YachtDesignId, to: YachtDesignId, now: number) {
-    return Number(await this.redis.eval<string[], number>(DESIGN_LUA, [YK.meta(id)], [from, to, String(now)])) === 1;
+    return Number(await this.redis.eval<string[], number>(DESIGN_LUA, [this.k.meta(id)], [from, to, String(now)])) === 1;
   }
 
   private async setField(id: string, field: "hull" | "accent" | "name", value: string, now: number): Promise<string | null> {
-    const r = (await this.redis.eval(SET_FIELD_LUA, [YK.meta(id)], [field, value, String(now)])) as unknown;
+    const r = (await this.redis.eval(SET_FIELD_LUA, [this.k.meta(id)], [field, value, String(now)])) as unknown;
     return Array.isArray(r) ? String(r[0] ?? "") : null;
   }
 
@@ -335,23 +350,23 @@ export class RedisYachtStore implements YachtStore {
   }
 
   async setGear(id: string, gear: YachtGear, now: number) {
-    const r = (await this.redis.eval(SET_FIELD_LUA, [YK.meta(id)], ["gear", JSON.stringify(gear), String(now)])) as unknown;
+    const r = (await this.redis.eval(SET_FIELD_LUA, [this.k.meta(id)], ["gear", JSON.stringify(gear), String(now)])) as unknown;
     return Array.isArray(r);
   }
 
   async saveDeck(id: string, deck: DeckPlaced[], now: number, base?: number): Promise<DeckSaveResult> {
-    const r = Number(await this.redis.eval<string[], number>(DECK_LUA, [YK.meta(id)], [JSON.stringify(deck), String(now), base === undefined ? "" : String(base)]));
+    const r = Number(await this.redis.eval<string[], number>(DECK_LUA, [this.k.meta(id)], [JSON.stringify(deck), String(now), base === undefined ? "" : String(base)]));
     return r === 1 ? "ok" : r === -1 ? "no_yacht" : "conflict";
   }
 
   async move(id: string, m: YachtMoveInput): Promise<YachtMoveResult> {
     await this.clearStale(m.ch, m.berth);
-    const owner = await this.redis.hget<string>(YK.meta(id), "owner");
+    const owner = await this.redis.hget<string>(this.k.meta(id), "owner");
     if (owner === null || owner === undefined) return "no_yacht";
     const r = Number(
       await this.redis.eval<string[], number>(
         MOVE_LUA,
-        [YK.meta(id), YK.berths(m.fromCh), YK.berths(m.ch), YK.owner(String(owner))],
+        [this.k.meta(id), this.k.berths(m.fromCh), this.k.berths(m.ch), this.k.owner(String(owner))],
         [id, String(m.fromCh), String(m.fromBerth), String(m.ch), String(m.berth), String(m.now), String(m.cooldownMs), String(owner)],
       ),
     );
@@ -360,11 +375,11 @@ export class RedisYachtStore implements YachtStore {
 
   private async drop(id: string, owner: string): Promise<{ paid: number; ch: number; berth: number } | null> {
     for (let i = 0; i < 3; i++) {
-      const v = hmgetMap(await this.redis.hmget(YK.meta(id), "ch", "owner"), ["ch", "owner"]);
+      const v = hmgetMap(await this.redis.hmget(this.k.meta(id), "ch", "owner"), ["ch", "owner"]);
       const ch = v.get("ch");
       const who = v.get("owner") ?? "";
       if (ch === undefined) return null;
-      const r = (await this.redis.eval(REMOVE_LUA, [YK.meta(id), YK.all, YK.berths(Number(ch)), YK.owner(who)], [id, owner, String(ch), who])) as unknown;
+      const r = (await this.redis.eval(REMOVE_LUA, [this.k.meta(id), this.k.all, this.k.berths(Number(ch)), this.k.owner(who)], [id, owner, String(ch), who])) as unknown;
       if (Number(r) === -9) continue;
       if (!Array.isArray(r)) return null;
       return { paid: Number(r[0]) || 0, ch: Number(r[1]) || 0, berth: Number(r[2]) || 0 };
@@ -380,7 +395,7 @@ export class RedisYachtStore implements YachtStore {
     const code = Number(
       await this.redis.eval<string[], number>(
         RECLAIM_LUA,
-        [YK.meta(id), YK.berths(r.ch), YK.all, K.acct(r.owner), YK.reclaimed(r.pendingKey), YK.owner(r.owner)],
+        [this.k.meta(id), this.k.berths(r.ch), this.k.all, K.acct(r.owner), this.k.reclaimed(r.pendingKey), this.k.owner(r.owner)],
         [id, r.owner, String(r.tier), String(r.cutoff), String(r.now), JSON.stringify({ points: r.points, label: r.label }), String(r.since)],
       ),
     );
@@ -391,7 +406,7 @@ export class RedisYachtStore implements YachtStore {
   }
 
   async pendingReclaims(key: string): Promise<PendingReclaim[]> {
-    const flat = (await this.redis.hgetall(YK.reclaimed(key))) as unknown as string[] | null;
+    const flat = (await this.redis.hgetall(this.k.reclaimed(key))) as unknown as string[] | null;
     const out: PendingReclaim[] = [];
     for (const [field, raw] of pairs(flat)) {
       const at = Number(field.slice(2));
@@ -406,10 +421,10 @@ export class RedisYachtStore implements YachtStore {
   }
 
   async settleReclaim(key: string, at: number) {
-    await this.redis.hdel(YK.reclaimed(key), `r:${at}`);
+    await this.redis.hdel(this.k.reclaimed(key), `r:${at}`);
   }
 
   async lockReclaim(ttlMs: number) {
-    return (await this.redis.set(YK.reclaimLock, "1", { nx: true, px: ttlMs })) !== null;
+    return (await this.redis.set(this.k.reclaimLock, "1", { nx: true, px: ttlMs })) !== null;
   }
 }

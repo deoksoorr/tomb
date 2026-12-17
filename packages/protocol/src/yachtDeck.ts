@@ -1,9 +1,10 @@
 import { DIR, STATE, type DirId, type Sid } from "./types";
-import { MARINA_ALL_BERTHS, marinaBerth, type MarinaBerth } from "./seaMarina";
+import { MARINA_ALL_BERTHS, isDinghyBerth, marinaBerth, type MarinaBerth } from "./seaMarina";
 import type { FishingSpot, SeatSlot } from "./world";
 import { YACHT_GEOM_RAW } from "./yachtDeckGeom";
 import type { YachtSailView } from "./yachtSail";
 import { yachtFlipY, yachtViewToArt, yachtViewToWorld } from "./yachtView";
+import { DINGHY_DESIGNS, DINGHY_RIDERS, isDinghyDesign, type DinghyDesign } from "./dinghy";
 
 export { YACHT_GEOM_RAW };
 
@@ -27,9 +28,13 @@ export const YACHT_DECK_DESIGNS = ["modern", "runabout", "catamaran", "trawler",
  * 갑판 자리표·돌기 그림은 다른 요트와 같은 길 (yachtDeckGeom patrol1 · public/yacht-turn/patrol1.bin)
  */
 export const YACHT_PATROL_DESIGN = "patrol" as const;
-export type YachtDeckDesign = (typeof YACHT_DECK_DESIGNS)[number] | typeof YACHT_PATROL_DESIGN;
+/** 12/16 쪽배 디자인 3안도 같은 표 (protocol dinghy — 칸 11~14 · 1단계) */
+export type YachtDeckDesign = (typeof YACHT_DECK_DESIGNS)[number] | typeof YACHT_PATROL_DESIGN | DinghyDesign;
 export type YachtDeckTier = 1 | 2 | 3;
-export const isYachtDeckDesign = (s: unknown): s is YachtDeckDesign => typeof s === "string" && ((YACHT_DECK_DESIGNS as readonly string[]).includes(s) || s === YACHT_PATROL_DESIGN);
+export const isYachtDeckDesign = (s: unknown): s is YachtDeckDesign =>
+  typeof s === "string" && ((YACHT_DECK_DESIGNS as readonly string[]).includes(s) || s === YACHT_PATROL_DESIGN || isDinghyDesign(s));
+/** 모든 갑판 디자인 (요트 5 · 어업지도단속선 · 쪽배 3) */
+export const YACHT_ALL_DECK_DESIGNS: readonly YachtDeckDesign[] = [...YACHT_DECK_DESIGNS, YACHT_PATROL_DESIGN, ...DINGHY_DESIGNS];
 /** 12/13 어업지도단속선 배 이름 (이름표는 주인 이름 없이 「어업지도단속선」) · 단계 (1단계만) */
 export const PATROL_SHIP_NAME = "어업지도단속선";
 export const PATROL_OWNER_LABEL = "운영자";
@@ -41,6 +46,8 @@ export const isYachtDeckTier = (n: unknown): n is YachtDeckTier => n === 1 || n 
 
 /** 단계별 탑승 인원 (주인 포함 — web lib/yacht/catalog YACHT_TIERS riders와 같다) */
 export const YACHT_RIDERS: Record<YachtDeckTier, number> = { 1: 3, 2: 5, 3: 7 };
+/** 12/16 그 배 탑승 인원 (쪽배는 주인 혼자) */
+export const yachtRiders = (d: string, tier: YachtDeckTier): number => (isDinghyDesign(d) ? DINGHY_RIDERS : YACHT_RIDERS[tier]);
 /** 초대가 유효한 시간 (알림 [타기]를 이 안에 눌러야 한다) */
 export const YACHT_INVITE_MS = 3 * 60_000;
 /** 같은 사람에게 다시 초대를 보낼 수 있는 간격 (알림 도배 막기) */
@@ -69,7 +76,8 @@ export const YACHT_ID_RE = /^[A-Za-z0-9_-]{12}$/;
 export const YACHT_OUT_WHYS = ["self", "kick", "owner", "guard", "rejoin", "gone", "idle", "captain", "home"] as const;
 export type YachtOutWhy = (typeof YACHT_OUT_WHYS)[number];
 /** 초대를 못 보낸 까닭: notAboard 주인이 배에 없음 · full 인원 꽉 참 · off 친구가 접속 안 함 · nf 친구 목록에 없음 · here 이미 탐 · busy 너무 잦음 · err 서버 */
-export const YACHT_INV_DENY = ["notAboard", "full", "off", "nf", "here", "busy", "err"] as const;
+/** 12/16 solo = 쪽배 (혼자 타는 배 — 초대 없음) */
+export const YACHT_INV_DENY = ["notAboard", "full", "off", "nf", "here", "busy", "err", "solo"] as const;
 export type YachtInvDeny = (typeof YACHT_INV_DENY)[number];
 /** 못 탄 까닭: noInvite 초대가 없거나 지남 · full 꽉 참 · gone 주인이 배에 없음 · far 칸 앞이 아님 · none 내 배가 아님(주인 증서) · sea 출항 중(2차) */
 export const YACHT_JOIN_DENY = ["noInvite", "full", "gone", "far", "none", "sea"] as const;
@@ -270,7 +278,8 @@ export function yachtNearestDeck(d: YachtDock, wx: number, wy: number): { x: num
 
 /** 오르는 곳 (고물 쪽 — 부잔교 바로 옆 갑판, 월드). 그림 board에서 조금 안쪽의 걷는 자리 */
 export function yachtBoardPoint(d: YachtDock): { x: number; y: number } {
-  const w = yachtToWorld(d, d.g.board.x + 6, d.g.board.y);
+  // 12/17 쪽배는 오르면 바로 가운데 자리(키 = 낚시 자리)
+  const w = isDinghyGeom(d.g) ? yachtToWorld(d, d.g.helm.x, d.g.helm.y) : yachtToWorld(d, d.g.board.x + 6, d.g.board.y);
   return yachtNearestDeck(d, w.x, w.y) ?? w;
 }
 
@@ -283,8 +292,18 @@ export const YACHT_HELM_R = 12;
 export const YACHT_HELM_LIFT_R = 4;
 export const YACHT_FISH_R = 10;
 export const YACHT_FURN_R = 9;
-/** 키 E 반지름 (2층 조타석은 아래 갑판에서 닿게 조금 넓게) */
-export const yachtHelmR = (g: Pick<YachtGeom, "helm">): number => YACHT_HELM_R + (g.helm.lift ? YACHT_HELM_LIFT_R : 0);
+/**
+ * 12/17 쪽배 E 반지름: 자리는 배 가운데 하나 (오르는 곳 = 키 = 낚시 — 갑판 낚시 자리 없음, 키 자리 낚시 YACHT_HELM_SEAT).
+ * 38px 안팎 배라 요트보다 조금 좁게 (가운데 자리에 앉아 있으면 늘 닿는다)
+ */
+export const DINGHY_E_R = 8;
+/** 그 자리표가 쪽배인지 (key = 디자인 + 단계) */
+export const isDinghyGeom = (g: { key?: string }): boolean => !!g.key && isDinghyDesign(g.key.replace(/\d+$/, ""));
+/** 키 E 반지름 (2층 조타석은 아래 갑판에서 닿게 조금 넓게 · 12/16 쪽배 DINGHY_E_R) */
+export const yachtHelmR = (g: Pick<YachtGeom, "helm"> & { key?: string }): number => (isDinghyGeom(g) ? DINGHY_E_R : YACHT_HELM_R + (g.helm.lift ? YACHT_HELM_LIFT_R : 0));
+/** 12/16 트랩(오르는 곳)·갑판 낚시 자리 E 반지름 (쪽배는 DINGHY_E_R) */
+export const yachtTrapR = (g: { key?: string }): number => (isDinghyGeom(g) ? DINGHY_E_R : YACHT_TRAP_R);
+export const yachtFishR = (g: { key?: string }): number => (isDinghyGeom(g) ? DINGHY_E_R : YACHT_FISH_R);
 /** 그림 좌표 (x,y)에서 가장 가까운 걷는 자리까지 거리 (걷는 토막 iv) */
 function walkDist(g: Pick<YachtGeom, "x0" | "iv">, x: number, y: number): { d: number; x: number; y: number } {
   let best = { d: Infinity, x, y };
@@ -305,14 +324,14 @@ const helmStandMemo = new WeakMap<object, { x: number; y: number }>();
  * 12/10 런어바웃 2·3단계는 키(조타석)가 걷는 줄에서 11~14px 떨어져 키 앞 버튼이 거의·아예 안 떴다 →
  * 키에 닿는 데 반지름이 모자라면(걷는 줄까지 반지름 − 4 넘게) 걷는 줄 위에서 키에 가장 가까운 자리 — 낚시 자리(10)·트랩(10) E 범위와 안 겹치는 곳
  */
-export function yachtHelmStand(g: Pick<YachtGeom, "helm" | "x0" | "iv" | "seats" | "board">): { x: number; y: number } {
+export function yachtHelmStand(g: Pick<YachtGeom, "helm" | "x0" | "iv" | "seats" | "board"> & { key?: string }): { x: number; y: number } {
   const hit = helmStandMemo.get(g);
   if (hit) return hit;
   const R = yachtHelmR(g);
   const h = { x: g.helm.x, y: g.helm.y };
   let out = h;
   if (!g.helm.lift && walkDist(g, h.x, h.y).d > R - 4) {
-    const clear = (x: number, y: number) => g.seats.every((s) => Math.hypot(s.x - x, s.y - y) >= R + YACHT_FISH_R) && Math.hypot(g.board.x - x, g.board.y - y) >= R + YACHT_TRAP_R;
+    const clear = (x: number, y: number) => g.seats.every((s) => Math.hypot(s.x - x, s.y - y) >= R + yachtFishR(g)) && Math.hypot(g.board.x - x, g.board.y - y) >= R + yachtTrapR(g);
     let best: { x: number; y: number; d: number } | null = null;
     for (let i = 0; i < g.iv.length; i++) {
       const p = g.iv[i];
@@ -378,6 +397,8 @@ export function parseYachtSeatId(id: string): { berth: number; i: number } | nul
   return marinaBerth(berth) && i <= YACHT_HELM_SEAT ? { berth, i } : null;
 }
 export const isYachtSeatId = (id: string): boolean => parseYachtSeatId(id) !== null;
+/** 12/16 갑판 낚시 자리 E 반지름 (쪽배 칸 11~ → DINGHY_E_R, 요트 YACHT_FISH_R) */
+export const yachtSeatR = (id: string): number => (isDinghyBerth(parseYachtSeatId(id)?.berth ?? 0) ? DINGHY_E_R : YACHT_FISH_R);
 /** 모든 갑판 낚시 자리 id (6칸 × (7자리 + 키 자리) — 웹 낚시 API 입력 검증) */
 export const YACHT_SEAT_IDS: readonly string[] = MARINA_ALL_BERTHS.flatMap((b) => Array.from({ length: YACHT_HELM_SEAT + 1 }, (_, i) => yachtSeatId(b.n, i)));
 

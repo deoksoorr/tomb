@@ -28,6 +28,14 @@ export const forageApi = {
   autoSync: () => request<AutoFishResponse>("/api/forage/auto", post({ action: "sync" })),
   autoStop: () => request<AutoFishResponse>("/api/forage/auto", post({ action: "stop" })),
   /** 페이지를 떠날 때: 응답을 기다리지 않는 끄기 (keepalive) */
+  /** 12/17 창 닫힘 후보 (pagehide — 새로고침일 수 있어 끄지 않는다. 유예 안에 안 돌아오면 서버가 끈다) */
+  autoClosingBeacon: () => {
+    try {
+      void fetch("/api/forage/auto", { ...post({ action: "closing" }), keepalive: true }).catch(() => {});
+    } catch {
+      // 떠나는 중이라 무시
+    }
+  },
   autoStopBeacon: () => {
     try {
       void fetch("/api/forage/auto", { ...post({ action: "stop" }), keepalive: true }).catch(() => {});

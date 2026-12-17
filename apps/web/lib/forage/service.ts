@@ -2,7 +2,7 @@ import { nanoid } from "nanoid";
 import { questHook, todoTickOf } from "../retainQuest";
 import { campOpen } from "../camp";
 import { seaOpen } from "../sea";
-import { anyFishingWaterOf, type MapId, type PeerWhere, SEA_DIG_CLOSED_MSG, seaDigOpen, seaFishDryAt, seaFishingSpotById, seaFishWet, SEA_TIDE_OUT_MSG, tideLevel, RAFT_AUTO_EVERY_MS, WORK_BAG_FULL_MSG, WORK_SPOT_NEAR, workSpotById, workZoneById, type WorkSpot } from "@tomb/protocol";
+import { anyFishingWaterOf, isYachtSeatId, type MapId, type PeerWhere, SEA_DIG_CLOSED_MSG, seaDigOpen, seaFishDryAt, seaFishingSpotById, seaFishWet, SEA_TIDE_OUT_MSG, tideLevel, RAFT_AUTO_EVERY_MS, WORK_BAG_FULL_MSG, WORK_SPOT_NEAR, workSpotById, workZoneById, type WorkSpot } from "@tomb/protocol";
 import { WALLET_MAX, type EarnSource } from "../economy";
 import { env } from "../env";
 import { peerOf, whereOf } from "../ban";
@@ -57,7 +57,7 @@ import {
   withHighTide,
   type NodeUrgent,
 } from "./rules";
-import { beatAuto, isRaftAutoOnly, newAutoSession, parseAutoSession, RAFT_AUTO_ONLY_MSG } from "./auto";
+import { beatAuto, isRaftAutoOnly, newAutoSession, parseAutoSession, RAFT_AUTO_ONLY_MSG, resumeAfterDrop } from "./auto";
 import { autoLeftSpot, autoSpotMap } from "./autoSpot";
 import { yachtFishCut, yachtFishGate } from "./yachtFish";
 import { captainBonus } from "../yacht/captain";
@@ -498,7 +498,7 @@ async function startAutoGather(acct: string, w: WorkSpot, ch: number | null, now
 }
 
 /** 12/9 자리 떠남 검사에서 본 세션 자리·실시간 서버 위치 (정산이 같은 값으로 「함께 낚시」를 본다 — 위치를 두 번 묻지 않게) */
-type LeaveSeen = { spot?: string; w?: PeerWhere; /** 12/10 그 세션이 선장 세션인지 (AutoSession.cap) */ cap?: boolean };
+type LeaveSeen = { /** 12/17 연결 없음(끊김)이면 마지막 신호 시각 */ off?: number; spot?: string; w?: PeerWhere; /** 12/10 그 세션이 선장 세션인지 (AutoSession.cap) */ cap?: boolean };
 
 /** 정산 (보이는 동안 주기적으로, 숨었다가 돌아오면). 세션이 없으면 auto: null. 11/27 자리를 떠났으면 마지막 신호까지만 치고 끈다 */
 export async function syncAutoFish(acct: string, now = Date.now(), ip?: string): Promise<AutoFishResponse> {
@@ -509,7 +509,8 @@ export async function syncAutoFish(acct: string, now = Date.now(), ip?: string):
   // 12/8 지금 걸린 입질·채집 효과를 읽어 세션 일정을 다시 적는다 (칭호를 바꾸거나 요리·축복이 새로 걸린 것은 여기서부터)
   // 12/9 요트 갑판 자리면 「함께 낚시」(지금 타 있는 사람 수 — 위에서 이미 물은 실시간 서버 위치)
   // 12/10 선장 세션이면 선장 속도도 곱해서 (lib/yacht/captain — yachtFishCut)
-  const r = await settleAuto(store, acct, now, false, await autoFxNow(acct, now, seen.spot ? yachtFishCut(seen.spot, seen.w, !!seen.cap) : 0));
+  // 12/17 실시간 서버에 연결이 없는 동안(끊김)은 정산이 와도 시간을 늘리지 않는다 (다시 붙을 때 최대 10분만 — endAutoFishOnLeave)
+  const r = await settleAuto(store, acct, seen.off ?? now, false, await autoFxNow(acct, now, seen.spot ? yachtFishCut(seen.spot, seen.w, !!seen.cap) : 0));
   // 11/28 정산하다 끝났으면 (갯바위 물때·좌대 입장권 끝) 기록
   logAutoStop(acct, now, r.ended === "tide" ? "fishTide" : r.ended === "raft" ? "fishRaftEnd" : r.ended === "full" ? "workFull" : "fishSelf", r);
   return autoResponse(store, acct, r, now, ip);
@@ -522,7 +523,7 @@ export async function syncAutoFish(acct: string, now = Date.now(), ip?: string):
  *  - cause가 있으면(집 들어감·방 입장·다른 채널 입장) 지금 끈다. 다만 실시간 서버가 이미 다른 곳으로 알면(먼저 떠났다) 마지막 신호 시각까지만
  *  - cause가 null이면(정산·머무르기 신호) 실시간 서버 자리를 보고 떠났을 때만 마지막 신호 시각까지만 쳐서 끈다
  *  - join: 채널 입장 토큰을 받는다 (새로 들어옴·재접속·채널 옮기기) — 켠 채널과 다른 채널이면 지금 끈다.
- *    실시간 서버에 연결이 없으면(재접속 유예가 지났다 — 탭 강제 종료·긴 끊김) 끊긴 동안은 치지 않고 마지막 신호까지만
+ *    실시간 서버에 연결이 없으면(재접속 유예가 지났다 — 끊김) 12/17부터 끄지 않고 이어 간다: 끊긴 동안은 최대 10분만 (요트 갑판 자리는 끔)
  * 그 계정 접속 기록에 「자동 낚시 해제」 한 줄. 실시간 서버에 닿지 못하면 판단하지 않는다 (cause만 본다)
  */
 export async function endAutoFishOnLeave(
@@ -546,7 +547,20 @@ export async function endAutoFishOnLeave(
   const left = autoLeftSpot(cur, where !== null, w);
   const quit = !!join && where !== null && !w;
   const otherCh = join && typeof join.channel === "number" && cur.ch !== null && join.channel !== cur.ch ? ("fishChannel" as const) : null;
-  const via = left ?? (quit ? "fishQuit" : (otherCh ?? cause));
+  if (seen) seen.off = where !== null && !w ? cur.beat : undefined;
+  // 12/17 창 닫힘 후보(cl)인데 아직 접속해 있다(유예 안에 다시 붙음 — 새로고침) → 표시만 지우고 이어 간다
+  if (cur.cl && w && !left && !otherCh && !cause) {
+    await store.autoSwap(acct, raw, JSON.stringify({ ...cur, cl: undefined }));
+    return null;
+  }
+  // 12/17 운영자: 연결 끊김(drop — 최소화·다른 탭·화면 보호기·네트워크)은 직접 끝낸 게 아니라 이어 간다. 끊긴 동안은 최대 10분만 (resumeAfterDrop).
+  // 직접 끝냄(창 닫기·나가기·로그아웃)은 화면이 끄기 요청(keepalive)을 보내 세션이 이미 없다. 요트 갑판 자리는 유예가 지나면 실시간 서버가 배에서 내렸으니 끈다
+  // 창 닫힘 후보(cl)로 유예가 지났으면 직접 끝낸 것 → 아래에서 마지막 신호까지만 치고 끈다
+  if (quit && !left && !otherCh && !cause && !cur.cl && !isYachtSeatId(cur.spot)) {
+    await store.autoSwap(acct, raw, JSON.stringify(resumeAfterDrop(cur, now)));
+    return null;
+  }
+  const via = left ?? (quit ? (isYachtSeatId(cur.spot) ? "fishYacht" : "fishQuit") : (otherCh ?? cause));
   if (!via) return null;
   // 먼저 떠났거나 끊겨 있었으면 마지막 신호까지만 (그 뒤는 자리에 없었다)
   const at = left || quit ? Math.min(now, cur.beat) : now;
@@ -574,6 +588,14 @@ export async function beatAutoFishAt(acct: string, now: number, store: ForageSto
   const next = beatAuto(cur, now);
   if (next === cur) return;
   await store.autoSwap(acct, raw, JSON.stringify(next));
+}
+
+/** 12/17 창 닫힘 후보 (pagehide keepalive): 끄지 않고 표시만 (새로고침이면 유예 안에 다시 붙어 지워진다) */
+export async function markAutoClosing(acct: string, now: number, store: ForageStore = getForageStore()): Promise<void> {
+  const raw = await store.autoGet(acct);
+  const cur = parseAutoSession(raw);
+  if (!raw || !cur) return;
+  await store.autoSwap(acct, raw, JSON.stringify({ ...beatAuto(cur, now), cl: now }));
 }
 
 /** 끄기 (움직임·일어남·장면 떠남): 정산하고 끝낸다 */

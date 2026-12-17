@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DINGHY_DESIGNS } from "./dinghy";
 import { MARINA_BERTHS } from "./seaMarina";
 import {
   YACHT_DECK_DESIGNS,
@@ -22,8 +23,8 @@ import {
 // 12/11 운영자 「모바일에서 키는 통과할 수 있게 · 배 위에서 위치가 계속 튕겨져 나간다, 앞쪽으로 가려니까」 (1채널 6번 칸 파티보트 1단계)
 // 15척 모두: 걷는 칸이 한 덩어리로 이어지고 · 키(1층)는 몸이 걸리지 않고 · 걸어도 순간 이동(튕김) 없이 · 화면이 보낸 자리를 서버가 그대로 받는다
 
-// 12/13 + 운영자 어업지도단속선 (patrol 1단계 — 갑판 점검: 같은 검사를 다 돌린다)
-const GEOMS = [...YACHT_DECK_DESIGNS.flatMap((d) => ([1, 2, 3] as const).map((t) => ({ d: d as string, t: t as 1 | 2 | 3, g: yachtGeom(d, t)! }))), { d: YACHT_PATROL_DESIGN as string, t: 1 as const, g: yachtGeom(YACHT_PATROL_DESIGN, 1)! }];
+// 12/13 + 운영자 어업지도단속선 (patrol 1단계 — 갑판 점검: 같은 검사를 다 돌린다) · 12/16 + 1인 쪽배 3안 (1단계)
+const GEOMS = [...YACHT_DECK_DESIGNS.flatMap((d) => ([1, 2, 3] as const).map((t) => ({ d: d as string, t: t as 1 | 2 | 3, g: yachtGeom(d, t)! }))), { d: YACHT_PATROL_DESIGN as string, t: 1 as const, g: yachtGeom(YACHT_PATROL_DESIGN, 1)! }, ...DINGHY_DESIGNS.map((d) => ({ d: d as string, t: 1 as const, g: yachtGeom(d, 1)! }))];
 const E = MARINA_BERTHS.find((b) => b.side !== "W")!.n;
 const W = MARINA_BERTHS.find((b) => b.side === "W")!.n;
 

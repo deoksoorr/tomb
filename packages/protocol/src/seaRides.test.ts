@@ -12,20 +12,7 @@ import {
   SEA_PONTOON_RAMP,
   SEA_PIER,
   SEA_PIER_ARM,
-  SEA_KAYAKS,
-  SEA_KAYAK_SEATS,
-  SEA_KAYAK_DOCK,
-  SEA_KAYAK_WALK,
-  SEA_KAYAK_WALK_HEAD,
-  SEA_SPOTS,
-  SEA_LOUNGER_FRONT_Y,
-  seaLoungerCollider,
-  SEA_KAYAK_SPEED,
   SEA_DECKS,
-  SEA_FLAT_Y0,
-  seaKayakSeatById,
-  seaKayakWater,
-  seaKayakDismount,
   SEA_SEATS,
   SEA_FISHING_SPOTS,
   seaFishBobber,
@@ -127,55 +114,32 @@ describe("sea rides", () => {
       expect(seatSlotIn("village", r.id)).toBeUndefined();
     }
   });
-  // 11/16 r18 2인승 카약
-  it("카약 자리: 같은 카약 두 자리(가구 = 카약), 움직이는 자리·탄 곳 그대로, 매어 둔 자리는 간조에도 물", () => {
-    expect(SEA_KAYAK_SEATS.map((q) => q.id)).toEqual(["pK1-0", "pK1-1", "pK2-0", "pK2-1", "pK3-0", "pK3-1"]);
-    for (const q of SEA_KAYAK_SEATS) {
-      expect(seatSlotIn("sea", q.id)).toMatchObject({ kind: "boat", state: STATE.boat, mobile: true, drift: true, furnitureId: q.kayak });
-      expect(seaKayakSeatById(q.id)).toBe(q);
-    }
-    for (const k of SEA_KAYAKS) {
-      expect(seaKayakWater(k.x, k.y, 0), `${k.x},${k.y}`).toBe(true);
-      const d = seaKayakDismount(k);
-      expect(onSeaDeck(d.x, d.y)).toBe(true);
-    }
-    // 카약 선착장은 데크 (난간·데크 몸 규칙 같아요), 백사장과 다리로 이어져요
-    expect(SEA_DECKS).toContain(SEA_KAYAK_DOCK);
-    expect(SEA_DECKS).toContain(SEA_KAYAK_WALK);
-    expect(SEA_KAYAK_WALK.y).toBeLessThan(SEA_FLAT_Y0);
-    // r19 다리는 둘이 나란히 걸을 만큼 넓고(40px 이상), 백사장 쪽 입구 판은 더 넓어요. 입구 위 앞줄 선베드 틈은 입구보다 좁지 않아요
-    expect(SEA_KAYAK_WALK.w).toBeGreaterThanOrEqual(40);
-    expect(SEA_DECKS).toContain(SEA_KAYAK_WALK_HEAD);
-    expect(SEA_KAYAK_WALK_HEAD.w).toBeGreaterThan(SEA_KAYAK_WALK.w);
-    expect(SEA_KAYAK_WALK_HEAD.x).toBeLessThan(SEA_KAYAK_WALK.x);
-    expect(SEA_KAYAK_WALK_HEAD.x + SEA_KAYAK_WALK_HEAD.w).toBeGreaterThan(SEA_KAYAK_WALK.x + SEA_KAYAK_WALK.w);
-    expect(SEA_KAYAK_WALK_HEAD.y).toBeLessThan(SEA_FLAT_Y0);
-    const front = SEA_SPOTS.loungers.filter((l) => l.y === SEA_LOUNGER_FRONT_Y).map(seaLoungerCollider);
-    const mid = SEA_KAYAK_WALK.x + SEA_KAYAK_WALK.w / 2;
-    const left = Math.max(...front.filter((r) => r.x + r.w <= mid).map((r) => r.x + r.w));
-    const right = Math.min(...front.filter((r) => r.x >= mid).map((r) => r.x));
-    expect(right - left).toBeGreaterThanOrEqual(SEA_KAYAK_WALK.w + 8);
-    for (const r of front) expect(r.y + r.h).toBeLessThanOrEqual(SEA_KAYAK_WALK_HEAD.y);
-    expect(SEA_KAYAK_SPEED).toBeGreaterThan(SEA_TUBE_SPEED);
-    expect(SEA_KAYAK_SPEED).toBeLessThan(46);
-    // 마른 갯벌(간조)은 못 다녀요, 얕은 물은 다녀요
-    expect(seaKayakWater(1300, 560, 0)).toBe(false);
-    expect(seaKayakWater(1300, 640, 0)).toBe(true);
+  // 12/16 운영자 「카약도 없애 버려」: 카약 자리(pK)·카약 선착장 데크가 없다 — 옛 화면이 앉으려 해도 모르는 자리, 그 자리는 바다
+  it("카약 자리는 없다 (옛 자리 id는 모르는 자리) · 12/16 옛 카약 선착장 자리는 해변 쪽배 계류장 (다리·판 — 걷는 데크)", () => {
+    for (const id of ["pK1-0", "pK1-1", "pK2-0", "pK2-1", "pK3-0", "pK3-1"]) expect(seatSlotIn("sea", id)).toBeUndefined();
+    // 옛 다리(648,480 44×120)·뜬 데크(600,596 110×32) 자리 → 12/16 쪽배 계류장 (seaMarina DINGHY_PIER — 판 578~743)
+    for (const [x, y] of [
+      [670, 560],
+      [620, 610],
+      [700, 620],
+    ] as const)
+      expect(onSeaDeck(x, y), `${x},${y}`).toBe(true);
+    expect(SEA_DECKS.some((d) => d.x === 600 && d.y === 596)).toBe(false);
+    expect(SEA_DECKS.some((d) => d.x === 578 && d.y === 596)).toBe(true);
   });
 });
 
-// 12/10 운영자 「보트 타고 양식장 뚫어 버리는데?」 → 양식장 그림 사각형(+ 여유)에는 튜브·제트스키·카약이 못 들어간다 (양식장 크기는 seaFarm 상수를 따라간다)
+// 12/10 운영자 「보트 타고 양식장 뚫어 버리는데?」 → 양식장 그림 사각형(+ 여유)에는 튜브·제트스키가 못 들어간다 (양식장 크기는 seaFarm 상수를 따라간다)
 describe("12/10 양식장은 놀거리가 못 들어간다", () => {
   const F = { x0: SEA_FARM_X0, y0: SEA_FARM_Y0, x1: SEA_FARM_X0 + SEA_FARM_W, y1: SEA_FARM_Y0 + SEA_FARM_H };
   // 12/12 둥근 양식장: 그림 모양(바깥 원 · 입구 마루·다리 · 관리선) 안 어디든
-  it("양식장 모양 안 어디든 튜브·제트스키·카약이 뜰 수 없는 물 (물때 상관없이)", () => {
+  it("양식장 모양 안 어디든 튜브·제트스키가 뜰 수 없는 물 (물때 상관없이)", () => {
     for (let x = F.x0 - 8; x <= F.x1 + 8; x += 4)
       for (let y = F.y0 - 8; y <= F.y1 + 8; y += 4)
         for (const level of [0, 0.5, 1]) {
           if (!seaFarmSolid(x, y, 8)) continue;
           expect(seaRideBlocked(x, y, 7), `${x},${y}`).toBe(true);
           expect(seaTubeWater(x, y, level)).toBe(false);
-          expect(seaKayakWater(x, y, level)).toBe(false);
           expect(seaJetWater(x, y)).toBe(false);
         }
   });
@@ -184,7 +148,6 @@ describe("12/10 양식장은 놀거리가 못 들어간다", () => {
     const out = F.x0 - 10 - SEA_FARM_RIDE_MARGIN - 4;
     expect(seaJetWater(out, y)).toBe(true);
     expect(seaTubeWater(out, y, 1)).toBe(true);
-    expect(seaKayakWater(out, y, 1)).toBe(true);
     expect(seaFarmRideBlocked(out, y, 10)).toBe(false);
   });
   it("양식장 안에서 내릴 자리(seaFarmRideExit)는 둘레 밖 물 — 어느 놀거리로도 다시 막히지 않는다", () => {

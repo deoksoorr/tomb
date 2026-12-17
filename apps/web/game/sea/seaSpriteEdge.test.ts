@@ -23,7 +23,7 @@ installFakeCanvas();
 const SKIP: readonly [RegExp, string][] = [
   [/^sea-(water|duskWater|foam|duskFoam|lace|wet|sheen|sheenWet|depthShade|goldStreak|shimmer|iceBand|ocean|duskOcean)$/, "물·물거품·젖은 모래·반짝임 타일 (이어 붙이거나 맵 폭으로 늘이는 판)"],
   [/^sea-(star|glowDot|lightColumn|lampGlow|beaconGlow|wake|spray|sparkle)$/, "빛·물살·물보라 효과 (부드러운 점·띠)"],
-  [/^sea-(pier|pierEnd|pierArm|pontoon|pontoonRamp|kayakWalk|kayakDock|kayakHead|breakwater|tip)$/, "위에서 본 선착장·방파제 판 (원점 왼쪽 위 — 끝이 옆 판·땅과 이어진다)"],
+  [/^sea-(pier|pierEnd|pierArm|pontoon|pontoonRamp|breakwater|tip)$/, "위에서 본 선착장·방파제 판 (원점 왼쪽 위 — 끝이 옆 판·땅과 이어진다)"],
   [/^sea-shipReflect-/, "배 물빛 반사 (물에 깨져 퍼지는 줄)"],
   [/^sea-keeper(~n[wx])?$/, "등대지기 NPC (사람 그림 — 따로 본다)"],
   [/^sea-gull$|^sea-gull-(piece|pieceHot|steam|flame)$/, "갈매기·던진 과자 조각·김·불꽃 (날아다니는 작은 효과)"],
@@ -143,7 +143,7 @@ describe("11/26 바닷가 그림이 캔버스 끝에서 잘리지 않아요", ()
         const dx = (t.grid.w - b.grid.w) / 2;
         expect(Number.isInteger(dx), `${t.key} 좌우 여백이 같아요`).toBe(true);
         // 위 여백 = 높이 차 − 아래 여백: 그림마다 정한 값 (모르면 아래 0)
-        const bottom = /tetra/.test(t.key) ? pads.TETRA_PAD.bottom : /beachGrass|shell|flower|stone|drift$/.test(t.key) ? pads.DECOR_PAD.bottom : /tube/.test(t.key) ? pads.TUBE_PAD.bottom : /kayak-side/.test(t.key) ? pads.KAYAK_SIDE_PAD.bottom : /kayak-vert/.test(t.key) ? pads.KAYAK_VERT_PAD.bottom : /paddle/.test(t.key) ? pads.PADDLE_PAD.bottom : /gate-post/.test(t.key) ? 1 : 0;
+        const bottom = /tetra/.test(t.key) ? pads.TETRA_PAD.bottom : /beachGrass|shell|flower|stone|drift$/.test(t.key) ? pads.DECOR_PAD.bottom : /tube/.test(t.key) ? pads.TUBE_PAD.bottom : /gate-post/.test(t.key) ? 1 : 0;
         const dy = t.grid.h - b.grid.h - bottom;
         // 프레임 시트(유령선 깃발)는 프레임마다 여백 — 프레임 칸끼리 맞춘다
         const bfw = b.frameW ?? b.grid.w;
@@ -174,10 +174,10 @@ describe("11/26 바닷가 그림이 캔버스 끝에서 잘리지 않아요", ()
       expect(fails).toEqual([]);
     });
 
-    it("정류장 앞 조각(SHELTER_FRONT)·파라솔 갓/기둥 자르기·튜브 고리 줄·카약 덮개 줄은 예전 조각과 같은 픽셀", async () => {
+    it("정류장 앞 조각(SHELTER_FRONT)·파라솔 갓/기둥 자르기·튜브 고리 줄은 예전 조각과 같은 픽셀", async () => {
       const A = await import("./seaArt");
-      const base = await withoutPads(() => ({ shelter: A.shelterArt(), parasol: A.parasolArt(0), tube: A.tubeArt(0), side: A.kayakSideArt(0), vert: A.kayakVertArt(0) }));
-      const now = { shelter: A.shelterArt(), parasol: A.parasolArt(0), tube: A.tubeArt(0), side: A.kayakSideArt(0), vert: A.kayakVertArt(0) };
+      const base = await withoutPads(() => ({ shelter: A.shelterArt(), parasol: A.parasolArt(0), tube: A.tubeArt(0) }));
+      const now = { shelter: A.shelterArt(), parasol: A.parasolArt(0), tube: A.tubeArt(0) };
       /** 예전 칸 (x0, y0, w, h) 픽셀이 새 칸 (+dx, +dy) 에 그대로 */
       const same = (name: string, o: Grid, n: Grid, r: readonly [number, number, number, number], dx: number, dy: number) => {
         for (let y = r[1]; y < r[1] + r[3]; y++) for (let x = r[0]; x < r[0] + r[2]; x++) expect(n.get(x + dx, y + dy), `${name} ${x},${y}`).toBe(o.get(x, y));
@@ -200,12 +200,6 @@ describe("11/26 바닷가 그림이 캔버스 끝에서 잘리지 않아요", ()
       expect(A.TUBE_CY - A.TUBE_PAD.top).toBe(9);
       expect([now.tube.w, now.tube.h]).toEqual([A.TUBE_W, A.TUBE_H]);
       same("튜브", base.tube, now.tube, [1, 1, base.tube.w - 2, base.tube.h - 2], A.TUBE_PAD.x, A.TUBE_PAD.top);
-      // 카약 (가운데 원점 — 위아래 같은 여백) · 덮개 자르기 줄 (SeaKayaks: 옆 6 + 여백, 세로 구멍 13·29 + 1 + 여백)
-      expect(A.KAYAK_SIDE_PAD.top).toBe(A.KAYAK_SIDE_PAD.bottom);
-      expect(A.KAYAK_VERT_PAD.top).toBe(A.KAYAK_VERT_PAD.bottom);
-      expect([now.side.w, now.side.h, now.vert.w, now.vert.h]).toEqual([A.KAYAK_SIDE_W, A.KAYAK_SIDE_H, A.KAYAK_VERT_W, A.KAYAK_VERT_H]);
-      same("카약 옆 덮개", base.side, now.side, [1, 6, base.side.w - 2, base.side.h - 7], A.KAYAK_SIDE_PAD.x, A.KAYAK_SIDE_PAD.top);
-      for (const cy of [13, 29]) same(`카약 세로 덮개 ${cy}`, base.vert, now.vert, [1, cy + 1, base.vert.w - 2, 8], A.KAYAK_VERT_PAD.x, A.KAYAK_VERT_PAD.top);
     });
 
     it("겹쳐 그리는 그림은 같은 크기 (과자 자판기·밤 불빛 · 유령선 뒤판·앞판·창 빛) · 터 그림 자리·앞 울타리 자르기 줄", async () => {

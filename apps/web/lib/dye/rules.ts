@@ -85,6 +85,9 @@ export function dyeTargetName(target: DyeTarget): string {
   if (target === "yacht:hull" || target.startsWith("yacht:hull:")) return "요트 선체";
   if (target === "yacht:accent" || target.startsWith("yacht:accent:")) return "요트 포인트 띠";
   if (target.startsWith("yachtf:")) return "요트 갑판 가구";
+  // 12/16 쪽배 (12/17 채널마다 한 척 — "dinghy:hull:3"처럼 채널이 붙어 온다)
+  if (target === "dinghy:hull" || target.startsWith("dinghy:hull:")) return "쪽배 선체";
+  if (target === "dinghy:accent" || target.startsWith("dinghy:accent:")) return "쪽배 포인트 띠";
   return isCharDyePart(target) ? DYE_PART_NAMES[target] : (itemById(target)?.name ?? target);
 }
 

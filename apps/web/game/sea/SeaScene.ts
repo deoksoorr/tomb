@@ -91,7 +91,7 @@ import { WeatherSound } from "../world/WeatherSound";
 import { createBusArrival } from "../bus/BusArrival";
 import type { BusArrivalApi } from "../bus/busTypes";
 import { SEA_DEPTH, SeaMap } from "./SeaMap";
-import { jetWaterAt, kayakSeatOffset, kayakWaterAt, rideArtBox, seaRideKey, tubeWaterAt } from "./seaRideLogic";
+import { jetWaterAt, rideArtBox, seaRideKey, tubeWaterAt } from "./seaRideLogic";
 // 12/5 달물결 심해 잠수 정류장 (선착장 끝 데크 동쪽 발판 — game/deep)
 import { DiveStop } from "../deep/DiveStop";
 import { SeaFarm } from "./farm/SeaFarm";
@@ -122,7 +122,6 @@ import { BoutiqueView } from "../world/BoutiqueView";
 import { SeaLife } from "./seaLife";
 import { attachGoblin, type GoblinActor } from "../world/life/GoblinActor";
 import { SeaRides } from "./SeaRides";
-import { SeaKayaks } from "./SeaKayaks";
 import { remoteTouch, type SeaHull } from "./SeaRides";
 import { resolveHulls, shipBounceOpts, strongerGain, type BounceKind, type ShipHeavy } from "../logic/bounce";
 import { seaSnackZone, seaStandable } from "./seaLayout";
@@ -216,8 +215,6 @@ export class SeaScene extends Phaser.Scene {
   private riding!: Riding;
   /** 11/16 r13 튜브·제트스키 */
   private rides: SeaRides | null = null;
-  /** 11/16 r18 2인승 카약 */
-  private kayaks: SeaKayaks | null = null;
   /** 11/16 동전 망원경 (밤 별자리 잇기·낮 바다 보기 — game/scopes, 자리는 protocol SEA_SCOPES) */
   private stars: StarScopes | null = null;
   /** 11/16 r15 먼바다 배·뱃고동·오징어잡이배 */
@@ -489,7 +486,7 @@ export class SeaScene extends Phaser.Scene {
         if (!this.cleaned) this.fx.splash(x, y);
       },
       beforeBoard: () => {
-        // 11/17 술에 취한 동안엔 튜브·제트스키·카약을 못 타요 (서버도 거절해요)
+        // 11/17 술에 취한 동안엔 튜브·제트스키를 못 타요 (서버도 거절해요)
         if (seaDrunkBlocked(myFood().drunk, Date.now())) {
           this.drunkToast(this.time.now);
           return false;
@@ -498,12 +495,11 @@ export class SeaScene extends Phaser.Scene {
         if (this.rest) this.leaveRest(this.time.now);
         return true;
       },
-      // 11/16 r19 놀거리끼리 부딪혀 튕기기 (튜브·제트스키·카약 모두)
+      // 11/16 r19 놀거리끼리 부딪혀 튕기기 (튜브·제트스키 모두)
       hulls: () => [
         ...(this.rides?.hullBoxes() ?? []),
         // 11/17 대 있는 유령선 몸 (단단해요)
         ...(this.ghostHull()),
-        ...(this.kayaks?.hullBoxes() ?? []),
         // 11/16 r19 지나가는 배·오징어잡이배도 단단해요 (세게 밀어내요)
         ...this.shipHullsNow.map((s) => ({ id: s.id, box: s.box, empty: false, vx: s.vx, vy: s.vy, ship: { heavy: s.heavy } })),
         // 11/16 r19 물에 있는 다른 사람 (헤엄·잠수 — 탄 사람은 놀거리 몸으로 들어 있어요)
@@ -514,13 +510,9 @@ export class SeaScene extends Phaser.Scene {
       yachtBoxes: () => this.yachtHulls(true).map((h) => h.box),
       shipHit: (heavy, x, y) => this.shipHit(heavy, x, y),
       wake: (x, y) => shipWakeAt(x, y, this.shipHullsNow),
-      nudge: (id, nx, ny, amp) => {
-        this.rides?.nudge(id, nx, ny, amp);
-        this.kayaks?.nudge(id, nx, ny, amp);
-      },
+      nudge: (id, nx, ny, amp) => this.rides?.nudge(id, nx, ny, amp),
     });
-    // 11/16 r18 2인승 카약 (튜브·제트스키와 같은 바탕)
-    this.kayaks = new SeaKayaks(this.rides.host);
+    // 11/16 r18 2인승 카약은 12/16 운영자 「카약도 없애 버려」로 뺐다 (카약 선착장·카약 셋·타기 모두)
     // 11/17 유령선 (토요일 밤 9~11시 · 운영자 시험 부르기)
     this.ghost = new GhostShip({
       scene: this,
@@ -636,11 +628,10 @@ export class SeaScene extends Phaser.Scene {
       beforeWarp: (x, y) => {
         if (inOpenSea(x, y)) this.physWide(true);
       },
-      // 12/10 배에 오르면 (E 탑승·초대 수락·다시 접속) 튜브·제트스키·카약·타는 펫에서 내린다 (펫은 Riding.update가 blocked로도 내린다)
+      // 12/10 배에 오르면 (E 탑승·초대 수락·다시 접속) 튜브·제트스키·타는 펫에서 내린다 (펫은 Riding.update가 blocked로도 내린다)
       boarded: () => {
         this.riding.dismount(true);
         this.rides?.dismount();
-        this.kayaks?.dismount();
       },
       // 12/10 돌기·좌우 뒤집힘으로 내 캐릭터가 순간 옮겨지면 카메라는 미끄러져 따라붙는다
       glide: (dx, dy) => this.rig.glide(dx, dy),
@@ -956,7 +947,6 @@ export class SeaScene extends Phaser.Scene {
       },
       onSeat: (seatId, sid) => {
         this.rides?.onSeat(seatId, sid);
-        this.kayaks?.onSeat(seatId, sid);
         this.stars?.onSeat(seatId, sid);
         this.forage.f.seatChanged(seatId, sid);
         this.work?.seatChanged(seatId, sid);
@@ -964,7 +954,6 @@ export class SeaScene extends Phaser.Scene {
       },
       onSeatDenied: (seatId) => {
         if (this.rides?.onSeatDenied(seatId)) return;
-        if (this.kayaks?.onSeatDenied(seatId)) return;
         if (this.stars?.onSeatDenied(seatId)) return;
         if (this.forage.f.seatDenied(seatId)) return;
         if (this.work?.seatDenied(seatId)) return;
@@ -1202,7 +1191,8 @@ export class SeaScene extends Phaser.Scene {
     on.push(
       bridge.on("yacht:helmFish", () => {
         if (this.covered || this.locked) return;
-        const sp = this.yacht?.seatSpots().mine.find((q) => q.id.endsWith(`_${YACHT_HELM_SEAT}`));
+        // 12/17 쪽배는 정박 중에도 가운데 자리(키 = 낚시 자리)에서
+        const sp = this.yacht?.seatSpots().mine.find((q) => q.id.endsWith(`_${YACHT_HELM_SEAT}`)) ?? this.yacht?.dinghyHelmSpot();
         if (sp) this.forage?.f.use({ id: `forage:fish:${sp.id}`, kind: "forage", x: sp.x, y: sp.y, r: 12, ax: sp.x, ay: sp.y, label: "낚시하기", forage: `fish:${sp.id}` } as never);
       }),
     );
@@ -1348,12 +1338,7 @@ export class SeaScene extends Phaser.Scene {
     const now = this.time.now;
     // 11/16 r13 튜브·제트스키 위: E = 내리기만 (앉기·점프·펫은 없어요)
     if (pl.inBoat) {
-      if (a === "interact") {
-        if (this.kayaks?.isRiding) this.kayaks.interact();
-        else this.rides?.interact();
-      }
-      // 11/26 카약에 같이 탔으면 X·터치 [내리기] = 내리기
-      else if (a === "sit" && this.kayaks?.passengerOff()) return;
+      if (a === "interact") this.rides?.interact();
       else if (a === "wave" || a === "cheer") this.doAct(a);
       else this.expr.key(a, now);
       return;
@@ -1405,12 +1390,12 @@ export class SeaScene extends Phaser.Scene {
     if (this.ghost?.interact()) return;
     // 12/9 마리나 칸 앞 부잔교: 내 요트 타기 · 남의 배 안내
     if (this.yacht?.interact()) return;
-    // 12/10 요트 위(정박 중 갑판)에서는 튜브·제트스키·카약을 못 탄다
+    // 12/10 요트 위(정박 중 갑판)에서는 튜브·제트스키를 못 탄다
     // 11/16 r13 가까운 빈 튜브·제트스키가 있으면 타기 (헤엄치는 중에도 — 잠수보다 먼저). 12/10 움직이는 중에도 (떠다니는 튜브를 쫓아가며 누르면 잠수하던 것 — seaRideKey)
     // 12/10 양식장 판 위에서도 못 탄다 (FARM_NO_RIDE)
-    const rideKey = seaRideKey({ near: !!(this.rides?.hint("") || this.kayaks?.hint("")), onYacht: !!this.yacht?.on, onFarm: onSeaFarmDeck(pl.x, pl.y) });
+    const rideKey = seaRideKey({ near: !!this.rides?.hint(""), onYacht: !!this.yacht?.on, onFarm: onSeaFarmDeck(pl.x, pl.y) });
     if (rideKey === "noRide") return this.toast(this.noRideHere() ?? "");
-    if (rideKey === "ride" && (this.rides?.interact() || this.kayaks?.interact())) return;
+    if (rideKey === "ride" && this.rides?.interact()) return;
     if (!moving && this.stars?.interact()) return;
     // 11/16 물속이면 E = 잠수·떠오르기 (마을 강·호수와 같은 규칙 — 물이 덮은 갯벌·먼바다 어디서든)
     // 12/9 양식장 사다리 밑이면 오르기 (잠수보다 먼저)
@@ -1872,7 +1857,6 @@ export class SeaScene extends Phaser.Scene {
     if (pl.sitting) pl.stand(this.time.now, this.seatReq);
     this.riding.dismount(true); // 12/1 서버에도 (서버는 맵을 옮겨도 ride를 그대로 둔다 — 마을에선 안 탔는데 남들 눈에 탄 채로 보였다)
     this.rides?.dismount();
-    this.kayaks?.dismount();
     // 11/16 내려 준 버스가 아직 흐려지는 중이면 치워요 (그 버스가 사라질 때 새 버스까지 지워 버스가 오지 않던 문제)
     this.dropBus();
     this.bus = createBusArrival(this, this.busOptions());
@@ -1982,7 +1966,6 @@ export class SeaScene extends Phaser.Scene {
     this.updateSwimmers(dt);
     // 11/16 r13 튜브·제트스키 조종 (Player.update는 탄 동안 움직이지 않아요)
     this.rides?.steer(this.move, dt);
-    this.kayaks?.steer(this.move, dt);
     this.ghost?.update(now, this.atmos.levels.darkness, this.rig.frameView(this.view), this.rig.labelScale);
     // 12/9 요트 갑판 걷기 (걷는 줄 밖으로 나가면 되돌림) · 초대받아 부잔교에 닿으면 타기
     this.yacht?.update(now);
@@ -2049,7 +2032,7 @@ export class SeaScene extends Phaser.Scene {
     this.rig.setTight(this.yachtSailing());
     // 12/11 운영자 「모바일에서 배 타면 시야를 최대한 넓게」: 폰은 요트에 탄 동안(정박·연안·먼바다) 넓은 탑승 줌 — 내리면 원래 줌으로 천천히 (PC는 그대로)
     this.rig.setModeZoom(this.yacht?.aboardBoat && isTouchUi() ? YACHT_TOUCH_ZOOM : null);
-    publishRide(pl, this.riding.on, this.yachtSailing() ? "yacht" : (this.rides?.kind ?? (this.kayaks?.isRiding ? "kayak" : null))); // 11/16 탄 것·앉은 자리 → UI (lib/rideGate). 튜브·제트스키 같은 새 자세도 저절로 막힌다
+    publishRide(pl, this.riding.on, this.yachtSailing() ? "yacht" : (this.rides?.kind ?? null)); // 11/16 탄 것·앉은 자리 → UI (lib/rideGate). 튜브·제트스키 같은 새 자세도 저절로 막힌다
     // 11/16 쉴거리 자리: 자세가 풀리면(움직임·일어남) 놓아요
     // 11/16 등대 꼭대기에서 움직이면 내려와요
     if (this.lookout && Math.hypot(pl.x - this.lookoutAt.x, pl.y - this.lookoutAt.y) > 4) this.leaveView();
@@ -2065,7 +2048,6 @@ export class SeaScene extends Phaser.Scene {
     if (this.life) this.life.offstage = this.openSea?.on ?? false;
     this.life?.update(dt, coast, s);
     this.rides?.update(dt);
-    this.kayaks?.update(dt);
     this.stars?.update();
     this.ships?.update(now, L.darkness, dusk, pl.x);
     // 12/10 요트에 탄 사람은 따라다니는 펫을 숨긴다 (갑판이 좁아 펫이 부잔교·배 뒤 물 위에 그려졌다)
@@ -2161,7 +2143,7 @@ export class SeaScene extends Phaser.Scene {
     this.sailBerths = cur;
   }
 
-  /** 12/10 지금 자리에서 타는 펫·튜브·제트스키·카약을 못 타는 까닭 (요트 위 · 양식장 판 위 — lib/ridePolicy) */
+  /** 12/10 지금 자리에서 타는 펫·튜브·제트스키를 못 타는 까닭 (요트 위 · 양식장 판 위 — lib/ridePolicy) */
   private noRideHere(): string | null {
     const pl = this.player;
     return seaNoRideReason({ onYacht: !!this.yacht?.on, onFarm: !!pl && onSeaFarmDeck(pl.x, pl.y) });
@@ -2239,8 +2221,8 @@ export class SeaScene extends Phaser.Scene {
     // 11/16 r13 튜브·제트스키 타기·내리기 안내 (가까우면 잠수 안내보다 먼저)
     const lifeHint = !pl.sitting && !this.rest && !this.locked ? this.life?.hint(this.seatHint.prefix) : null;
     if (lifeHint) other = lifeHint;
-    // 12/10 요트 위에서는 튜브·제트스키·카약 「E 타기」 안내를 내지 않는다
-    const rideHint = !this.locked ? ((this.yacht?.on ? null : (this.rides?.hint(this.seatHint.prefix) ?? this.kayaks?.hint(this.seatHint.prefix))) ?? this.stars?.hint(this.seatHint.prefix) ?? null) : null;
+    // 12/10 요트 위에서는 튜브·제트스키 「E 타기」 안내를 내지 않는다
+    const rideHint = !this.locked ? ((this.yacht?.on ? null : this.rides?.hint(this.seatHint.prefix)) ?? this.stars?.hint(this.seatHint.prefix) ?? null) : null;
     if (rideHint) other = rideHint;
     // 11/17 유령선 상인·밧줄 사다리 안내
     const ghostHint = !this.locked ? (this.ghost?.hint(this.seatHint.prefix) ?? null) : null;
@@ -2413,7 +2395,6 @@ export class SeaScene extends Phaser.Scene {
     }
     if (pl.inBoat) {
       this.rides?.dismount();
-      this.kayaks?.dismount();
       this.drunkToast(now);
       return;
     }
@@ -2549,8 +2530,8 @@ export class SeaScene extends Phaser.Scene {
       vel: (i) => all[i],
     });
     if (!hit) {
-      // 다른 사람(헤엄·그 사람이 탄 놀거리·카약)이 가까이 닿았어요 — 그쪽 화면에선 이미 튕겨 나가 겹치지 않아요 → 나도 튕겨요
-      const ridden = [...(this.rides?.hullBoxes() ?? []), ...(this.kayaks?.hullBoxes() ?? [])].filter((h) => h.remote);
+      // 다른 사람(헤엄·그 사람이 탄 놀거리)이 가까이 닿았어요 — 그쪽 화면에선 이미 튕겨 나가 겹치지 않아요 → 나도 튕겨요
+      const ridden = (this.rides?.hullBoxes() ?? []).filter((h) => h.remote);
       const t = remoteTouch({ x: pl.x + ox, y: pl.y + oy, w: body.width, h: body.height }, m, [...this.swimmersNow, ...ridden]);
       if (t && pl.knock(t.contact, now, "swim", { rvx: t.o.vx ?? 0, rvy: t.o.vy ?? 0, gain: strongerGain("swim", t.o.kind) }) > 0 && !this.host.reduced) this.fx.splash(pl.x - t.contact.nx * 5, pl.y - t.contact.ny * 3);
       return;
@@ -2568,7 +2549,7 @@ export class SeaScene extends Phaser.Scene {
     if (sp > 0 && !this.host.reduced) this.fx.splash(pl.x - hit.contact.nx * 5, pl.y - hit.contact.ny * 3);
   }
 
-  /** 12/10 요트 선체 상자 (헤엄·튜브·제트스키·카약이 못 들어간다): 나가 있는 배(SeaYachtSail — 내가 탄 배 빼고) + 칸에 서 있는 배 */
+  /** 12/10 요트 선체 상자 (헤엄·튜브·제트스키가 못 들어간다): 나가 있는 배(SeaYachtSail — 내가 탄 배 빼고) + 칸에 서 있는 배 */
   private yachtHulls(withMine = false): SeaHull[] {
     const out = this.sail?.hulls(withMine) ?? [];
     for (const r of this.marina?.dockedWet() ?? []) out.push({ id: "yacht:dock", box: yachtHullBox(r), empty: false, vx: 0, vy: 0, ship: { heavy: "yacht" } });
@@ -2582,7 +2563,7 @@ export class SeaScene extends Phaser.Scene {
   /** 12/10 QA: 남의 펫을 다시 보이는 때 (요트에서 내린 손님·선장 — sid별, 장면 시각) */
   private readonly remotePetShowAt = new Map<Sid, number>();
   /**
-   * 12/10 다른 사람(헤엄·튜브·제트스키·카약 노 젓는 사람)을 그릴 자리가 내 화면의 요트 선체 안이면 선체 밖 가장 가까운 물 (아니면 null).
+   * 12/10 다른 사람(헤엄·튜브·제트스키 탄 사람)을 그릴 자리가 내 화면의 요트 선체 안이면 선체 밖 가장 가까운 물 (아니면 null).
    * 그 사람 화면은 내 배를 조금 늦게 봐서 받은 자리가 선체 안일 수 있다 (선장 화면에서 배가 사람 위를 지나가 보이던 것)
    */
   private remoteShove(r: RemoteAvatar, x: number, y: number, state: StateId): { x: number; y: number } | null {
@@ -2591,11 +2572,7 @@ export class SeaScene extends Phaser.Scene {
     const level = this.tide;
     if (state === STATE.boat) {
       const ride = this.rides?.rideOf(r.sid);
-      if (ride) return yachtShoveTarget(x, y, rideArtBox(ride.kind, ride.dir, x, y), hulls, (px, py) => (ride.kind === "tube" ? tubeWaterAt(px, py, level) : jetWaterAt(px, py, ride.dir)));
-      const k = this.kayaks?.driveOf(r.sid);
-      if (!k) return null;
-      const o = kayakSeatOffset(k.dir, 0);
-      return yachtShoveTarget(x, y, rideArtBox("kayak", k.dir, x - o.dx, y - o.dy), hulls, (px, py) => kayakWaterAt(px - o.dx, py - o.dy, level, k.dir));
+      return ride ? yachtShoveTarget(x, y, rideArtBox(ride.kind, ride.dir, x, y), hulls, (px, py) => (ride.kind === "tube" ? tubeWaterAt(px, py, level) : jetWaterAt(px, py, ride.dir))) : null;
     }
     return yachtShoveTarget(x, y, swimArtBox(x, y), hulls, (px, py) => seaWet(px, py, level) && seaStandable(px, py));
   }
@@ -2641,7 +2618,7 @@ export class SeaScene extends Phaser.Scene {
 
   /** 11/16 r13 튜브·제트스키를 타고 있는지 (장면을 바꾸는 입구를 막는 공용 "타는 중" 검사가 불러요) */
   isRiding(): boolean {
-    return (this.rides?.isRiding ?? false) || (this.kayaks?.isRiding ?? false);
+    return this.rides?.isRiding ?? false;
   }
 
   /** 불멍에서 나와요 (일어남·버스) */
@@ -2689,8 +2666,6 @@ export class SeaScene extends Phaser.Scene {
     this.campfire = null;
     this.rides?.destroy();
     this.rides = null;
-    this.kayaks?.destroy();
-    this.kayaks = null;
     this.awayRoute?.destroy();
     this.awayRoute = null;
     this.stars?.destroy();

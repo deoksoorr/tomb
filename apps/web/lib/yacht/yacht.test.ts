@@ -90,7 +90,7 @@ describe("요트 값표 (기획서 확정값)", () => {
   it("요청 검증: 칸 1~8 (12/13), 디자인 5종, 배 이름 10자·금칙어", () => {
     expect(YachtBuySchema.safeParse({ ch: 1, berth: 6, design: "party" }).success).toBe(true);
     expect(YachtBuySchema.safeParse({ ch: 1, berth: 8, design: "party" }).success).toBe(true);
-    // 9번은 자리만 있고 아직 분양하지 않는다
+    // 12/16 9번 요트 칸은 없다 (옛 자리는 쪽배 칸 11~14) — 쪽배 칸 번호는 요청 모양으로는 받고 서비스가 요트·쪽배를 가른다
     expect(YachtBuySchema.safeParse({ ch: 1, berth: 9, design: "party" }).success).toBe(false);
     // 12/10 지금 채널이 꼭 있어야 (칸 옮기기는 옮길 배 채널 from까지)
     expect(YachtUpgradeSchema.safeParse({ to: 2 }).success).toBe(false);

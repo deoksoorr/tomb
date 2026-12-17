@@ -457,6 +457,36 @@ describe("12/10 내리기 막기 · 갇힘 방지", () => {
     expect(s.core.yachtRelOf(2)).toBeUndefined();
     expect(s.core.yachtDecks.size).toBe(0);
   });
+  it("12/17 먼바다에서 손님이 끊긴 유예 중에 선장이 떠나 배가 닫혔다 → 먼바다 좌표로 다시 붙어도 그 칸 앞 부잔교로 (배 없이 물 위에 안 남는다)", async () => {
+    const { s, a, b, t } = await atSea();
+    s.core.message(a, send({ t: "ySail", m: "open", s: 1 }), t + 100);
+    s.core.tick(t + 100 + YACHT_DEPART_T.short.end * 1000 + 1);
+    const p = s.core.peer(2)!;
+    const open = { x: Math.round(p.x), y: Math.round(p.y) };
+    expect(open.x).toBeGreaterThanOrEqual(4096);
+    s.core.disconnect(a, 1006, t + 9000);
+    s.core.disconnect(b, 1006, t + 20_000);
+    s.core.expire(t + 9000 + 21_000);
+    expect(s.core.yachtDecks.size).toBe(0);
+    const b2 = s.join("b", open, t + 31_000);
+    expect(last(b2, "yOut")).toMatchObject({ why: "rejoin", ...front(B) });
+    const q = s.core.peer(2)!;
+    expect({ x: q.x, y: q.y }).toEqual(front(B));
+  });
+  it("12/17 배 표에서 빠졌는데 사람은 먼바다 좌표에 남았다 → 다시 붙으면 바닷가 안으로", async () => {
+    const { s, a, b, t } = await atSea();
+    s.core.message(a, send({ t: "ySail", m: "open", s: 1 }), t + 100);
+    s.core.tick(t + 100 + YACHT_DEPART_T.short.end * 1000 + 1);
+    const p = s.core.peer(2)!;
+    const open = { x: Math.round(p.x), y: Math.round(p.y) };
+    s.core.disconnect(b, 1006, t + 9000);
+    s.core.yachtDecks.leave("b");
+    const b2 = s.join("b", open, t + 12_000);
+    const out = last(b2, "yOut")!;
+    expect(out.why).toBe("rejoin");
+    expect(out.x).toBeLessThan(4096);
+    expect(s.core.peer(2)!.x).toBeLessThan(4096);
+  });
   it("12/10 손님이 없거나 먼바다면 주인이 나가면 예전처럼 바로 닫는다", async () => {
     const { s, a, b, t } = await atSea();
     s.core.message(a, send({ t: "ySail", m: "open", s: 1 }), t + 100);

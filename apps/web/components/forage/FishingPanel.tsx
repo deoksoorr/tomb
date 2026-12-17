@@ -73,7 +73,7 @@ export default function FishingPanel({
   const yst = useBridgeValue("yacht:state");
   const waterName = spot.startsWith("f_y") && yst?.ph ? (yst.mode === "open" ? "먼바다" : "앞바다") : WATER_LABEL[water];
   // 12/10 요트 갑판 낚시 보너스 한 줄 (선장 「선장 보너스: 입질 +15% · 희귀 +10%」, 손님은 「함께 낚시 +10%」만 — lib/yacht/captain). 먼바다 = 어장 위에 닻
-  const yachtBonus = spot.startsWith("f_y") && yst ? yachtFishBonusText({ own: yst.own, n: yst.n, open: yst.mode === "open" && !!yst.anc && !!yst.ground }) : "";
+  const yachtBonus = spot.startsWith("f_y") && yst ? yachtFishBonusText({ own: yst.own && !yst.dinghy, n: yst.n, open: yst.mode === "open" && !!yst.anc && !!yst.ground }) : "";
   // 12/11 운영자 「어군에서 낚시를 해야 할 의미를」: 먼바다에 멈춘 자리 (어군 밖 · 어군 위 · 큰 어군) — 낚시 창 맨 위 한 줄 (아래 seaSpot)
   const liveSeaSpot = onYacht ? openSeaSpotOf(yst) : null;
   const raftOnly = !panel.cast;
@@ -383,12 +383,17 @@ export default function FishingPanel({
         void sync();
       }
     });
-    // 12/5 탭을 닫거나 새로고침해도 여기서는 끄지 않는다: 같은 자리로 되살아나면 이어받고(adopt), 아니면 다음에 들어올 때 ForageLayer가 정산하고 끈다.
-    // 끊긴 동안은 서버가 세지 않는다 (접속해 있던 시간만 — lib/forage/autoSpot·service beatAutoFishAt)
+    // 12/17 운영자: 창 닫기는 「닫힘 후보」로만 표시 (새로고침이면 유예 20초 안에 다시 붙어 이어 간다 — 12/5 이어받기). 안 돌아오면 서버가 마지막 신호까지만 치고 끈다.
+    // 최소화·다른 탭·화면 보호기(숨김 — pagehide 아님·bfcache persisted)와 연결 끊김은 끄지 않는다: 다시 붙으면 이어 가고 끊긴 동안은 서버가 최대 10분만 친다
+    const onHide = (e: PageTransitionEvent) => {
+      if (!e.persisted && autoRef.current) forageApi.autoClosingBeacon();
+    };
+    window.addEventListener("pagehide", onHide);
     return () => {
       clearInterval(timer);
       clearInterval(tick);
       offBg();
+      window.removeEventListener("pagehide", onHide);
     };
     // applyAuto는 ref·setter만 쓴다
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -6,9 +6,9 @@ import { YACHT_ABOARD_BLOCKED, YACHT_AT_SEA_BLOCKED } from "@tomb/protocol";
 //  - 자리(의자·벤치·바닥·그네·나무·해먹·침대·책·욕조): 저절로 일어난 다음 간다
 //  - 그 밖(서기·걷기·달리기·점프·수영·잠수): 그대로 간다
 
-/** 12/10 운영자: 요트 위(정박·연안·먼바다)에서는 타는 펫·튜브·제트스키·카약을 못 타요 (타고 있었으면 탈 때 저절로 내려요) */
+/** 12/10 운영자: 요트 위(정박·연안·먼바다)에서는 타는 펫·튜브·제트스키를 못 타요 (타고 있었으면 탈 때 저절로 내려요) */
 export const YACHT_NO_RIDE = "요트 위에서는 탈 수 없어요.";
-/** 12/10 운영자 「탈것으로 양식장 못 들어오게」: 양식장 판(부잔교·관리 마루·좌대 발판) 위에서는 타는 펫·튜브·제트스키·카약을 못 타요 (타고 있었으면 저절로 내려요) */
+/** 12/10 운영자 「탈것으로 양식장 못 들어오게」: 양식장 판(부잔교·관리 마루·좌대 발판) 위에서는 타는 펫·튜브·제트스키를 못 타요 (타고 있었으면 저절로 내려요) */
 export const FARM_NO_RIDE = "양식장에서는 탈 수 없어요.";
 
 /** 바닷가에서 지금 자리 때문에 못 타는 까닭 (요트 위 · 양식장 판 위 — 없으면 null). 타는 펫(Riding blocked)·놀거리(E 타기)가 같이 쓴다 */
@@ -19,7 +19,7 @@ export function seaNoRideReason(o: { onYacht: boolean; onFarm: boolean }): strin
 }
 
 export type RideKind =
-  "boat" | "bumper" | "ferris" | "balloon" | "carousel" | "seesaw" | "trampoline" | "pet" | "bus" | "tube" | "jetski" | "kayak" | "yacht" | "other";
+  "boat" | "bumper" | "ferris" | "balloon" | "carousel" | "seesaw" | "trampoline" | "pet" | "bus" | "tube" | "jetski" | "yacht" | "other";
 
 /** 내 캐릭터가 지금 탄 것 (ride, 없으면 null)과 자리에 앉았는지 (seated) — 장면이 bridge "player:ride"로 알린다 */
 export type RideStatus = { ride: RideKind | null; seated: boolean };
@@ -54,7 +54,6 @@ const NOUN: Readonly<Record<RideKind, string>> = {
   // 11/16 r13 바닷가 튜브·제트스키 (자세는 조각배와 같은 boat — seaRide로 따로 알려요)
   tube: "튜브",
   jetski: "제트스키",
-  kayak: "카약",
   // 12/10 항해 중인 요트 (출항 뒤 — 선장님이 내려 주거나 선착장에 돌아와야 내린다)
   yacht: "요트",
   other: "탈것",
@@ -70,7 +69,7 @@ export type PlayerRideInput = {
   /** 타는 펫에 올라타 있다 (Riding.on) */
   pet: boolean;
   /** 11/16 r13 바닷가 튜브·제트스키에 탔다 (SeaRides — 자세는 boat라 이름만 따로) */
-  seaRide?: "tube" | "jetski" | "kayak" | "yacht" | null;
+  seaRide?: "tube" | "jetski" | "yacht" | null;
 };
 
 /** 내 캐릭터 상태 → 탄 것·앉은 자리. 모르는 새 자세는 탈것으로 본다 (새 놀이기구가 생겨도 기본은 막기) */

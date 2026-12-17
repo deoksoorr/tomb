@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { MARINA_BERTHS, isPatrolBerth, marinaBerth, marinaBerthOpen } from "@tomb/protocol";
+import { MARINA_BERTHS, isDinghyBerth, marinaBerth, marinaBerthOpen } from "@tomb/protocol";
 import { errorMessage } from "@/lib/api";
 import { meStore } from "@/lib/hooks/useMe";
 import { RECLAIM_DAYS } from "@/lib/housing/catalog";
 import {
   berthLabel,
+  DINGHY_BERTH_NS,
   MARINA_BERTH_COUNT,
   YACHT_DESIGN_IDS,
   YACHT_DESIGN_INFO,
@@ -33,6 +34,7 @@ import ui from "../ui/ui.module.css";
 import YachtPaint from "./YachtPaint";
 import { yachtPic } from "./yachtPic";
 import YachtPicView from "./YachtPicView";
+import { DinghyBrowse, DinghyPanel } from "./DinghyPanel";
 
 // 12/9 달물결 마리나 사무소 창 (사무소 창구 E → bridge "marina:office" → MarinaLayer가 연다).
 // 12/10 운영자 「기존 분양 창 구성과 똑같이」: 분양 사무소·포구 부동산·캠핑장 분양 창(OfficeDialog)과 같은 공용 조각(housing/parts · CampLotPicker)을 그대로 쓴다.
@@ -53,7 +55,7 @@ const waitText = (ms: number) => {
 const ROW_WORDS: Record<number, readonly string[]> = { 2: ["위", "아래"], 3: ["위", "가운데", "아래"], 4: ["맨 위", "위에서 둘째", "위에서 셋째", "맨 아래"] };
 /**
  * 칸 위치 한 줄 (손가락 A·B · 서쪽·동쪽 — 12/10 6칸: 뒤 부잔교 동쪽은 셋이라 위·가운데·아래).
- * 12/13 8칸: 뒤 부잔교 서쪽도 셋(3·7·8번)이라 위·가운데·아래 — 분양하는 칸끼리 위에서부터 센다 (닫힌 9번은 빼고)
+ * 12/13 8칸: 뒤 부잔교 서쪽도 셋(3·7·8번)이라 위·가운데·아래 — 요트 칸끼리 위에서부터 센다
  */
 const berthWhere = (n: number) => {
   const b = marinaBerth(n);
@@ -184,8 +186,12 @@ export default function MarinaOffice({ channel, onClose }: { channel: number; on
   const [picked, setTab] = useState<Tab>("mine");
   /** 채널 → 그 채널 마리나 (12/10 운영자 「칸 옮기기는 그 채널 안에서만」 — 분양·칸 옮기기·둘러보기 모두 지금 채널만) */
   const [marinas, setMarinas] = useState<Readonly<Record<number, MarinaResponse>>>({});
+  /** 12/16 채널 → 그 채널 쪽배 칸(11~14)의 쪽배 (마리나 응답에서 따로 — 요트 칸 수·남은 칸 셈에 안 섞이게) */
+  const [smalls, setSmalls] = useState<Readonly<Record<number, MarinaYacht[]>>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  /** 12/17 이 채널에 내 쪽배가 있으면 요트 분양을 막는다 (쪽배 칸 판이 알려 준다) */
+  const [hasDinghy, setHasDinghy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -199,8 +205,11 @@ export default function MarinaOffice({ channel, onClose }: { channel: number; on
   }, [channel]);
 
   const loadMarina = useCallback((ch: number) => {
-    // 12/13 운영자 어업지도단속선(10번 칸)은 분양 칸이 아니라 분양 창·둘러보기에서 뺀다
-    const put = (m: MarinaResponse) => setMarinas((o) => ({ ...o, [ch]: { ...m, yachts: m.yachts.filter((y) => !isPatrolBerth(y.berth)) } }));
+    // 12/13 운영자 어업지도단속선(10번 칸)은 분양 칸이 아니라 분양 창·둘러보기에서 뺀다 · 12/16 쪽배 칸(11~14)은 쪽배 카드로 따로
+    const put = (m: MarinaResponse) => {
+      setMarinas((o) => ({ ...o, [ch]: { ...m, yachts: m.yachts.filter((y) => marinaBerthOpen(y.berth)) } }));
+      setSmalls((o) => ({ ...o, [ch]: m.yachts.filter((y) => isDinghyBerth(y.berth)) }));
+    };
     return yachtApi
       .berths(ch, { t: Date.now() })
       .then(put)
@@ -246,7 +255,7 @@ export default function MarinaOffice({ channel, onClose }: { channel: number; on
       <div className={styles.stack}>
         <div className={styles.spread}>
           <p className={styles.small}>
-            달물결 마리나에 정박 칸이 채널마다 {MARINA_BERTH_COUNT}칸 있어요. 요트는 채널마다 한 척씩, 지금 {channel}채널의 빈 칸을 골라 분양받고 3단계까지 키워요.
+            달물결 마리나에 요트 칸이 채널마다 {MARINA_BERTH_COUNT}칸, 혼자 타는 쪽배 칸이 {DINGHY_BERTH_NS.length}칸(마리나 4 · 해변 계류장 4) 있어요. 요트는 채널마다 한 척씩, 지금 {channel}채널의 빈 칸을 골라 분양받고 3단계까지 키워요.
           </p>
         </div>
         {tab !== "move" && (
@@ -259,15 +268,18 @@ export default function MarinaOffice({ channel, onClose }: { channel: number; on
           {!my ? (
             <p className={styles.muted}>{loadError ?? "마리나 장부를 펴는 중…"}</p>
           ) : tab === "mine" ? (
-            y ? (
-              <MineTab my={my} yacht={y} channel={channel} busy={busy} onAct={act} onMy={setMy} />
-            ) : (
-              <BuyPanel my={my} channel={channel} marina={marina} busy={busy} onAct={act} />
-            )
+            <div className={styles.stack}>
+              {y ? <MineTab my={my} yacht={y} channel={channel} busy={busy} onAct={act} onMy={setMy} /> : <BuyPanel my={my} channel={channel} marina={marina} busy={busy} onAct={act} hasDinghy={hasDinghy} />}
+              {/* 12/16 쪽배 (요트와 따로 — 12/17 채널마다 한 척) */}
+              <DinghyPanel channel={channel} smalls={smalls[channel] ?? null} hasYacht={!!y || (my.fleet ?? []).some((f) => f.ch === channel)} onChanged={() => void loadMarina(channel)} onHasDinghy={setHasDinghy} />
+            </div>
           ) : tab === "move" && y ? (
             <MoveTab my={my} yacht={y} marina={marina} busy={busy} onAct={act} />
           ) : (
-            <BrowseTab channel={channel} marina={marina} mineId={y?.id ?? null} />
+            <div className={styles.stack}>
+              <BrowseTab channel={channel} marina={marina} mineId={y?.id ?? null} />
+              <DinghyBrowse channel={channel} smalls={smalls[channel] ?? null} />
+            </div>
           )}
           <p className={styles.notice} role="status">
             {msg}
@@ -285,7 +297,7 @@ type Act = (run: () => Promise<MyYachtResponse>, ok: (r: MyYachtResponse) => str
  * 1 칸 고르기 (터 카드) → 2 디자인 5종 · 선체·띠 색 미리보기 · 단계 1~3 모습 → 이름 + 분양받기.
  * 칸을 바꿔도·되돌아가도 고른 디자인·색은 그대로.
  */
-function BuyPanel({ my, channel, marina, busy, onAct }: { my: MyYachtResponse; channel: number; marina: MarinaResponse | null; busy: boolean; onAct: Act }) {
+function BuyPanel({ my, channel, marina, busy, onAct, hasDinghy }: { my: MyYachtResponse; channel: number; marina: MarinaResponse | null; busy: boolean; onAct: Act; hasDinghy: boolean }) {
   const [design, setDesign] = useState<YachtDesignId>("modern");
   const [hull, setHull] = useState(0);
   const [accent, setAccent] = useState(0);
@@ -324,12 +336,17 @@ function BuyPanel({ my, channel, marina, busy, onAct }: { my: MyYachtResponse; c
             : "처음 분양받는 요트라 기본 가격이에요. 요트는 채널마다 한 척씩 가질 수 있고, 다른 채널에 요트가 있으면 두 번째 배부터 분양가가 10배예요."}{" "}
           디자인은 분양가와 상관없어요.
         </p>
-        {!soldOut && marina && (
+        {hasDinghy && (
+          <p className={styles.error} role="status">
+            이 채널에 쪽배가 있으면 요트는 살 수 없어요.
+          </p>
+        )}
+        {!soldOut && marina && !hasDinghy && (
           <div ref={stepsRef}>
             <BuySteps steps={BUY_STEPS} step={cur} />
           </div>
         )}
-        {!marina ? (
+        {hasDinghy ? null : !marina ? (
           <p className={styles.muted}>칸을 살펴보는 중…</p>
         ) : cur === 2 && pick !== null ? (
           <div className={styles.stack}>
@@ -364,7 +381,7 @@ function BuyPanel({ my, channel, marina, busy, onAct }: { my: MyYachtResponse; c
           </>
         )}
         {/* 1단계 끝: 다음 단계로 (카라반 「다음: ○○ 디자인 고르기」와 같게) */}
-        {cur === 1 && pick !== null && (
+        {cur === 1 && pick !== null && !hasDinghy && (
           <button type="button" className={cx(ui.button, ui.primary)} onClick={() => toStep(2)} disabled={busy}>
             다음: {pick}번 칸 디자인 고르기
           </button>
@@ -382,7 +399,7 @@ function BuyPanel({ my, channel, marina, busy, onAct }: { my: MyYachtResponse; c
           </p>
         )}
       </div>
-      {cur === 2 && pick !== null && !short && (
+      {cur === 2 && pick !== null && !short && !hasDinghy && (
         <SaleForm
           submit={`${channel}채널 ${pick}번 칸 분양받기 (${fmt(price)}P)`}
           disabled={busy}

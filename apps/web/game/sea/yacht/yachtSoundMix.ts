@@ -78,6 +78,10 @@ export const YACHT_ENGINE_VOICE: Record<YachtDeckDesign, YachtEngineVoice> = {
   party: MODERN,
   // 12/13 어업지도단속선: 트롤러보다 조금 높고 단단한 쌍발 (단속정)
   patrol: { pitch: 0.86, bright: 0.95, chug: 0.24, chugRate: 0.85, sub: 0.55, twin: 1.012, gain: 1.05 },
+  // 12/16 쪽배 3안: 노 젓는 배라 엔진 소리 없음 (gain 0 — 물살·노 소리는 따로 없다)
+  skiff: { ...MODERN, gain: 0 },
+  lograft: { ...MODERN, gain: 0 },
+  sloop: { ...MODERN, gain: 0 },
 };
 
 export function yachtEngineVoice(design: string | undefined): YachtEngineVoice {

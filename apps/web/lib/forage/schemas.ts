@@ -28,6 +28,8 @@ export const AutoFishSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("start"), spot: autoSpotId, ch: z.number().int().min(0).max(999).nullish() }),
   z.object({ action: z.literal("sync") }),
   z.object({ action: z.literal("stop") }),
+  // 12/17 창 닫힘 후보 (pagehide — 새로고침일 수도 있어 끄지 않고 표시만)
+  z.object({ action: z.literal("closing") }),
 ]);
 export const GatherStartSchema = z.object({ node: nodeId });
 const count = z.number().int().min(0).max(10_000);

@@ -14,6 +14,11 @@ export type MarinaTagInfo = {
   away?: boolean;
   /** 12/13 칸 번호 없이 (운영자 어업지도단속선 — 주인 이름 없이 「어업지도단속선」만) */
   noNum?: boolean;
+  /** 12/16 칸 이름 (쪽배 칸 「쪽배 1」 — 없으면 「N번 칸」) · 내 배 표시 (쪽배 「(내 쪽배)」) */
+  label?: string;
+  mineText?: string;
+  /** 12/16 칸 이름만 (해변 쪽배 계류장 — 배 사이가 좁아 「쪽배 5」만) */
+  compact?: boolean;
 };
 
 /**
@@ -24,16 +29,20 @@ export type MarinaTagInfo = {
  * 배가 0척인 채널에서 「칸」·숫자·「번」이 등록되지 않은 채 그려져 「분양 중」만 보였다 (운영자 12/12)
  */
 export function marinaTagText(t: MarinaTagInfo, max: number, measure: (s: string) => number): string {
-  const head = `${t.n}번 칸`;
+  const head = t.label ?? `${t.n}번 칸`;
+  if (t.compact) {
+    measure(head);
+    return head;
+  }
   if (t.owner === undefined) {
     const full = `${head} 분양 중`;
-    const short = `${t.n}번 분양 중`;
+    const short = t.label ? full : `${t.n}번 분양 중`;
     if (measure(full) <= max) return full;
     measure(short);
     return short;
   }
   const ship = t.ship || "요트";
-  const tail = `${t.mine ? " (내 요트)" : ""}${t.away ? " (항해 중)" : ""}`;
+  const tail = `${t.mine ? ` ${t.mineText ?? "(내 요트)"}` : ""}${t.away ? " (항해 중)" : ""}`;
   if (t.noNum) return fitFirst([{ head: "", body: ship, tail, minBody: 2 }], max, measure);
   return fitFirst(
     [

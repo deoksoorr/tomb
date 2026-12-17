@@ -36,4 +36,8 @@ export const YACHT_DECK_CELLS: Record<YachtDesignId, Record<YachtTierId, { cap: 
     2: { cap: 2, cells: "13.3 14.3 13.4" },
     3: { cap: 2, cells: "13.3 14.3 13.4" },
   },
+  // 12/16 쪽배 3안 — 가구 0개 (꾸미기 없음)
+  skiff: { 1: { cap: 0, cells: "" }, 2: { cap: 0, cells: "" }, 3: { cap: 0, cells: "" } },
+  lograft: { 1: { cap: 0, cells: "" }, 2: { cap: 0, cells: "" }, 3: { cap: 0, cells: "" } },
+  sloop: { 1: { cap: 0, cells: "" }, 2: { cap: 0, cells: "" }, 3: { cap: 0, cells: "" } },
 };

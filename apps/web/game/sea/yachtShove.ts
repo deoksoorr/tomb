@@ -3,7 +3,7 @@ import type { Box } from "../logic/bounce";
 // 12/10 운영자 「튜브·제트스키·카약이 요트랑 겹치면 안 된다」 — 요트 선체(물에 닿는 선체 그림 상자)에서 사람·놀거리를 밀어내기 (순수 — 시험은 yachtShove.test).
 //  - 요트는 막지 않는다 (일부러 길을 막는 장난 방지): 선체가 다가오면 그 사람이 선체 밖 가장 가까운 물로 밀려난다.
 //  - 배가 한 프레임 다가온 만큼(몇 px)은 바로 붙여 밀고, 더 멀면(가까운 쪽이 데크·바위라 다른 쪽으로 나가야 할 때) 빠르게 미끄러져 나간다 — 순간이동처럼 튀지 않게.
-//  - 세게 튕기기(옛 「요트 무적 튕김」)는 없다. 헤엄·튜브·제트스키·카약 모두, 내 화면(SeaRides·SeaKayaks·SeaScene shipPush)과 남의 화면(RemoteAvatar shove) 같은 규칙.
+//  - 세게 튕기기(옛 「요트 무적 튕김」)는 없다. 헤엄·튜브·제트스키 모두 (12/16 카약은 뺐다), 내 화면(SeaRides·SeaScene shipPush)과 남의 화면(RemoteAvatar shove) 같은 규칙.
 
 /** 헤엄치는 사람 그림 상자 (발 자리 기준 — 물 위로 나온 머리·어깨 폭 12px, 물에 잠긴 몸 6px) */
 export const swimArtBox = (x: number, y: number): Box => ({ x: Math.round(x - 6), y: Math.round(y - 6), w: 12, h: 6 });

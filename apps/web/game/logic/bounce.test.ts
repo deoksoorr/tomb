@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BOATS, boatKind, DIR, SEA_JETSKIS, SEA_KAYAK_DOCK, SEA_KAYAKS, SEA_PONTOON, onSeaDeck, seaJetWater, seaKayakWater } from "@tomb/protocol";
+import { BOATS, boatKind, DIR, SEA_JETSKIS, SEA_PIER_END, SEA_PONTOON, onSeaDeck, seaJetWater, seaTubeWater } from "@tomb/protocol";
 import { boatHull } from "./boat";
 import {
   Bounce,
@@ -19,7 +19,7 @@ import {
   touchContact,
   type Box,
 } from "./bounce";
-import { kayakBox, rideBox } from "../sea/seaRideLogic";
+import { rideBox } from "../sea/seaRideLogic";
 
 // 11/16 r19 배·놀거리에 부딪히면 튕겨 나가기 (방향·세기·조종 무뎌짐·데크로 밀지 않기)
 
@@ -41,18 +41,18 @@ describe("hullContact — 밀어낼 방향", () => {
 });
 
 describe("bounceSpeed · Bounce — 세기와 조종", () => {
-  it("들이받은 속도에 비례하고, 제트스키 > 카약 > 튜브·헤엄 (위로는 상한)", () => {
+  it("들이받은 속도에 비례하고, 제트스키 > 나룻배 > 튜브·헤엄 (위로는 상한)", () => {
     const n = { nx: -1, ny: 0 };
     const jet = bounceSpeed("jetski", 100, 0, n);
-    const kayak = bounceSpeed("kayak", 36, 0, n);
+    const row = bounceSpeed("row", 36, 0, n);
     const tube = bounceSpeed("tube", 22, 0, n);
     const swim = bounceSpeed("swim", 40, 0, n);
-    expect(jet).toBeGreaterThan(kayak);
-    expect(kayak).toBeGreaterThan(tube);
-    expect(swim).toBeLessThan(kayak);
+    expect(jet).toBeGreaterThan(row);
+    expect(row).toBeGreaterThan(tube);
+    expect(swim).toBeLessThan(row);
     expect(bounceSpeed("jetski", 400, 0, n)).toBe(BOUNCE_GAIN.jetski.max);
     // 멀어지는 중이면 base만
-    expect(bounceSpeed("kayak", -30, 0, n)).toBe(BOUNCE_GAIN.kayak.base);
+    expect(bounceSpeed("row", -30, 0, n)).toBe(BOUNCE_GAIN.row.base);
   });
   it("튕기는 방향은 법선 쪽, 0.3초 동안 조종이 무뎌지고, 곧 멈춰요. 같은 부딪힘을 바로 또 세지 않아요", () => {
     const b = new Bounce();
@@ -70,8 +70,8 @@ describe("bounceSpeed · Bounce — 세기와 조종", () => {
     expect(total).toBeGreaterThan(4);
     expect(total).toBeLessThan(24);
   });
-  it("거의 서서 닿으면 튕기지 않아요 (매어 둔 옆 카약에 스치기)", () => {
-    expect(new Bounce().hit(0, { nx: 1, ny: 0 }, "kayak", -5, 0)).toBe(0);
+  it("거의 서서 닿으면 튕기지 않아요 (매어 둔 옆 배에 스치기)", () => {
+    expect(new Bounce().hit(0, { nx: 1, ny: 0 }, "row", -5, 0)).toBe(0);
   });
 });
 
@@ -88,14 +88,15 @@ describe("데크·난간으로는 밀지 않아요", () => {
     expect(seaJetWater(p.x, p.y)).toBe(true);
     expect(b.vx).toBe(0);
   });
-  it("카약 선착장 아래에서 위로 밀려도 데크로 올라가지 않아요 (겹친 것을 떼어 낼 때도)", () => {
+  // 12/16 카약 선착장을 빼서 선착장 끝 데크 아래 튜브로 본다
+  it("선착장 끝 데크 아래에서 위로 밀려도 데크로 올라가지 않아요 (겹친 것을 떼어 낼 때도)", () => {
     const level = 1;
-    const m = { x: SEA_KAYAK_DOCK.x + 40, y: SEA_KAYAK_DOCK.y + SEA_KAYAK_DOCK.h + 8, vx: 0, vy: 30 };
-    const ok = (x: number, y: number) => seaKayakWater(x, y, level);
+    const m = { x: SEA_PIER_END.x + 40, y: SEA_PIER_END.y + SEA_PIER_END.h + 14, vx: 0, vy: 30 };
+    const ok = (x: number, y: number) => seaTubeWater(x, y, level);
     expect(ok(m.x, m.y)).toBe(true);
-    // 아래에서 다른 카약이 받쳐 올라옴 → 위로 밀어야 하지만 데크라 그대로
-    const other = kayakBox(DIR.right, m.x, m.y + 6);
-    const hit = resolveHulls(m, (x, y) => kayakBox(DIR.right, x, y), [other], ok);
+    // 아래에서 다른 튜브가 받쳐 올라옴 → 위로 밀어야 하지만 데크라 그대로
+    const other = rideBox("tube", DIR.right, m.x, m.y + 4);
+    const hit = resolveHulls(m, (x, y) => rideBox("tube", DIR.right, x, y), [other], ok);
     expect(hit?.contact).toMatchObject({ nx: 0, ny: -1 });
     expect(ok(m.x, m.y)).toBe(true);
     expect(onSeaDeck(m.x, m.y)).toBe(false);
@@ -115,9 +116,7 @@ describe("데크·난간으로는 밀지 않아요", () => {
 });
 
 describe("매어 둔 것끼리는 닿지 않아요 (타자마자 덜컥이지 않게)", () => {
-  it("카약 셋 · 제트스키 둘", () => {
-    const ks = SEA_KAYAKS.map((k) => kayakBox(DIR.right, k.x, k.y));
-    for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) expect(overlap(ks[i], ks[j]), `kayak ${i}-${j}`).toBe(false);
+  it("제트스키 둘", () => {
     const js = SEA_JETSKIS.map((j) => rideBox("jetski", DIR.right, j.x, j.y));
     expect(overlap(js[0], js[1])).toBe(false);
   });
@@ -167,7 +166,7 @@ describe("r19 바다의 모든 것끼리 — 다른 사람·다른 사람이 탄
     expect(sp).toBeGreaterThan(BOUNCE_GAIN.swim.max);
     expect(b.vx).toBeLessThan(0);
     expect(strongerGain("tube", "jetski")).toBe(BOUNCE_GAIN.jetski);
-    expect(strongerGain("kayak")).toBe(BOUNCE_GAIN.kayak);
+    expect(strongerGain("row")).toBe(BOUNCE_GAIN.row);
   });
 });
 

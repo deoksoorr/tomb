@@ -1,7 +1,9 @@
 import {
+  DINGHY_SAIL_LIMIT_MS,
+  isDinghyDesign,
+  yachtRiders,
   YACHT_INVITE_MS,
   YACHT_REINVITE_MS,
-  YACHT_RIDERS,
   YACHT_BACK_WARN_MS,
   YACHT_SAIL_LIMIT_MS,
   isYachtDeckDesign,
@@ -164,6 +166,11 @@ export class YachtDecks {
     return this.byId.size;
   }
 
+  /** 12/16 그 배의 자동 귀항 시간·[좀 더 머물기] 한 번 (쪽배는 요트의 절반 — 기본 2시간, 개발용으로 limitMs를 줄이면 같이 절반) */
+  limitFor(d: { d: string }): number {
+    return isDinghyDesign(d.d) ? Math.round((this.limitMs * DINGHY_SAIL_LIMIT_MS) / YACHT_SAIL_LIMIT_MS) : this.limitMs;
+  }
+
   /** 그 사람이 타 있는 배 (없으면 undefined) */
   deckOf(visitorId: string): YachtDeck | undefined {
     const id = this.aboard.get(visitorId);
@@ -221,7 +228,9 @@ export class YachtDecks {
   canInvite(owner: string, target: string | null, now: number): YachtInvDeny | null {
     const deck = this.deckOf(owner);
     if (!deck || deck.owner !== owner) return "notAboard";
-    if (deck.on.length >= YACHT_RIDERS[deck.tier]) return "full";
+    // 12/16 쪽배는 혼자 타는 배 (초대 없음)
+    if (isDinghyDesign(deck.d)) return "solo";
+    if (deck.on.length >= yachtRiders(deck.d, deck.tier)) return "full";
     if (target !== null && deck.on.includes(target)) return "here";
     if (target !== null && now - (this.lastInv.get(`${owner}>${target}`) ?? -Infinity) < YACHT_REINVITE_MS) return "busy";
     return null;
@@ -246,7 +255,7 @@ export class YachtDecks {
     if (deck.on.includes(visitorId)) return null; // 이미 탔다 (다시 누름)
     const until = deck.inv.get(visitorId);
     if (until === undefined || until <= now) return "noInvite";
-    if (deck.on.length >= YACHT_RIDERS[deck.tier]) return "full";
+    if (deck.on.length >= yachtRiders(deck.d, deck.tier)) return "full";
     return null;
   }
 
@@ -331,7 +340,7 @@ export class YachtDecks {
         on,
         inv: new Map(Array.isArray(r.inv) ? r.inv.filter((e): e is [string, number] => Array.isArray(e) && typeof e[0] === "string" && typeof e[1] === "number") : []),
         atSea: false,
-        sail: restoreSail(r.sail, this.limitMs),
+        sail: restoreSail(r.sail, this.limitFor(r)),
         ...(r.gone === true ? { gone: true } : {}),
       };
       syncSea(deck);
@@ -466,8 +475,8 @@ export class YachtDecks {
     // 12/10 운영자 「부둣가에서 연안 출항할 때도 그냥 이동 바로 시작하는 거지, 빨리감기해서 내보내지 마」: 연안은 칸 자리에서 바로 운전 단계
     // (물길 자동 미끄러짐 없음 — 선장이 방향키·조이스틱으로 칸에서 몰고 나간다. 마리나 안 판·다른 칸은 protocol yachtCoastOkFor가 막는다).
     // 손님은 출항 뒤에도 칩 [내려 달라고 하기]로 내릴 수 있다
-    if (m === "coast") deck.sail = { m, ph: "sail", t0: now, s: short, pose: { ...home }, from: null, anc: false, at: now, ctl: now, ask: new Map(), dl: now + this.limitMs, v: { x: 0, y: 0 } };
-    else deck.sail = { m, ph: "depart", t0: now, s: short, pose: home, from: null, anc: false, at: now, ctl: now, ask: new Map(), dl: now + this.limitMs, st: this.openStartFor(deck) };
+    if (m === "coast") deck.sail = { m, ph: "sail", t0: now, s: short, pose: { ...home }, from: null, anc: false, at: now, ctl: now, ask: new Map(), dl: now + this.limitFor(deck), v: { x: 0, y: 0 } };
+    else deck.sail = { m, ph: "depart", t0: now, s: short, pose: home, from: null, anc: false, at: now, ctl: now, ask: new Map(), dl: now + this.limitFor(deck), st: this.openStartFor(deck) };
     syncSea(deck);
     return null;
   }
@@ -684,7 +693,7 @@ export class YachtDecks {
     const deck = this.deckOf(owner);
     const s = deck?.sail;
     if (!deck || deck.owner !== owner || !s || s.ph !== "sail" || now < s.dl - this.warnMs || now >= s.dl) return null;
-    s.dl += this.limitMs;
+    s.dl += this.limitFor(deck);
     s.ctl = now;
     return deck;
   }
@@ -885,7 +894,7 @@ export class YachtDecks {
     s.at = now;
     s.ctl = now;
     s.v = { x: 0, y: 0 };
-    if (s.au || s.dl <= now + this.warnMs) s.dl = now + this.limitMs;
+    if (s.au || s.dl <= now + this.warnMs) s.dl = now + this.limitFor(deck);
     s.au = false;
     s.mh = false;
     this.navMoved.delete(deck.id);

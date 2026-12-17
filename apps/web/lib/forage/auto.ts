@@ -103,6 +103,8 @@ export type AutoSession = {
    * 입질 속도 +는 정산 때마다 효과 일정(fx)에 함께 낚시와 곱해 적는다. 켤 때 정해 그 세션 동안 그대로 (배를 떠나면 세션이 끝난다)
    */
   cap?: true;
+  /** 12/17 창 닫힘 후보 표시 시각 (pagehide). 재접속 유예 안에 다시 붙으면(새로고침) 지우고, 유예가 지나 돌아오면 마지막 신호까지만 치고 끈다 */
+  cl?: number;
 };
 
 /** 12/8 자동 낚시·채집 효과 일정 (AutoSession.fx) */
@@ -153,6 +155,17 @@ export function beatAuto(s: AutoSession, now: number): AutoSession {
     }
   }
   return { ...s, segs, beat: t };
+}
+
+/** 12/17 운영자: 연결이 끊겼다(drop·최소화·화면 보호기) 다시 붙으면 자동 낚시는 이어 가고, 끊긴 동안은 이만큼까지만 쳐 준다 (악용 방지) */
+export const AUTO_DROP_CREDIT_MS = 10 * 60_000;
+
+/** 12/17 끊겼다 다시 붙음: 마지막 신호부터 최대 AUTO_DROP_CREDIT_MS까지만 접속 구간으로 붙이고, 나머지는 치지 않고 신호만 now로 (세션은 그대로) */
+export function resumeAfterDrop(s: AutoSession, now: number): AutoSession {
+  const t = Math.min(now, s.end);
+  if (t <= s.beat) return s;
+  const credited = beatAuto(s, s.beat + Math.min(t - s.beat, AUTO_DROP_CREDIT_MS));
+  return credited.beat >= t ? credited : { ...credited, beat: t };
 }
 
 /** 접속해 있던 시간 합 (ms) */

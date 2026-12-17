@@ -120,7 +120,9 @@ export default function WorkPanel({ spot, onLeave }: { spot: string; onLeave: ()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auto]);
 
-  // 앞에 있는 동안 AUTO_SYNC_MS마다, 뒤로 갔다 돌아오면 바로. 탭을 닫으면 끈다
+  // 앞에 있는 동안 AUTO_SYNC_MS마다, 뒤로 갔다 돌아오면 바로.
+  // 12/17 운영자: 자동 낚시와 같은 규칙 — 창 닫기는 「닫힘 후보」로만 (새로고침이면 20초 안에 다시 붙어 이어 감, 안 돌아오면 서버가 마지막 신호까지만 치고 끈다).
+  // 최소화·다른 탭·화면 보호기와 연결 끊김은 끄지 않는다 (다시 붙으면 이어 가고 끊긴 동안은 최대 10분만)
   const on = auto !== null;
   useEffect(() => {
     if (!on) return;
@@ -136,7 +138,7 @@ export default function WorkPanel({ spot, onLeave }: { spot: string; onLeave: ()
       }
     });
     const onHide = (e: PageTransitionEvent) => {
-      if (!e.persisted && autoRef.current) forageApi.autoStopBeacon();
+      if (!e.persisted && autoRef.current) forageApi.autoClosingBeacon();
     };
     window.addEventListener("pagehide", onHide);
     return () => {

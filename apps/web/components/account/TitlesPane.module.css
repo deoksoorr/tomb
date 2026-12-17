@@ -377,6 +377,42 @@
   padding: 4px 2px 6px;
 }
 
+/* 12/17 즐겨찾기 줄: 칸 크기는 아래 목록(.list)과 같게 — 최대 3개 */
+.favList {
+}
+
+/* 12/17 즐겨찾기 별 (카드 오른쪽 위 — 카드 단추 밖 형제) */
+.cell {
+  position: relative;
+  min-width: 0;
+}
+/* 별 자리만큼 등급 딱지를 왼쪽으로 */
+.cell:has(> .fav) .top {
+  padding-right: 18px;
+}
+.fav {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+  opacity: 0.55;
+}
+.fav:hover,
+.fav[data-on] {
+  opacity: 1;
+}
+.fav[data-on] {
+  color: #f2c94c;
+}
+
 /* ── 칭호 카드 ── */
 /*
  * 12/6 모든 카드 같은 높이: 판 줄(가장 높은 판 36px — 빌딩 스카이라인 + 희귀 휘장) · 글 두 줄 · 맨 아랫줄(착용·NEW·희귀 띠, 없어도 자리)

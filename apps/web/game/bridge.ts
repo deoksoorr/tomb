@@ -120,6 +120,8 @@ export type YachtChipState = {
   cg?: boolean;
   /** 12/13 운영자 어업지도단속선 선장: 물대포·조명탄을 쓸 수 있는 자리(키 앞)인지 · 다시 쓸 수 있는 때 (Date.now() ms) */
   patrol?: { on: boolean; jetAt: number; flareAt: number };
+  /** 12/16 쪽배 (혼자 타는 배 — 칩은 [출항] = 바로 먼바다, 초대·꾸미기·[연안으로] 없음, 머물기 +2시간, 선장 보너스 없음) */
+  dinghy?: true;
 };
 
 export type GameEvents = {

@@ -27,7 +27,7 @@ vi.mock("../retainQuest", async (orig) => {
   };
 });
 
-const { castLine, endAutoFishOnLeave, startAutoFish, stopAutoFish, syncAutoFish } = await import("./service");
+const { castLine, endAutoFishOnLeave, markAutoClosing, startAutoFish, stopAutoFish, syncAutoFish } = await import("./service");
 const { getOpsLog } = await import("../store/opsLog");
 
 beforeAll(() => {
@@ -435,5 +435,58 @@ describe("창의 「자동 … 중 N」은 세션마다 0부터 (11/30 운영자
     const p2 = await startAutoFish(a, PIER, 1, T0 + 45 * MIN);
     expect(p2.auto?.today).toBe(s1);
     expect(again.start(p2)).toBe(0);
+  });
+});
+
+describe("12/17 자동 채집도 자동 낚시와 같은 끊김·창 닫기 규칙", () => {
+  const alive = (s: AutoSession) => s.segs.reduce((n, [x, y]) => n + (y - x), 0);
+  const stopsOf = async (a: string) => (await getOpsLog().ofAccount("conn", a)).filter((e) => e.k === "mv" && e.m === "fishStop");
+
+  it("연결 끊김(drop) 뒤 다시 들어옴: 이어 가고 끊긴 동안은 최대 10분만", async () => {
+    const a = acct();
+    where.value = { [a]: at(ORE1, "sea") };
+    await startAutoFish(a, ORE1.id, 1, T0);
+    await syncAutoFish(a, T0 + 4 * MIN);
+    where.value = {};
+    expect(await endAutoFishOnLeave(a, T0 + 34 * MIN, null, undefined, { channel: 1 })).toBeNull();
+    const s = (await session(a))!;
+    expect(s.g).toBe("ore");
+    expect(s.beat).toBe(T0 + 34 * MIN);
+    expect(alive(s)).toBe(14 * MIN);
+    expect(await stopsOf(a)).toEqual([]);
+  });
+
+  it("창 닫힘 후보: 20초 안에 다시 붙으면(새로고침) 이어 감", async () => {
+    const a = acct();
+    where.value = { [a]: at(ORE1, "sea") };
+    await startAutoFish(a, ORE1.id, 1, T0);
+    await markAutoClosing(a, T0 + 2 * MIN);
+    expect(await endAutoFishOnLeave(a, T0 + 2 * MIN + 5_000, null, undefined, { channel: 1 })).toBeNull();
+    const s = await session(a);
+    expect(s).not.toBeNull();
+    expect(s).not.toHaveProperty("cl");
+  });
+
+  it("창 닫힘 후보에서 안 돌아오면: 마지막 신호까지만 치고 끈다 (10분 보상 없음)", async () => {
+    const a = acct();
+    where.value = { [a]: at(ORE1, "sea") };
+    await startAutoFish(a, ORE1.id, 1, T0);
+    await markAutoClosing(a, T0 + 5 * MIN);
+    where.value = {};
+    const r = await endAutoFishOnLeave(a, T0 + 35 * MIN, null, undefined, { channel: 1 });
+    expect(r?.ended).toBe("stop");
+    expect(await getForageStore().autoGet(a)).toBeNull();
+    expect(r!.items.length + r!.missed + r!.gear.length).toBeLessThanOrEqual(tries(5 * MIN) + 1);
+  });
+
+  it("나가기 버튼(끄기)은 바로 끝, 다시 들어와도 되살아나지 않는다", async () => {
+    const a = acct();
+    where.value = { [a]: at(ORE1, "sea") };
+    await startAutoFish(a, ORE1.id, 1, T0);
+    await stopAutoFish(a, T0 + 5 * MIN);
+    expect(await getForageStore().autoGet(a)).toBeNull();
+    where.value = {};
+    expect(await endAutoFishOnLeave(a, T0 + 8 * MIN, null, undefined, { channel: 1 })).toBeNull();
+    expect(await getForageStore().autoGet(a)).toBeNull();
   });
 });

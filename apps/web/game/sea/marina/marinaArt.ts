@@ -8,7 +8,7 @@
 
 import type { MapConcept } from "@/lib/mapConcept";
 import { G } from "../farm/seaFarmArt";
-import { MARINA_BENCH_HALF, MARINA_BERTHS, marinaBerthOpen, MARINA_FINGERS, MARINA_HEAD, MARINA_PLAZA, MARINA_RESTS, MARINA_SPINE, MARINA_WALK, PATROL_BRIDGE, PATROL_PONTOON, type MarinaBox as Box } from "@tomb/protocol";
+import { DINGHY_BERTHS, DINGHY_BOARDS, DINGHY_PIER, DINGHY_PIER_HEAD, DINGHY_PIER_WALK, MARINA_BENCH_HALF, MARINA_BERTHS, MARINA_FINGERS, MARINA_HEAD, MARINA_PLAZA, MARINA_RESTS, MARINA_SPINE, MARINA_WALK, PATROL_BRIDGE, PATROL_PONTOON, type MarinaBox as Box } from "@tomb/protocol";
 
 /** 바닥 판 그림 원점·크기 (월드 — 입구 판 위 ~ 손가락 끝 쉼터 아래, 서쪽 칸 ~ 동쪽 칸) */
 export const MARINA_X0 = 20;
@@ -286,8 +286,8 @@ export function floorArt(concept: MapConcept): G {
   stain(plaza.x0, plaza.x1, plaza.y1, 1);
   stain(spine.x0, spine.x1, spine.y1, 2);
   for (const r of rests) stain(r.x0, r.x1, r.y1, 3);
-  // 계선주 (칸마다 손가락 가장자리 둘) + 배 쪽으로 늘어진 밧줄 (물에 반쯤) — 12/13 아직 분양하지 않는 칸(9번)은 빈 부잔교 (계선주 없음)
-  for (const b of MARINA_BERTHS.filter((q) => marinaBerthOpen(q.n)))
+  // 계선주 (칸마다 손가락 가장자리 둘) + 배 쪽으로 늘어진 밧줄 (물에 반쯤)
+  for (const b of MARINA_BERTHS)
     for (const c of b.cleats) {
       const cx = c.x - MARINA_X0;
       const cy = c.y - MARINA_Y0;
@@ -296,6 +296,42 @@ export function floorArt(concept: MapConcept): G {
       const sx = dir < 0 ? cx - 1 : cx + 4;
       for (let k = 0; k < 6; k++) g.set(sx + dir * k, cy + 1 + (k > 2 ? 1 : 0), k < 4 ? ROPE : ROPE_D);
     }
+  // 12/16 쪽배 칸 (손가락 B 동쪽 넷째 줄 — 시안 05): 짧은 손가락 판 넷 (가로 판자 · 앞 턱 · 아래 뜸) + 끝 계선주와 쪽배 쪽으로 늘어진 밧줄
+  DINGHY_BOARDS.forEach((b0, i) => {
+    const b = L(b0);
+    shade(b, 2, 3, 90);
+    hPlanks(g, b, 70 + i);
+    floats(g, b.x0 + 2, b.x1 - 1, b.y1 + 1, 9, 70 + i);
+    const c = DINGHY_BERTHS[i].cleats[0];
+    const cx = c.x - MARINA_X0 - 2;
+    const cy = c.y - MARINA_Y0 - 3;
+    cleat(g, cx, cy);
+    for (let k = 0; k < 5; k++) g.set(cx + 1 - k, cy + 2 + Math.min(k, 3), k < 3 ? ROPE : ROPE_D);
+  });
+  // 12/16 해변 쪽배 계류장 (옛 카약 선착장 자리 — 시안 06): 백사장 다리(세로 판자 · 양옆 말뚝) → 물에 뜬 판(가로 판자 · 앞 턱 · 아래 뜸) · 칸마다 계선주 둘 + 밧줄
+  {
+    const wk = L(DINGHY_PIER_WALK);
+    const hd = L(DINGHY_PIER_HEAD);
+    const pr = L(DINGHY_PIER);
+    shade(wk, 3, 3, 60);
+    shade(pr, 2, 4, 90);
+    for (let y = wk.y0 + 40; y < wk.y1 - 8; y += 22) {
+      pile(g, wk.x0 - 1, y, y + 9);
+      pile(g, wk.x1 - 1, y, y + 9);
+    }
+    vPlanks(g, { ...wk, y0: hd.y1 + 1, y1: pr.y0 - 1 }, 81);
+    hPlanks(g, hd, 82);
+    hPlanks(g, pr, 83);
+    floats(g, pr.x0 + 2, pr.x1 - 1, pr.y1 + 1, 10, 84);
+    stain(pr.x0, pr.x1, pr.y1, 85);
+    for (const b of DINGHY_BERTHS.filter((q) => q.finger === 3))
+      for (const c of b.cleats) {
+        const cx = c.x - MARINA_X0 - 2;
+        const cy = c.y - MARINA_Y0 - 2;
+        cleat(g, cx, cy);
+        for (let k = 0; k < 4; k++) g.set(cx + 1 + (k > 1 ? 1 : 0), cy + 2 + k, k < 2 ? ROPE : ROPE_D);
+      }
+  }
   // 몸통 남쪽 · 광장 모서리 계선주
   cleat(g, spine.x0 + 2, spine.y0 + 3);
   cleat(g, spine.x1 - 5, spine.y0 + 3);

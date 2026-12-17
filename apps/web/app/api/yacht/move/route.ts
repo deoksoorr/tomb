@@ -6,7 +6,7 @@ import { requireVisitor } from "@/lib/session";
 import { readBody } from "@/lib/validate";
 import { notifyMarina } from "@/lib/yacht/notify";
 import { YachtMoveSchema } from "@/lib/yacht/schemas";
-import { getYachtStore, moveYacht } from "@/lib/yacht/service";
+import { moveYacht, yachtStoreOf } from "@/lib/yacht/service";
 import type { MyYachtResponse } from "@/lib/yacht/types";
 
 /**
@@ -15,10 +15,10 @@ import type { MyYachtResponse } from "@/lib/yacht/types";
  */
 export const POST = handler(async (req) => {
   const visitorId = await requireVisitor(req);
-  const { from, ch, berth } = await readBody(req, YachtMoveSchema);
+  const { from, ch, berth, kind } = await readBody(req, YachtMoveSchema);
   await rateLimit("shop", req, visitorId);
   const now = Date.now();
-  const r = await moveYacht(getYachtStore(), visitorId, from, ch, berth, now);
+  const r = await moveYacht(yachtStoreOf(kind), visitorId, from, ch, berth, now);
   notifyMarina(ch, now);
   if (r.from.ch !== ch) runAfter(() => homesNotify(r.from.ch, "marina", now));
   return json<MyYachtResponse & { paid: number }>({ ...r.res, paid: r.paid });

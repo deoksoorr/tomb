@@ -6,7 +6,7 @@ import { dyeApi } from "@/lib/dye/client";
 import { dyeTargetName } from "@/lib/dye/rules";
 import type { DyeSessionView, FixedDyeDef } from "@/lib/dye/types";
 import { useMe } from "@/lib/hooks/useMe";
-import { YACHT_DYE_PART_NAME, YACHT_DYE_PARTS, yachtDyeChOf, yachtDyePartOf, yachtDyeTarget, type YachtDyePart } from "@/lib/yacht/catalog";
+import { dinghyDyeChOf, dinghyDyePartOf, dinghyDyeTarget, DINGHY_DYE_PARTS, YACHT_DYE_PART_NAME, YACHT_DYE_PARTS, yachtDyeChOf, yachtDyePartOf, yachtDyeTarget, type YachtDyePart } from "@/lib/yacht/catalog";
 import type { PublicYacht } from "@/lib/yacht/types";
 import styles from "../housing/housing.module.css";
 import DyeDialog, { type DyeTicket } from "../dye/DyeDialog";
@@ -24,7 +24,8 @@ const NO_AVATAR = { color: "#9fc5a8", body: "hood" };
 
 type Row = { key: string; name: string; count: number; ticket: DyeTicket };
 
-export default function YachtPaint({ yacht: y, onPainted }: { yacht: PublicYacht; onPainted: () => void }) {
+/** 12/16 dinghy = 내 쪽배 (대상 "dinghy:hull"·"dinghy:accent" — 요트 대상과 따로) */
+export default function YachtPaint({ yacht: y, onPainted, dinghy = false }: { yacht: PublicYacht; onPainted: () => void; dinghy?: boolean }) {
   const { me } = useMe();
   const [fixed, setFixed] = useState<Record<string, FixedDyeDef>>({});
   const [session, setSession] = useState<DyeSessionView | null>(null);
@@ -55,7 +56,7 @@ export default function YachtPaint({ yacht: y, onPainted }: { yacht: PublicYacht
   ];
   // 12/10 채널마다 한 척: 다른 채널 배를 칠하던 판이면 여기서 이어 하지 않는다 (그 판은 그 배를 칠한다)
   const sessCh = session ? yachtDyeChOf(session.part) : null;
-  const resumePart = session && (sessCh === null || sessCh === y.ch) ? yachtDyePartOf(session.part) : null;
+  const resumePart = !session ? null : dinghy ? (dinghyDyeChOf(session.part) ?? y.ch) === y.ch ? dinghyDyePartOf(session.part) : null : sessCh === null || sessCh === y.ch ? yachtDyePartOf(session.part) : null;
 
   return (
     <div className={styles.stack}>
@@ -78,7 +79,7 @@ export default function YachtPaint({ yacht: y, onPainted }: { yacht: PublicYacht
               <span className={styles.small} style={{ flex: 1, minWidth: 120 }}>
                 {r.name} ×{r.count}
               </span>
-              {YACHT_DYE_PARTS.map((p) => (
+              {(dinghy ? DINGHY_DYE_PARTS : YACHT_DYE_PARTS).map((p) => (
                 <button key={p} type="button" className={ui.button} disabled={r.ticket.mode === "random" && !!session} onClick={() => setOpen({ part: p, ticket: r.ticket, resume: null })}>
                   {YACHT_DYE_PART_NAME[p]}에 쓰기
                 </button>
@@ -93,7 +94,7 @@ export default function YachtPaint({ yacht: y, onPainted }: { yacht: PublicYacht
           resume={open.resume}
           avatar={NO_AVATAR}
           look={[]}
-          initialTarget={yachtDyeTarget(open.part, y.ch)}
+          initialTarget={dinghy ? dinghyDyeTarget(open.part, y.ch) : yachtDyeTarget(open.part, y.ch)}
           lockTarget
           stage={{
             now: y[open.part],

@@ -20,7 +20,7 @@ import { drawString, lighthouseRailBulbs, lighthouseSpiral, putPx, ribbonLamp, s
 import { seaSnowyGround } from "./seaWinterGround";
 
 // 11/17 달물결 포구 맵 컨셉 (lib/mapConcept — 마을 ConceptDecor와 같은 틀). 배치·충돌·상호작용 자리·물때·SEA_MAP_VERSION은 그대로, 겉모습만 바꿔요.
-//  - 바닥: SeaMap이 눈 덮인 덩어리 그림으로 (seaWinterGround) + 물가 살얼음 띠 + 차가운 물빛. 바다는 얼리지 않아요 (헤엄·카약·제트스키 그대로)
+//  - 바닥: SeaMap이 눈 덮인 덩어리 그림으로 (seaWinterGround) + 물가 살얼음 띠 + 차가운 물빛. 바다는 얼리지 않아요 (헤엄·튜브·제트스키 그대로)
 //  - 소품 그림: "sea-" 텍스처 자리에서 바로 눈을 얹어요 (원본은 따로 두었다가 기본으로 돌아가면 되돌려요). 나중에 생기는 그림(별장·배)도
 //    텍스처가 생기는 순간 덮어요. 데크는 위에서 본 판자 위 눈 + 앞 테 고드름, 지붕은 통째로 눈, 나머지는 윗면에 소복이
 //  - 겨울: 위 + 캐릭터 입김 (물속·탈것 위는 빼요)
@@ -104,7 +104,7 @@ function lotGeom(l: SeaLot) {
   return { top, bot, x0, x1, gx0, gx1: gx0 + SEA_LOT_GATE_W, gy0, gy1: gy0 + SEA_LOT_GATE_W };
 }
 
-const DECK_LIP: Readonly<Record<string, number>> = { pier: 0, pierEnd: 6, pierArm: 5, pontoon: 4, pontoonRamp: 3, kayakWalk: 0, kayakDock: 4, kayakHead: 2, breakwater: 0, tip: 6, ledge: 0 };
+const DECK_LIP: Readonly<Record<string, number>> = { pier: 0, pierEnd: 6, pierArm: 5, pontoon: 4, pontoonRamp: 3, breakwater: 0, tip: 6, ledge: 0 };
 
 /** 텍스처 이름("sea-" 뺀 것) → 바꾸는 법. 목록에 없으면 그대로 (물·물거품·갈매기·유령선·빛 등) */
 function skinOf(name: string): Skin | null {
@@ -113,7 +113,7 @@ function skinOf(name: string): Skin | null {
   if (/^(bush\d|palm)$/.test(name)) return { cap: { depth: 2 } };
   if (/^(beachGrass\d|flower\d|stone\d|drift|shell\d)$/.test(name)) return { cap: { depth: 1, maxY: 0 } };
   if (/^(busSign|timetable|mailbox|lotSign|netRack|crates|post|tetra\d|footbath|ashLogs|driftLog|picnicTop|picnicPlank|bench|lounger|parasol\d|rock\d+)$/.test(name)) return { cap: { depth: 2 } };
-  if (/^(squid|kayak-(side|vert)\d)$/.test(name)) return { cap: { depth: 1, maxY: 0 } };
+  if (name === "squid") return { cap: { depth: 1, maxY: 0 } };
   switch (name) {
     case "lamp":
       return { cap: { depth: 2 }, xmas: (c) => (withImg(c, ribbonLamp), []) };

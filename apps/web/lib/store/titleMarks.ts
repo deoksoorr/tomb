@@ -18,6 +18,14 @@ const annKey = (id: string) => `titles:ann:${id}`;
 /** 12/12 관리자 칭호 선물 받기 Lua가 같은 알림 기록에 넣는다 (lib/store/gifts.ts) */
 export const titleAnnKey = annKey;
 const seenKey = (id: string) => `titles:seen:${id}`;
+/** 12/17 즐겨찾기 칭호 (STRING — JSON 배열, 누른 순서) */
+const favKey = (id: string) => `titles:fav:${id}`;
+/** 12/17 즐겨찾기 칭호 최대 수 (PC 칭호 창 한 줄) */
+export const TITLE_FAV_MAX = 3; // 12/17 운영자 5 → 3 (레이아웃)
+const favList = (v: unknown): string[] => {
+  const a = typeof v === "string" ? (() => { try { return JSON.parse(v) as unknown; } catch { return null; } })() : v;
+  return Array.isArray(a) ? a.filter((x): x is string => typeof x === "string").slice(0, TITLE_FAV_MAX) : [];
+};
 export const HOLDERS_KEY = "titles:holders";
 
 /**
@@ -39,6 +47,8 @@ export type TitleMarks = {
   init: boolean;
   announced: string[];
   seen: string[];
+  /** 12/17 즐겨찾기 칭호 (누른 순서 — 잃은 칭호는 읽는 쪽이 걸러 낸다) */
+  favs: string[];
 };
 export type TitleMarkKind = "announced" | "seen";
 
@@ -46,6 +56,8 @@ export interface TitleMarkStore {
   get(accountId: string): Promise<TitleMarks>;
   /** 기록 더하기 (빈 목록이어도 처음 확인 표시는 남긴다). 12/5 알렸음에 처음 들어간 칭호는 가진 사람 수 +1 */
   add(accountId: string, kind: TitleMarkKind, ids: readonly string[]): Promise<void>;
+  /** 12/17 즐겨찾기 칭호 덮어쓰기 (부르는 쪽이 얻은 칭호·5개를 확인한다) */
+  setFavs(accountId: string, ids: readonly string[]): Promise<void>;
   /** 12/5 칭호 id → 가진 사람 수 (HGETALL 1명령 — 부르는 쪽이 몇십 초 기억한다) */
   holders(): Promise<Record<string, number>>;
   /** 12/5 관리자 채우기: 모든 계정 알림 기록을 훑어 가진 사람 수를 다시 센다 (write = false면 세기만). 훑은 계정 수와 센 값 */
@@ -54,9 +66,13 @@ export interface TitleMarkStore {
 
 export class MemoryTitleMarks implements TitleMarkStore {
   private rows = new Map<string, { ann: Set<string>; seen: Set<string> }>();
+  private favs = new Map<string, string[]>();
   async get(accountId: string): Promise<TitleMarks> {
     const r = this.rows.get(accountId);
-    return { init: !!r, announced: r ? [...r.ann] : [], seen: r ? [...r.seen] : [] };
+    return { init: !!r, announced: r ? [...r.ann] : [], seen: r ? [...r.seen] : [], favs: [...(this.favs.get(accountId) ?? [])] };
+  }
+  async setFavs(accountId: string, ids: readonly string[]): Promise<void> {
+    this.favs.set(accountId, favList([...ids]));
   }
   private count = new Map<string, number>();
   async add(accountId: string, kind: TitleMarkKind, ids: readonly string[]): Promise<void> {
@@ -84,10 +100,14 @@ export class RedisTitleMarks implements TitleMarkStore {
     this.redis = redisClient(conn, "titleMarks");
   }
   async get(accountId: string): Promise<TitleMarks> {
-    const [ann, seen] = (await this.redis.pipeline().smembers(annKey(accountId)).smembers(seenKey(accountId)).exec()) as [unknown, unknown];
+    const [ann, seen, fav] = (await this.redis.pipeline().smembers(annKey(accountId)).smembers(seenKey(accountId)).get(favKey(accountId)).exec()) as [unknown, unknown, unknown];
     const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
     const a = list(ann);
-    return { init: a.includes(INIT), announced: a.filter((x) => x !== INIT), seen: list(seen) };
+    return { init: a.includes(INIT), announced: a.filter((x) => x !== INIT), seen: list(seen), favs: favList(fav) };
+  }
+  async setFavs(accountId: string, ids: readonly string[]): Promise<void> {
+    if (ids.length) await this.redis.set(favKey(accountId), JSON.stringify(favList([...ids])));
+    else await this.redis.del(favKey(accountId));
   }
   async add(accountId: string, kind: TitleMarkKind, ids: readonly string[]): Promise<void> {
     // 12/5 알렸음은 스크립트 하나로 (처음 들어간 칭호만 가진 사람 수 +1)

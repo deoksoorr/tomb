@@ -1,7 +1,7 @@
 import { SEA_GHOST_BERTH, SEA_PIER_END } from "@tomb/protocol";
 
 // 11/17 유령선 자리 (순수 — 그림 ghostShipArt · 장면 GhostShip · 시험 ghostShipLayout.test 가 같은 값을 봐요).
-// 배는 protocol SEA_GHOST_BERTH (카약 선착장 남쪽 깊은 물 — y 722 아래를 비워 둔 자리)에 대요. 서버는 배 위치를 몰라요
+// 배는 protocol SEA_GHOST_BERTH (선착장 서쪽 남쪽 깊은 물 — y 722 아래를 비워 둔 자리)에 대요. 서버는 배 위치를 몰라요
 // (갑판 위 사람은 그냥 그 자리에 서 있는 것으로 MOVE를 보내요 — 배가 없는 화면에선 물 위에 서 있는 것처럼 보여요).
 //
 // 11/17 r2 사용자 "갑판이 좁아 벽에 계속 부딪혀요" → 배를 키우고 갑판 앞쪽 넓은 마당을 통째로 걸어요 (이전 띠의 두 배 넘게).

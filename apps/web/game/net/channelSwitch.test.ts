@@ -155,12 +155,12 @@ describe("RealtimeClient 일부러 옮기는 채널 이동 — 꽉 찬 채널로
     c.stop();
   });
 
-  it("여유 있는 채널: 옛 자리를 유예로 남기고(4000) 새 채널로", async () => {
+  it("여유 있는 채널: 옛 자리를 유예로 남기고(12/17 4014 CLOSE.SWITCH — 서버는 유예 + 내 요트 즉시 닫기) 새 채널로", async () => {
     const c = new RealtimeClient({ name: "가람", color: "#e8d9b0", channel: 3 }, callbacks({ x: 300, y: 400 }));
     const ws = await onlineAt(c, 3);
     await c.switchChannel(2);
     expect(events).toEqual(["leave:2"]);
-    expect(ws.closedWith).toBe(4000);
+    expect(ws.closedWith).toBe(4014);
     await vi.waitFor(() => expect(FakeWs.all).toHaveLength(2));
     expect(chOf(FakeWs.last)).toBe(2);
     FakeWs.last!.welcome(2);

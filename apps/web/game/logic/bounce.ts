@@ -1,16 +1,15 @@
-// 11/16 r19 사용자: 카약·제트스키·튜브를 타거나 헤엄치다 다른 배·놀거리(카약·제트스키·튜브, 마을 조각배·오리배)에 부딪히면
+// 11/16 r19 사용자: 제트스키·튜브를 타거나 헤엄치다 다른 배·놀거리(제트스키·튜브, 마을 조각배·오리배 — 바닷가 카약은 12/16에 뺐다)에 부딪히면
 // 그 자리에 딱 멈추지 말고 살짝 튕겨 나가요. 순수 로직 (Phaser 없이 시험 — bounce.test).
 //  - 닿은 면의 바깥쪽(접촉 법선)으로 짧게 밀려나요. 세기는 들이받은 속도에 비례 (제트스키는 세게, 튜브·헤엄은 살살)
 //  - 튕긴 뒤 0.3초 동안은 방향키가 덜 먹어요 (조종이 잠깐 무뎌져요)
 //  - 밀려나는 길은 축마다 따로 확인해요 — 데크·난간·바위·물 밖으로는 절대 밀지 않아요 (그 축은 멈춰요)
 //  - 각자 자기 몸·자기 놀거리만 고쳐요 (평소 MOVE로 남들 화면에도 보여요). 빈 놀거리는 그림만 살짝 밀렸다 돌아와요(nudge)
 
-export type BounceKind = "jetski" | "kayak" | "tube" | "swim" | "row" | "duck";
+export type BounceKind = "jetski" | "tube" | "swim" | "row" | "duck";
 
 /** 튕겨 나가는 첫 속도 (px/s) = base + k × 들이받던 속도, 위로 max */
 export const BOUNCE_GAIN: Readonly<Record<BounceKind, { base: number; k: number; max: number }>> = {
   jetski: { base: 34, k: 0.85, max: 120 },
-  kayak: { base: 22, k: 0.7, max: 56 },
   row: { base: 22, k: 0.7, max: 60 },
   duck: { base: 22, k: 0.7, max: 56 },
   tube: { base: 14, k: 0.5, max: 30 },

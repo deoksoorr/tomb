@@ -76,6 +76,7 @@ import { fetchLobby } from "@/lib/realtime";
 import type { ApiError, JoinRequest, JoinResponse } from "@/lib/types";
 import { bridge, type NetMode } from "../bridge";
 import { backoffDelay, retryDelay, retrySoonOnVisible } from "./backoff";
+import { workerInterval, type IntervalHandle } from "./workerTimer";
 import { LookPacer } from "./lookPacer";
 import { isPermanentJoinError, JoinLimiter, reusableToken, utf8Bytes, type CachedToken } from "./joinPolicy";
 import { MoveThrottle, type NetPose } from "./sendThrottle";
@@ -261,6 +262,8 @@ const PING_MS = 15_000;
 const DEBUG_PING_MS = 2_000;
 /** 핑 주기 + 이만큼 퐁이 없으면 죽은 연결로 본다 */
 const PONG_GRACE_MS = 10_000;
+/** 숨은 탭에서 이만큼 퐁이 없으면 죽은 연결로 본다 (Worker가 없어 핑이 1분 단위로 밀려도 오판하지 않게) */
+const HIDDEN_PONG_DEAD_MS = 130_000;
 /** 소켓을 만든 순간부터 welcome까지 */
 const CONNECT_TIMEOUT_MS = 8_000;
 /** 클라이언트가 연결을 버릴 때 (타임아웃·교체). 서버가 재연결 유예를 적용한다 */
@@ -321,7 +324,7 @@ export class RealtimeClient {
   private retryDueAt: number | null = null;
   private spectatorTimer: ReturnType<typeof setInterval> | null = null;
   private welcomeTimer: ReturnType<typeof setTimeout> | null = null;
-  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private pingTimer: IntervalHandle | null = null;
   private statsTimer: ReturnType<typeof setInterval> | null = null;
   private readonly throttle = new MoveThrottle(MOVE_STEADY_MS);
   private hidden = false;
@@ -466,6 +469,7 @@ export class RealtimeClient {
     this.stopped = false;
     this.hidden = typeof document !== "undefined" && document.hidden;
     document.addEventListener("visibilitychange", this.onVisibility);
+    if (typeof window !== "undefined") window.addEventListener("online", this.onOnline);
     this.statsTimer = setInterval(() => this.emitStats(), STATS_MS);
     this.setMode("connecting");
     void this.connect(this.target);
@@ -478,6 +482,7 @@ export class RealtimeClient {
     this.lookPacer.destroy();
     this.cookPacer.destroy();
     document.removeEventListener("visibilitychange", this.onVisibility);
+    if (typeof window !== "undefined") window.removeEventListener("online", this.onOnline);
     this.clearTimers();
     if (this.statsTimer) clearInterval(this.statsTimer);
     this.statsTimer = null;
@@ -507,8 +512,9 @@ export class RealtimeClient {
     const back = this.channel !== null && this.channel !== channel ? this.channel : null;
     bridge.emit("channel:leave", { channel });
     this.pendingWarp = null; // 옛 채널에 보내려던 순간이동은 새 채널에 의미가 없다 (접속 좌표가 곧 위치)
-    // 1000이 아니라 4000: 옛 채널 자리를 유예로 남겨 둔다 (새 채널에 들어가면 로비가 바로 정리, 거절되면 그 자리로 돌아온다)
-    this.closeSocket(CLOSE_CLIENT_DROP, "switch");
+    // 1000이 아니라 4000대: 옛 채널 자리를 유예로 남겨 둔다 (새 채널에 들어가면 로비가 바로 정리, 거절되면 그 자리로 돌아온다)
+    // 12/17 4014(CLOSE.SWITCH): 서버도 유예로 남기되 「직접 옮김」으로 알아 요트를 바로 내린다 (선장이면 배를 닫고 손님 모두 부잔교로)
+    this.closeSocket(CLOSE.SWITCH, "switch");
     this.h.onReset();
     this.peers.clear();
     this.clearTimers();
@@ -1898,11 +1904,13 @@ export class RealtimeClient {
   private startPing(): void {
     this.stopPing();
     const every = this.opts.debug ? DEBUG_PING_MS : PING_MS;
-    this.pingTimer = setInterval(() => {
+    // 12/17 Worker 타이머: 숨은 탭·화면 보호기에서도 15초마다 그대로 보낸다 (서버는 150초 조용하면 끊는다)
+    this.pingTimer = workerInterval(() => {
       const ws = this.ws;
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
       const now = performance.now();
-      if (now - this.lastPongAt > every + PONG_GRACE_MS && !this.hidden) {
+      // 숨은 탭도 죽은 연결을 알아챈다 (절전에서 깬 뒤 등). 타이머가 늦어질 수 있어 숨은 동안은 넉넉히 (서버 150초보다 짧게)
+      if (now - this.lastPongAt > (this.hidden ? HIDDEN_PONG_DEAD_MS : every + PONG_GRACE_MS)) {
         // 응답이 없다 → 죽은 연결로 보고 재접속
         this.drop(ws, 1006);
         return;
@@ -1913,7 +1921,7 @@ export class RealtimeClient {
   }
 
   private stopPing(): void {
-    if (this.pingTimer) clearInterval(this.pingTimer);
+    this.pingTimer?.clear();
     this.pingTimer = null;
   }
 
@@ -1957,6 +1965,11 @@ export class RealtimeClient {
     }, 30_000);
     bridge.emit("toast", { message });
   }
+
+  /** 12/17 절전에서 깨거나 네트워크가 돌아오면 남은 재접속 대기(최대 60초)를 기다리지 않고 바로 */
+  private readonly onOnline = (): void => {
+    if (this.retryDueAt !== null) this.scheduleReconnect(backoffDelay(0));
+  };
 
   private readonly onVisibility = (): void => {
     const hidden = document.hidden || this.resting;

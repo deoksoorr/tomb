@@ -16,10 +16,13 @@ export const YACHT_NONE_MSG = "아직 요트가 없어요. 마리나 사무소�
 /** 이름표·알림에 쓰는 배 이름 (안 지었으면 단계 이름) */
 export const shipName = (y: Pick<PublicYacht, "name" | "design" | "tier">): string => [...(y.name || yachtDefaultName(y.design, y.tier))].slice(0, YACHT_SHIP_NAME_MAX).join("");
 
-/** 지금 채널 ch에 정박한 내 요트의 타기 증서 (없거나 다른 채널이면 409) */
-export async function yachtBoardGrant(visitorId: string, y: PublicYacht | null, ch: number, now = Date.now()): Promise<string> {
-  if (!y) throw new HttpError(409, "NO_YACHT", YACHT_NONE_MSG);
-  if (y.ch !== ch) throw new HttpError(409, "OTHER_CHANNEL", YACHT_NOT_HERE_MSG);
+export const DINGHY_NOT_HERE_MSG = "내 쪽배는 다른 채널 마리나에 있어요.";
+export const DINGHY_NONE_MSG = "아직 쪽배가 없어요. 마리나 사무소에서 분양받을 수 있어요.";
+
+/** 지금 채널 ch에 정박한 내 요트의 타기 증서 (없거나 다른 채널이면 409). 12/16 dinghy = 내 쪽배 (칸 11~14 · 쪽배 디자인 — 실시간 서버가 1인·먼바다만으로 다룬다) */
+export async function yachtBoardGrant(visitorId: string, y: PublicYacht | null, ch: number, now = Date.now(), dinghy = false): Promise<string> {
+  if (!y) throw new HttpError(409, "NO_YACHT", dinghy ? DINGHY_NONE_MSG : YACHT_NONE_MSG);
+  if (y.ch !== ch) throw new HttpError(409, "OTHER_CHANNEL", dinghy ? DINGHY_NOT_HERE_MSG : YACHT_NOT_HERE_MSG);
   return signGrant(env.joinSecret(), { kind: "yacht", visitorId, id: y.id, ch: y.ch, b: y.berth, tier: y.tier, d: y.design, nm: shipName(y), exp: Math.floor(now / 1000) + GRANT_TTL_SEC });
 }
 

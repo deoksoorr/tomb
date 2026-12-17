@@ -143,7 +143,6 @@ import {
   patrolJetShot,
   type PatrolFxKind,
   type Sid,
-  seaKayakSeatById,
   seaRideById,
   type RaftOutWhy,
   type ConnActExtra,
@@ -528,8 +527,8 @@ const DECKS: Record<DeckKind, DeckSpec> = {
   farm: { map: "sea", at: seaFarmPenAt, ofSpot: seaFarmOfSpot, exit: (n) => seaFarmExit(n) },
 };
 /** 그 맵의 입장권 판 (마을은 없다) */
-/** 12/10 바닷가 놀거리 자리 (튜브·제트스키 pU·pJ · 카약 pK) */
-const seaRideSeat = (seatId: string): boolean => !!seaRideById(seatId) || !!seaKayakSeatById(seatId);
+/** 12/10 바닷가 놀거리 자리 (튜브·제트스키 pU·pJ — 12/16 카약 pK는 뺐다) */
+const seaRideSeat = (seatId: string): boolean => !!seaRideById(seatId);
 const deckOfMap = (map: MapId): DeckKind | null => (map === "camp" ? "raft" : map === "sea" ? "farm" : null);
 
 /** warp 서버 쿨다운. 클라이언트(WARP_COOLDOWN_MS 1초)보다 짧게 둬서 네트워크 지터로 정상 요청이 버려지지 않게 한다 */
@@ -1143,7 +1142,8 @@ export class ChannelCore<C extends object> {
     if (want !== cur) {
       const to = t.spawn && asked === want && inMapBounds(want, t.spawn.x, t.spawn.y) ? t.spawn : mapSpawn(want, SPAWN);
       this.switchMap(p, want, this.clearOfSeats(to, p.sid, want), now, "permLost");
-    } else if (t.spawn && asked === cur && !live) this.relocate(p, t.spawn);
+    // 12/17 주소 자리는 그 맵 안일 때만 (먼바다 좌표 x ≥ 4096 — 끊긴 사이 배가 닫혔으면 배 없이 먼바다 물 위에 남았다. 새로 들어옴과 같은 검사)
+    } else if (t.spawn && asked === cur && !live && (this.cfg.room || inMapBounds(cur, t.spawn.x, t.spawn.y))) this.relocate(p, t.spawn);
 
     // 11/18 다시 붙었다 (새로고침이면 빈손): 들고 있던 눈덩이는 지운다. 들고 있으면 웹이 welcome 뒤에 다시 알린다
     if (p.snow) {
@@ -1332,6 +1332,9 @@ export class ChannelCore<C extends object> {
       p.state = STATE.idle;
       this.markDirty(p);
     }
+    // 12/17 채널을 옮기며 닫았다 (CLOSE.SWITCH — 직접 떠남): 요트는 유예를 기다리지 않고 지금 내린다.
+    // 선장이면 배를 닫고 손님 모두 부잔교로 (yOut — 손님 화면이 일어나며 자동 낚시도 그 순간 끈다). 나간 때와 같은 길 (remove)
+    if (code === CLOSE.SWITCH && !this.cfg.room && !this.yachtCaptainLeft(p, now)) this.yachtLeave(p, "owner", now, false);
     this.host.saveReservation({ ...this.record(p), until: p.until, code });
     this.host.visitorDropped?.(p.visitorId);
   }
@@ -1495,7 +1498,7 @@ export class ChannelCore<C extends object> {
       let to: { x: number; y: number } = held?.area ? clampToArea(held.area, m.x, m.y) : m;
       // 12/13 양식장 판 위를 걷던 사람은 판 밖(물)으로 걸어 나가지 못한다 — 판 안 가장 가까운 자리로 (화면 farmGuard와 같은 함수 · 사다리 칸·순간이동은 그대로, 헤엄 자세는 받는다)
       if (!p.seatId && map === "sea" && !this.cfg.room && state !== STATE.swim && state !== STATE.dive) to = seaFarmWalkFix({ x: p.tx, y: p.ty }, to, true) ?? to;
-      // 12/10 튜브·제트스키·카약은 양식장 둘레(그림 사각형 + 여유) 안으로 못 간다 — 화면은 더 바깥에서 막으니 그 안 자리는 받지 않는다 (그 자리에 둔다)
+      // 12/10 튜브·제트스키는 양식장 둘레(그림 사각형 + 여유) 안으로 못 간다 — 화면은 더 바깥에서 막으니 그 안 자리는 받지 않는다 (그 자리에 둔다)
       // 12/10 헤엄·놀거리는 나가 있는 요트 선체 안으로, 놀거리는 마리나 판·정박 칸 물로 못 들어간다 (seaWaterBlocked — 그 자리에 둔다)
       if (!(held?.mobile && map === "sea" && p.seatId && seaRideSeat(p.seatId) && seaFarmRideBlocked(to.x, to.y, 0)) && !this.seaWaterBlocked(p, to, state, !!held?.mobile, now)) {
         p.tx = to.x;
@@ -2485,9 +2488,9 @@ export class ChannelCore<C extends object> {
     if (seat && holder === p.sid) return this.sendTo(p, { t: "seat", seatId, sid: p.sid }); // 재요청: 이미 내 자리
     // 11/15 바베큐로 커진 동안에는 타는 자리(그네·배·놀이기구·범퍼카)에 못 앉는다
     if (seat && this.tooBigToRide(p, seat.kind, now)) return this.sendTo(p, { t: "seatDenied", seatId });
-    // 11/17 바닷가 놀거리(튜브·제트스키·카약)는 술이 깰 때까지 못 타요 (클라이언트도 「술 마시고 물에…」로 막아요)
+    // 11/17 바닷가 놀거리(튜브·제트스키)는 술이 깰 때까지 못 타요 (클라이언트도 「술 마시고 물에…」로 막아요)
     if (seat && map === "sea" && seat.kind === "boat" && drunkNoSea(p.drunk, now)) return this.sendTo(p, { t: "seatDenied", seatId });
-    // 12/10 양식장 판 위에서는 튜브·제트스키·카약을 못 탄다 (화면 FARM_NO_RIDE)
+    // 12/10 양식장 판 위에서는 튜브·제트스키를 못 탄다 (화면 FARM_NO_RIDE)
     if (seat && map === "sea" && seaRideSeat(seatId) && onSeaFarmDeck(p.tx, p.ty)) return this.sendTo(p, { t: "seatDenied", seatId });
     // 긴 벤치에서 앉은 채 옆자리로: 같은 가구의 다른 좌석이면 거리와 상관없이 옮겨 앉는다
     const old = p.seatId ? this.slotIn(map, p.seatId) : undefined;
@@ -3047,6 +3050,8 @@ export class ChannelCore<C extends object> {
   private yachtPut(p: Peer<C>, deck: { id: string; b: number }, why: YachtOutWhy, now: number): void {
     const f = yachtFront(deck.b);
     if (!f || mapOfPeer(p) !== "sea") return;
+    // 12/17 연결이 끊긴 유예 중에 내려졌다 → 화면은 yOut을 못 받는다. 다시 붙으면 yachtArrive가 한 번 더 부잔교로 (yOut)
+    if (!p.conn && why !== "rejoin") this.yachtHome.set(p.visitorId, { b: deck.b, at: now });
     this.yachtPlace(p, f.x, f.y, now);
     this.sendTo(p, { t: "yOut", id: deck.id, x: f.x, y: f.y, why });
   }
@@ -3129,6 +3134,12 @@ export class ChannelCore<C extends object> {
     if (home) {
       this.yachtHome.delete(p.visitorId);
       if (now - home.at < YACHT_HOME_MS) return this.yachtPut(p, { id: this.yachts.atBerth(home.b)?.id ?? "", b: home.b }, "rejoin", now);
+    }
+    // 12/17 배 없이 바닷가 맵 밖(먼바다 좌표)에 남았다 (끊긴 사이 배가 닫힘·복구에서 배가 빠짐) → 바닷가 정류장으로
+    if (!inMapBounds("sea", p.x, p.y)) {
+      const at = this.clearOfSeats(mapSpawn("sea", SPAWN), p.sid, "sea");
+      this.yachtPlace(p, at.x, at.y, now);
+      return this.sendTo(p, { t: "yOut", id: "", x: at.x, y: at.y, why: "rejoin" });
     }
     const b = marinaBerthAt(p.x, p.y);
     if (b === null) return;
@@ -3923,6 +3934,8 @@ export class ChannelCore<C extends object> {
     }
     if (p.seatId) {
       const map = mapOfPeer(p);
+      // 12/16 카약(pK 자리)을 뺐다: 배포 전 카약에 타 있던 사람은 그 물에서 헤엄으로 (모르는 자리라 아래에서 놓는다 — 다음 MOVE로 화면이 맞춘다)
+      if (map === "sea" && p.state === STATE.boat && !this.slotIn(map, p.seatId)) p.state = STATE.swim;
       if (!this.slotIn(map, p.seatId) || this.seats.has(seatKey(map, p.seatId))) p.seatId = null;
       else this.seats.set(seatKey(map, p.seatId), p.sid);
     }

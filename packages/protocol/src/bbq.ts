@@ -152,7 +152,7 @@ export function drinkOne(prev: DrunkState | null | undefined, now: number): Drun
 }
 
 /**
- * 11/17 사용자: 술에 취한 동안(한 단계라도)은 바닷가에서 물에 들어가거나 놀거리(튜브·제트스키·카약)를 타지 못해요.
+ * 11/17 사용자: 술에 취한 동안(한 단계라도)은 바닷가에서 물에 들어가거나 놀거리(튜브·제트스키)를 타지 못해요.
  * 클라이언트는 물가에서 막고 물에 있으면 뭍으로 올려 보내요, 서버는 놀거리 자리를 거절해요 (channel onSit)
  */
 export const SEA_DRUNK_MSG = "술 마시고 물에 들어가면 위험해요. 술이 깬 뒤에 다시 와요.";

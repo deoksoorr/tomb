@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SEA_DECKS } from "./sea";
-import { MARINA_BERTH_COUNT, MARINA_BERTH_OPEN, MARINA_BERTHS } from "./seaMarina";
+import { MARINA_BERTH_COUNT, MARINA_BERTHS } from "./seaMarina";
 import { YACHT_DECK_DESIGNS, yachtDock, type YachtGeom } from "./yachtDeck";
 import {
   YACHT_DEPART_T,
@@ -20,7 +20,7 @@ import {
 
 // 12/10 운영자 「마리나 6대까지만」: 6칸 모두 — 다른 5칸이 가장 큰 배로 꽉 찬 상태에서 — 출항·귀항(빠른 판·연출 판) 물길이
 // 다른 배 선체·부잔교·바위·부표·금지 구역(마리나 안 빼고)에 닿지 않는다. 배는 디자인 5 × 단계 3 = 15척 모두.
-// 12/13 마리나 9칸 (맵 아래로 160px · 손가락 B 한 줄 더): 분양은 8칸이지만 닫힌 9번까지 9칸 모두 꽉 찬 채로 본다.
+// 12/13 마리나 8칸 (맵 아래로 160px · 손가락 B 한 줄 더) — 8칸 모두 꽉 찬 채로 본다. 12/16 옛 9번 자리는 쪽배 칸 (yachtDinghy.test).
 type Rect = { x: number; y: number; w: number; h: number };
 const hit = (a: Rect, b: Rect, pad = 0) => a.x < b.x + b.w + pad && a.x + a.w + pad > b.x && a.y < b.y + b.h + pad && a.y + a.h + pad > b.y;
 const ALL = YACHT_DECK_DESIGNS.flatMap((d) => [1, 2, 3].map((t) => ({ d, t })));
@@ -58,11 +58,10 @@ const samples = (t0: number, t1: number, f: (t: number) => YachtPose, step = 1 /
  */
 const PASS_STARTS: Record<number, number[]> = { 1: [7, 8], 2: [7, 8], 3: [2, 7, 8], 8: [7] };
 
-describe("마리나 9칸 출항·귀항 물길 (꽉 찬 마리나)", () => {
-  it("칸 9 (분양 8) · 정박한 배끼리·부잔교와 안 닿음", () => {
-    expect(MARINA_BERTH_COUNT).toBe(9);
-    expect(MARINA_BERTH_OPEN).toBe(8);
-    expect(MARINA_BERTHS.map((b) => b.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+describe("마리나 8칸 출항·귀항 물길 (꽉 찬 마리나)", () => {
+  it("칸 8 · 정박한 배끼리·부잔교와 안 닿음", () => {
+    expect(MARINA_BERTH_COUNT).toBe(8);
+    expect(MARINA_BERTHS.map((b) => b.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     for (const b of MARINA_BERTHS)
       for (const r of dockedHulls(b.n)) {
         expect(SEA_DECKS.some((d) => hit(r, d)), `${b.n}번 칸 부잔교`).toBe(false);
@@ -70,7 +69,7 @@ describe("마리나 9칸 출항·귀항 물길 (꽉 찬 마리나)", () => {
       }
   });
 
-  it("연안 시작 자리 9곳은 서로 안 겹치고 고정물·금지 구역(마리나 포함) 밖 · 칸 배·부잔교와 안 닿음 (12/13 7·8번은 마리나 바로 아래)", () => {
+  it("연안 시작 자리 8곳은 서로 안 겹치고 고정물·금지 구역(마리나 포함) 밖 · 칸 배·부잔교와 안 닿음 (12/13 7·8번은 마리나 바로 아래)", () => {
     for (const b of MARINA_BERTHS) {
       for (const { d, t } of ALL) expect(yachtNoGoAt(yachtDock(b.n, d, t)!.g, yachtCoastStart(b.n)), `${b.n}번 ${d}${t}`).toBeNull();
       for (const r of startHulls(b.n)) {
@@ -98,7 +97,7 @@ describe("마리나 9칸 출항·귀항 물길 (꽉 찬 마리나)", () => {
     expect(bad).toEqual([]);
   });
 
-  it("9칸 × 15척: 빠른 출항·귀항 · 연출 출항(물보라 전)·귀항(물보라 뒤) 모두 겹침 0", () => {
+  it("8칸 × 15척: 빠른 출항·귀항 · 연출 출항(물보라 전)·귀항(물보라 뒤) 모두 겹침 0", () => {
     const bad: string[] = [];
     for (const b of MARINA_BERTHS) {
       const others = MARINA_BERTHS.filter((o) => o.n !== b.n).flatMap((o) => dockedHulls(o.n));

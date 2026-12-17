@@ -1,6 +1,6 @@
 import { drunkNoSea, seaWet, type DrunkState } from "@tomb/protocol";
 
-// 11/17 사용자: 술에 취한 채로는 바다에 들어가거나 튜브·제트스키·카약을 타지 못해요 (순수 — 시험은 seaDrunk.test).
+// 11/17 사용자: 술에 취한 채로는 바다에 들어가거나 튜브·제트스키를 타지 못해요 (순수 — 시험은 seaDrunk.test).
 //  - 물가에서 막기: 이번 걸음이 마른 곳 → 물이면 그 걸음을 되돌려요 (데크 난간처럼)
 //  - 물에 있는 동안 취하면(물이 차올라 젖거나, 물에서 음료를 받은 경우) 바로 가까운 뭍으로 올려 보내요
 //  - 놀거리 자리는 서버도 거절해요 (realtime channel onSit · protocol drunkNoSea)

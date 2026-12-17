@@ -42,19 +42,19 @@ export type SeaRideHost = {
   splash(x: number, y: number): void;
   /** 타기 전에 (펫에서 내리기·쉴거리에서 일어나기). false면 타지 않아요 */
   beforeBoard(): boolean;
-  /** 11/16 r19 바다의 모든 놀거리 몸 (튜브·제트스키·카약 — 부딪혀 튕기기) · 빈 놀거리를 살짝 밀기 */
+  /** 11/16 r19 바다의 모든 놀거리 몸 (튜브·제트스키 — 부딪혀 튕기기) · 빈 놀거리를 살짝 밀기 */
   hulls(): readonly SeaHull[];
   /** 12/10 요트 선체 상자 전부 (내가 탄 배 포함 — 빈 놀거리를 선체 밖으로 밀어 그리기) */
   yachtBoxes?(): readonly Box[];
   nudge(id: string, nx: number, ny: number, amp: number): void;
-  /** 11/16 r19 움직이는 배에 부딪혔어요 (큰 물보라 · 큰 배는 뱃고동) · 그 자리 배 물결 세기 0..1 (튜브·카약이 흔들려요) */
+  /** 11/16 r19 움직이는 배에 부딪혔어요 (큰 물보라 · 큰 배는 뱃고동) · 그 자리 배 물결 세기 0..1 (튜브가 흔들려요) */
   shipHit(heavy: ShipHeavy, x: number, y: number): void;
   wake(x: number, y: number): number;
 };
 
-/** 11/16 r19 놀거리 하나의 몸 상자 (id = 놀거리 id · 카약은 pK1 같은 카약 id, empty = 아무도 안 탐) */
+/** 11/16 r19 놀거리 하나의 몸 상자 (id = 놀거리 id, empty = 아무도 안 탐) */
 /**
- * 11/16 r19 사용자 "바다에서는 오브젝트가 서로 다 튕겨야 해": 놀거리·카약·배·물에 있는 다른 사람 모두.
+ * 11/16 r19 사용자 "바다에서는 오브젝트가 서로 다 튕겨야 해": 놀거리·배·물에 있는 다른 사람 모두.
  * vx·vy = 그것의 속도 (다른 사람이 탄 것·헤엄치는 사람·배 — 서로 다가간 만큼 세게), kind = 그것의 종류 (더 센 쪽 세기로)
  */
 /** remote = 다른 사람 (헤엄·그 사람이 탄 것) — 가까이 닿기만 해도 튕겨요 (logic/bounce touchHit) */
@@ -377,7 +377,7 @@ export class SeaRides {
         if (!h.reduced) h.splash(m.x - r.hit.nx * 10, m.y - r.hit.ny * 4);
       } else if (r.bumped) this.bump(now, 0.7);
     }
-    // 11/16 r19 다른 놀거리(튜브·제트스키·카약)에 닿으면 튕겨 나가요 — 밀려나는 길은 물만 (데크·바위로는 안 밀어요)
+    // 11/16 r19 다른 놀거리(튜브·제트스키)에 닿으면 튕겨 나가요 — 밀려나는 길은 물만 (데크·바위로는 안 밀어요)
     // 12/10 밀려나는 자리도 놀거리 몸 상자가 데크·정박 칸에 닿지 않는 물만 (tubeWaterAt·jetWaterAt)
     const ok = tube ? (x: number, y: number) => tubeWaterAt(x, y, level) : (x: number, y: number) => jetWaterAt(x, y, m.dir);
     knockMove(m, this.bounce.take(dtMs), ok, this.bounce);

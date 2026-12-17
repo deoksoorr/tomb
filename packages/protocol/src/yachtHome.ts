@@ -1,7 +1,8 @@
 import { SEA_HEIGHT, SEA_WIDTH } from "./sea";
 import type { YachtDeckTier, YachtGeom } from "./yachtDeck";
 import { seaFarmRectHit } from "./seaFarm";
-import { YACHT_NO_GO, YACHT_QUICK_LANE_Y, YACHT_SAIL_SPEED, YACHT_SWIM_EDGE_Y, YACHT_VY_MUL, yachtCoastBoxNoGo, yachtCoastStart, yachtHullRect, yachtWetRect, yachtOpenBerth, yachtQuickRoute, yachtBerthsUnder, yachtWetObstacleAt, type YachtPose } from "./yachtSail";
+import { isDinghyBeachBerth } from "./seaMarina";
+import { YACHT_NO_GO, YACHT_QUICK_LANE_Y, YACHT_SAIL_SPEED, YACHT_SWIM_EDGE_Y, YACHT_VY_MUL, yachtCoastBoxNoGo, yachtCoastStart, yachtHullRect, yachtWetRect, yachtOpenBerth, yachtQuickRoute, yachtBerthsUnder, yachtSailSpeed, yachtWetObstacleAt, type YachtPose } from "./yachtSail";
 import type { YachtFace } from "./yachtView";
 
 // 12/10 운영자 「연안에서 귀항하기를 누르면 부둣가로 천천히 가게 해 줘, 순간이동하지 말고. 맵에서 위치를 그쪽으로 배만 이동하게」
@@ -37,7 +38,8 @@ export type YachtNavLeg = { ax: number; ay: number; bx: number; by: number; o: O
 /** 마리나 들어가는 자리 (길찾기 목표 — 그 뒤는 기존 마리나 물길): 4~6번 연안 시작 자리 · 1~3번 마리나 아래 물길(YACHT_QUICK_LANE_Y) 동쪽 끝 */
 export function yachtHomeEntry(berthN: number): YachtPose {
   const s = yachtCoastStart(berthN);
-  return yachtOpenBerth(berthN) ? s : { x: s.x, y: YACHT_QUICK_LANE_Y, f: -1 };
+  // 12/17 해변 쪽배 계류장은 연안 시작 자리에서 바로 물길로 (마리나 아래 물길을 안 쓴다)
+  return yachtOpenBerth(berthN) || isDinghyBeachBerth(berthN) ? s : { x: s.x, y: YACHT_QUICK_LANE_Y, f: -1 };
 }
 
 /** 그 방향으로 갈 때 가장 빠른 빠르기 (px/s — 운전처럼 옆으로 top, 위아래로 top × YACHT_VY_MUL) */
@@ -379,7 +381,20 @@ export function yachtDockLegs(home: YachtPose, berthN: number, tier: YachtDeckTi
 
 /** 귀항 자동 항해 길 전체 (물 위 길 + 마리나 물길). 물 위 길을 못 찾으면 null (그때는 기존 빠른 물길) */
 export function yachtHomePlan(g: YachtGeom, from: YachtPose, home: YachtPose, berthN: number, tier: YachtDeckTier, avoid: readonly Rect[] = []): YachtNavLeg[] | null {
+  const legs = homePlan(g, from, home, berthN, tier, avoid);
+  // 12/17 쪽배는 자동 귀항도 노 젓는 빠르기 (yachtSailSpeed — DINGHY_SAIL_SPEED 기준으로 줄인다)
+  const k = yachtSailSpeed(tier, g) / YACHT_SAIL_SPEED[tier];
+  return legs && k !== 1 ? legs.map((l) => ({ ...l, vmax: l.vmax * k })) : legs;
+}
+function homePlan(g: YachtGeom, from: YachtPose, home: YachtPose, berthN: number, tier: YachtDeckTier, avoid: readonly Rect[]): YachtNavLeg[] | null {
   const entry = yachtHomeEntry(berthN);
+  // 12/17 해변 쪽배 계류장: 마리나 금지 구역 상자가 계류장 앞바다까지 덮어서, 내 칸 판정(마리나 안 물도 다닌다)으로 연안 시작 자리까지 → 출항 길을 거꾸로
+  if (isDinghyBeachBerth(berthN)) {
+    const path = yachtNavPath(g, from, entry, avoid, undefined, berthN);
+    if (!path) return null;
+    const sea = legsOf(path, from.f, tier);
+    return turnAround(g, [...sea, ...yachtDockLegs(home, berthN, tier, sea.at(-1)?.f ?? from.f)]);
+  }
   // 12/10 칸에서 바로 몰고 나온 배가 아직 마리나 안이면: 마리나 안 물로 칸 앞까지 (그 뒤 칸에 들어가는 마지막 구간은 그대로)
   if (yachtInMarina(g, from)) {
     const inner = innerPlan(g, from, home, berthN, tier, avoid);

@@ -20,9 +20,9 @@ import { chairPerkSafe } from "../chairman/settle";
 import { champBoardsSafe } from "../store/champ";
 import { discountedPrice } from "../titles";
 import { titleDiscount } from "../titlesServer";
-import { yachtDyeChOf, yachtDyePartOf, yachtFurnDyeU } from "../yacht/catalog";
+import { dinghyDyeChOf, dinghyDyePartOf, yachtDyeChOf, yachtDyePartOf, yachtFurnDyeU } from "../yacht/catalog";
 import { assertYachtFurnDyeable, syncYachtFurnDye } from "../yacht/shopService";
-import { getYachtStore, hasYacht, syncYachtDye } from "../yacht/service";
+import { getDinghyStore, getYachtStore, hasYacht, syncDinghyDye, syncYachtDye, yachtIn } from "../yacht/service";
 import { notifyMarina } from "../yacht/notify";
 
 // 46·25·30번 서버 로직 (라우트가 부른다). 포인트·가방이 바뀌는 일은 모두 저장소(lib/store/style.ts)에서 원자적으로.
@@ -35,6 +35,8 @@ const view = (s: DyeSession, now: number): DyeSessionView => ({ ...s, serverNow:
 export async function changed(accountId: string, now: number, extra: Partial<StyleChangeResponse> = {}, account?: AccountRecord): Promise<StyleChangeResponse> {
   // 12/9 요트 선체·포인트 띠를 칠했으면 요트 기록에도 남기고 그 채널 마리나에 알린다 (염색권·판은 캐릭터 염색과 같은 길)
   if (extra.color && !extra.kept && extra.part && yachtDyePartOf(extra.part)) notifyMarina((await syncYachtDye(accountId, extra.part, extra.color, now))?.ch, now);
+  // 12/16 쪽배 선체·띠 (dinghy:hull·dinghy:accent — 쪽배 저장소)
+  if (extra.color && !extra.kept && extra.part && dinghyDyePartOf(extra.part)) notifyMarina((await syncDinghyDye(accountId, extra.part, extra.color, now))?.ch, now);
   // 12/9 요트 갑판 가구 천 (yachtf:{u}) — 그 배치에 색을 남긴다
   const fu = extra.color && !extra.kept && extra.part ? yachtFurnDyeU(extra.part) : null;
   if (fu && extra.color) notifyMarina((await syncYachtFurnDye(getYachtStore(), accountId, fu, extra.color, yachtDyeChOf(extra.part), now))?.ch, now);
@@ -52,6 +54,11 @@ async function assertDyeable(accountId: string, target: DyeTarget, now: number, 
   // 12/9 요트 선체·띠: 요트가 있어야 하고 색 칸은 하나 (0번). 12/10 대상에 채널이 붙어 오면 그 채널의 내 배
   if (yachtDyePartOf(target)) {
     if (!(await hasYacht(accountId, yachtDyeChOf(target)))) throw new HttpError(409, "NOT_DYEABLE", "요트가 있어야 칠할 수 있어요. 마리나 사무소에서 분양받아 주세요.");
+    return 0;
+  }
+  // 12/16 쪽배 선체·띠: 쪽배가 있어야 (색 칸은 하나). 12/17 대상에 채널이 붙어 오면 그 채널의 내 쪽배
+  if (dinghyDyePartOf(target)) {
+    if (!yachtIn(await getDinghyStore().mine(accountId), dinghyDyeChOf(target))) throw new HttpError(409, "NOT_DYEABLE", "쪽배가 있어야 칠할 수 있어요. 마리나 사무소에서 분양받아 주세요.");
     return 0;
   }
   // 12/9 요트 갑판 가구 천: 놓인 가구이고 천이 있어야 (색 칸은 하나)

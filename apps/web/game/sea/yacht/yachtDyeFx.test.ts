@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DYE_SPECIALS } from "@tomb/protocol";
 import { Grid } from "../../sprites/pixel";
-import { yachtArt, type YachtDesign, type YachtTier } from "./yachtArt";
+import { isDinghyArt, yachtArt, type YachtDesign, type YachtTier } from "./yachtArt";
 import { bakeYachtFx, diffShade, fxSpot, glowSpots, maskPixels, nudgeColor, packFrames, turnFxBody, turnFxPalette, visibleMask, yachtFxAt, yachtFxLook, yachtFxMasks, yachtFxParts, YACHT_FX_FRAMES, YACHT_FX_SHADE } from "./yachtDyeFx";
 import { loadTurn, setTurnLoader, turnPalette, type TurnData } from "./yachtTurnArt";
 
@@ -62,6 +62,10 @@ describe("부위 가면", () => {
     ["pearl", 1],
     ["white", 2],
     ["riviera", 1],
+    // 12/16 1인 쪽배 3안
+    ["skiff", 1],
+    ["lograft", 1],
+    ["sloop", 1],
   ];
   it.each(SHIPS)("%s %i단계: 선체·포인트 가면이 있고, 그 층 그림 칸 안에만, 명암은 밝다", (design, tier) => {
     for (const [part, hull, accent] of [
@@ -71,6 +75,11 @@ describe("부위 가면", () => {
       const m = yachtFxMasks({ tier, design, ...(hull !== undefined ? { hull } : {}), ...(accent !== undefined ? { accent } : {}) }, part);
       const art = yachtArt(tier, { design, sails: "furled", ...(hull !== undefined ? { hull } : {}), ...(accent !== undefined ? { accent } : {}) });
       const total = (["hull", "rig", "front"] as const).reduce((n, k) => n + (m[k] ? maskPixels(m[k]!).length : 0), 0);
+      // 12/17 쪽배는 띠 염색 없음 — 띠 가면이 비어야 한다 (늘 디자인 기본 띠 색)
+      if (part === "accent" && isDinghyArt(design)) {
+        expect(total, `${design}${tier} ${part}`).toBe(0);
+        continue;
+      }
       expect(total, `${design}${tier} ${part}`).toBeGreaterThan(part === "hull" ? 40 : 4);
       for (const k of ["hull", "rig", "front"] as const) {
         const g = m[k];

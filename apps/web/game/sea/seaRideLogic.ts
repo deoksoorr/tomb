@@ -1,5 +1,5 @@
 import type { Box } from "../logic/bounce";
-import { DIR, SEA_JET_MIN_Y, SEA_JETSKI_SPEED, SEA_KAYAK_SEAT_GAP, SEA_KAYAK_SPEED, SEA_TUBE_SPEED, seaJetWater, seaKayakWater, seaRideBlocked, seaFarmRideBlocked, seaFarmRingNormal, seaRideBoxBlocked, seaTubeWater, tideLineY, type DirId } from "@tomb/protocol";
+import { DIR, SEA_JET_MIN_Y, SEA_JETSKI_SPEED, SEA_TUBE_SPEED, seaJetWater, seaRideBlocked, seaFarmRideBlocked, seaFarmRingNormal, seaRideBoxBlocked, seaTubeWater, tideLineY, type DirId } from "@tomb/protocol";
 
 // 11/16 r13 바다 놀거리 움직임 (순수 — 시험은 seaRideLogic.test).
 //  - 튜브: 방향키로 천천히 노 젓기 (헤엄보다 느려요), 물결이 살짝 밀어요. 모래에 닿으면 내려요(land), 선착장·바위·배에는 살짝 멈춰요
@@ -7,7 +7,7 @@ import { DIR, SEA_JET_MIN_Y, SEA_JETSKI_SPEED, SEA_KAYAK_SEAT_GAP, SEA_KAYAK_SPE
 
 export type RideMotion = { x: number; y: number; vx: number; vy: number; dir: DirId };
 export type RideInput = { ax: number; ay: number };
-/** 12/11 hit = 고정물(부잔교·말뚝·바위·부표 등)에 들이받은 면 (막힌 축 하나 — 나를 밀어내는 쪽 nx·ny, 들이받던 속도 vx·vy). 제트스키·카약은 이걸로 살짝 튕긴다 */
+/** 12/11 hit = 고정물(부잔교·말뚝·바위·부표 등)에 들이받은 면 (막힌 축 하나 — 나를 밀어내는 쪽 nx·ny, 들이받던 속도 vx·vy). 제트스키는 이걸로 살짝 튕긴다 */
 export type RideStep = { land: { x: number; y: number } | null; shallow: boolean; bumped: boolean; hit?: { nx: number; ny: number; vx: number; vy: number } };
 /** 막힌 축으로 들이받은 면 (둘 다 막히면 더 세게 들이받은 축) */
 function blockedFace(vx: number, vy: number, bx: boolean, by: boolean): RideStep["hit"] {
@@ -21,7 +21,7 @@ function blockedFace(vx: number, vy: number, bx: boolean, by: boolean): RideStep
  * 입구 마루·다리·관리선(상자)은 축 방향 그대로
  */
 function farmFace(hit: RideStep["hit"], m: { x: number; y: number }, nx: number, ny: number): RideStep["hit"] {
-  // 몸 상자(카약 34px 반 폭 17)까지 넉넉히 — 막힌 게 양식장 쪽일 때만
+  // 몸 상자(제트스키 34px 반 폭 17)까지 넉넉히 — 막힌 게 양식장 쪽일 때만
   if (!hit || !seaFarmRideBlocked(nx, ny, 22)) return hit;
   const n = seaFarmRingNormal(m.x, m.y);
   return n ? { ...hit, nx: n.x, ny: n.y } : hit;
@@ -140,49 +140,7 @@ export function tubeReturnK(dist: number, sinceMs: number): number {
   return k * k * (3 - 2 * k);
 }
 
-/**
- * 11/16 r18 카약 한 걸음 (노 젓는 사람 쪽에서). 얕은 물도 다녀요 (마른 갯벌·모래·데크·바위·매어 둔 제트스키는 안 돼요).
- * 아무도 노를 안 저어도 튜브와 같은 물결 흐름으로 떠다녀요 (노를 저으면 그 위에 더해요). 모래 쪽으로 저어 마른 곳에 닿으면 land (둘 다 내려요)
- */
-export function stepKayak(m: RideMotion, input: RideInput, dtMs: number, level: number, t: number, phase = 0): RideStep {
-  const dt = Math.min(100, Math.max(0, dtMs));
-  const i = clampInput(input);
-  m.vx = approach(m.vx, i.ax * SEA_KAYAK_SPEED, dt, 450);
-  m.vy = approach(m.vy, i.ay * SEA_KAYAK_SPEED, dt, 450);
-  const c = tubeCurrent(t, phase);
-  const nx = m.x + ((m.vx + c.x) * dt) / 1000;
-  const ny = m.y + ((m.vy + c.y) * dt) / 1000;
-  const out: RideStep = { land: null, shallow: false, bumped: false };
-  const strict = kayakWaterAt(m.x, m.y, level, m.dir);
-  const water = (x: number, y: number) => (strict ? kayakWaterAt(x, y, level, m.dir) : seaKayakWater(x, y, level));
-  if (water(nx, ny)) {
-    m.x = nx;
-    m.y = ny;
-  } else if (!seaRideBlocked(nx, ny, 7) && ny < tideLineY(level) + 10 && i.ay < 0) {
-    out.land = { x: Math.round(nx), y: Math.round(Math.min(ny, tideLineY(level) + 2) - 6) };
-  } else {
-    out.bumped = Math.hypot(m.vx, m.vy) > 10;
-    const vx0 = m.vx;
-    const vy0 = m.vy;
-    const bx = !water(nx, m.y);
-    if (!bx) m.x = nx;
-    else m.vx *= -0.2;
-    const by = !water(m.x, ny);
-    if (!by) m.y = ny;
-    else m.vy *= -0.2;
-    out.hit = farmFace(blockedFace(vx0, vy0, bx, by), m, nx, ny);
-  }
-  m.dir = turnClear(m, rideFacing(m.vx, m.vy, m.dir), (d) => kayakWaterAt(m.x, m.y, level, d));
-  return out;
-}
-/** 카약 두 자리 (0 = 앞 · 먼저 탄 사람이 노 저어 조종, 1 = 뒤 · 같이 탄 사람)가 카약 가운데에서 떨어진 만큼 (가는 쪽이 앞) */
-export function kayakSeatOffset(dir: DirId, k: 0 | 1): { dx: number; dy: number } {
-  const g = SEA_KAYAK_SEAT_GAP * (k === 0 ? 1 : -1);
-  if (dir === DIR.right) return { dx: g, dy: 0 };
-  if (dir === DIR.left) return { dx: -g, dy: 0 };
-  if (dir === DIR.up) return { dx: 0, dy: -g };
-  return { dx: 0, dy: g };
-}
+// 11/16 r18 카약 한 걸음·두 자리(stepKayak·kayakSeatOffset)는 12/16 운영자 「카약도 없애 버려」로 뺐다
 
 // ── 11/16 r19 몸 상자 (헤엄치는 사람을 막는 상자 = 놀거리끼리 부딪혀 튕기는 상자 — logic/bounce) ──
 const TUBE_BOX = { w: 14, h: 6 };
@@ -195,31 +153,21 @@ export function rideBox(kind: "tube" | "jetski", dir: DirId, x: number, y: numbe
   const cy = kind === "tube" ? y : y - 2;
   return { x: Math.round(x - sz.w / 2), y: Math.round(cy - sz.h / 2), w: sz.w, h: sz.h };
 }
-/** 카약: 옆모습은 가로로 길고 세로 모습은 세로로 길어요 (매어 둔 셋이 35px 간격이라 34px — 타자마자 옆 카약에 닿지 않게) */
-export function kayakBox(dir: DirId, x: number, y: number): Box {
-  const side = dir === DIR.left || dir === DIR.right;
-  const w = side ? 34 : 10;
-  const h = side ? 8 : 32;
-  return { x: Math.round(x - w / 2), y: Math.round(y - h / 2), w, h };
-}
-
 /**
  * 12/10 그림 상자 (물에 뜬 몸 — 제트스키 안장·손잡이처럼 위로 솟은 것과 노는 빼고): 데크·요트 선체에 겹쳐 보이지 않게 막는 상자.
- * 튜브 고리 32×18 (seaArt tubeArt — 가운데 원점) · 제트스키 옆 34×8 (몸통 줄 — 원점은 아래 +5) / 앞뒤 16×13 · 카약 옆 44×7 / 세로 14×44 (가운데 원점)
+ * 튜브 고리 32×18 (seaArt tubeArt — 가운데 원점) · 제트스키 옆 34×8 (몸통 줄 — 원점은 아래 +5) / 앞뒤 16×13 (가운데 원점)
  */
-export function rideArtBox(kind: "tube" | "jetski" | "kayak", dir: DirId, x: number, y: number): Box {
+export function rideArtBox(kind: "tube" | "jetski", dir: DirId, x: number, y: number): Box {
   const side = dir === DIR.left || dir === DIR.right;
   if (kind === "tube") return { x: Math.round(x - 16), y: Math.round(y - 9), w: 32, h: 18 };
-  if (kind === "jetski") return side ? { x: Math.round(x - 17), y: Math.round(y - 4), w: 34, h: 8 } : { x: Math.round(x - 8), y: Math.round(y - 9), w: 16, h: 13 };
-  return side ? { x: Math.round(x - 22), y: Math.round(y - 4), w: 44, h: 7 } : { x: Math.round(x - 7), y: Math.round(y - 22), w: 14, h: 44 };
+  return side ? { x: Math.round(x - 17), y: Math.round(y - 4), w: 34, h: 8 } : { x: Math.round(x - 8), y: Math.round(y - 9), w: 16, h: 13 };
 }
 /**
- * 12/10 운영자 「튜브·제트스키·카약이 마리나 부잔교에 겹친다」: 가운데 한 점 판정(seaTubeWater 등)에 더해 놀거리 그림 상자가
- * 데크·정박 칸 물·양식장 둘레에 닿지 않는지 (옆으로 긴 카약 44px·제트스키 34px 뱃머리가 데크 위로 올라타던 것)
+ * 12/10 운영자 「튜브·제트스키·카약이 마리나 부잔교에 겹친다」 (카약은 12/16에 뺐다): 가운데 한 점 판정(seaTubeWater 등)에 더해 놀거리 그림 상자가
+ * 데크·정박 칸 물·양식장 둘레에 닿지 않는지 (옆으로 긴 제트스키 34px 뱃머리가 데크 위로 올라타던 것)
  */
 export const tubeWaterAt = (x: number, y: number, level: number): boolean => seaTubeWater(x, y, level) && !seaRideBoxBlocked(rideArtBox("tube", DIR.down, x, y));
 export const jetWaterAt = (x: number, y: number, dir: DirId): boolean => seaJetWater(x, y) && !seaRideBoxBlocked(rideArtBox("jetski", dir, x, y));
-export const kayakWaterAt = (x: number, y: number, level: number, dir: DirId): boolean => seaKayakWater(x, y, level) && !seaRideBoxBlocked(rideArtBox("kayak", dir, x, y));
 /** 방향을 틀면 몸 상자가 데크에 닿을 때는 틀지 않는다 (데크 옆에서 세로 → 가로로 돌며 뱃머리가 데크 위로 올라타지 않게). 지금 자리가 이미 막혀 있으면 그대로 튼다 */
 function turnClear(m: RideMotion, next: DirId, clear: (d: DirId) => boolean): DirId {
   if (next === m.dir || clear(next) || !clear(m.dir)) return next;
@@ -227,7 +175,7 @@ function turnClear(m: RideMotion, next: DirId, clear: (d: DirId) => boolean): Di
 }
 
 /**
- * 12/10 E·폰 [상호작용]에서 튜브·제트스키·카약 차례 (SeaScene onAction): near = 「E 튜브 타기」 같은 안내가 떠 있다.
+ * 12/10 E·폰 [상호작용]에서 튜브·제트스키 차례 (SeaScene onAction): near = 「E 튜브 타기」 같은 안내가 떠 있다.
  * 요트 갑판 위면 막고(안내 토스트), 아니면 움직이는 중에도 탄다 — 떠다니는 튜브를 방향키·조이스틱으로 쫓아가며 누르면 안내는 「튜브 타기」인데 잠수해 버리던 것.
  * 쉴거리처럼 멈춰야 하는 것(망원경 등)은 SeaScene이 따로 !moving으로 본다
  */

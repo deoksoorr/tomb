@@ -1,6 +1,7 @@
-import { SEA_CHANNEL_BUOYS, SEA_DECKS, SEA_FISHING_LEDGES, SEA_GHOST_BERTH, SEA_HEIGHT, SEA_JETSKIS, SEA_KAYAKS, SEA_PIER, SEA_ROCKS, SEA_WIDTH, TIDE_LOW_Y, SEA_BUOY_BOXES, seaBuoyHit } from "./sea";
+import { SEA_CHANNEL_BUOYS, SEA_DECKS, SEA_FISHING_LEDGES, SEA_GHOST_BERTH, SEA_HEIGHT, SEA_JETSKIS, SEA_PIER, SEA_ROCKS, SEA_WIDTH, TIDE_LOW_Y, SEA_BUOY_BOXES, seaBuoyHit } from "./sea";
 import { SEA_FARM_BOAT, SEA_FARM_C, SEA_FARM_H, SEA_FARM_W, SEA_FARM_X0, SEA_FARM_Y0, seaFarmRectHit } from "./seaFarm";
-import { MARINA_AREA, MARINA_BERTHS, MARINA_FINGERS, MARINA_PITCH, MARINA_POST_BOXES, MARINA_RESTS, MARINA_ROW0, MARINA_SLOT_LEN, MARINA_SPINE, isPatrolBerth, marinaBerth } from "./seaMarina";
+import { MARINA_AREA, MARINA_BERTHS, MARINA_FINGERS, MARINA_PITCH, MARINA_POST_BOXES, MARINA_RESTS, MARINA_ROW0, MARINA_SLOT_LEN, MARINA_SPINE, isDinghyBeachBerth, isDinghyBerth, isPatrolBerth, marinaBerth } from "./seaMarina";
+import { DINGHY_AUTO_BACK, DINGHY_SAIL_LIMIT_MS, DINGHY_SAIL_SPEED, DINGHY_STAY_ADD_MS, DINGHY_STAY_DONE, isDinghyDesign } from "./dinghy";
 import { OPEN_SEA_XMAS_BUOY_BOX, openSeaStart } from "./openSea";
 import { YACHT_GEOM_RAW, yachtToArt, yachtToWorld, type YachtDock, type YachtDeckTier, type YachtGeom } from "./yachtDeck";
 import { isYachtFace, yachtFacePhi, yachtFaceRect, type YachtFace } from "./yachtView";
@@ -71,6 +72,8 @@ export const yachtBackSoon = (v: Pick<YachtSailView, "ph" | "wa"> | null | undef
 /** 연안 운전 속도 (px/s): 단계별 (2단계 +15%, 3단계 +30%), Shift = 전속 */
 export const YACHT_SAIL_SPEED: Record<YachtDeckTier, number> = { 1: 60, 2: 69, 3: 78 };
 export const YACHT_FULL_MUL = 1.55;
+/** 12/16 그 배의 운전 속도 (쪽배는 노 젓는 빠르기 — 요트 1단계보다 느리게, protocol dinghy DINGHY_SAIL_SPEED) */
+export const yachtSailSpeed = (tier: YachtDeckTier, g?: Pick<YachtGeom, "key"> | null): number => (g && isDinghyDesign(g.key.replace(/\d+$/, "")) ? DINGHY_SAIL_SPEED : YACHT_SAIL_SPEED[tier]);
 /** 위아래(남북)로는 조금 느리게 (옆에서 보는 배) */
 export const YACHT_VY_MUL = 0.6;
 /** 서버가 받아 주는 가장 빠른 걸음 (px/s — 전속 3단계 + 여유) */
@@ -164,7 +167,7 @@ const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.
 /**
  * 12/10 운영자 「배가 바위를 뚫고 지나간다」 → 선체가 닿으면 못 가는 고정물 (금지 구역 말고 하나하나):
  * 바위(발밑 타원) · 갯바위 낚시 발판 · 부표(물에 뜬 몸 — sea SEA_BUOY_BOXES) · 부두 판(선착장·방파제·잠수 정류장 다리 등 SEA_DECKS) · 선착장 옆 말뚝 줄 ·
- * 12/11 매어 둔 제트스키·카약 (부잔교·카약 선착장 옆)
+ * 12/11 매어 둔 제트스키 (부잔교 옆 — 12/16 카약은 뺐다)
  */
 export type YachtObstacle = "rock" | "buoy" | "pier" | "moored";
 /** (옛 시험용) 부표 둘레 */
@@ -172,8 +175,8 @@ export const YACHT_BUOY_R = 5;
 const YACHT_ROCK_PAD = 3;
 /** 12/11 선착장 몸통 양옆 말뚝 (web seaLayout SEA_PIER_POSTS — 몸통 가장자리에서 4px 바깥 기둥) */
 const PIER_POSTS: Rect = { x: SEA_PIER.x - 8, y: SEA_PIER.y, w: SEA_PIER.w + 16, h: SEA_PIER.h };
-/** 12/11 매어 둔 제트스키(옆모습 34×8)·카약(옆모습 44×7) 물에 뜬 몸 */
-const MOORED: readonly Rect[] = [...SEA_JETSKIS.map((j) => ({ x: j.x - 17, y: j.y - 4, w: 34, h: 8 })), ...SEA_KAYAKS.map((k) => ({ x: k.x - 22, y: k.y - 4, w: 44, h: 7 }))];
+/** 12/11 매어 둔 제트스키(옆모습 34×8) 물에 뜬 몸 (12/16 카약은 뺐다) */
+const MOORED: readonly Rect[] = SEA_JETSKIS.map((j) => ({ x: j.x - 17, y: j.y - 4, w: 34, h: 8 }));
 /** 12/11 물에 닿는 선체(yachtWetRect — 뱃머리 난간·고물 발판 포함) 상자 w가 닿는 작은 물체 상자 (부표·매어 둔 놀거리 — 튕김 방향을 셈한다) */
 export function yachtWetObstacleBox(w: Rect): Rect | null {
   const b = seaBuoyHit(w);
@@ -296,8 +299,8 @@ export const YACHT_CHANNEL_BUOYS = SEA_CHANNEL_BUOYS;
  * 어느 배의 물길도 다른 칸의 시작 자리를 지나지 않는다 (시험 yachtMarinaRoutes.test — 6칸 × 15척, 가장 큰 선체 184×82 기준)
  * 12/12 둥근 양식장(가운데 1480,1108 · 반지름 222)이 남쪽으로 커져 2·3번 자리(물높이 1346)에 걸린다 → 양식장 아래 물길(물높이 1424 — 큰 배 길 바로 위)로.
  * 2·3번은 위(양식장)·아래(큰 배 길)가 막혀 옆으로만 넓다 (3번 동쪽은 바위) · 3번 빠른 출항 물길은 2번 시작 자리를 지난다 (양식장 아래 한 줄뿐 — 시험이 이 둘만 봐준다)
- * 12/13 마리나 9칸(맵 아래로 160px): 9번(손가락 B 동쪽 넷째 줄)은 4~6번처럼 칸 줄 그대로 동쪽 x 1090 (6번처럼 16px 위 — 물높이 1392).
- *  그 자리와 겹치던 1번은 아래로 (물높이 1346 → 1500 — 9번 시작 자리와 큰 배 길 사이 넓은 물).
+ * 12/13 맵을 아래로 160px: 1번은 아래로 (물높이 1346 → 1500 — 손가락 B 동쪽 넷째 줄 앞과 큰 배 길 사이 넓은 물).
+ * 12/16 손가락 B 동쪽 넷째 줄(옛 닫힌 9번 요트 칸)은 쪽배 4칸 (11~14번) — 쪽배는 연안에 안 나가지만(먼바다만) 귀항 길 계산이 칸 앞 동쪽 넓은 물 자리를 쓴다 (x 1000 · 칸 물높이)
  *  7·8번(손가락 B 서쪽 셋째·넷째 줄)은 마리나 바로 아래 넓은 물(손가락 B 쉼터 아래 · 큰 배 길 위)에 나란히 — 마리나 아래 물길 한 줄을 같이 쓰는 1~3·8번
  *  빠른 출항 물길이 이 둘을 지난다 (빠른 출항은 옛 저장·자동 항해가 막혔을 때만 — 시험이 이것만 봐준다)
  */
@@ -312,11 +315,14 @@ export const YACHT_COAST_STARTS: readonly YachtPose[] = [
   { x: 1090, y: 1262, f: 1 },
   { x: 560, y: 1556, f: 1 },
   { x: 780, y: 1556, f: 1 },
-  { x: 1090, y: 1392, f: 1 },
-  // 12/13 10번 어업지도단속선: 칸 서쪽 같은 물높이 (등대 데크·튜브 사이 넓은 물 — 귀항·먼바다 복귀는 여기서 고물부터 칸으로)
-  { x: PATROL_ENTRY_X, y: 706, f: -1 },
 ];
+/** 12/13 10번 어업지도단속선: 칸 서쪽 같은 물높이 (등대 데크·튜브 사이 넓은 물 — 귀항·먼바다 복귀는 여기서 고물부터 칸으로) */
+export const PATROL_COAST_START: YachtPose = { x: PATROL_ENTRY_X, y: 706, f: -1 };
 export function yachtCoastStart(berthN: number): YachtPose {
+  if (isPatrolBerth(berthN)) return PATROL_COAST_START;
+  // 12/17 해변 쪽배 계류장(15~18): 먼바다 출항 길과 같은 물길 끝 (칸 남쪽 → 동쪽 물길 → 남쪽 — DINGHY_BEACH_*)
+  if (isDinghyBeachBerth(berthN)) return { x: DINGHY_BEACH_LANE_X, y: marinaBerth(berthN)!.waterY + DINGHY_BEACH_OUT + DINGHY_BEACH_SOUTH, f: 1 };
+  if (isDinghyBerth(berthN)) return { x: 1000, y: marinaBerth(berthN)!.waterY, f: 1 };
   const i = Math.max(0, Math.min(YACHT_COAST_STARTS.length - 1, berthN - 1));
   return YACHT_COAST_STARTS[i];
 }
@@ -341,7 +347,7 @@ export function stepYacht(m: YachtMotion, input: YachtDriveInput, dtMs: number, 
   const ax = len > 1 ? input.ax / len : input.ax;
   const ay = len > 1 ? input.ay / len : input.ay;
   const pushing = len > 0.1;
-  const top = YACHT_SAIL_SPEED[tier] * (input.run ? YACHT_FULL_MUL : 1);
+  const top = yachtSailSpeed(tier, g) * (input.run ? YACHT_FULL_MUL : 1);
   m.vx = approach(m.vx, ax * top, dt, pushing ? 650 : YACHT_STOP_TAU);
   m.vy = approach(m.vy, ay * top * YACHT_VY_MUL, dt, pushing ? 650 : YACHT_STOP_TAU);
   if (Math.abs(m.vx) < STOP_SNAP && !pushing) m.vx = 0;
@@ -458,6 +464,13 @@ function departLegs(base: YachtPose, berthN: number): { dx: number; dy: number; 
   const f = base.f;
   // 12/13 어업지도단속선 (먼바다 출항 연출): 서쪽으로 칸을 빠져 → 남쪽 넓은 물 (서쪽 곧게 가면 잠수 정류장·튜브 쪽)
   if (isPatrolBerth(berthN)) return [{ dx: f, dy: 0, len: 110 }, { dx: 0, dy: 1, len: Infinity }];
+  // 12/16 해변 쪽배 계류장 (판 남쪽에 나란히 — 옆 칸 배가 동쪽에 있다): 남쪽으로 빠져 → 동쪽 물길(유령선 자리와 선착장 끝 데크 사이)까지 → 남쪽으로 조금 (그 뒤는 물보라)
+  if (isDinghyBeachBerth(berthN))
+    return [
+      { dx: 0, dy: 1, len: DINGHY_BEACH_OUT },
+      { dx: 1, dy: 0, len: Math.max(0, DINGHY_BEACH_LANE_X - base.x) },
+      { dx: 0, dy: 1, len: DINGHY_BEACH_SOUTH },
+    ];
   // 12/10 마리나 6칸: 4~6번(손가락 B 동쪽)은 칸 줄 그대로 동쪽으로 곧게 (칸 줄 사이에 물길 부표 — 비스듬히 가면 부표를 지난다)
   if (yachtOpenBerth(berthN)) return [{ dx: f, dy: 0, len: Infinity }];
   // 12/13 3·7·8번: 마리나 안 빈 물길(yachtMarinaExit)을 따라 서쪽 빈 물까지 → 남쪽 물길까지 → 동쪽 (서쪽은 맵 끝이 가깝다)
@@ -525,8 +538,14 @@ const ease = (k: number) => {
   const u = Math.max(0, Math.min(1, k));
   return 1 - (1 - u) ** 3;
 };
+/** 12/16 해변 쪽배 계류장 출항 길: 남쪽으로 빠지는 거리 · 동쪽 물길 배 가운데 x (유령선 자리 끝 722 ~ 선착장 끝 데크 812 가운데) · 물길에서 남쪽으로 더 가는 거리 (마리나 몸통 870 앞에서 멈춤) */
+export const DINGHY_BEACH_OUT = 50;
+export const DINGHY_BEACH_LANE_X = 766;
+export const DINGHY_BEACH_SOUTH = 130;
 /** 귀항 때 칸 앞에서 뒤로 들어오기 시작하는 자리 (뱃머리 쪽으로 이만큼 — 가운데 물길 칸은 짧게) */
 export function yachtApproachPose(dock: YachtPose, berthN: number): YachtPose {
+  // 12/16 해변 쪽배 계류장: 칸 바로 남쪽에서 북쪽으로 들어온다 (옆 칸 배를 지나지 않게)
+  if (isDinghyBeachBerth(berthN)) return { x: dock.x, y: dock.y + DINGHY_BEACH_OUT, f: dock.f };
   const b = marinaBerth(berthN);
   // 12/10 1번(손가락 A 서쪽)은 맵 서쪽 끝이 가까워 조금만
   const k = b && b.finger === 1 && b.side === "E" ? 90 : b && b.finger === 0 && b.side === "W" ? 14 : 30;
@@ -601,6 +620,11 @@ export function yachtMarinaExit(home: YachtPose, berthN: number): YachtPose[] | 
 /** 빠른 출항 물길 (칸 자리 → 연안 시작 자리, 꺾이는 점들) */
 export function yachtQuickRoute(home: YachtPose, berthN: number): YachtPose[] {
   const end = yachtCoastStart(berthN);
+  // 12/17 해변 쪽배 계류장: 칸 남쪽으로 빠져 → 동쪽 물길 → 남쪽 연안 시작 자리 (귀항은 거꾸로 — 칸 바로 남쪽에서 북쪽으로 들어온다)
+  if (isDinghyBeachBerth(berthN)) {
+    const a = yachtApproachPose(home, berthN);
+    return [home, a, { x: end.x, y: a.y, f: 1 }, end];
+  }
   // 열린 칸: (12/10 6번은 칸 안에서 16px 위로 — 1~3번 시작 자리 줄과 띄운다) → 뱃머리 쪽으로 곧게 마리나 밖 → 연안 시작 자리
   if (yachtOpenBerth(berthN)) return [home, { x: home.x, y: end.y, f: home.f }, end];
   // 12/13 3·7·8번: 서쪽 빈 물길로 마리나 아래 물길까지 → 시작 자리 쪽 → 시작 자리
@@ -831,6 +855,12 @@ export const YACHT_BACK_SOON_GUEST = "5분 뒤 귀항해요";
 export const YACHT_STAY_BTN = "좀 더 머물기";
 export const YACHT_STAY_DONE = "4시간 더 머물러요.";
 export const YACHT_AUTO_BACK = "4시간이 지나 마리나로 돌아가요.";
+/** 12/16 그 배의 자동 귀항 시간 · [좀 더 머물기]로 더하는 시간 · 문구 (쪽배 2시간 — protocol dinghy) */
+export const yachtSailLimitMs = (d: string): number => (isDinghyDesign(d) ? DINGHY_SAIL_LIMIT_MS : YACHT_SAIL_LIMIT_MS);
+export const yachtStayAddMs = (d: string): number => (isDinghyDesign(d) ? DINGHY_STAY_ADD_MS : YACHT_STAY_ADD_MS);
+export const yachtStayDoneText = (d: string): string => (isDinghyDesign(d) ? DINGHY_STAY_DONE : YACHT_STAY_DONE);
+export const yachtAutoBackText = (d: string): string => (isDinghyDesign(d) ? DINGHY_AUTO_BACK : YACHT_AUTO_BACK);
+export const yachtStayHours = (d: string): number => Math.round(yachtStayAddMs(d) / 3_600_000);
 export const YACHT_NO_GO_TEXT: Record<YachtNoGo["id"] | YachtObstacle | YachtMarinaBlock | "edge", string> = {
   rock: "바위예요. 돌아서 가요.",
   buoy: "부표예요. 비켜서 가요.",

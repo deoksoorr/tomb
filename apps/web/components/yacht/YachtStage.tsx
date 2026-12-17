@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { oceanCanvas } from "@/game/sea/marina/oceanTile";
 import { prefersReducedMotion } from "@/game/config";
 import { composeDressed, dressColors, dressWake, dressYacht, type DressInput, type Dressed } from "@/game/sea/yacht/yachtDress";
+import { isDinghyArt } from "@/game/sea/yacht/yachtArt";
 import { drawYachtFx, fxCanvas, visibleMask, yachtFxMasks, yachtFxParts, type YachtDyePart } from "@/game/sea/yacht/yachtDyeFx";
 import type { YachtWakeId } from "@/game/sea/yacht/yachtShopArt";
 import type { Grid } from "@/game/sprites/pixel";
@@ -65,7 +66,7 @@ export default function YachtStage({ yacht, concept = "default", tryOn, night = 
 
   const pick = frames[frame % 3];
   // 12/14 선체·포인트 특수 색 (금빛 광택·반짝이·무지개·야광): 겹친 그림에서 보이는 칸만 가면으로 (가구·무늬·앞 난간이 덮은 칸은 빼고), 연출은 80ms마다
-  const fxParts = useMemo(() => yachtFxParts(yacht.hull, yacht.accent), [yacht.hull, yacht.accent]);
+  const fxParts = useMemo(() => yachtFxParts(yacht.hull, isDinghyArt(yacht.design) ? null : yacht.accent), [yacht.hull, yacht.accent, yacht.design]);
   const [fxNow, setFxNow] = useState(0);
   useEffect(() => {
     if (!fxParts.length || prefersReducedMotion()) return;
