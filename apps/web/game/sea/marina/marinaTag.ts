@@ -41,7 +41,7 @@ export function marinaTagText(t: MarinaTagInfo, max: number, measure: (s: string
     measure(short);
     return short;
   }
-  const ship = t.ship || "요트";
+  const ship = t.ship || (t.mineText === "(내 쪽배)" ? "쪽배" : "요트");
   const tail = `${t.mine ? ` ${t.mineText ?? "(내 요트)"}` : ""}${t.away ? " (항해 중)" : ""}`;
   if (t.noNum) return fitFirst([{ head: "", body: ship, tail, minBody: 2 }], max, measure);
   return fitFirst(

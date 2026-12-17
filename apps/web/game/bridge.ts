@@ -419,7 +419,7 @@ export type GameEvents = {
    */
   /** 12/10 먼바다: 서버가 알린 내 배 어군 (yGr — protocol openSea, sticky) */
   "yacht:schools": { id: string; g: OpenSeaSchool[] };
-  "openSea:mini": { boat: { x: number; y: number; f: 1 | -1 }; g: { x: number; y: number; big: boolean }[]; isl: { x: number; y: number; v?: number }[]; ships: { x: number; y: number; f?: 1 | -1; out?: true; nm?: string }[]; win: { x: number; y: number; w: number; h: number } } | null;
+  "openSea:mini": { boat: { x: number; y: number; f: 1 | -1; /** 12/17 내 배가 쪽배 (작은 화살) */ dg?: true }; g: { x: number; y: number; big: boolean }[]; isl: { x: number; y: number; v?: number }[]; ships: { x: number; y: number; f?: 1 | -1; out?: true; nm?: string; /** 12/17 쪽배 (작은 점) */ dg?: true }[]; win: { x: number; y: number; w: number; h: number } } | null;
   /** 채널 이동 창: 지금 같은 채널에 보이는 사람들 닉네임 (peers:ask에 답한다, 나는 빼고). map = 지금 맵 (11/17 그 맵에 보이는 사람만이라서) */
   /** 11/20 staff = names 중 운영자 수 (로비 채널 인원엔 운영자가 없다) */
   "peers:list": { names: string[]; map: MapId; staff?: number };

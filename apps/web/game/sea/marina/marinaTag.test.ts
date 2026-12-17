@@ -54,4 +54,14 @@ describe("마리나 칸 이름표", () => {
     });
     for (const c of t2) expect(seen2.has(c), c).toBe(true);
   });
+
+  it("12/17 쪽배 칸도 요트 칸과 같은 규칙 「쪽배 N · 주인의 배 이름 (내 쪽배) (항해 중)」 · 빈 칸 「쪽배 N 분양 중」", () => {
+    const dl = { label: "쪽배 5", mineText: "(내 쪽배)" };
+    expect(marinaTagText({ n: 15, ...dl }, 999, measure)).toBe("쪽배 5 분양 중");
+    expect(marinaTagText({ n: 15, owner: "a", ship: "b", mine: true, away: true, ...dl }, 999, measure)).toBe("쪽배 5 · a의 b (내 쪽배) (항해 중)");
+    expect(marinaTagText({ n: 11, owner: "a", ship: "", label: "쪽배 1", mineText: "(내 쪽배)" }, 999, measure)).toBe("쪽배 1 · a의 쪽배");
+    const t = marinaTagText({ n: 12, owner: "눈꽃왕자열두글자닉네임", ship: "열글자배이름입니다", mine: true, label: "쪽배 2", mineText: "(내 쪽배)" }, 300, measure);
+    expect(measure(t), t).toBeLessThanOrEqual(300);
+    expect(t.startsWith("쪽배 2 · ") && t.endsWith(" (내 쪽배)"), t).toBe(true);
+  });
 });

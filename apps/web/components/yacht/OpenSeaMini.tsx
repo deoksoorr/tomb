@@ -42,7 +42,7 @@ export default function OpenSeaMini({ data, onOpen }: { data: Mini; onOpen?: () 
       let p = to(s.x, s.y);
       const out = s.out === true || p.x < 3 || p.x > W - 3 || p.y < 3 || p.y > H - 3;
       if (out) p = { x: Math.min(W - 4, Math.max(4, p.x)), y: Math.min(H - 4, Math.max(4, p.y)) };
-      drawShip(ctx, p.x, p.y, s.f ?? 1, out);
+      drawShip(ctx, p.x, p.y, s.f ?? 1, out, 1, s.dg === true);
     }
     // 어군: 칸 밖이면 가장자리에 (방향만)
     for (const g of data.g) {
@@ -52,7 +52,7 @@ export default function OpenSeaMini({ data, onOpen }: { data: Mini; onOpen?: () 
       drawSchool(ctx, p.x, p.y, g.big, out);
     }
     const b = to(data.boat.x, data.boat.y);
-    drawMyBoat(ctx, b.x, b.y, data.boat.f);
+    drawMyBoat(ctx, b.x, b.y, data.boat.f, data.boat.dg ? 0.75 : 1);
   }, [data]);
   return (
     <canvas
@@ -62,7 +62,7 @@ export default function OpenSeaMini({ data, onOpen }: { data: Mini; onOpen?: () 
       style={{ display: "block", width: "100%", aspectRatio: `${W} / ${H}`, imageRendering: "auto", cursor: onOpen ? "zoom-in" : undefined, pointerEvents: onOpen ? "auto" : undefined }}
       onClick={onOpen}
       role="img"
-      aria-label="먼바다 지도 (흰 화살이 내 배, 산호색 점이 다른 배, 금빛 점이 어군)"
+      aria-label="먼바다 지도 (흰 화살이 내 배, 산호색 점이 다른 요트, 하늘색 작은 점이 쪽배, 금빛 점이 어군)"
     />
   );
 }

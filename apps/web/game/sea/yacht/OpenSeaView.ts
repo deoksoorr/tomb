@@ -48,6 +48,8 @@ import { openSeaLandArt } from "./openSeaDecorArt";
 import { XMAS_SHIP_SIZE, inXmasLane, nearIsland, openSeaBoatStern, openSeaSternSprayOn, xmasShipsAt } from "./openSeaDecorPlan";
 import type { SeaYachtSail } from "./SeaYachtSail";
 import { YachtSound } from "./yachtSound";
+import { openSeaShipDots, openSeaShipName } from "./openSeaShips";
+import { isDinghyArt } from "./yachtArt";
 
 // 12/10 요트 2차 「먼바다」 맵 (배마다 따로인 넓은 바다 — 자리·어군·섬은 protocol openSea, 그림은 openSeaArt).
 // 바닷가 장면(SeaScene) 안에서 맵을 바꾼다: 배가 먼바다 자리(OPEN_SEA, 월드 x ≥ 4096)로 넘어가면(출항 물보라가 다 덮인 순간 — 내 캐릭터가 그 자리에 있으면)
@@ -818,7 +820,7 @@ export class OpenSeaView {
       seen.add(b.id);
       let t = this.names.get(b.id);
       if (!t) {
-        t = this.s.add.text(0, 0, b.nm || "요트", { fontFamily: '"Galmuri11", "Galmuri9", monospace', fontSize: "12px", color: "#dfe9f2", stroke: "#14223a", strokeThickness: 3, resolution: 3 }).setOrigin(0.5, 1).setDepth(DEPTH.labels - 4);
+        t = this.s.add.text(0, 0, openSeaShipName(b.nm, b.d), { fontFamily: '"Galmuri11", "Galmuri9", monospace', fontSize: "12px", color: "#dfe9f2", stroke: "#14223a", strokeThickness: 3, resolution: 3 }).setOrigin(0.5, 1).setDepth(DEPTH.labels - 4);
         this.names.set(b.id, t);
       }
       // 3차 QA: 배 그림 맨 위(지금 모습 — 옆·앞·뒤, 출렁임 포함) 바로 위. 그림 상자 위 끝(dk.oy)은 빈 칸이 많아 90px쯤 허공에 떴다
@@ -840,11 +842,12 @@ export class OpenSeaView {
     const inWin = (x: number, y: number) => x >= win.x && x <= win.x + win.w && y >= win.y && y <= win.y + win.h;
     const me = this.d.aboard();
     const g = (this.schools && me && this.schools.id === me.id ? this.schools.g : []).map((s) => ({ ...schoolAt(s, st), big: s.big }));
+    const myD = mine ? boats.find((b) => b.id === mine)?.d : undefined;
     bridge.emit("openSea:mini", {
-      boat: { x: Math.round(p.x), y: Math.round(p.y), f: p.f },
+      boat: { x: Math.round(p.x), y: Math.round(p.y), f: p.f, ...(isDinghyArt(myD) ? { dg: true as const } : {}) },
       g: g.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y), big: q.big })),
       isl: OPEN_SEA_ISLANDS.filter((i) => inWin(i.x, i.y)).map((i) => ({ x: i.x, y: i.y, v: i.v })),
-      ships: boats.filter((b) => b.id !== mine && inOpenSea(b.pose.x, b.pose.y)).map((b) => ({ x: Math.round(b.pose.x), y: Math.round(b.pose.y), f: b.pose.f, nm: b.nm || "요트", ...(inWin(b.pose.x, b.pose.y) ? {} : { out: true as const }) })),
+      ships: openSeaShipDots(boats, mine, inOpenSea, inWin),
       win,
     });
   }

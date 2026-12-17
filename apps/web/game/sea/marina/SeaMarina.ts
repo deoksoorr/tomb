@@ -476,7 +476,7 @@ export class SeaMarina {
       const my = !!cfg && (cfg.mine === true || mine.has(b.n));
       const away = !!cfg && sea.has(b.n);
       const owner = cfg?.owner ?? "";
-      const ship = cfg ? (cfg.name ?? cfg.defName ?? "요트") : "";
+      const ship = cfg ? (cfg.name ?? cfg.defName ?? (dinghy ? "쪽배" : "요트")) : "";
       const key = cfg ? `${owner}|${ship}|${my ? 1 : 0}|${away ? 1 : 0}` : "free";
       const prev = old.get(b.n);
       if (prev?.key === key) {
@@ -487,7 +487,8 @@ export class SeaMarina {
       // 12/16 쪽배 칸은 칸이 작아 이름표를 배 동쪽 물 위에 (시안 05) — 폭은 넉넉히
       const room = dinghy ? DINGHY_TAG_ROOM : b.box.x1 - b.box.x0 + 1 - TAG_PAD;
       // 12/13 어업지도단속선: 칸 번호·주인 이름 없이 「어업지도단속선」 (내 요트 표시 없음)
-      const dl = dinghy ? { label: `쪽배 ${b.n - DINGHY_BERTH_N0 + 1}`, mineText: "(내 쪽배)", ...(b.finger === 3 ? { compact: true } : {}) } : {};
+      // 12/17 운영자 「쪽배 칸도 누구 건지」: 해변 계류장도 요트 칸처럼 「쪽배 N · 주인의 배 이름 (내 쪽배)(항해 중)」 (칸 이름만 쓰던 compact 안 씀)
+      const dl = dinghy ? { label: `쪽배 ${b.n - DINGHY_BERTH_N0 + 1}`, mineText: "(내 쪽배)" } : {};
       const info: MarinaTagInfo = cfg ? { n: b.n, owner, ship, mine: my && !isPatrolBerth(b.n), away, ...(isPatrolBerth(b.n) ? { noNum: true } : {}), ...dl } : { n: b.n, ...dl };
       // 12/12 고른 글씨는 꼭 아틀라스에 올린다 (없는 글자는 BitmapText가 건너뛴다 — 배 0척 채널에서 빈 칸이 「분양 중」만 보이던 것)
       const ready = (s: string) => {

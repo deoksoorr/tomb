@@ -811,7 +811,8 @@ function SeaPanel({ data, onClose, coarse }: { data: NonNullable<GameEvents["ope
         <div className={styles.legendRow}>
           <p className={styles.legend}>
             <span className={styles.legendBoat} aria-hidden="true" />내 배
-            <span className={styles.legendShip} aria-hidden="true" />다른 배
+            <span className={styles.legendShip} aria-hidden="true" />다른 요트
+            <span className={styles.legendDinghy} aria-hidden="true" />쪽배
             <span className={styles.legendSchool} aria-hidden="true" />어군
             <span className={styles.legendBigSchool} aria-hidden="true" />큰 어군
           </p>

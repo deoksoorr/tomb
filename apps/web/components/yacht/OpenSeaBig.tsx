@@ -104,10 +104,10 @@ export default function OpenSeaBig({ data }: { data: Mini }) {
     }
     for (const sh of data.ships) {
       const p = to(sh.x, sh.y);
-      drawShip(ctx, p.x, p.y, sh.f ?? 1, false, s * 1.2);
+      drawShip(ctx, p.x, p.y, sh.f ?? 1, false, s * 1.2, sh.dg === true);
     }
     const b = to(data.boat.x, data.boat.y);
-    drawMyBoat(ctx, b.x, b.y, data.boat.f, s * 1.2);
+    drawMyBoat(ctx, b.x, b.y, data.boat.f, s * (data.boat.dg ? 0.9 : 1.2));
   }, [data, s]);
 
   // 이름표 (큰 땅 이름 · 다른 배 이름) — 화면 px로 자리를 고른다. 내 배·어군·등대·섬은 되도록 안 덮는다
@@ -126,7 +126,7 @@ export default function OpenSeaBig({ data }: { data: Mini }) {
     }
     data.ships.forEach((sh, i) => {
       const p = px(sh.x, sh.y);
-      const text = sh.nm || "요트";
+      const text = sh.nm || (sh.dg ? "쪽배" : "요트");
       items.push({ id: `ship:${i}`, x: p.x, y: p.y, w: textWidth(text) + LABEL_PAD_X * 2, h: LABEL_H, g: Math.max(5, Math.round(5 * s * unit)), pri: 1 + i, text, kind: "ship" });
     });
     // 내 배는 어떤 이름표도 안 덮는다 (막힌 칸), 어군·섬·등대는 되도록
@@ -153,7 +153,7 @@ export default function OpenSeaBig({ data }: { data: Mini }) {
 
   return (
     <div ref={boxRef} className={styles.seaBig}>
-      <canvas ref={ref} className={styles.bigMap} width={W * SCALE} height={H * SCALE} role="img" aria-label="먼바다 큰 지도 (흰 화살이 내 배, 산호색 점이 다른 배, 금빛 점이 어군)" />
+      <canvas ref={ref} className={styles.bigMap} width={W * SCALE} height={H * SCALE} role="img" aria-label="먼바다 큰 지도 (흰 화살이 내 배, 산호색 점이 다른 요트, 하늘색 작은 점이 쪽배, 금빛 점이 어군)" />
       <div className={styles.labels} aria-hidden="true">
         {placed.map((p) => (
           <span key={p.id} className={styles.label} data-group={p.kind} style={{ left: p.left, top: p.top }}>

@@ -171,6 +171,9 @@ describe.skipIf(!!env.redis())("쪽배 서버 흐름 (메모리)", () => {
     // 마리나 응답: 요트 칸 + 쪽배 칸 (쪽배는 칸 11~14로)
     const m = await marina(yachts, 4, Date.now(), dinghies);
     expect(m.yachts.filter((y) => y.berth === 6 || y.berth === 11).map((y) => y.design).sort()).toEqual(["modern", "sloop"]);
+    // 12/17 쪽배 칸 이름표용 주인 이름·배 이름도 응답에
+    expect(m.yachts.find((y) => y.berth === 11)).toMatchObject({ ownerName: expect.any(String), name: "작은배" });
+    expect(m.yachts.find((y) => y.berth === 11)?.ownerName).not.toBe("");
   });
 
   it("칸 옮기기: 같은 채널 쪽배 칸끼리만 (요트 칸 거절) · 이전비 50% · 7일에 한 번", async () => {

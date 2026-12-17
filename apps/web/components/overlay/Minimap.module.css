@@ -558,6 +558,17 @@
   background: #ff8a65;
 }
 
+/* 12/17 쪽배 = 작은 하늘색 둥근 점 (openSeaMapDraw drawDinghy) */
+.legendDinghy {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border: 2px solid #14223a;
+  border-radius: 50%;
+  background: #8cdcff;
+}
+
 .legendSchool,
 .legendBigSchool {
   display: inline-block;

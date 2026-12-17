@@ -367,9 +367,9 @@ export class SeaYachtSail {
   }
 
   /** 12/10 먼바다에 나간 배들 (먼바다 맵이 그린다 — 내 배 어군·다른 배 멀리 흐리게) */
-  openBoats(): { id: string; b: number; nm: string; on: readonly Sid[]; pose: YachtPose; speed: number; sl: YachtSailView }[] {
-    const out: { id: string; b: number; nm: string; on: readonly Sid[]; pose: YachtPose; speed: number; sl: YachtSailView }[] = [];
-    for (const [id, b] of this.boats) if (b.e.sl?.m === "open") out.push({ id, b: b.e.b, nm: b.e.nm, on: b.e.on, pose: b.still, speed: b.speed, sl: b.e.sl });
+  openBoats(): { id: string; b: number; d: string; nm: string; on: readonly Sid[]; pose: YachtPose; speed: number; sl: YachtSailView }[] {
+    const out: { id: string; b: number; d: string; nm: string; on: readonly Sid[]; pose: YachtPose; speed: number; sl: YachtSailView }[] = [];
+    for (const [id, b] of this.boats) if (b.e.sl?.m === "open") out.push({ id, b: b.e.b, d: b.e.d, nm: b.e.nm, on: b.e.on, pose: b.still, speed: b.speed, sl: b.e.sl });
     return out;
   }
 

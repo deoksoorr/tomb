@@ -99,7 +99,8 @@ export function lighthouse(ctx: CanvasRenderingContext2D, x: number, y: number, 
 }
 
 /** 다른 배 = 산호색 배 모양 점 (내 배 흰 화살과 다른 색). out = 칸 밖 (가장자리에 흐리게, 방향 없이) */
-export function drawShip(ctx: CanvasRenderingContext2D, px: number, py: number, f: number, out: boolean, s = 1): void {
+export function drawShip(ctx: CanvasRenderingContext2D, px: number, py: number, f: number, out: boolean, s = 1, dg = false): void {
+  if (dg) return drawDinghy(ctx, px, py, out, s);
   const x = Math.round(px);
   const y = Math.round(py);
   const r = (dx: number, dy: number, w: number, h: number) => ctx.fillRect(x + dx * s, y + dy * s, w * s, h * s);
@@ -108,6 +109,18 @@ export function drawShip(ctx: CanvasRenderingContext2D, px: number, py: number, 
   ctx.fillStyle = out ? "rgba(255, 138, 101, 0.75)" : "#ff8a65";
   r(-3, -1, 7, 3);
   if (!out) r(f > 0 ? 4 : -5, 0, 1, 1);
+}
+
+/** 12/17 다른 쪽배 = 작은 둥근 점 (요트 산호색 길쭉한 점보다 작고, 연한 하늘색 — 한눈에 구분) */
+export function drawDinghy(ctx: CanvasRenderingContext2D, x: number, y: number, out: boolean, s = 1): void {
+  ctx.beginPath();
+  ctx.arc(x, y, 2.6 * s, 0, Math.PI * 2);
+  ctx.fillStyle = "#14223a";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x, y, 1.7 * s, 0, Math.PI * 2);
+  ctx.fillStyle = out ? "rgba(140, 220, 255, 0.7)" : "#8cdcff";
+  ctx.fill();
 }
 
 /** 어군 = 금빛 점 (큰 어군은 크게 + 밝은 테) */
