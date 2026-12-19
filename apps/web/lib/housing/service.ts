@@ -1,3 +1,4 @@
+import { liveOwnerStore } from "../ownerNames";
 import { createHmac } from "node:crypto";
 import { bumpQuest, questHook, todoTickOf } from "../retainQuest";
 import type { TodoTick } from "../retain";
@@ -75,6 +76,13 @@ const g = globalThis as typeof globalThis & { __tombHouses?: HouseStore };
 export function getHouseStore(): HouseStore {
   const conn = env.redis();
   const cur = g.__tombHouses;
+  return liveOwnerStore(rawHouseStore(conn, cur), HOUSE_READS);
+}
+
+/** 12/19 주인 이름은 읽을 때 계정의 지금 닉네임으로 (lib/ownerNames) */
+const HOUSE_READS = ["get", "village", "list", "listAll"] as const;
+
+function rawHouseStore(conn: ReturnType<typeof env.redis>, cur: HouseStore | undefined): HouseStore {
   if (conn) return cur instanceof RedisHouseStore ? cur : (g.__tombHouses = new RedisHouseStore(conn));
   if (env.isProd()) throw new Error("[housing] Redis 환경변수가 없습니다.");
   if (cur instanceof MemoryHouseStore) return cur;

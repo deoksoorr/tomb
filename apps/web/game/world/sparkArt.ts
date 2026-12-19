@@ -2,7 +2,7 @@ import { buildAvatarSheetGrid } from "../sprites/avatarCore";
 import { Grid, type Color } from "../sprites/pixel";
 
 // 12/17 「반짝 공방」 반짝 씨 그림 (Phaser 없이 — SparkView가 캔버스로 굽고, spark.test가 node에서 같은 그리드를 본다).
-//  청록 후드 유령(아바타 시트 앞모습 숨쉬기 2장)에 반짝이 앞치마·오른눈 작업용 루페·후드 끝 별 핀을 칠하고,
+//  청록 후드 유령(아바타 시트 앞모습 숨쉬기 2장)에 반짝이 앞치마·후드 끝 별 핀을 칠하고,
 //  왼손엔 끝이 빛나는 반짝 붓, 오른쪽엔 말풍선 견본 세 장을 꽂은 작은 진열 이젤. 정면 1장 + 숨쉬기 (4방향 없음).
 
 export const SPARK_FW = 40;
@@ -77,23 +77,7 @@ function dressBody(b: Grid): void {
   const put = (x: number, y: number, c: Color) => {
     if (inside(x, y)) b.set(x, y, c);
   };
-  // 작업용 루페: 오른눈(화면 오른쪽)에 금테 동그란 렌즈, 왼눈엔 얇은 금테 윗줄, 사이 다리
-  eyes.sort((p, q) => p.x - q.x);
-  const L = eyes[0];
-  const R = eyes[eyes.length - 1];
-  if (L && R && R.x > L.x) {
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dy) continue;
-        put(R.x + dx, R.y + dy, Math.abs(dx) + Math.abs(dy) === 2 ? C.rimDark : dy === 1 ? C.rimDark : C.rim);
-      }
-    put(R.x + 2, R.y, C.rim); // 렌즈 대롱이 앞으로 살짝
-    b.set(R.x, R.y, C.lens);
-    put(L.x - 1, L.y - 1, C.rim);
-    put(L.x, L.y - 1, C.rim);
-    put(L.x + 1, L.y - 1, C.rim);
-    for (let x = L.x + 1; x < R.x - 1; x++) put(x, L.y - 1, C.rimDark);
-  }
+  // 12/19 운영자: 눈가 노란 루페(금테)는 뺐다 — 눈은 기본 그대로
   // 후드 끝 별 핀 (맨 위에서 둘째 줄의 가장 오른쪽 안쪽 칸)
   for (let y = 0; y < 28; y++) {
     let hit = false;

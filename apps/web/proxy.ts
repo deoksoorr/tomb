@@ -23,17 +23,17 @@ export async function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
   const secret = env.adminPath();
   if (secret && under(path, `/${secret}`)) {
-    if (!(await adminPathOpen(req))) return NextResponse.rewrite(new URL(HIDDEN_PATH, req.url));
+    if (!(await adminPathOpen(req))) return NextResponse.rewrite(new URL(HIDDEN_PATH, req.url), { status: 404 });
     const url = req.nextUrl.clone();
     url.pathname = `/admin${path.slice(secret.length + 1)}`;
     const res = NextResponse.rewrite(url);
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
     return res;
   }
-  if (secret && under(path, "/admin")) return NextResponse.rewrite(new URL(HIDDEN_PATH, req.url));
+  if (secret && under(path, "/admin")) return NextResponse.rewrite(new URL(HIDDEN_PATH, req.url), { status: 404 });
   if (under(path, "/admin") || under(path, "/api/admin")) {
     if (!(await adminPathOpen(req))) {
-      return NextResponse.rewrite(new URL(HIDDEN_PATH, req.url));
+      return NextResponse.rewrite(new URL(HIDDEN_PATH, req.url), { status: 404 });
     }
     const res = NextResponse.next();
     res.headers.set("X-Robots-Tag", "noindex, nofollow");

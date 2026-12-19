@@ -19,3 +19,16 @@ export function notifyHomes<T extends Pick<MyHouseResponse, "house">>(res: T, no
   if (t) runAfter(() => homesNotify(t.ch, t.zone, now));
   return res;
 }
+
+/**
+ * 12/19 닉네임을 바꾼 계정: 가진 집(마을·포구·캠핑장)마다 그 채널에 알려 문패가 바로 새 이름으로 보이게 한다.
+ * 집 기록은 건드리지 않는다 (이름은 읽을 때 lib/ownerNames로 지금 닉네임). 응답을 보낸 뒤에 부른다
+ */
+export async function notifyOwnerRenamed(accountId: string, now = Date.now()): Promise<void> {
+  const { getHouseStore, houseIdFor } = await import("./service");
+  const zones = ["village", "sea", "camp"] as const;
+  const houses = await getHouseStore().brief(zones.map((z) => houseIdFor(accountId, z)));
+  await Promise.all(
+    houses.map((h, i) => (h && h.lot > 0 && h.ch >= 1 ? homesNotify(h.ch, zones[i], now) : undefined)),
+  );
+}

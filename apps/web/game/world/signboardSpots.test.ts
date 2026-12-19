@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { campFurnitureColliders, campGroundKind, campStandable, campStaticColliders, CAMP_TREES, inStream, LAMPS, SITES } from "../camp/campLayout";
-import { SEA_DECOR, SEA_TREES, seaFurnitureColliders, seaGroundKind, seaStandable, seaStaticColliders } from "../sea/seaLayout";
+import { TIDE_HIGH_Y, SEA_SCOPES } from "@tomb/protocol";
+import { SEA_DECOR, SEA_INTERACTABLES, SEA_TREES, seaFurnitureColliders, seaStandable, seaStaticColliders } from "../sea/seaLayout";
 import { allFurnitureColliders, allProps, inWater, interactables, standable, staticColliders } from "./layout";
 import { statuePlan } from "./statuePlazaLayout";
 import { SIGN_H, SIGN_LEG, SIGN_ROOF, signboardBox, signboardColliders, SIGNBOARD_SPOTS, signboardTalkAt } from "./signboardSpots";
@@ -37,25 +38,37 @@ describe("마을 (기부 동상 앞)", () => {
   });
 });
 
-describe("바닷가 (버스 정류장 앞)", () => {
+describe("바닷가 (매점 앞 선착장 망원경 아래)", () => {
   const mine = signboardColliders("sea");
-  it("받침이 다른 충돌과 겹치지 않고 풀밭 위다 (길·버스 길 아님)", () => {
+  const s = SIGNBOARD_SPOTS.sea;
+  it("받침이 다른 충돌과 겹치지 않고 만조에도 물 밖이다", () => {
     const rest = others([...seaStaticColliders(), ...seaFurnitureColliders()], mine);
     for (const m of mine) {
       expect(rest.filter((r) => hit(m, r))).toEqual([]);
-      expect(seaGroundKind(m.x + 3, m.y + 1)).toBe("grass");
+      expect(m.y + m.h).toBeLessThan(TIDE_HIGH_Y - 4);
     }
   });
-  it("판 앞을 가리는 나무·장식이 없다", () => {
+  it("선착장 망원경 바로 아래 (판 위 끝이 망원경 발보다 아래 · 판 가로 안에 망원경)", () => {
+    const scope = SEA_SCOPES.find((p) => p.id === "scope:pier")!;
+    const box = signboardBox("sea");
+    expect(box.y).toBeGreaterThanOrEqual(scope.y);
+    expect(scope.x).toBeGreaterThan(box.x);
+    expect(scope.x).toBeLessThan(box.x + box.w);
+  });
+  it("판 앞을 가리는 나무·장식이 없고 다른 말 걸기 자리와 안 겹친다", () => {
     const box = signboardBox("sea");
     const inBox = (p: { x: number; y: number }) => p.x > box.x - 8 && p.x < box.x + box.w + 8 && p.y > box.y && p.y < box.y + box.h + 14;
     expect(SEA_TREES.filter((t) => t.y > 60 && inBox(t))).toEqual([]);
     expect(SEA_DECOR.filter(inBox)).toEqual([]);
+    const t = signboardTalkAt("sea");
+    expect(SEA_INTERACTABLES.filter((o) => Math.hypot(o.x - t.x, o.y - t.y) < o.r + 30)).toEqual([]);
   });
-  it("말 걸기 자리에 설 수 있고 내리막길(정류장 → 산책로)이 열려 있다", () => {
+  it("말 걸기 자리에 설 수 있고 판 둘레(선착장 머리 · 화로 앞)로 지나갈 수 있다", () => {
     const t = signboardTalkAt("sea");
     expect(seaStandable(t.x, t.y)).toBe(true);
-    for (let y = 150; y <= 220; y += 8) expect(seaStandable(1560, y)).toBe(true);
+    expect(t.y).toBeLessThan(TIDE_HIGH_Y);
+    for (let x = 896; x <= 960; x += 8) expect(seaStandable(x, s.y - 20)).toBe(true);
+    for (let y = 470; y <= 540; y += 8) expect(seaStandable(860, y)).toBe(true);
   });
 });
 

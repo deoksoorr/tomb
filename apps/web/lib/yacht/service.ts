@@ -1,3 +1,4 @@
+import { liveOwnerStore } from "../ownerNames";
 import { createHmac } from "node:crypto";
 import { env } from "../env";
 import { yachtOwnerKey } from "./ownerKey";
@@ -48,7 +49,18 @@ import type { DeckPlaced, FleetYacht, MarinaResponse, MarinaYacht, MyYachtRespon
 
 const g = globalThis as typeof globalThis & { __tombYachts?: YachtStore; __tombDinghies?: YachtStore };
 
+/** 12/19 주인 이름은 읽을 때 계정의 지금 닉네임으로 (lib/ownerNames) */
+const YACHT_READS = ["get", "mine", "marina", "listAll"] as const;
+
 export function getYachtStore(): YachtStore {
+  return liveOwnerStore(rawYachtStore(), YACHT_READS);
+}
+
+export function getDinghyStore(): YachtStore {
+  return liveOwnerStore(rawDinghyStore(), YACHT_READS);
+}
+
+function rawYachtStore(): YachtStore {
   const conn = env.redis();
   const cur = g.__tombYachts;
   if (conn) return cur instanceof RedisYachtStore ? cur : (g.__tombYachts = new RedisYachtStore(conn));
@@ -60,7 +72,7 @@ export function getYachtStore(): YachtStore {
 }
 
 /** 12/16 쪽배 저장소 (요트와 같은 짜임 · 다른 키 — store-redis DINGHY_YK) */
-export function getDinghyStore(): YachtStore {
+function rawDinghyStore(): YachtStore {
   const conn = env.redis();
   const cur = g.__tombDinghies;
   if (conn) return cur instanceof RedisYachtStore ? cur : (g.__tombDinghies = new RedisYachtStore(conn, "dinghy"));
