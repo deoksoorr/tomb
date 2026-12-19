@@ -10,6 +10,7 @@ import "@/game/sprites/avatar";
 import { huntDollGrid, type HuntDollOpts, type HuntDollPiece } from "@/game/sprites/setGear";
 import { huntLook, villageLook } from "@/game/sprites/setGearWear";
 import { Grid } from "@/game/sprites/pixel";
+import { reducedMotion } from "@/lib/motion";
 
 // 11/15 사냥 장비창 가운데 인형: 사냥터 안의 내 캐릭터와 같은 그림 — 내 몸·색·염색(가방과 같은 resolveAvatar 값)에
 // 입은 꾸미기 + 낀 갑옷·머리·장신구를 사냥터와 같은 규칙(huntLook: 세트·상점·주운 장비 모두, 같은 자리 꾸미기는 뺀다)으로 입히고,
@@ -51,7 +52,7 @@ export default function HuntDoll({ equip, color, body, look = [], label, gd }: {
   const opts = useMemo(() => dollOpts(equip, color, body, look, gd), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   // 임원급 반짝임 두 장 (움직임 줄이기면 멈춘다)
   useEffect(() => {
-    if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (typeof window === "undefined" || reducedMotion()) return;
     const t = setInterval(() => setFrame((f) => 1 - f), 600);
     return () => clearInterval(t);
   }, []);

@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // 로컬 실험 폴더 (.gitignore — 저장소에 없는 낙서)
+    ".local-dev/**",
   ]),
 ]);
 

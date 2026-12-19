@@ -13,6 +13,8 @@ import hc from "../overlay/HudChips.module.css";
 import { TopLeftItem, TopLeftPop, useTopLeftOn, useTopPop } from "../overlay/TopLeftCluster";
 import { OPEN_SEA_SPOT_TEXT, openSeaSpotOf } from "@/lib/yacht/openSeaGuide";
 import { yachtInviteLabel } from "../sea/yachtDock";
+import { YACHT_FISH_TIP, yachtFishTipOnce } from "@/game/sea/yacht/yachtFishSeat";
+import { useMe } from "@/lib/hooks/useMe";
 import { cx } from "../ui/cx";
 import styles from "./YachtChip.module.css";
 
@@ -68,6 +70,22 @@ export default function YachtChip() {
     else showToast((patrol && PATROL_INV_DENY_TEXT[r.why ?? "err"]) || (INV_DENY_TEXT[r.why ?? "err"] ?? INV_DENY_TEXT.err));
   });
   useBridgeEvent("yacht:ask", ({ name }) => showToast(isTouchUi() ? `${name}님이 내려 달라고 해요` : `${name}님이 내려 달라고 해요. 칩에서 [내려 주기]를 누르면 부잔교로 가요.`));
+  const acct = useMe().me?.accountId ?? null;
+  const tipFor = st && !st.dinghy && map === "sea" ? st.id : null;
+  // 12/17 그 요트에 처음 탔을 때 한 번 (계정·배별) — 처음 탈 때 배 안내(SeaYachtDeck firstTip) 뒤에
+  useEffect(() => {
+    if (!tipFor || !acct) return;
+    const t = window.setTimeout(() => {
+      let store: Storage | null = null;
+      try {
+        store = window.localStorage;
+      } catch {
+        store = null;
+      }
+      if (bridge.last("yacht:state")?.id === tipFor && yachtFishTipOnce(acct, tipFor, store)) showToast(YACHT_FISH_TIP);
+    }, 4_000);
+    return () => window.clearTimeout(t);
+  }, [tipFor, acct]);
   if (!st || map !== "sea" || (scene !== undefined && scene !== "world")) return null;
   // 배마다 새로 (내렸다 다시 타면 펼친 칸·친구 목록이 처음부터)
   return <Chip key={st.id} st={st} />;
@@ -319,6 +337,12 @@ function Chip({ st }: { st: YachtChipState }) {
           <span className={styles.soonNote}>{YACHT_BACK_SOON_GUEST}</span>
         ))}
       {st.own && st.patrol?.on && <PatrolRow p={st.patrol} touch={touch} />}
+      {/* 12/17 운영자 「낚시 포인트를 잘 못 찾는 듯」: 가장 가까운 빈 낚시 매트에 앉는다 (선장·손님 — 쪽배는 가운데 자리 흐름 그대로) */}
+      {st.fishOk && !dinghy && (
+        <button type="button" className={styles.btn} onClick={go(() => bridge.emit("yacht:fishSeat"))}>
+          낚시하기
+        </button>
+      )}
       {sailBox}
       {st.own && !dinghy && (
         <>

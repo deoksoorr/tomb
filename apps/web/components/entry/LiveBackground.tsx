@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { PreviewHandle } from "@/game/preview/createPreview";
 import styles from "./LiveBackground.module.css";
+import { reducedMotion } from "@/lib/motion";
 
 // 입장 화면 뒤에 진짜 마을(월드 맵)을 천천히 둘러보는 배경 (game/preview).
 // 첫 화면이 먼저 뜨도록 브라우저가 한가할 때 Phaser를 불러오고, 첫 장면이 그려지면 서서히 보인다.
@@ -15,7 +16,7 @@ type IdleWindow = Window & {
 };
 
 function prefersReduced(): boolean {
-  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return reducedMotion();
 }
 
 function saveData(): boolean {

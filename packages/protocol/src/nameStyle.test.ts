@@ -36,7 +36,7 @@ import {
 
 // 11/15 수집 의뢰 이름 꾸미기(q_name_*)는 상점 것이 아니라 따로 (도장 교환소 전용 — 아래 착용 증서 길이에는 들어간다)
 // 상점 닉네임 꾸미기만 (수집 의뢰 보상·12월 크리스마스 한정·11/19 계절 한정 세트는 뺀다)
-const names = ITEMS.filter((i) => isNameSlot(i.slot) && !i.quest && !i.event && !i.seasonSet);
+const names = ITEMS.filter((i) => isNameSlot(i.slot) && !i.quest && !i.event && !i.seasonSet && !i.spark); // 12/17 반짝 공방 이름표 테마는 nameThemes.test
 const byPrefix = (p: string) => names.filter((i) => i.id.startsWith(p));
 const prices = (list: readonly ItemDef[]) => list.map((i) => i.price);
 
@@ -72,25 +72,25 @@ describe("닉네임 꾸미기 아이템", () => {
       expect(p).toBeLessThanOrEqual(Math.max(...others));
       expect(p % 10).toBe(0);
     }
-    expect(solid.every((p) => p <= 100)).toBe(true);
-    expect(fx.every((p) => p >= 300 && p <= 480)).toBe(true);
-    expect(plate.every((p) => p >= 100 && p <= 240)).toBe(true);
+    expect(solid.every((p) => p <= 300)).toBe(true);
+    expect(fx.every((p) => p >= 750 && p <= 1200)).toBe(true);
+    expect(plate.every((p) => p >= 300 && p <= 720)).toBe(true);
   });
 
   it("영구 소장 = 24시간 이용권 × PERMANENT_MULTIPLIER (10P 단위)", () => {
     expect(PERMANENT_MULTIPLIER).toBe(4);
     for (const i of names) expect(permanentPrice(i.id)).toBe(Math.round((i.price * PERMANENT_MULTIPLIER) / 10) * 10);
-    expect(permanentPrice("nc_sky")).toBe(320);
-    expect(permanentPrice("nf_rainbow")).toBe(1680);
-    expect(permanentPrice("np_star")).toBe(960);
+    expect(permanentPrice("nc_sky")).toBe(960);
+    expect(permanentPrice("nf_rainbow")).toBe(4200);
+    expect(permanentPrice("np_star")).toBe(2560); // 12/18 240 → 640 (×2.5, 200짜리 600보다 비싸게)
   });
 });
 
 describe("착용 목록 (look)", () => {
   const body = ["hat_cat", "neck_scarf", "back_wings", "hand_lantern", "aura_firefly", "feet_flowers", "pet_ghost"];
 
-  it("몸 9부위(11/22 옷·등 나눔, 12/5 레이스 오라) + 이름 글자 + 이름표 + 12/5 동료 물고기 = 12개까지, 부위마다 하나", () => {
-    expect(LOOK_MAX_PARTS).toBe(12);
+  it("몸 9부위(11/22 옷·등 나눔, 12/5 레이스 오라) + 이름 글자 + 이름표 + 12/5 동료 물고기 + 12/17 말풍선 = 13개까지, 부위마다 하나", () => {
+    expect(LOOK_MAX_PARTS).toBe(13);
     const full = [...body, "nf_rainbow", "np_cloud"];
     expect(sanitizeLook(full)).toEqual(full);
     // 같은 부위 두 번째는 버린다 (이름 글자 둘, 바탕판 둘)
@@ -145,7 +145,8 @@ describe("착용 목록 (look)", () => {
     // 12/5 레이스 오라 칸도 새 실시간 서버와 함께 나온다 (옛 서버는 레이스 1위 오라 id를 모르고, 독대 오라는 오라 칸 하나로 센다 — 이미 위에서 뺐다)
     // 12/5 동료 물고기 칸(mate)도 새 실시간 서버와 함께 나온다 (옛 서버는 mf_* id를 모르고 버린다)
     // 12/12 하이엔드 코디·외형(부티크)도 새 실시간 서버와 함께 나온다 (옛 서버는 모르는 id를 버리고, 새 외형은 실시간 서버 몸 목록이 바뀌어야 받는다)
-    for (const i of ITEMS) if (i.kind === "cosmetic" && i.slot && i.slot !== "raceAura" && i.slot !== "mate" && !i.quest && !i.boutique && !isChairItem(i.id) && (oldLongest.get(i.slot === "pack" ? "back" : i.slot)?.length ?? 0) < i.id.length) oldLongest.set(i.slot === "pack" ? "back" : i.slot, i.id);
+    // 12/17 말풍선 칸(bubble)도 새 실시간 서버와 함께 나온다 (옛 서버는 bt_* id를 모르고 버린다)
+    for (const i of ITEMS) if (i.kind === "cosmetic" && i.slot && i.slot !== "raceAura" && i.slot !== "mate" && i.slot !== "bubble" && !i.quest && !i.boutique && !isChairItem(i.id) && (oldLongest.get(i.slot === "pack" ? "back" : i.slot)?.length ?? 0) < i.id.length) oldLongest.set(i.slot === "pack" ? "back" : i.slot, i.id);
     const oldBody = [...AVATAR_BODIES].filter((b) => !QUEST_BODIES.some((q) => q.id === b.id) && !BOUTIQUE_BODIES.some((q) => q.id === b.id)).map((b) => b.id).sort((a, b) => b.length - a.length)[0];
     const without = await signGrant(s, { kind: "look", visitorId: "V1StGXR8_Z5jdHi6B-myT", look: [...oldLongest.values()].filter((id) => !isNameSlot(ITEMS.find((i) => i.id === id)?.slot)), exp, dye: { head: dye.head, body: dye.body, accent: dye.accent }, body: oldBody, champ: CHAMP_ALL | CHAMP_AURA_OFF });
     expect(without.length).toBeLessThanOrEqual(400);

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { COSMETIC_FX, FX_ART, type FxArtId } from "@/game/sprites/cosmeticFx";
-import { useMediaQuery } from "@/lib/hooks/useMedia";
+import { useReducedMotion } from "@/lib/motion";
 
 // 펫 그림 크게 (분양 창). 게임과 같은 그림(cosmeticFx FX_ART)을 정수 배율로 키워 두 프레임을 번갈아 보여 준다 (움직임 줄이기면 멈춤).
 // 11/17 멈춤·동작이 있는 새 펫(pose)은 걷기 → 앉아 쉬기 → 귀여운 동작을 차례로 돌려 보여 준다.
@@ -38,7 +38,7 @@ function playlist(petId: string): [number, number, number][] {
 
 export default function PetArt({ petId, box = 96, className }: { petId: string; box?: number; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = useReducedMotion();
   const spec = COSMETIC_FX[petId];
   const art = spec?.kind === "pet" ? spec.art : null;
 

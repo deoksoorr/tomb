@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AVATAR_BODIES, DIR, ITEMS, sanitizeLook } from "@tomb/protocol";
+import { AVATAR_BODIES, DIR, ITEMS, sanitizeLook, tierPriceOf } from "@tomb/protocol";
 import { AV_H, AV_W, avatarArtTop, avatarFrameGrid, handAnchor, lookKey, SPRITE_COSMETICS } from "./avatar";
 import { GEAR_HEAD, GEAR_SHEET_IDS } from "./avatarGear";
 import { COSMETIC_FX, COSMETIC_FX_IDS, CosmeticFxSim, FX_ART, fxIconGrid, petSinkTarget, type FxCmd, type FxInput } from "./cosmeticFx";
@@ -31,8 +31,9 @@ describe("F8 catalog", () => {
       if (it.select) continue; // 11/28 비밀 수레 「밤의 셀렉트숍」 한정은 영구 값 ÷ 4 (selectPrice — selectGear.test.ts)
       if (it.boutique) continue; // 12/12 하이엔드 코디(마리나·트레일 부티크)는 영구 값 ÷ 4 (boutiquePrice — highEndGear·highEndFx.test.ts)
       if (it.stargaze) continue; // 11/20 별자리 잇기 전용 전설 유성우 오라 (팔지 않는다 — 값은 꾸미기 점수용, lib/rpg/meteorDrop)
-      expect(it.price).toBeGreaterThanOrEqual(60);
-      expect(it.price).toBeLessThanOrEqual(480);
+      // 12/18 잡화점 값 올리기 전 값(tierPrice) 기준
+      expect(tierPriceOf(it)).toBeGreaterThanOrEqual(60);
+      expect(tierPriceOf(it)).toBeLessThanOrEqual(480);
     }
     // 시트 그림과 따로 그리는 연출은 겹치지 않는다
     for (const id of GEAR_SHEET_IDS) expect(COSMETIC_FX_IDS).not.toContain(id);

@@ -77,10 +77,9 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .spark {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .spark {
+  animation: none;
 }
 
 .grade {

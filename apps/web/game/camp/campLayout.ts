@@ -84,6 +84,7 @@ import { CAMP_BUS_BAY } from "../bus/busBays";
 import type { CampInteractable } from "./campTypes";
 import { CAMP_GATHER_NODES } from "@/lib/forage/catalog";
 import { campHammockColliders, MAP_HAMMOCKS } from "./campHammock";
+import { signboardColliders } from "../world/signboardSpots";
 
 // 11/15 언젠가 캠핑장 배치 — 순수 데이터 (Phaser 없음 → campLayout.test.ts가 충돌·길을 검사한다).
 // 11/26 폭포 계곡 개편 (6차 시안 game/camp/mock/mockLayout을 옮김). 좌석·NPC·물·낚시 자리 좌표의 원본은 packages/protocol/src/camp.ts
@@ -948,6 +949,8 @@ export function campStaticColliders(): Rect[] {
     ...CAMP_NPCS.map(npcCollider).filter((r): r is Rect => r !== null),
     // 12/12 「트레일 부티크」 부스·상인 (protocol boutiqueBooth)
     ...boutiqueBoothColliders("camp"),
+    // 12/17 폭포 앞 전광판 다리 받침 둘 (game/world/signboardSpots)
+    ...signboardColliders("camp"),
     ...CAMP_TREES.map(treeCollider),
   ];
 }

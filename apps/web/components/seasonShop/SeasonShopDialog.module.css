@@ -144,3 +144,28 @@
   border-color: var(--candle);
   color: var(--candle);
 }
+
+/* 12/17 수레 상점 창 위 탭 (반짝 공방 [말풍선]·[이름표 준비 중] — CartShopDialog tabs) */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  min-height: 32px;
+  padding: 4px 12px;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.tab[aria-selected="true"] {
+  box-shadow: inset 0 -2px 0 var(--accent, #e8c46a);
+  font-weight: 700;
+}
+
+.tab:disabled {
+  opacity: 0.5;
+}

@@ -42,6 +42,7 @@ import { bridge, type YachtChipState } from "../../bridge";
 import type { Player } from "../../entities/Player";
 import type { RealtimeClient } from "../../net/RealtimeClient";
 import { setYachtJoin, yachtJoin } from "./yachtIntent";
+import { isHelmSeatId, nearestFreeSeat } from "./yachtFishSeat";
 import type { SeaYachtSail } from "./SeaYachtSail";
 
 // 12/9 달물결 마리나 요트 1차 — 바닷가 장면 안의 「배 타기·갑판 걷기·내리기」 (서버 판정은 실시간 서버 yachts, 자리표는 protocol yachtDeck).
@@ -74,7 +75,22 @@ export type SeaYachtDeps = {
   glide?: (dx: number, dy: number) => void;
   /** 12/13 운영자 어업지도단속선 칩 (물대포·조명탄 — 내가 선장일 때만, game/sea/yacht/SeaPatrol) */
   patrolChip?: () => YachtChipState["patrol"] | undefined;
+  /** 12/17 내가 낚시 중인 자리 (없으면 null — 칩 [낚시하기]를 숨긴다) */
+  fishingId?: () => string | null;
+  /** 12/17 앉은 자리 (빈 낚시 매트 반짝임 — 앉으면 끈다) · 움직임 줄이기 */
+  occupied?: () => ReadonlyMap<string, Sid>;
+  mySid?: () => Sid | null;
+  reduced?: boolean;
+  /** 12/17 그 칸 배의 선체 층 깊이 (매트 빛은 그 바로 위 — 갑판 위·사람 아래) */
+  hullDepth?: (berth: number) => number | null;
 };
+
+/** 12/17 빈 낚시 매트 반짝임 (부드러운 빛 한 장 — 배 위 매트 수만큼만) */
+const MAT_GLOW = "yacht-mat-glow";
+const MAT_GLOW_TINT = 0xffe2a0;
+
+/** Phaser.BlendModes.ADD (타입만 가져오는 파일이라 숫자로) */
+const BLEND_ADD = 1;
 
 /** 12/13 운영자 어업지도단속선 칸 앞 (운영자가 아닐 때) */
 const PATROL_ONLY_TEXT = "운영자만 탈 수 있어요.";
@@ -175,7 +191,12 @@ export class SeaYachtDeck {
   /** 12/13 어업지도단속선 칩 (바뀌면 다시 알린다) */
   private patrolSig = "";
   private spotSig = "";
+  /** 12/17 칩 [낚시하기] 보일지 (바뀌면 다시 알린다) */
+  private fishOkSig = false;
   private readonly offs: (() => void)[] = [];
+  /** 12/17 빈 낚시 매트 반짝임 (자리 목록은 0.2초마다만 다시) */
+  private matGlows: Phaser.GameObjects.Image[] = [];
+  private matAt = -1e9;
 
   constructor(private readonly d: SeaYachtDeps) {
     const r = bridge.last("yacht:roster");
@@ -287,6 +308,24 @@ export class SeaYachtDeck {
     return { all, mine };
   }
 
+  /**
+   * 12/17 칩·PC 버튼 줄 [낚시하기]: 요트(쪽배 아님)에 타 있고, 낚시 매트가 있고, 지금 낚시할 수 있을 때(정박 · 항해 중엔 닻 내려 멈춤 — 요트 규칙 그대로),
+   * 키를 잡지 않았고 낚시 중이 아닐 때
+   */
+  private fishOk(): boolean {
+    const a = this.aboard;
+    if (!a || isDinghyGeom(a.dock.g) || a.dock.g.seats.length === 0) return false;
+    const sail = this.d.sail();
+    if (sail?.holding || (sail && !sail.fishable(a.id))) return false;
+    return !this.d.fishingId?.();
+  }
+
+  /** 12/17 [낚시하기]: 내가 탄 배의 가장 가까운 빈 낚시 매트 (키 자리 빼고) */
+  nearestFreeMat(occupied: ReadonlyMap<string, Sid>, me: Sid | null): YachtSeatSpot | null {
+    const pl = this.d.player();
+    return nearestFreeSeat(this.seatSpots().mine, occupied, me, pl.x, pl.y);
+  }
+
   /** 12/17 쪽배 정박 중 가운데 자리 낚시 (주인 — 키를 안 잡아도. 항해 중엔 seatSpots mine 키 자리 규칙 그대로) */
   dinghyHelmSpot(): YachtSeatSpot | null {
     const a = this.aboard;
@@ -325,11 +364,61 @@ export class SeaYachtDeck {
       }
     } else if (body.checkCollision.none) body.checkCollision.none = false;
     const pc = this.aboard ? JSON.stringify(this.d.patrolChip?.() ?? null) : "";
-    if (this.d.sail()?.chipChanged() || pc !== this.patrolSig) {
+    const fo = this.fishOk();
+    if (this.d.sail()?.chipChanged() || pc !== this.patrolSig || fo !== this.fishOkSig) {
       this.patrolSig = pc;
+      this.fishOkSig = fo;
       this.publish();
     }
     this.tryJoin(now);
+    this.updateMatGlow(now);
+  }
+
+  /**
+   * 12/17 운영자 「낚시 포인트를 잘 못 찾는 듯」: 내가 탄 요트의 빈 낚시 매트를 은은하게 반짝인다 (누가 앉으면 꺼진다 · 낚시할 수 없을 때·쪽배는 없음).
+   * 더하기 빛 작은 타원 한 장씩 — 밤에도 과하지 않게 낮은 밝기, 움직임 줄이기면 깜빡이지 않는다
+   */
+  private updateMatGlow(now: number): void {
+    const a = this.aboard;
+    const want = !!a && !isDinghyGeom(a.dock.g) && !(this.d.sail() && !this.d.sail()!.fishable(a.id));
+    if (!want) {
+      for (const g of this.matGlows) if (g.visible) g.setVisible(false);
+      return;
+    }
+    if (now - this.matAt >= 200) {
+      this.matAt = now;
+      const occ = this.d.occupied?.();
+      const me = this.d.mySid?.() ?? null;
+      const free = this.seatSpots().mine.filter((sp) => !isHelmSeatId(sp.id) && !(occ?.has(sp.id) && occ.get(sp.id) !== me));
+      const fishing = this.d.fishingId?.() ?? null;
+      const list = free.filter((sp) => sp.id !== fishing);
+      this.ensureMatTex();
+      while (this.matGlows.length < list.length) this.matGlows.push(this.d.scene.add.image(0, 0, MAT_GLOW).setBlendMode(BLEND_ADD).setTint(MAT_GLOW_TINT).setScale(0.42, 0.2).setVisible(false));
+      this.matGlows.forEach((g, i) => {
+        const sp = list[i];
+        if (sp) g.setPosition(sp.x, sp.y - 1).setVisible(true);
+        else if (g.visible) g.setVisible(false);
+      });
+    }
+    const hd = this.d.hullDepth?.(a!.b);
+    for (const g of this.matGlows) if (g.visible) g.setDepth(hd != null ? hd + 0.12 : g.y - 1);
+    const al = this.d.reduced ? 0.2 : 0.13 + 0.09 * (0.5 + 0.5 * Math.sin(now / 520));
+    for (const g of this.matGlows) if (g.visible) g.setAlpha(al);
+  }
+
+  private ensureMatTex(): void {
+    const t = this.d.scene.textures;
+    if (t.exists(MAT_GLOW)) return;
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 48;
+    const x = cv.getContext("2d")!;
+    const gr = x.createRadialGradient(24, 24, 0, 24, 24, 24);
+    gr.addColorStop(0, "rgba(255,255,255,0.85)");
+    gr.addColorStop(0.45, "rgba(255,255,255,0.35)");
+    gr.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = gr;
+    x.fillRect(0, 0, 48, 48);
+    t.addCanvas(MAT_GLOW, cv);
   }
 
   /**
@@ -700,6 +789,7 @@ export class SeaYachtDeck {
           guests: (e?.on ?? []).filter((s) => s !== e?.o && s !== me).map((sid) => ({ sid, name: this.d.nameOf(sid) ?? "손님" })),
           atSea: e?.sea === true,
           ...(this.d.sail()?.chipExtra(a.id, a.b) ?? {}),
+          ...(this.fishOk() ? { fishOk: true as const } : {}),
           ...(a.own && isPatrolBerth(a.b) && this.d.patrolChip?.() ? { patrol: this.d.patrolChip()! } : {}),
         }
       : null;
@@ -727,6 +817,8 @@ export class SeaYachtDeck {
   }
 
   destroy(): void {
+    for (const g of this.matGlows) g.destroy();
+    this.matGlows = [];
     for (const off of this.offs) off();
     this.offs.length = 0;
     if (this.aboard) {

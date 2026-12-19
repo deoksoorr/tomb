@@ -122,6 +122,8 @@ export type YachtChipState = {
   patrol?: { on: boolean; jetAt: number; flareAt: number };
   /** 12/16 쪽배 (혼자 타는 배 — 칩은 [출항] = 바로 먼바다, 초대·꾸미기·[연안으로] 없음, 머물기 +2시간, 선장 보너스 없음) */
   dinghy?: true;
+  /** 12/17 [낚시하기]를 보일지 (요트 · 낚시 매트에 앉을 수 있을 때 — 키 잡는 중·낚시 중·운전 중엔 없음) */
+  fishOk?: true;
 };
 
 export type GameEvents = {
@@ -377,6 +379,14 @@ export type GameEvents = {
   "marina:shop": undefined;
   /** 12/12 하이엔드 코디 부티크 창 열기 (바닷가 「마리나 부티크」·캠핑장 「트레일 부티크」 상인에게 말 걸기 — components/boutique/BoutiqueDialog). at = 말을 건 맵·자리 (서버가 상인 가까이인지 본다) */
   "boutique:open": { map: "sea" | "camp"; at: { map: string; x: number; y: number } | null };
+  /** 12/17 마을 「반짝 공방」 반짝 씨에게 말 걸기 → 꾸밈샵 창 (components/sparkShop) */
+  "spark:open": { at: { map: string; x: number; y: number } | null };
+  /** 12/17 맵 전광판 앞에서 E → 전광판 창 (components/signboard/SignboardLayer) */
+  "signboard:open": { map: "village" | "sea" | "camp" };
+  /** 12/17 게임 → UI: 그 맵 전광판 판을 달라 (들어올 때·1분마다·정시마다 — UI가 /api/signboard로 받아 signboard:board) */
+  "signboard:want": { map: "village" | "sea" | "camp" };
+  /** 12/17 UI → 게임: 그 맵 전광판 판 (지금 칸부터 24칸 안의 잡힌 칸 — 지금 문구는 게임이 시계로 고른다) */
+  "signboard:board": { map: "village" | "sea" | "camp"; slots: { start: number; text: string; name: string }[] };
   /** 12/9 갑판 꾸미기 창 열기 (배 위 [꾸미기] · 선박용품점 — components/yacht/DeckEditor) */
   "yacht:deck:open": undefined;
   /** 이 채널 선착장에 정박한 요트 목록 (요트 분양 데이터 → 장면이 칸에 그린다. 빈 배열 = 빈 선착장) */
@@ -514,6 +524,8 @@ export type UiEvents = {
   "yacht:act": { id: YachtAct["id"] };
   /** 12/10 키 자리에서 낚시하기 (SeaYachtSail → 장면이 키 자리 낚시를 연다) */
   "yacht:helmFish": undefined;
+  /** 12/17 칩·PC 버튼 줄 [낚시하기]: 가장 가까운 빈 낚시 매트에 앉아 낚시 창을 연다 (game/sea/SeaScene) */
+  "yacht:fishSeat": undefined;
   /** 12/13 운영자 어업지도단속선 선장: 물대포 · 조명탄 (버튼·F·G — 장면이 쿨타임을 보고 서버로) */
   "yacht:jet": undefined;
   "yacht:flare": undefined;

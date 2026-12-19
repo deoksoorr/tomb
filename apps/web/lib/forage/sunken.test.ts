@@ -1,5 +1,5 @@
 import { nanoid } from "nanoid";
-import { isPermanentUntil, isShopListed, itemById, PERMANENT_UNTIL, RAFT_GEAR_ODDS } from "@tomb/protocol";
+import { isPermanentUntil, isShopListed, itemById, PERMANENT_UNTIL, RAFT_GEAR_ODDS, tierPriceOf } from "@tomb/protocol";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { getStaffStore } from "../staff";
 import { getAccounts } from "../store";
@@ -95,8 +95,8 @@ describe("꾸미기 고르기", () => {
 
   it("11/28 기간: 상자 꾸미기와 같은 표 (1일 45% · 3일 30% · 7일 20% · 30일 5%), 전설 등급은 30일 대신 7일 — 시드 여러 개로 ±3%", () => {
     expect(COS_DAYS).toEqual([[1, 45], [3, 30], [7, 20], [30, 5]]);
-    const cheap = SUNKEN_POOL.find((i) => cosTierOf(i.price) < 3)!;
-    const legend = SUNKEN_POOL.find((i) => cosTierOf(i.price) === 3);
+    const cheap = SUNKEN_POOL.find((i) => cosTierOf(tierPriceOf(i)) < 3)!;
+    const legend = SUNKEN_POOL.find((i) => cosTierOf(tierPriceOf(i)) === 3);
     const N = 40_000;
     const count = new Map<number, number>();
     for (let seed = 1; seed <= N; seed++) {

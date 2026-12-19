@@ -25,6 +25,7 @@ import ShipResult from "./ship/ShipResult";
 import HuntGuide from "@/components/rpg/HuntGuide";
 import DeepIntro from "./intro/DeepIntro";
 import { introZone } from "./intro/sync";
+import { useReducedMotion } from "@/lib/motion";
 
 // 12/5 달물결 심해 오버레이 (DeepHostScene이 document.body에 띄운다 — 회장님 독대 오버레이와 같은 틀):
 // 사냥 HUD(체력·스킬 칸·물약·낙법·조이스틱 — RunHud 그대로) + 오른쪽 위 유람선 판(층·남은 시간·할 일·물 차기까지) + 처치 · 수위 막대 +
@@ -197,7 +198,7 @@ export default function DeepOverlay() {
   // 12/6 멈춤 창 「사냥 안내서 보기」 (일반 사냥터 멈춤 창과 같다)
   const [guide, setGuide] = useState(false);
   const phone = useMediaQuery("(max-width: 560px), (max-height: 520px)");
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = useReducedMotion();
 
   useBridgeEvent("rpg:play", (p) => {
     if (!p.deep) return;

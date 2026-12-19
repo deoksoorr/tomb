@@ -152,6 +152,8 @@ export type FurnitureDef = {
 
 /** 11/20 사용자 「가구 값을 두 배 정도로 올려, 문대리도. 특별이니까」: 시즌 가구·문대리 사무실 가구 값만 표의 2배 (꾸미기 점수는 표 그대로) */
 export const SPECIAL_FURNITURE_PRICE_MUL = 2;
+/** 12/18 가구 보따리상(시즌 가구) 값 올림 배수 */
+export const SEASON_FURNITURE_PRICE_UP = 1.5;
 
 /** 12/5 수족관 가구 집 점수 (진주 처음 값 80·200·500 ÷ 20 — 12/6 진주 값을 올려도 그대로) */
 const AQ_SCORE: Record<(typeof AQ_IDS)[number], number> = { aq_bowl: 4, aq_wall: 10, aq_big: 25 };
@@ -408,7 +410,8 @@ function season(week: string, rows: [string, string, string, number, number, num
     name,
     desc,
     category: "season" as const,
-    price: price * SPECIAL_FURNITURE_PRICE_MUL,
+    // 12/18 가구 보따리상 값 ×1.5 (잡화점보다 덜, 10P 단위). 집 점수는 표의 score 그대로, 되팔기는 값의 50%라 산 값보다 적다
+    price: Math.round((price * SPECIAL_FURNITURE_PRICE_MUL * SEASON_FURNITURE_PRICE_UP) / 10) * 10,
     score,
     w,
     h,

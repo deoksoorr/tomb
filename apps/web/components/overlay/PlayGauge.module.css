@@ -121,13 +121,12 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .gauge,
-  .gauge[data-done] {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .gauge,
+:global(html[data-reduce-motion]) .gauge[data-done] {
+  animation: none;
+}
 
-  .fill {
-    transition: none;
-  }
+:global(html[data-reduce-motion]) .fill {
+  transition: none;
 }

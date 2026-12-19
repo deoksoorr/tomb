@@ -578,19 +578,17 @@ button.chip[data-done] {
   cursor: pointer;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .chip[data-hurry],
-  .chip[data-hurry] .chipClock {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .chip[data-hurry],
+:global(html[data-reduce-motion]) .chip[data-hurry] .chipClock {
+  animation: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tag,
-  .hud[data-hurry],
-  .hud[data-hurry] .clock {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .tag,
+:global(html[data-reduce-motion]) .hud[data-hurry],
+:global(html[data-reduce-motion]) .hud[data-hurry] .clock {
+  animation: none;
 }
 
 /* ── 게시판 긴급 의뢰 칸 ── */
@@ -1039,10 +1037,9 @@ button.chip[data-done] {
   gap: 6px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .openStage[data-phase] .openBag,
-  .openBurst,
-  .openPrize {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .openStage[data-phase] .openBag,
+:global(html[data-reduce-motion]) .openBurst,
+:global(html[data-reduce-motion]) .openPrize {
+  animation: none;
 }

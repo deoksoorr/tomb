@@ -1,7 +1,7 @@
 import { T_ALL_POINTS } from "./transcendTree";
 import { nanoid } from "nanoid";
 import { questHook, todoTickOf } from "../retainQuest";
-import { b64urlDecode, hmacSign, itemById } from "@tomb/protocol";
+import { b64urlDecode, hmacSign, itemById, tierPriceOf } from "@tomb/protocol";
 import { recordEvent } from "../analyticsService";
 import { displayName, earnPointsOnly, getAccounts, refundPoints, spendPoints } from "../store";
 import { kstDay, kstWeek } from "../store/accounts";
@@ -523,7 +523,7 @@ export async function grantCosmetics(acct: string, drops: Drop[], now: number): 
     }
     // 11/15 야근 빌딩 상자 꾸미기 (n일 이용권): 갖고 있으면 기간이 늘어난다. 이미 영구로 가진 것이면 같은 등급의 다음 후보, 다 영구면 없던 것으로
     if (d.days) {
-      const pool = CHEST_COSMETICS.filter((i) => cosTierOf(i.price) === cosTierOf(itemById(d.id)?.price ?? 0));
+      const pool = CHEST_COSMETICS.filter((i) => cosTierOf(tierPriceOf(i)) === cosTierOf(tierPriceOf(itemById(d.id) ?? { price: 0 })));
       const start = Math.max(0, pool.findIndex((i) => i.id === d.id));
       for (let i = 0; i < Math.min(COSMETIC_TRIES, pool.length); i++) {
         const id = pool[(start + i) % pool.length].id;

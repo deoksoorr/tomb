@@ -7,6 +7,8 @@
 
 import type { DyeTicketSpec } from "./dye";
 import { BOUTIQUE_PET_FALLBACK, BOUTIQUE_PET_ROWS } from "./boutiquePets";
+import { BUBBLE_THEMES } from "./bubbleThemes";
+import { NAME_THEME_GRADE_SCORE_PRICE, NAME_THEMES } from "./nameThemes";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -23,7 +25,8 @@ export type ItemKind = "firework" | "cosmetic" | "decor" | "graveStyle" | "megap
 // 12/5 raceAura(화면 「레이스 오라」) = 레이스 1위 오라 칸 (이번 주 레이스·회장님 독대, 나중에 심해 레이스). 일반 오라(aura)와 따로라 둘이 겹쳐 보인다.
 //  아이템은 모두 1위 보상 대여(사거나 영구로 살 수 없다 — RACE_AURA). 예전 aura 칸에 입혀 둔 독대 오라는 저장소가 읽을 때 raceAura 칸으로 옮긴다 (web lib/store)
 // 12/5 mate(화면 「동료 물고기」) = 달물결 심해 동료 물고기 칸. 펫과 따로 하나 (머리 옆에서 헤엄친다). 꾸미기 창에 새 칩은 없고 [펫] 칩 안 아래 줄에서 끼운다 (web lib/deep/mates)
-export type CosmeticSlot = "head" | "hand" | "aura" | "raceAura" | "neck" | "back" | "pack" | "pet" | "feet" | "nameColor" | "namePlate" | "mate";
+// 12/17 bubble(화면 「말풍선」) = 반짝 공방 말풍선 테마 칸 (몸 그림에 안 그려지고 채팅 말풍선 모양만 바뀐다 — protocol bubbleThemes)
+export type CosmeticSlot = "head" | "hand" | "aura" | "raceAura" | "neck" | "back" | "pack" | "pet" | "feet" | "nameColor" | "namePlate" | "mate" | "bubble";
 
 export type ItemDef = {
   id: string;
@@ -31,6 +34,8 @@ export type ItemDef = {
   name: string;
   desc: string;
   price: number;
+  /** 12/18 값 올리기 전 24시간 이용권 값 (raiseShopPrices가 채운다 — 드롭·출석 가격대 기준, tierPriceOf) */
+  tierPrice?: number;
   /** 캐릭터 꾸미기 부위 */
   slot?: CosmeticSlot;
   /** 효과 지속 시간 (꾸미기류) */
@@ -87,6 +92,8 @@ export type ItemDef = {
   boutique?: "sea" | "camp";
   /** 12/12 하이엔드 코디 한 벌 id (BOUTIQUE_SETS — 부티크 창에서 묶음으로 보여 줄 뿐, 덤은 없다) */
   boutiqueSet?: string;
+  /** 12/17 마을 「반짝 공방」(반짝 씨) 전용 말풍선 테마: 상점·보따리상·상자 목록에 없고 공방에서만 영구로 산다 (web lib/sparkShop). price = 영구 값 그대로. 되팔 수 없다 */
+  spark?: true;
   /** 11/22 붕어빵 수레 코디 한 벌 id (ALLEY_SETS — 한 벌 덤 칭호. 계절 보따리상 세트와 같은 틀이지만 그 노점에선 안 판다) */
   alleySet?: string;
   /**
@@ -216,7 +223,39 @@ export const MATE_FISH_ROWS: readonly (readonly [string, string, string, readonl
 /** 동료 물고기 아이템인지 (mf_*) */
 export const isMateFishItem = (id: unknown): boolean => typeof id === "string" && /^mf_[a-z]+(?:_c[1-3])?$/.test(id) && byId.get(id)?.slot === "mate";
 
-export const ITEMS: readonly ItemDef[] = [
+export const SHOP_KINDS: readonly ItemKind[] = ["cosmetic", "graveStyle", "dye"];
+
+/**
+ * 12/18 잡화점 꾸미기 값 올리기 (운영자): 아래 표에 적힌 값(= tierPrice, 올리기 전 24시간 이용권 값)에서
+ *  - 200P 이하(싼 것) ×3 · 210~480P ×2.5 (10P 단위) — 단 「600P + 200P 넘는 만큼」보다 싸지지 않게 (220P가 550P로 200P짜리 600P보다 싸지던 역전 막기)
+ *  - 500P 이상(겨울 출근룩) ×2 — 대표님 코트가 1,200P 모자·날개와 같아지던 것 정리 (600~1,200 → 1,200~2,400P, 순서 그대로)
+ *  - 상점에서 파는 캐릭터 꾸미기만 (이벤트·보상·한정·반짝 공방은 그대로). 영구 = ×PERMANENT_MULTIPLIER, 되팔기 = 영구의 30%라 함께 오른다
+ * tierPrice는 드롭·출석 보상 가격대처럼 「값으로 등급을 나누던 곳」이 예전과 같은 후보를 고르게 남겨 둔다.
+ */
+export function raisedShopPrice(price: number): number {
+  if (price <= 200) return price * 3;
+  if (price <= 480) return Math.max(Math.round((price * 2.5) / 10) * 10, 600 + (price - 200));
+  return price * 2;
+}
+/**
+ * 12/18 계절 보따리상(기간 한정 코디) 값 ×1.5 (잡화점보다 덜): 하루권 10P 단위 · 펫(영구 값) 100P 단위.
+ * 올리기 전 값은 tierPrice로 남겨 꾸미기 점수·랭킹은 그대로. 계절 한정은 되팔 수 없어 차익이 없다
+ */
+export const SEASON_PRICE_UP = 1.5;
+export function raisedSeasonPrice(price: number, pet: boolean): number {
+  const unit = pet ? 100 : 10;
+  return Math.round((price * SEASON_PRICE_UP) / unit) * unit;
+}
+function raiseSeasonPrices(items: ItemDef[]): ItemDef[] {
+  return items.map((it) => (it.seasonSet ? { ...it, price: raisedSeasonPrice(it.price, it.slot === "pet"), tierPrice: it.price } : it));
+}
+function raiseShopPrices(items: ItemDef[]): ItemDef[] {
+  return items.map((it) => (it.kind === "cosmetic" && it.slot && isShopListed(it) && raisedShopPrice(it.price) !== it.price ? { ...it, price: raisedShopPrice(it.price), tierPrice: it.price } : it));
+}
+/** 값으로 등급을 나누는 곳(드롭·출석 보상 후보)이 쓰는 값: 12/18 올리기 전 값 */
+export const tierPriceOf = (it: Pick<ItemDef, "price" | "tierPrice">): number => it.tierPrice ?? it.price;
+
+export const ITEMS: readonly ItemDef[] = raiseSeasonPrices(raiseShopPrices([
   { id: "fw_small", kind: "firework", name: "작은 폭죽", desc: "밤하늘에 한 발. 채널 모두가 함께 봐요.", price: 60, power: 1 },
   { id: "fw_fountain", kind: "firework", name: "분수 폭죽", desc: "발밑에서 금빛 불티가 솟구쳐요. 탕비실 커피 머신보다 화끈하게.", price: 80, power: 1 },
   { id: "fw_ring", kind: "firework", name: "고리 폭죽", desc: "청록 고리가 동그랗게 퍼져요. 회의실 원형 테이블 같은 평화.", price: 100, power: 1 },
@@ -945,27 +984,32 @@ export const ITEMS: readonly ItemDef[] = [
   // ── 46번 염색권: 부위(머리·몸·포인트) 하나를 무작위 팔레트에서 60초 안에 찾아 칠한다. 종류마다 색 범위·흔들림·특수 색 확률이 다르다 ──
   // 11/12: 원색·파스텔·형광·금속·반짝 추가 (값 순). 특수 색(금빛 광택·반짝이·무지개·야광)은 판 어딘가에 드물게 숨어 있다.
   // 값은 economy.ts 경제 표 기준 (하루 약 200P): 얼룩 450 ~ 무지개 1,500 사이에 끼우고, 특수 색이 잘 나오는 반짝만 1,800
-  { id: "dye_basic", kind: "dye", name: "얼룩 염색권", desc: "물감이 몇 가지뿐인 팔레트. 조준점이 많이 흔들려요. 운이 좋으면 마음에 드는 색이!", price: 100, dye: { mode: "random", tier: 1 } },
-  { id: "dye_vivid", kind: "dye", name: "원색 염색권", desc: "새빨강·샛노랑·새파랑처럼 쨍한 원색과 흑백이 가득한 팔레트. 조준점은 조금 흔들려요.", price: 150, dye: { mode: "random", tier: 4 } },
-  { id: "dye_pastel", kind: "dye", name: "파스텔 염색권", desc: "솜사탕처럼 부드러운 파스텔 색 팔레트. 조준점은 조금 흔들려요.", price: 150, dye: { mode: "random", tier: 5 } },
-  { id: "dye_neon", kind: "dye", name: "형광 염색권", desc: "눈이 번쩍 뜨이는 형광 색 팔레트. 어두운 곳에서 빛나는 야광 색이 가끔 숨어 있어요.", price: 200, dye: { mode: "random", tier: 6 } },
-  { id: "dye_fine", kind: "dye", name: "고운 염색권", desc: "색이 꽤 다양한 팔레트. 조준점도 덜 흔들려요.", price: 250, dye: { mode: "random", tier: 2 } },
-  { id: "dye_metal", kind: "dye", name: "금속 염색권", desc: "금·은·동과 흑백의 금속 팔레트. 번쩍이는 금빛 광택이 비교적 잘 나와요.", price: 300, dye: { mode: "random", tier: 7 } },
-  { id: "dye_rainbow", kind: "dye", name: "무지개 염색권", desc: "온갖 색이 다 있는 큰 팔레트. 조준점이 거의 흔들리지 않아요.", price: 400, dye: { mode: "random", tier: 3 } },
-  { id: "dye_sparkle", kind: "dye", name: "반짝 염색권", desc: "특수 색(금빛 광택·반짝이·무지개·야광)이 다른 염색권보다 조금 더 잘 나오는 팔레트. 조준점은 덜 흔들려요.", price: 600, dye: { mode: "random", tier: 8 } },
+  { id: "dye_basic", kind: "dye", name: "얼룩 염색권", desc: "물감이 몇 가지뿐인 팔레트. 조준점이 많이 흔들려요. 운이 좋으면 마음에 드는 색이!", price: 500, dye: { mode: "random", tier: 1 } },
+  { id: "dye_vivid", kind: "dye", name: "원색 염색권", desc: "새빨강·샛노랑·새파랑처럼 쨍한 원색과 흑백이 가득한 팔레트. 조준점은 조금 흔들려요.", price: 750, dye: { mode: "random", tier: 4 } },
+  { id: "dye_pastel", kind: "dye", name: "파스텔 염색권", desc: "솜사탕처럼 부드러운 파스텔 색 팔레트. 조준점은 조금 흔들려요.", price: 750, dye: { mode: "random", tier: 5 } },
+  { id: "dye_neon", kind: "dye", name: "형광 염색권", desc: "눈이 번쩍 뜨이는 형광 색 팔레트. 어두운 곳에서 빛나는 야광 색이 가끔 숨어 있어요.", price: 1000, dye: { mode: "random", tier: 6 } },
+  { id: "dye_fine", kind: "dye", name: "고운 염색권", desc: "색이 꽤 다양한 팔레트. 조준점도 덜 흔들려요.", price: 1250, dye: { mode: "random", tier: 2 } },
+  { id: "dye_metal", kind: "dye", name: "금속 염색권", desc: "금·은·동과 흑백의 금속 팔레트. 번쩍이는 금빛 광택이 비교적 잘 나와요.", price: 1500, dye: { mode: "random", tier: 7 } },
+  { id: "dye_rainbow", kind: "dye", name: "무지개 염색권", desc: "온갖 색이 다 있는 큰 팔레트. 조준점이 거의 흔들리지 않아요.", price: 2000, dye: { mode: "random", tier: 3 } },
+  { id: "dye_sparkle", kind: "dye", name: "반짝 염색권", desc: "특수 색(금빛 광택·반짝이·무지개·야광)이 다른 염색권보다 조금 더 잘 나오는 팔레트. 조준점은 덜 흔들려요.", price: 3000, dye: { mode: "random", tier: 8 } },
 
   // 묘비 디자인권 (포인트로 만드는 특별 묘비). id = "gs_" + 디자인 id
-  { id: "gs_coffee", kind: "graveStyle", name: "식은 커피잔 묘비", desc: "마지막 한 모금은 끝내 마시지 못했다.", price: 300 },
-  { id: "gs_duck", kind: "graveStyle", name: "오리 인형 묘비", desc: "모니터 옆에서 하소연을 끝까지 들어 준 친구.", price: 360 },
-  { id: "gs_404", kind: "graveStyle", name: "404호 비석", desc: "아무리 찾아도 안 나오는 그 호실.", price: 360 },
-  { id: "gs_monitor", kind: "graveStyle", name: "모니터 묘비", desc: "퇴근하고도 안 끈 모니터. 커서가 아직 깜빡여요.", price: 450 },
-  { id: "gs_sakura", kind: "graveStyle", name: "벚꽃 비석", desc: "꽃잎이 내려앉는 비석.", price: 450 },
-  { id: "gs_server", kind: "graveStyle", name: "자판기 묘비", desc: "동전만 삼키고 끝내 아무것도 안 내줬다. 불은 아직 깜빡여요.", price: 540 },
-  { id: "gs_rocket", kind: "graveStyle", name: "못 쏜 로켓", desc: "카운트다운만 세 번 하고 멈춘 로켓.", price: 600 },
-  { id: "gs_angel", kind: "graveStyle", name: "대리석 천사상", desc: "날개를 접은 작은 천사.", price: 900 },
-  { id: "gs_crystal", kind: "graveStyle", name: "수정 묘비", desc: "밤에 은은하게 빛나요.", price: 1200 },
-  { id: "gs_gold", kind: "graveStyle", name: "황금 비석", desc: "가장 빛나던 아이디어에게.", price: 1500 },
-];
+  { id: "gs_coffee", kind: "graveStyle", name: "식은 커피잔 묘비", desc: "마지막 한 모금은 끝내 마시지 못했다.", price: 450 },
+  { id: "gs_duck", kind: "graveStyle", name: "오리 인형 묘비", desc: "모니터 옆에서 하소연을 끝까지 들어 준 친구.", price: 540 },
+  { id: "gs_404", kind: "graveStyle", name: "404호 비석", desc: "아무리 찾아도 안 나오는 그 호실.", price: 540 },
+  { id: "gs_monitor", kind: "graveStyle", name: "모니터 묘비", desc: "퇴근하고도 안 끈 모니터. 커서가 아직 깜빡여요.", price: 680 },
+  { id: "gs_sakura", kind: "graveStyle", name: "벚꽃 비석", desc: "꽃잎이 내려앉는 비석.", price: 680 },
+  { id: "gs_server", kind: "graveStyle", name: "자판기 묘비", desc: "동전만 삼키고 끝내 아무것도 안 내줬다. 불은 아직 깜빡여요.", price: 810 },
+  { id: "gs_rocket", kind: "graveStyle", name: "못 쏜 로켓", desc: "카운트다운만 세 번 하고 멈춘 로켓.", price: 900 },
+  { id: "gs_angel", kind: "graveStyle", name: "대리석 천사상", desc: "날개를 접은 작은 천사.", price: 1080 },
+  { id: "gs_crystal", kind: "graveStyle", name: "수정 묘비", desc: "밤에 은은하게 빛나요.", price: 1440 },
+  { id: "gs_gold", kind: "graveStyle", name: "황금 비석", desc: "가장 빛나던 아이디어에게.", price: 1800 },
+
+  // 12/17 반짝 공방 말풍선 테마 18종 (protocol bubbleThemes — 영구로만, 값 = price)
+  ...BUBBLE_THEMES.map((r): ItemDef => ({ id: r.id, kind: "cosmetic", slot: "bubble", name: r.name, desc: r.desc, price: r.price, grade: r.grade, spark: true })),
+  // 12/17 반짝 공방 이름표 테마 18종 (protocol nameThemes — 이름 글자 칸, 영구로만, 값 = price)
+  ...NAME_THEMES.map((r): ItemDef => ({ id: r.id, kind: "cosmetic", slot: "nameColor", name: r.name, desc: r.desc, price: r.price, tierPrice: NAME_THEME_GRADE_SCORE_PRICE[r.grade], grade: r.grade, spark: true })),
+]));
 
 /**
  * 묘비 디자인. 맵 분위기는 모두 같고, 묘비마다 디자인을 골라 세운다.
@@ -1008,11 +1052,10 @@ export function styleItemId(id: string): string | null {
  */
 // 11/21 확성기는 판매 중지 (마을 소식으로 바뀜 — 아이템·API는 그대로, 가진 것은 가방에 남는다)
 /** 11/28 폭죽은 상점에서 내렸다 (운영자 「어차피 안 써서」 — 가진 것은 그대로 쏘고, 꾸러미·초대·선물상자 보상도 그대로) */
-export const SHOP_KINDS: readonly ItemKind[] = ["cosmetic", "graveStyle", "dye"];
 /** 상점 목록에 나오는지. 펫은 상점에서 팔지 않는다 (동물원 사육사에게서 영구로만 — ZOO_PETS) */
 /** 11/19 계절 한정 세트(seasonSet)도 잡화점에 없다 (계절 보따리상에서만 — SEASON_SETS). 11/22 붕어빵 수레 한정(alley)도 */
-export function isShopListed(item: Pick<ItemDef, "kind"> & { slot?: CosmeticSlot; staff?: true; champ?: true; chair?: true; deepRace?: true; quest?: true; urgent?: true; ghost?: true; event?: true; invite?: true; stargaze?: true; story?: true; seasonSet?: string; alley?: true; raft?: true; farm?: true; select?: true; boutique?: string }): boolean {
-  return SHOP_KINDS.includes(item.kind) && item.slot !== "pet" && item.slot !== "mate" && !item.staff && !item.champ && !item.chair && !item.deepRace && !item.quest && !item.urgent && !item.ghost && !item.event && !item.invite && !item.stargaze && !item.story && !item.seasonSet && !item.alley && !item.raft && !item.farm && !item.select && !item.boutique;
+export function isShopListed(item: Pick<ItemDef, "kind"> & { slot?: CosmeticSlot; staff?: true; champ?: true; chair?: true; deepRace?: true; quest?: true; urgent?: true; ghost?: true; event?: true; invite?: true; stargaze?: true; story?: true; seasonSet?: string; alley?: true; raft?: true; farm?: true; select?: true; boutique?: string; spark?: true }): boolean {
+  return SHOP_KINDS.includes(item.kind) && item.slot !== "pet" && item.slot !== "mate" && !item.staff && !item.champ && !item.chair && !item.deepRace && !item.quest && !item.urgent && !item.ghost && !item.event && !item.invite && !item.stargaze && !item.story && !item.seasonSet && !item.alley && !item.raft && !item.farm && !item.select && !item.boutique && !item.spark;
 }
 /** 12월 크리스마스 이벤트 한정인지 (상점·포인트로 살 수 없다 — 선물상자에서만) */
 export function isEventItem(id: unknown): boolean {
@@ -1275,8 +1318,8 @@ export const FIREWORK_SHOW_MS: Readonly<Record<string, number>> = { fw_town: 18_
 export function fireworkShowMs(id: string): number {
   return FIREWORK_SHOW_MS[id] ?? 0;
 }
-/** 착용 부위 수 = 착용 목록 최대 길이 (몸 9 + 닉네임 꾸미기 2). 11/22 옷·등 칸을 나눠 9 → 10, 12/5 레이스 오라 칸으로 11, 12/5 동료 물고기 칸으로 12 */
-export const LOOK_MAX_PARTS = 12;
+/** 착용 부위 수 = 착용 목록 최대 길이 (몸 9 + 닉네임 꾸미기 2). 11/22 옷·등 칸을 나눠 9 → 10, 12/5 레이스 오라 칸으로 11, 12/5 동료 물고기 칸으로 12, 12/17 말풍선 칸으로 13 */
+export const LOOK_MAX_PARTS = 13;
 /** 착용 중인 꾸미기 (부위별 최대 1개, 최대 LOOK_MAX_PARTS개). 서버 브로드캐스트·렌더링용.
  * 이 빌드가 모르는 id는 버린 뒤에 센다 → 옛 실시간 서버(최대 7개)도 새 닉네임 꾸미기만 버리고 나머지는 그대로 받는다 */
 export type Look = string[];
@@ -1495,6 +1538,10 @@ export function lookWithPetFallback(look: readonly string[]): string[] {
 export const NAME_SLOTS: readonly CosmeticSlot[] = ["nameColor", "namePlate"];
 export function isNameSlot(slot: CosmeticSlot | undefined): boolean {
   return slot === "nameColor" || slot === "namePlate";
+}
+/** 12/17 몸 그림에 그리지 않는 칸 (닉네임 꾸미기 둘 + 말풍선 테마) */
+export function isOffBodySlot(slot: CosmeticSlot | undefined): boolean {
+  return isNameSlot(slot) || slot === "bubble";
 }
 /** 착용 목록의 닉네임 꾸미기 (없는 부위는 null, 이 빌드가 모르는 id는 무시) */
 export function nameStyleOfLook(look: readonly string[] | null | undefined): { color: string | null; plate: string | null } {
@@ -1797,4 +1844,4 @@ export function wornDyeItems(look: readonly string[] | null | undefined): { slot
 export const DYE_COLOR_SLOTS_MAX = 3;
 /** 커스텀 칸 n번째(1부터)를 여는 값 — 1번째는 처음 염색할 때 저절로 */
 // 11/22 운영자: 여러 옷을 재미로 칠해 보게 칸 값을 낮췄다 (2,000 · 5,000 → 500 · 1,500P — 한 벌 꽉 채워도 잡화점 옷 한두 벌 값)
-export const DYE_COLOR_SLOT_PRICES: readonly number[] = [0, 500, 1500];
+export const DYE_COLOR_SLOT_PRICES: readonly number[] = [0, 2500, 7500];

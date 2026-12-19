@@ -203,12 +203,12 @@ describe("31번 운영자 계정", () => {
     const op = await newVisitor();
     const user = await newVisitor();
     await setStaff(op.visitorId);
-    await getAccounts().adjustPoints(user.visitorId, 500);
+    await getAccounts().adjustPoints(user.visitorId, 2000);
     await bodyOf<Me>(me.GET(call("/api/me", { visitor: op })));
     const a = await bodyOf<{ me: Me }>(buy.POST(call("/api/shop/buy", { visitor: op, body: { itemId: "hat_crown" } })));
     expect(a.me.points).toBe(WALLET_MAX);
     const b = await bodyOf<{ me: Me }>(buy.POST(call("/api/shop/buy", { visitor: user, body: { itemId: "hat_crown" } })));
-    expect(b.me.points).toBeLessThan(500);
+    expect(b.me.points).toBeLessThan(2000);
     expect(b.me.staff).toBeUndefined();
   });
 

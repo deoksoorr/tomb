@@ -138,8 +138,8 @@ describe.skipIf(!!env.redis())("11/22 아이템 염색·색 보관함·옷/등·
     expect(me.dye?.items?.sc_padding).toBe("#3050e0");
   });
 
-  it("색 보관함: 처음 칠하면 커스텀 1, 2번째 500P·3번째 1,500P, 빈 칸은 못 입고, 원래 색은 공짜로 오간다", async () => {
-    const id = await account({ q_dye_pick: 3 }, 8000);
+  it("색 보관함: 처음 칠하면 커스텀 1, 2번째 2,500P·3번째 7,500P, 빈 칸은 못 입고, 원래 색은 공짜로 오간다", async () => {
+    const id = await account({ q_dye_pick: 3 }, 20000);
     await wear(id, "hat_beanie", "head");
     await applyPickDye(id, "q_dye_pick", "hat_beanie", "#e03030");
     // 원래 색 ↔ 커스텀 1 (무료)
@@ -149,11 +149,11 @@ describe.skipIf(!!env.redis())("11/22 아이템 염색·색 보관함·옷/등·
     expect(orig.me.itemDyes?.hat_beanie).toEqual({ colors: ["#e03030"], sel: -1 });
     expect((await selectItemColor(id, "hat_beanie", 0)).me.dye?.items).toEqual({ hat_beanie: "#e03030" });
     expect(await points(id)).toBe(p0);
-    // 칸 사기 (500P) → 빈 칸은 고를 수 없다
-    expect(DYE_COLOR_SLOT_PRICES).toEqual([0, 500, 1500]);
+    // 칸 사기 (2,500P) → 빈 칸은 고를 수 없다
+    expect(DYE_COLOR_SLOT_PRICES).toEqual([0, 2500, 7500]);
     const b2 = await buyColorSlot(id, "hat_beanie");
     expect(b2.me.itemDyes?.hat_beanie).toEqual({ colors: ["#e03030", null], sel: 0 });
-    expect(await points(id)).toBe(p0 - 500);
+    expect(await points(id)).toBe(p0 - 2500);
     await expect(selectItemColor(id, "hat_beanie", 1)).rejects.toMatchObject({ code: "EMPTY_SLOT" });
     // 2번 칸에 칠하면 그 칸을 입는다, 1번 칸 색은 그대로
     const d2 = await applyPickDye(id, "q_dye_pick", "hat_beanie", "#20a040", Date.now(), 1);
@@ -163,7 +163,7 @@ describe.skipIf(!!env.redis())("11/22 아이템 염색·색 보관함·옷/등·
     await expect(applyPickDye(id, "q_dye_pick", "hat_beanie", "#000000", Date.now(), 2)).rejects.toMatchObject({ code: "NO_SLOT" });
     expect(await count(id, "q_dye_pick")).toBe(1);
     await buyColorSlot(id, "hat_beanie");
-    expect(await points(id)).toBe(p0 - 2000);
+    expect(await points(id)).toBe(p0 - 10000);
     await expect(buyColorSlot(id, "hat_beanie")).rejects.toMatchObject({ code: "MAX_SLOTS" });
     // 포인트가 모자라면 칸을 못 산다
     const poor = await account({ q_dye_pick: 1 });

@@ -3,7 +3,7 @@
 import { useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { api, errorMessage } from "@/lib/api";
 import { chatChime } from "@/lib/chatChime";
-import { deviceSettings } from "@/lib/deviceSettings";
+import { deviceSettings, type MotionPref } from "@/lib/deviceSettings";
 import { useMe } from "@/lib/hooks/useMe";
 import { soundMix, type SoundBus } from "@/lib/soundMix";
 import { forgetMyCode, readMyCode } from "@/lib/storage";
@@ -65,6 +65,8 @@ export default function SettingsDialog({ onLeave, onLoggedOut, onOpenMe, onClose
               onChange={(v) => deviceSettings.set({ powerSave: v })}
               name="powerSave"
             />
+            {/* 12/17 움직임 줄이기: 기본 「끔」(항상 움직임), 기기 「동작 줄이기」를 따르거나 게임 안에서만 따로 정한다 (lib/motion) */}
+            <MotionChoice value={settings.motion} onChange={(v) => deviceSettings.set({ motion: v })} />
           </div>
         </section>
 
@@ -120,6 +122,44 @@ export default function SettingsDialog({ onLeave, onLoggedOut, onOpenMe, onClose
         </section>
       </div>
     </Dialog>
+  );
+}
+
+const MOTION_CHOICES: readonly { v: MotionPref; label: string }[] = [
+  { v: "auto", label: "기기 설정" },
+  { v: "full", label: "끔" },
+  { v: "reduce", label: "켬" },
+];
+
+/** 움직임 줄이기 한 줄: 이름·설명 | 세 칸 고르기 (기기 설정 따름 / 끔 = 항상 움직임 / 켬 = 항상 줄임) */
+function MotionChoice({ value, onChange }: { value: MotionPref; onChange: (v: MotionPref) => void }) {
+  const id = useId();
+  return (
+    <div className={cx(styles.toggleRow, styles.choiceRow)} data-setting="motion">
+      <span className={styles.toggleText}>
+        <span id={`${id}-l`} className={styles.label}>
+          움직임 줄이기
+        </span>
+        <span id={`${id}-d`} className={styles.desc}>
+          이름·말풍선 꾸미기와 화면 연출의 움직임을 멈춰요. 기본은 「끔」이에요.
+        </span>
+      </span>
+      <span role="radiogroup" aria-labelledby={`${id}-l`} aria-describedby={`${id}-d`} className={styles.choices}>
+        {MOTION_CHOICES.map((c) => (
+          <button
+            key={c.v}
+            type="button"
+            role="radio"
+            aria-checked={value === c.v}
+            className={styles.choice}
+            onClick={() => onChange(c.v)}
+            data-motion={c.v}
+          >
+            {c.label}
+          </button>
+        ))}
+      </span>
+    </div>
   );
 }
 

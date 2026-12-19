@@ -829,24 +829,23 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .introLine,
-  .introLine[data-big][data-on],
-  .flash {
-    transition: none;
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .introLine,
+:global(html[data-reduce-motion]) .introLine[data-big][data-on],
+:global(html[data-reduce-motion]) .flash {
+  transition: none;
+  animation: none;
+}
 
-  .splashWhite,
-  .plateK,
-  .plateName,
-  .plateLine,
-  .slamFlash,
-  .slam,
-  .slamIn,
-  .slamC {
-    animation: none;
-  }
+:global(html[data-reduce-motion]) .splashWhite,
+:global(html[data-reduce-motion]) .plateK,
+:global(html[data-reduce-motion]) .plateName,
+:global(html[data-reduce-motion]) .plateLine,
+:global(html[data-reduce-motion]) .slamFlash,
+:global(html[data-reduce-motion]) .slam,
+:global(html[data-reduce-motion]) .slamIn,
+:global(html[data-reduce-motion]) .slamC {
+  animation: none;
 }
 
 /* ── 레이스 창 탭 ── */

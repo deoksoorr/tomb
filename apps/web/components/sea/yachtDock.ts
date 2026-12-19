@@ -27,6 +27,7 @@ function rank(b: DockBtn): number {
   if (b.key === "E") return 1;
   if (b.key === "Q") return 2;
   if (b.key === "Space") return 3;
+  if (b.id === "fishSeat") return 3.5;
   if (b.id === "invite") return 6;
   if (b.id === "deck") return 7;
   return 4;
@@ -54,6 +55,8 @@ export function pcYachtDock(st: YachtChipState | null, acts0: YachtActs | null, 
   const add = (b: DockBtn) => {
     if (!has.has(b.id)) extra.push(b);
   };
+  // 12/17 [낚시하기] 가장 가까운 빈 낚시 매트 (선장·손님 · 요트만 — 쪽배는 가운데 자리 게임 버튼)
+  if (st.fishOk && !st.dinghy) add({ id: "fishSeat", label: "낚시하기", run: () => bridge.emit("yacht:fishSeat") });
   if (st.own) {
     if (soon) add({ id: "stay", label: `${YACHT_STAY_BTN} (+${st.dinghy ? DINGHY_STAY_HOURS : 4}시간)`, run: () => bridge.emit("yacht:stay") });
     // 12/13 운영자 어업지도단속선 (키 앞) — 쿨타임이면 남은 초 (left — SeaViewHud가 0.25초마다 다시 센다)

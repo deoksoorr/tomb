@@ -154,11 +154,10 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .judge {
-    animation: none;
-  }
-  .bar > span {
-    transition: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .judge {
+  animation: none;
+}
+:global(html[data-reduce-motion]) .bar > span {
+  transition: none;
 }

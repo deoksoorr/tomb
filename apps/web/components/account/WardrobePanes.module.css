@@ -51,7 +51,7 @@
       "back pack"
       "hand aura"
       "feet raceAura"
-      "pet ."
+      "pet bubble"
       "nameColor namePlate";
   }
 }
@@ -82,6 +82,11 @@
   text-align: center;
   white-space: nowrap;
   filter: drop-shadow(1px 0 0 #0a0b10) drop-shadow(-1px 0 0 #0a0b10) drop-shadow(0 1px 0 #0a0b10) drop-shadow(0 -1px 0 #0a0b10);
+}
+/* 12/17 이름 글자 테마 판은 게임과 같은 구운 그림 그대로 (외곽선 그림자·줄 높이 없이) */
+.namePv:has(canvas) {
+  filter: none;
+  line-height: 0;
 }
 
 /* 방향(앞·옆·뒤)과 자세(서 있기·걷기)를 한 줄에 */

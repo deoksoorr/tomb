@@ -14,8 +14,8 @@ describe("12/12 가구 값 ×4", () => {
       wall_iron: [420, 18],
       nap_cheese: [200, 10],
       partition: [520, 13], // 문대리 표 260 × 2
-      stocking_fireplace: [840, 21], // 시즌 표 420 × 2
-      frost_window: [440, 11], // 창문 스킨
+      stocking_fireplace: [1260, 21], // 시즌 표 420 × 2 × 1.5 (12/18 가구 보따리상)
+      frost_window: [660, 11], // 창문 스킨 (시즌 표 220 × 2 × 1.5)
     };
     for (const [id, [price, score]] of Object.entries(old)) {
       const f = furnitureById(id)!;

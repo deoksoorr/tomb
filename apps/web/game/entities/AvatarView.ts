@@ -8,7 +8,8 @@ import {
   DIR,
   isChampBits,
   isChampValue,
-  isNameSlot,
+  isOffBodySlot,
+  bubbleThemeOfLook,
   itemById,
   ridePetOfLook,
   sanitizeDye,
@@ -85,6 +86,7 @@ import { MoodView } from "./MoodView";
 import { CookFxView, ensureCookSheet, type CookSlots } from "./CookFxView";
 import { ensureNoShadowSheet, SitSteamView } from "./CookFunView";
 import { bubbleDecoOf } from "../sprites/cookFun";
+import { powerSaveOn } from "@/lib/deviceSettings";
 import { photoNamesHidden } from "../photo/photoFlags";
 import { StaffFxView } from "./StaffFxView";
 import { ChampBadgeView } from "./ChampBadgeView";
@@ -1327,7 +1329,7 @@ export class AvatarView {
     if (
       look.some(
         (id) =>
-          itemById(id)?.kind === "cosmetic" && !isNameSlot(itemById(id)?.slot),
+          itemById(id)?.kind === "cosmetic" && !isOffBodySlot(itemById(id)?.slot),
       ) &&
       !this.reduced
     ) {
@@ -2073,7 +2075,9 @@ export class AvatarView {
     // 12/3 요리 「유령」: 몸 그림만 반투명
     const bodyAlpha = fa * this.seeThru * (ck ? ck.bodyAlpha(now) : 1);
     if (s.alpha !== bodyAlpha) s.setAlpha(bodyAlpha);
-    if (this.label.alpha !== fa) this.label.setAlpha(fa);
+    // 12/17 이름표 테마(이름 글자 칸)는 판·글자를 통째로 그린 그림이 이름 자리에 뜬다 → 비트맵 이름 글자는 투명하게 (자리·크기는 그대로 — 옆 표시·배지 기준)
+    const labelA = this.nameFx?.hidesLabel ? 0 : fa;
+    if (this.label.alpha !== labelA) this.label.setAlpha(labelA);
     // 닉네임 꾸미기 (바탕판이 있으면 옆 표시·위 배지를 그만큼 비켜 놓는다)
     this.nameFx?.sync(now, labelScale, vis, fa);
     // 11/29 금 도금 이름표 (닉네임 바탕판을 쓰고 있으면 그 판이 먼저 — 판 두 장이 겹치지 않게)
@@ -2386,6 +2390,8 @@ export class AvatarView {
     if (this.speech) {
       // 12/3 요리 재미 버프 「말풍선 테」 (하트·얼음·불꽃 — 같은 것이면 그대로)
       this.speech.setDeco(bubbleDecoOf(ck?.current.fun), this.reduced);
+      // 12/17 반짝 공방 말풍선 테마 (착용 목록 — 내 화면·남 화면 같다). 움직임 줄이기·절전 모드(폰 발열 낮음)면 멈춘 그림
+      this.speech.setTheme(bubbleThemeOfLook(this.uniform?.look ?? this.look), this.reduced || powerSaveOn());
       // 12/6 옆으로 비킬 때(사냥 판 위 HUD) 피할 반 너비: 이름표·칭호, 폰 사냥 머리 위 막대(46px) 자리
       const tw = this.titleView?.text.visible
         ? this.titleView.text.width / 2

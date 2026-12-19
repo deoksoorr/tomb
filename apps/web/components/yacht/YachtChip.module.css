@@ -176,11 +176,10 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .gold,
-  .anchor .soonChip {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .gold,
+:global(html[data-reduce-motion]) .anchor .soonChip {
+  animation: none;
 }
 
 /* 12/13 운영자 어업지도단속선 [물대포]·[조명탄] (선장 키 앞 — 주황 테) */

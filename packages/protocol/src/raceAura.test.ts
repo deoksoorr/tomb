@@ -11,8 +11,8 @@ describe("레이스 오라 칸", () => {
     const full = ["hat_cat", "neck_scarf", "kd_coat", "back_wings", "hand_lantern", "aura_firefly", "chair_aura_stamp", "feet_flowers", "pet_ghost", "nc_sky", "np_wood"];
     expect(new Set(full.map((id) => itemById(id)?.slot)).size).toBe(11);
     expect(sanitizeLook(full)).toEqual(full);
-    // 12/5 동료 물고기 칸(mate)까지 12
-    expect(LOOK_MAX_PARTS).toBe(12);
+    // 12/5 동료 물고기 칸(mate)까지 12, 12/17 말풍선 칸(bubble)까지 13
+    expect(LOOK_MAX_PARTS).toBe(13);
   });
 
   it("레이스 오라는 전부 1위 보상: 상점에 없고 값 0, 전용 모자 목록(CHAMP_ITEM_IDS)과 따로", () => {

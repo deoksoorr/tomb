@@ -1339,17 +1339,16 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .node[data-can] .icon {
-    animation: none;
-    box-shadow: 0 0 0 2px var(--br-light);
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .node[data-can] .icon {
+  animation: none;
+  box-shadow: 0 0 0 2px var(--br-light);
+}
 
-  .detail,
-  .slot,
-  .icon {
-    transition: none;
-  }
+:global(html[data-reduce-motion]) .detail,
+:global(html[data-reduce-motion]) .slot,
+:global(html[data-reduce-motion]) .icon {
+  transition: none;
 }
 
 /* ── 11/19 초월 수련 (다섯째 탭): 갈래 트리와 같은 .body·.tree·.node·.detail을 쓰고, 여기는 초월 수련만의 것 ── */

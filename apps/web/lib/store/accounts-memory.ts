@@ -1364,6 +1364,19 @@ export class MemoryAccounts implements AccountStore {
     (a.bought ??= new Set()).add(itemId);
     return "ok";
   }
+
+  /** 12/17 기간제 사기 (style.ts TERM_LUA와 같은 규칙) */
+  styleTerm(id: string, itemId: string, slot: CosmeticSlot, termMs: number, now: number, apply: boolean): "ok" | "owned" {
+    const a = this.acct(id);
+    const stash = this.stashOf(a);
+    const cur = a.look.get(slot);
+    const had = stash.get(itemId) ?? 0;
+    if ((cur?.itemId === itemId && cur.until >= PERMANENT_UNTIL) || had >= PERMANENT_UNTIL) return "owned";
+    if (!apply) return "ok";
+    if (cur?.itemId === itemId && cur.until > now) a.look.set(slot, { itemId, until: Math.min(PERMANENT_UNTIL, cur.until + termMs) });
+    else stash.set(itemId, Math.min(PERMANENT_UNTIL, Math.max(had, now) + termMs));
+    return "ok";
+  }
 }
 
 /** accounts-redis.ts summaryOf와 같은 규칙 */

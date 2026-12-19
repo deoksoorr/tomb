@@ -98,6 +98,7 @@ import { SeaFarm } from "./farm/SeaFarm";
 // 12/9 달물결 마리나 (요트 선착장 — 부잔교·사무소·선박용품점·정박 칸, game/sea/marina)
 import { SeaMarina } from "./marina/SeaMarina";
 import { SeaYachtDeck } from "./yacht/SeaYachtDeck";
+import { YACHT_NO_FREE_SEAT } from "./yacht/yachtFishSeat";
 // 12/10 요트 2차: 출항·연안 운전·닻·귀항 (game/sea/yacht/SeaYachtSail)
 import { SeaPatrol } from "./yacht/SeaPatrol";
 import { SeaYachtSail, yachtHullBox } from "./yacht/SeaYachtSail";
@@ -119,6 +120,7 @@ import { WorkZones } from "../world/forage/WorkZones";
 import { BungeoCartView } from "../world/BungeoCartView";
 import { SelectShopView } from "../world/SelectShopView";
 import { BoutiqueView } from "../world/BoutiqueView";
+import { SignboardView } from "../world/SignboardView";
 import { SeaLife } from "./seaLife";
 import { attachGoblin, type GoblinActor } from "../world/life/GoblinActor";
 import { SeaRides } from "./SeaRides";
@@ -249,6 +251,8 @@ export class SeaScene extends Phaser.Scene {
   private selectShop: SelectShopView | null = null;
   /** 12/12 하이엔드 코디 「마리나 부티크」 상인·부스 (game/world/BoutiqueView) */
   private boutique: BoutiqueView | null = null;
+  /** 12/17 맵 전광판 (game/world/SignboardView — 전 채널 공통 문구) */
+  private signboard: SignboardView | null = null;
   /** 11/16 포구 주민 (돌아다니는 유령들 — game/sea/seaLife) */
   private life: SeaLife | null = null;
   /** 11/26 황금 고블린 (바닷가 고블린 그리기·잡기, 다른 맵이면 마을행 정류장 쪽 화살표) */
@@ -614,9 +618,20 @@ export class SeaScene extends Phaser.Scene {
       setItems: (items) => this.map.setCartItems(items.map((t): SeaInteractable => ({ ...t, kind: "boutique" })), "boutique"),
       player: () => this.player ?? null,
     });
+    this.signboard = new SignboardView({
+      scene: this,
+      map: "sea",
+      reduced: h.reduced,
+      setItems: (items) => this.map.setCartItems(items.map((t): SeaInteractable => ({ ...t, kind: "signboard" })), "signboard"),
+    });
     // 12/9 요트 1차: 내 칸 앞 E로 타기 · 초대받아 타기 · 갑판 걷기 · 내리기 (갑판 낚시 자리는 아래 SeaForage가 같이 쓴다)
     this.yacht = new SeaYachtDeck({
       scene: this,
+      fishingId: () => this.forage?.f.fishingSpotId ?? null,
+      occupied: () => (this.host.net.online ? this.seats : EMPTY_SEATS),
+      mySid: () => (this.host.net.online ? this.host.net.mySid : null),
+      reduced: this.host.reduced,
+      hullDepth: (b) => this.marina?.hullDepthOf(b) ?? null,
       player: () => this.player,
       net: () => h.net,
       toast: (m) => this.toast(m),
@@ -1187,6 +1202,19 @@ export class SeaScene extends Phaser.Scene {
       if (this.festival === festival) this.festival = null;
     });
     on.push(bridge.on("input:say", ({ id }) => !this.covered && this.doSay(id)));
+    // 12/17 칩·PC 버튼 줄 [낚시하기] (요트 — 선장·손님): 가장 가까운 빈 낚시 매트에 앉아 낚시 창을 연다 (갑판 안 순간 이동 — Foraging 자리 앉기)
+    on.push(
+      bridge.on("yacht:fishSeat", () => {
+        if (this.covered || this.locked || !this.yacht?.on || this.sail?.holding || this.forage?.f.fishingSpotId) return;
+        const net = this.host.net;
+        const sp = this.yacht.nearestFreeMat(net.online ? this.seats : EMPTY_SEATS, net.online ? net.mySid : null);
+        if (!sp) {
+          this.toast(YACHT_NO_FREE_SEAT);
+          return;
+        }
+        this.forage?.f.use({ id: `forage:fish:${sp.id}`, kind: "forage", x: sp.x, y: sp.y, r: 12, ax: sp.x, ay: sp.y, label: "낚시하기", forage: `fish:${sp.id}` } as never);
+      }),
+    );
     // 12/10 키 자리에서 낚시하기 (선장 — 키를 잡은 채 배가 멈춰 닻이 내려가면 그 자리가 낚시 자리)
     on.push(
       bridge.on("yacht:helmFish", () => {
@@ -1736,6 +1764,13 @@ export class SeaScene extends Phaser.Scene {
         pl.faceTo(o.x, o.y - 10, now);
         bridge.emit("portal:open", { kind: "selectshop", at: { map: "sea", x: Math.round(pl.x), y: Math.round(pl.y) } });
         break;
+      case "signboard":
+        // 12/17 맵 전광판 앞에서 E → 문구 걸기·대기 현황 창 (components/signboard)
+        if (this.rest) this.leaveRest(now);
+        if (pl.sitting) pl.stand(now, this.seatReq);
+        pl.faceTo(o.x, o.y - 10, now);
+        bridge.emit("signboard:open", { map: "sea" });
+        break;
       case "boutique":
         // 12/12 「마리나 부티크」 디자이너 마레에게 말 걸기 → 부티크 창 (말을 건 자리를 같이 — 서버가 상인 가까이인지 본다)
         if (this.rest) this.leaveRest(now);
@@ -2012,6 +2047,7 @@ export class SeaScene extends Phaser.Scene {
     this.bungeo?.update(now);
     this.selectShop?.update(now);
     this.boutique?.update(now, s);
+    this.signboard?.update();
     this.meScreen.update(pl.x, pl.y);
     // 12/10 요트 갑판 위: 배와 같이 출렁이고(그림만), 움직이는 배면 배 한 덩어리 깊이 안에 (game/sea/yacht/yachtDepth)
     this.deckLook(pl.view, this.yacht?.on && this.host.net.mySid !== null ? this.deckBerths().get(this.host.net.mySid) : undefined);
@@ -2278,6 +2314,7 @@ export class SeaScene extends Phaser.Scene {
       this.bungeo?.addLights(lit);
       this.selectShop?.addLights(lit);
       this.boutique?.addLights(lit);
+      this.signboard?.addLights(lit);
       this.life?.addLights(lit);
       this.goblin?.addLights(lit);
       // 11/16 r19 오징어잡이배 · 등대 빛줄기도 밤 어둠을 밝혀요
@@ -2709,6 +2746,8 @@ export class SeaScene extends Phaser.Scene {
     this.selectShop = null;
     this.boutique?.destroy();
     this.boutique = null;
+    this.signboard?.destroy();
+    this.signboard = null;
     this.life?.destroy();
     this.life = null;
     this.housing?.destroy();

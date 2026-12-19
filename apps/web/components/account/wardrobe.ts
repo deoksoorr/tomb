@@ -19,7 +19,7 @@ import { remainingLabel } from "./items";
 /** 몸 위에서 아래로 (가방 목록·상점 필터 순서). 닉네임 꾸미기(이름 글자·이름표)는 몸 다음 */
 /** 11/22 옷(back) 다음에 등(pack) — 몸에 입는 옷과 등에 메는 것을 나눴다 */
 /** 12/5 레이스 오라(raceAura)는 오라 다음 — 일반 오라와 따로 끼어 겹쳐 보인다 (레이스 1위 보상 대여만 들어온다) */
-export const SLOT_ORDER: readonly CosmeticSlot[] = ["head", "neck", "back", "pack", "hand", "aura", "raceAura", "feet", "pet", "nameColor", "namePlate"];
+export const SLOT_ORDER: readonly CosmeticSlot[] = ["head", "neck", "back", "pack", "hand", "aura", "raceAura", "feet", "pet", "nameColor", "namePlate", "bubble"];
 
 export const SLOT_NAMES: Record<CosmeticSlot, string> = {
   head: "머리",
@@ -35,6 +35,8 @@ export const SLOT_NAMES: Record<CosmeticSlot, string> = {
   namePlate: "이름표",
   // 12/5 동료 물고기는 칩·인형 칸이 없다 (SLOT_ORDER에 없음 — [펫] 칩 안 아래 줄)
   mate: "동료 물고기",
+  // 12/17 반짝 공방 말풍선 테마
+  bubble: "말풍선",
 };
 
 /** 빈 칸에 흐리게 깔아 두는 그림 (그 부위 대표 아이템) */
@@ -51,6 +53,7 @@ export const SLOT_SILHOUETTE: Record<CosmeticSlot, string> = {
   nameColor: "nc_sky",
   namePlate: "np_wood",
   mate: "mf_sardine",
+  bubble: "bt_cloud",
 };
 
 export type SlotFilter = CosmeticSlot | "all";

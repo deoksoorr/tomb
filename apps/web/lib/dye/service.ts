@@ -270,7 +270,7 @@ export async function selectItemColor(accountId: string, item: string, sel: numb
   return changed(accountId, now, { part: item }, a);
 }
 
-/** 색 칸 하나 더 열기 (2번째 500P · 3번째 1,500P — protocol DYE_COLOR_SLOT_PRICES). 새 칸은 비어 있고 다음 염색권으로 칠한다 */
+/** 색 칸 하나 더 열기 (2번째 2,500P · 3번째 7,500P — protocol DYE_COLOR_SLOT_PRICES). 새 칸은 비어 있고 다음 염색권으로 칠한다 */
 export async function buyColorSlot(accountId: string, item: string, now = Date.now()): Promise<StyleChangeResponse> {
   const [, st] = await Promise.all([assertOwnsDyeable(accountId, item, now), style().get(accountId)]);
   if (!isDyeableCosmetic(item)) throw new HttpError(409, "NOT_DYEABLE", "이 꾸미기는 색을 바꿀 수 없어요.");

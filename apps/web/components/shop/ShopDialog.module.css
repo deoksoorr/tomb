@@ -42,6 +42,16 @@
   font-size: 10px;
 }
 
+/* 12/18 안내 한 줄 (폰에서도 보이고 한 줄로 자른다) */
+.topHint.topNotice {
+  display: block;
+  flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .tabs {
   display: flex;
   flex: none;

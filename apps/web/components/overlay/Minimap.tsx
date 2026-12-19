@@ -23,6 +23,7 @@ import PixelIcon from "../ui/PixelIcon";
 import ui from "../ui/ui.module.css";
 import { PLACE_TITLE } from "@/lib/placeName";
 import styles from "./Minimap.module.css";
+import { reducedMotion } from "@/lib/motion";
 
 // F17 미니맵: 화면 오른쪽 위에 늘 떠 있는 작은 지도 (맵 모양·물·주요 장소·나·같은 채널 사람). 접기/펴기는 이 브라우저에 기억한다.
 // 바탕은 처음 한 번만 굽고(game/world/minimapArt), 사람 점만 게임이 0.25초마다 보내는 minimap:dots로 다시 그린다.
@@ -189,8 +190,6 @@ function heart(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, l
 
 /** 11/29 운영자 전용: 셀렉트숍 자리 (운영자 일정 API를 받은 화면만 bridge staff:selectMark로 받는다 — MapLabels가 금빛 핀 + 이름표로) */
 type StaffMark = { map: string; x: number; y: number };
-
-const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** 11/16 처음엔 폰(터치)은 접어 둔다 (화면을 가린다). 한 번 펴거나 접으면 그 뒤로는 이 브라우저가 기억한다 */
 const firstOpen = () => !(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);

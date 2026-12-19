@@ -97,3 +97,40 @@ describe("proxy (관리자 경로 IP 제한)", () => {
     expect(hidden(await proxy(req("/admin", { "x-forwarded-for": "127.0.0.1" })))).toBe(true);
   });
 });
+
+describe("proxy (ADMIN_PATH 비밀 경로)", () => {
+  const req = (path: string) => new NextRequest(`http://localhost${path}`, { headers: { "x-forwarded-for": "58.233.55.38" } });
+  const rewrite = (res: Response) => res.headers.get("x-middleware-rewrite");
+  const allow = () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("ADMIN_ALLOWED_IPS", "58.233.55.38");
+  };
+
+  it("설정하면 /admin은 일반 404, 비밀 경로(하위 포함)는 /admin으로 rewrite", async () => {
+    allow();
+    vi.stubEnv("ADMIN_PATH", "test-secret-path");
+    expect(rewrite(await proxy(req("/admin")))?.endsWith("/404")).toBe(true);
+    expect(rewrite(await proxy(req("/admin/x")))?.endsWith("/404")).toBe(true);
+    const res = await proxy(req("/test-secret-path"));
+    expect(new URL(rewrite(res)!).pathname).toBe("/admin");
+    expect(res.headers.get("X-Robots-Tag")).toContain("noindex");
+    expect(new URL(rewrite(await proxy(req("/test-secret-path/sub")))!).pathname).toBe("/admin/sub");
+    expect(rewrite(await proxy(req("/test-secret-pathx")))).toBeNull();
+    expect(rewrite(await proxy(req("/api/admin/session")))).toBeNull();
+  });
+
+  it("비밀 경로도 IP 게이트는 그대로", async () => {
+    allow();
+    vi.stubEnv("ADMIN_PATH", "test-secret-path");
+    const res = await proxy(new NextRequest("http://localhost/test-secret-path", { headers: { "x-forwarded-for": "1.1.1.1" } }));
+    expect(rewrite(res)?.endsWith("/404")).toBe(true);
+  });
+
+  it("미설정·형식 틀림이면 /admin 그대로", async () => {
+    allow();
+    for (const v of ["", "short", "Has-Upper-Case", "with_underscore1", "a/b-cdefgh"]) {
+      vi.stubEnv("ADMIN_PATH", v);
+      expect(rewrite(await proxy(req("/admin"))), v).toBeNull();
+    }
+  });
+});

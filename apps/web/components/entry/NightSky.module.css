@@ -254,27 +254,26 @@
 }
 
 /* 움직임 줄이기: 파티클을 몇 개만 남기고 제자리에 멈춘다 */
-@media (prefers-reduced-motion: reduce) {
-  .fireflies span:nth-child(n + 7),
-  .snow span:nth-child(n + 11),
-  .rain::after,
-  .clouds span:nth-child(n + 2) {
-    display: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .fireflies span:nth-child(n + 7),
+:global(html[data-reduce-motion]) .snow span:nth-child(n + 11),
+:global(html[data-reduce-motion]) .rain::after,
+:global(html[data-reduce-motion]) .clouds span:nth-child(n + 2) {
+  display: none;
+}
 
-  .fireflies span,
-  .fog span,
-  .clouds span,
-  .rain::before {
-    animation: none;
-  }
+:global(html[data-reduce-motion]) .fireflies span,
+:global(html[data-reduce-motion]) .fog span,
+:global(html[data-reduce-motion]) .clouds span,
+:global(html[data-reduce-motion]) .rain::before {
+  animation: none;
+}
 
-  .clouds span {
-    left: 10vw;
-  }
+:global(html[data-reduce-motion]) .clouds span {
+  left: 10vw;
+}
 
-  .snow span {
-    top: var(--y);
-    animation: none;
-  }
+:global(html[data-reduce-motion]) .snow span {
+  top: var(--y);
+  animation: none;
 }

@@ -2,12 +2,12 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { DIR, type DirId } from "@tomb/protocol";
-import { useMediaQuery } from "@/lib/hooks/useMedia";
 import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import { FITTING_VIEWS, rotateView } from "./fitting";
 import { OutfitStage, STAGE_H, STAGE_W } from "./outfitStage";
 import styles from "./OutfitPreview.module.css";
+import { useReducedMotion } from "@/lib/motion";
 
 type Look = {
   color: string;
@@ -44,7 +44,7 @@ export function OutfitCanvas({
   /** 야광을 게임처럼 지금 시각에만 (가방 [지금 모습] — 마을의 내 캐릭터와 같은 모습) */
   liveGlow?: boolean;
 }) {
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<OutfitStage | null>(null);
   const lookKey = look.join(",");

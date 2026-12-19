@@ -6,8 +6,10 @@ import {
   itemById,
   ITEMS,
   lookWithPetFallback,
+  PERMANENT_MULTIPLIER,
   permanentPrice,
   petPrice,
+  raisedSeasonPrice,
   sanitizeLook,
   SEASON_SETS,
   seasonPrice,
@@ -113,7 +115,10 @@ describe("11/19 계절 한정 세트", () => {
       expect(it?.slot, id).toBe(slot);
       expect(it?.name, id).toBe(name);
       expect(it?.grade, id).toBe(grade);
-      expect(seasonPrice(id), id).toEqual({ day, perm });
+      // 12/18 계절 보따리상 ×1.5 (PLAN 표는 올리기 전 값 = tierPrice)
+      expect(it?.tierPrice, id).toBe(day ?? perm);
+      const up = day === null ? null : raisedSeasonPrice(day, false);
+      expect(seasonPrice(id), id).toEqual(up === null ? { day: null, perm: raisedSeasonPrice(perm, true) } : { day: up, perm: Math.round((up * PERMANENT_MULTIPLIER) / 10) * 10 });
       expect(it?.desc.length).toBeGreaterThan(0);
     }
     expect(ITEMS.filter((i) => i.seasonSet).map((i) => i.id).sort()).toEqual(PLAN.map((r) => r[0]).sort());

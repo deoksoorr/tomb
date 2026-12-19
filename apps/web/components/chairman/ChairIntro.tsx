@@ -9,6 +9,7 @@ import { IntroSound } from "./introSound";
 import { bolts, DOOR, FLASH_AT, FLASH_PEAK, heartTimes, INTRO_END, lineAt, lines, SPOT, STILL_AT, WALK_MS } from "./introTime";
 import { SPLASH_MS } from "./splashArt";
 import s from "./ChairEntry.module.css";
+import { reducedMotion } from "@/lib/motion";
 
 // 11/20 입장 연출 「지옥으로 가는 길」 (약 5.3초 · 클릭/E/Esc/스페이스/엔터로 건너뛰기 · 움직임 줄이기면 들킨 순간 한 장 + 짧은 페이드).
 // 밤 돌길 → 피빛 폭풍·붉은 번개·빨간 빛줄기에 들킴 → 탑이 덮쳐 오고 문이 삐걱 열림 (introTime 시간표, introArt 그림, introSound 소리).
@@ -27,7 +28,7 @@ export default function ChairIntro({ me, mode, onEnter, onEnd, freezeAt }: Props
   useBlockingLayer();
   const cv = useRef<HTMLCanvasElement>(null);
   const vig = useRef<HTMLDivElement>(null);
-  const [reduced] = useState(() => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [reduced] = useState(() => reducedMotion());
   const [line, setLine] = useState(() => (reduced ? 1 : freezeAt != null ? lineAt(freezeAt, mode) : -1));
   const [flash, setFlash] = useState<"off" | "in" | "out">("off");
   const [card, setCard] = useState(false);

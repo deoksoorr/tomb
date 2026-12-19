@@ -1,0 +1,232 @@
+/* 12/17 맵 전광판 창 (components/signboard/SignboardDialog). 상점 창 틀(shop.top·tabs) 위에 한 줄씩 세로로 — 폰도 같은 순서 (문구 칸이 맨 위라 키보드가 올라와도 안 가린다) */
+
+.window,
+.window[open] {
+  width: min(560px, var(--dialog-max-w));
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.inputRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+}
+
+.count {
+  flex: none;
+  min-width: 44px;
+  color: var(--muted);
+  font-family: var(--font-small);
+  font-size: 10px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.count[data-over] {
+  color: var(--danger);
+}
+
+/* 미리보기: 실제 판 그림 (캔버스, 도트 그대로 키움) */
+.preview {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 2px;
+  background: var(--bg-deep);
+  box-shadow: var(--px-border);
+}
+
+.preview canvas {
+  width: 192px;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--bone);
+  font-size: 12px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hour {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 2px;
+  font-size: 11px;
+  line-height: 1.2;
+  touch-action: manipulation;
+}
+
+.hour small {
+  color: var(--muted);
+  font-family: var(--font-small);
+  font-size: 9px;
+}
+
+.hour[aria-pressed="true"] {
+  box-shadow: var(--px-border-strong), inset 0 0 0 2px var(--candle);
+  color: var(--candle);
+}
+
+.hour[data-state="taken"],
+.hour[data-state="mine"] {
+  opacity: 0.55;
+}
+
+.hour[data-state="mine"] small {
+  color: var(--candle);
+}
+
+.day {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-family: var(--font-small);
+  font-size: 10px;
+}
+
+.sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.price {
+  color: var(--bone);
+}
+
+.price strong {
+  color: var(--candle);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-small);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* 대기 현황 */
+.now {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--bg-deep);
+  box-shadow: var(--px-border), inset 3px 0 0 var(--candle);
+}
+
+.nowText {
+  color: #ffd24a;
+  word-break: break-all;
+}
+
+.nowMeta {
+  color: var(--muted);
+  font-family: var(--font-small);
+  font-size: 10px;
+}
+
+.queue {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 8px;
+  background: var(--bg-deep);
+}
+
+.row[data-mine] {
+  box-shadow: inset 3px 0 0 var(--candle);
+}
+
+.when {
+  color: var(--bone);
+  font-size: 11px;
+}
+
+.who {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who b {
+  color: var(--bone);
+  font-weight: 400;
+}
+
+.who span {
+  color: var(--muted);
+}
+
+.empty {
+  margin: 8px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (max-width: 560px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .row {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+  }
+}
+
+/* 12/18 문구를 못 거는 이유 (입력칸 바로 아래) */
+.textErr {
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.4;
+}

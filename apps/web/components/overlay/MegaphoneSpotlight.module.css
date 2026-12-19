@@ -197,16 +197,15 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .spot,
-  .leaving,
-  .horn {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .spot,
+:global(html[data-reduce-motion]) .leaving,
+:global(html[data-reduce-motion]) .horn {
+  animation: none;
+}
 
-  .leaving {
-    opacity: 0;
-  }
+:global(html[data-reduce-motion]) .leaving {
+  opacity: 0;
 }
 
 /* 운영자 이름: 금색 글자 + 은은한 빛 (서버가 준 staff 표시만) */

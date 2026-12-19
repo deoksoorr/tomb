@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { cssGradient, hex, nameColorSpec, namePlateSpec, nameStyleRef, type NameStyleRef } from "@/lib/nameStyle";
+import { powerSaveOn } from "@/lib/deviceSettings";
 import { cx } from "./cx";
 import styles from "./StyledName.module.css";
 
@@ -53,16 +54,47 @@ export default function StyledName({ name, look, ns, noPlate, className }: Props
     vars["--ns-grad"] = cssGradient(color.stops, color.fx === "rainbow");
     if (color.halo !== undefined) vars["--ns-halo"] = hex(color.halo);
   }
-  if (plate) {
+  // 12/17 반짝 공방 이름표 테마: 작은 판 + 글자 그라데이션·외곽선·광택 (판·장식 큰 그림은 게임 머리 위만). 이름표 바탕판과 같이 끼면 테마 판이 먼저
+  const theme = color?.kind === "theme" ? color : null;
+  if (theme) {
+    kind = "theme";
+    vars["--ns-grad"] = `linear-gradient(${theme.dir === "h" ? "90deg" : "180deg"}, ${theme.stops.map(hex).join(", ")})`;
+    vars["--nt-fill"] = hex(theme.plate.fill);
+    vars["--nt-light"] = hex(theme.plate.light);
+    vars["--nt-edge"] = hex(theme.plate.edge);
+    vars["--nt-edge2"] = hex(theme.plate.edge2);
+    vars["--nt-out"] = hex(theme.outline);
+    if (theme.halo !== undefined) vars["--ns-halo"] = hex(theme.halo);
+  }
+  // 12/17 2차 운영자 「티가 안 난다」: 테마 이름은 한 자씩 span으로 나눠 물결(차례로 출렁)·빛줄기를 글자마다 늦춰 흘린다 (이름 길이 제한 안 = 최대 NAME_MAX자 남짓)
+  const chars = theme ? Array.from(name).slice(0, 24) : null;
+  if (chars && chars.length < Array.from(name).length) chars.push(Array.from(name).slice(24).join(""));
+  if (chars) vars["--n"] = String(chars.length);
+  if (plate && !theme) {
     vars["--np-fill"] = hex(plate.fill);
     vars["--np-light"] = hex(plate.light);
     vars["--np-edge"] = hex(plate.edge);
     vars["--np-dot"] = hex(plate.dots[0] ?? plate.light);
   }
   return (
-    <span ref={el} className={cx(styles.wrap, className)} data-plate={plate?.kind} data-fx={kind} style={vars as CSSProperties}>
-      <span className={styles.text} data-kind={kind} data-grad={color?.kind === "fx" && color.fx === "glow" && color.stops.length > 1 ? "" : undefined}>
-        {name}
+    <span ref={el} className={cx(styles.wrap, className)} data-plate={theme ? undefined : plate?.kind} data-theme={theme?.theme} data-grade={theme?.grade} data-still={theme && powerSaveOn() ? "" : undefined} data-fx={kind} style={vars as CSSProperties}>
+      <span
+        className={styles.text}
+        data-kind={kind}
+        data-grad={color?.kind === "fx" && color.fx === "glow" && color.stops.length > 1 ? "" : undefined}
+        data-move={theme ? "" : undefined}
+        data-flow={theme?.moving ? "" : undefined}
+        data-glow={theme?.halo !== undefined ? "" : undefined}
+        data-still={theme && powerSaveOn() ? "" : undefined}
+        data-chars={chars ? "" : undefined}
+      >
+        {chars
+          ? chars.map((ch, i) => (
+              <span key={i} className={styles.ch} style={{ "--i": i } as CSSProperties}>
+                {ch}
+              </span>
+            ))
+          : name}
       </span>
     </span>
   );

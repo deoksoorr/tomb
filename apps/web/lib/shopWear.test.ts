@@ -7,7 +7,7 @@ import { RESELL_GIFT_BLOCK, resellBlock, resellKindBlock, resellPrice } from "./
 // 11/22 잡화점 「옷」 다섯 벌: 일반 상점 규칙(진열·옷 칸 필터·24시간/영구 ×4·꾸미기 점수·되팔기 30%·염색)이 따로 손대지 않아도 따라온다
 
 const IDS = ["wr_shirt", "wr_puffer", "wr_robe", "wr_apron", "wr_coat"];
-const PRICES = [140, 200, 180, 120, 220];
+const PRICES = [420, 600, 540, 360, 620]; // 12/18 ×3 · ×2.5 (시안 값 140 · 200 · 180 · 120 · 220 — 220은 200짜리 600보다 싸지지 않게 620)
 // 11/29 겨울 출근룩 여섯 벌 (officeWearGear — 같은 옷 칸 진열에 이어진다)
 const OFFICE = ["wo_vest", "wo_cardi", "wo_duffle", "wo_chester", "wo_turtle", "wo_ceo"];
 const PERM = 9_999_999_999_999;
@@ -42,7 +42,7 @@ describe("잡화점 옷 다섯 벌", () => {
       expect(resellBlock(id, "stash", Date.now() + 1000, [id]), id).not.toBeNull();
       expect(resellBlock(id, "worn", PERM, [id]), id).not.toBeNull();
     }
-    expect(resellPrice("wr_puffer")).toBe(240);
+    expect(resellPrice("wr_puffer")).toBe(720);
   });
 
   it("염색: 옷 칸 꾸미기로 기본 염색 가능, 등 칸과 따로 칸을 차지한다", () => {

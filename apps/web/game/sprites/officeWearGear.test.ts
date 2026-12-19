@@ -10,7 +10,7 @@ import { SEASON_SHEET_IDS, seasonGearIcon } from "./seasonSetGear";
 // 잘림 (칸 둘레 지킴 끔 — 17몸 × 앞·옆·뒤 × 28열, 1px 여백 · 원래 꾸미기와 겹쳐 입어도), 염색은 천만 바뀐다.
 
 const IDS = ["wo_vest", "wo_cardi", "wo_duffle", "wo_chester", "wo_turtle", "wo_ceo"];
-const DAY = [600, 700, 800, 900, 1000, 1200];
+const DAY = [1200, 1400, 1600, 1800, 2000, 2400]; // 12/18 ×2 (옛 값 600~1,200 = tierPrice)
 const COLOR = "#9fb8d8";
 // 12/12 하이엔드 외형 6종(BOUTIQUE_BODIES)까지 모든 몸 (운영자 규칙: 코디는 모든 몸 × 방향 × 프레임 잘림 0)
 const BODIES = AVATAR_BODIES.map((b) => b.id);
@@ -18,7 +18,7 @@ const VIEWS = ["down", "side", "up"] as const;
 const WATER = 0xcfe8f4;
 
 describe("겨울 출근룩 여섯 벌 — 카탈로그", () => {
-  it("옷 칸 잡화점 꾸미기: 24시간 값 600~1,200P · 영구 = ×4 (2,400~4,800P) · 염색 · 능력치 없음 · 잡화점 옷(wr_*) 바로 뒤에 모여 있다", () => {
+  it("옷 칸 잡화점 꾸미기: 24시간 값 1,200~2,400P (12/18 ×2) · 영구 = ×4 (4,800~9,600P) · 염색 · 능력치 없음 · 잡화점 옷(wr_*) 바로 뒤에 모여 있다", () => {
     IDS.forEach((id, i) => {
       const it = itemById(id)!;
       expect(it, id).toBeTruthy();

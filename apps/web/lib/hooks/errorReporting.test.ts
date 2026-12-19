@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createErrorGate, isForeignError, netQuiet } from "./errorReporting";
+import { createErrorGate, isForeignError, netQuiet, netQuietSince } from "./errorReporting";
 
 describe("createErrorGate", () => {
   it("같은 메시지는 한 번만, 분당 한도까지만", () => {
@@ -33,5 +33,11 @@ describe("isForeignError (11/18 우리 탓이 아닌 오류 거르기)", () => {
 describe("netQuiet (11/27 서버 탓이 아닌 끊김)", () => {
   it("평소(앞에 있는 탭, 깬 지 오래)에는 남긴다", () => {
     expect(netQuiet(Date.now())).toBe(false);
+  });
+});
+
+describe("netQuietSince (12/17 요청 중 숨김·오프라인)", () => {
+  it("요청 뒤에 아무 일도 없었으면 남긴다", () => {
+    expect(netQuietSince(Date.now())).toBe(false);
   });
 });

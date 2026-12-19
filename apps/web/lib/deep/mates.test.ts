@@ -105,7 +105,7 @@ describe("효과 (끼운 한 마리만)", () => {
   });
 
   it("착용 목록: 펫과 물고기 둘 다 남고, 물고기는 하나만", () => {
-    expect(LOOK_MAX_PARTS).toBe(12);
+    expect(LOOK_MAX_PARTS).toBe(13);
     expect(sanitizeLook(["pet_cat", "mf_jelly", "mf_turtle", "hat_straw"])).toEqual(["pet_cat", "mf_jelly", "hat_straw"]);
   });
 });

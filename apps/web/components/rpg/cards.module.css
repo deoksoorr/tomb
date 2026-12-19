@@ -552,17 +552,16 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .card,
-  .title,
-  .chosen,
-  .dropped,
-  .legend .face::before,
-  .legend .face::after,
-  .unique .face::before,
-  .burst {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .card,
+:global(html[data-reduce-motion]) .title,
+:global(html[data-reduce-motion]) .chosen,
+:global(html[data-reduce-motion]) .dropped,
+:global(html[data-reduce-motion]) .legend .face::before,
+:global(html[data-reduce-motion]) .legend .face::after,
+:global(html[data-reduce-motion]) .unique .face::before,
+:global(html[data-reduce-motion]) .burst {
+  animation: none;
 }
 
 /* ── HUD: 판 레벨 · 멈추면 집중 · 가진 카드 ── */
@@ -1275,12 +1274,11 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .proc,
-  .procFire,
-  .procOut {
-    animation-duration: 1ms;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .proc,
+:global(html[data-reduce-motion]) .procFire,
+:global(html[data-reduce-motion]) .procOut {
+  animation-duration: 1ms;
 }
 
 /* ── 11/19 공통·물공·마공 꼬리표 (카드 이름 옆 · 가진 카드 아이콘 왼쪽 위) ── */
@@ -1576,13 +1574,12 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .calm,
-  .sumChip,
-  .autoBar i {
-    animation: none;
-    transition: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .calm,
+:global(html[data-reduce-motion]) .sumChip,
+:global(html[data-reduce-motion]) .autoBar i {
+  animation: none;
+  transition: none;
 }
 
 /* 11/26 고른 카드 목록(진행·요약)이 넘칠 때: 창 본문과 같은 늘 보이는 얇은 스크롤바 + 아래 흐림(전역 more-fade) */

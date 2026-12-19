@@ -1,4 +1,5 @@
-import { itemById, nameStyleOfLook, seasonSetsOfLook } from "@tomb/protocol";
+import { itemById, nameStyleOfLook, nameThemeOf, seasonSetsOfLook, type NameThemeId } from "@tomb/protocol";
+import { NAME_THEME_ART, nameThemeGlowColor, nameThemeTextStops } from "@/game/sprites/nameThemeArt";
 
 // 닉네임 꾸미기 (상점에서 사는 이름 글자 색·이름표 바탕판)의 색·그림 정의와 순수 계산.
 // 게임 머리 위 이름표(game/entities/NameStyleView — 비트맵 글꼴 글자마다 색)와 화면 HTML 이름(components/ui/StyledName — CSS)이 같이 쓴다.
@@ -22,6 +23,9 @@ export type NameFx = "glow" | "rainbow" | "stars" | "flame" | "leaves" | "frost"
 export type NameColorSpec =
   | { kind: "solid"; color: number }
   | { kind: "gradient"; stops: readonly number[] }
+  /** 12/17 반짝 공방 이름표 테마 (이름 글자 칸): 머리 위는 판·장식째 그린 그림(game/sprites/nameThemeArt), HTML은 작은 판 + 글자 효과.
+   *  stops = 글자 그라데이션 색 (dir "h" 가로 · "v" 세로), plate = 판 색, outline = 글자 외곽선, halo = 글자 빛 번짐 */
+  | { kind: "theme"; theme: NameThemeId; stops: readonly number[]; dir: "h" | "v"; moving: boolean; plate: { fill: number; light: number; edge: number; edge2: number }; outline: number; halo?: number; /** 12/17 빛 세기 (판 둘레·글자 빛) */ grade?: "fine" | "rare" | "legend" }
   | { kind: "fx"; fx: NameFx; /** glow는 11/20부터 색이 둘 이상이면 이름 첫 글자부터 끝 글자까지 그라데이션 */ stops: readonly number[]; /** 빛 무리 색 (glow·flame) */ halo?: number };
 
 // 11/15 wave = 수집 의뢰 「물결 이름표」: 깊은 물빛 판 위로 물결 윤슬이 흘러간다 (dots = 물거품·윤슬 색)
@@ -117,8 +121,34 @@ export const COOK_NAME_COLORS: Readonly<Record<string, NameColorSpec>> = {
   "ck:stardust": { kind: "fx", fx: "stars", stops: [0xffeaa0, 0xfffaf0, 0xd8c8ff] },
 };
 
+const cssHex = (c: string): number => parseInt(c.slice(1), 16);
+const themeSpecs = new Map<string, NameColorSpec>();
+/** 12/17 이름표 테마 → 이름 글자 꾸미기 (한 번 만들어 둔다) */
+export function nameThemeSpec(id: string): NameColorSpec | null {
+  const row = nameThemeOf(id);
+  if (!row || itemById(id)?.slot !== "nameColor") return null;
+  let s = themeSpecs.get(id);
+  if (!s) {
+    const a = NAME_THEME_ART[row.theme];
+    s = {
+      kind: "theme",
+      theme: row.theme,
+      stops: nameThemeTextStops(a).map(cssHex),
+      dir: a.tgH ? "h" : "v",
+      moving: !!a.tgMove || !!a.stripes, // 글자 색이 흐르는 테마 (오로라·색동). 빛줄기는 모든 테마 (StyledName)
+      plate: { fill: a.fill, light: a.light, edge: a.edge, edge2: a.edge2 },
+      outline: cssHex(a.out),
+      halo: nameThemeGlowColor(a),
+      grade: row.grade,
+    };
+    themeSpecs.set(id, s);
+  }
+  return s;
+}
+
 export function nameColorSpec(id: string | null | undefined): NameColorSpec | null {
   if (id?.startsWith("ck:")) return COOK_NAME_COLORS[id] ?? null;
+  if (id?.startsWith("nt_")) return nameThemeSpec(id);
   return (id && Object.hasOwn(NAME_COLORS, id) && itemById(id)?.slot === "nameColor" && NAME_COLORS[id]) || null;
 }
 

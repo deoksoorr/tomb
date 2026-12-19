@@ -2,6 +2,7 @@
 
 import { Children, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import fs from "./forage.module.css";
+import { reducedMotion } from "@/lib/motion";
 
 // 12/9 도감 칸 목록 (물고기·곤충·약초·광석 등 · 몬스터 · 별자리 · 요리가 같이 쓴다):
 // 고른 칸의 자세히 상자를 목록 맨 아래가 아니라 「고른 칸이 있는 줄 바로 아래」에 전체 폭으로 끼운다.
@@ -83,7 +84,7 @@ export default function DexGrid({
     if (c.top < v.top + padTop) dy = c.top - (v.top + padTop);
     else if (d.bottom > v.bottom - padBottom) dy = Math.min(d.bottom - (v.bottom - padBottom), c.top - (v.top + padTop));
     if (dy !== 0) {
-      const still = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const still = reducedMotion();
       sc.scrollBy({ top: dy, behavior: still ? "auto" : "smooth" });
     }
   }, [sel, open]);

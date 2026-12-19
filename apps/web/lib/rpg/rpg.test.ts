@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { itemById } from "@tomb/protocol";
+import { itemById, tierPriceOf } from "@tomb/protocol";
 import { COSMETIC_DROPS, DIFFICULTIES, DIFFS, GEAR, MONSTERS, SKILLS, ZONES } from "./catalog";
 import {
   addGear,
@@ -336,7 +336,7 @@ describe("결과 검증", () => {
       const it = itemById(id)!;
       expect(it.kind).toBe("cosmetic");
       expect(it.slot).not.toBe("pet");
-      expect(it.price).toBeLessThanOrEqual(200);
+      expect(tierPriceOf(it)).toBeLessThanOrEqual(200);
     }
   });
 

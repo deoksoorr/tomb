@@ -188,7 +188,7 @@ export type CloseCode = (typeof CLOSE)[keyof typeof CLOSE];
 // 98 = 마을 기부 동상 광장(관람차·회전목마 숨김 — 충돌·상호작용 자리가 바뀜, 동상 관리인·동상 레이스·1위 축복, statue 메시지) — 옛 화면은 없어진 관람차·회전목마를 타고 동상 자리를 걸어 한 번 새로고침 (12/7)
 // 99 = 바닷가 달물결 양식장(가두리 좌대 여섯·관리 오두막 입장권·사다리·판자 위 걷기, farm·farmOut·farms 메시지, 양식장 낚시 자리 좌석) — 옛 화면은 판자를 물로 알아 헤엄치고 좌대 발판 막이를 몰라 한 번 새로고침 (12/9)
 // 100 = 바닷가 맵 아래로 넓힘(960 → 1536)·달물결 마리나(부잔교·광장·12칸·사무소·선박용품점 — 판자 위 걷기·물칸 막기)·양식장 남쪽으로 이사(낚시 자리 id를 칸 번호로 — 옛 id는 새 id로 이어 줌) — 옛 화면은 맵 아래 끝·마리나 판자·새 양식장 자리를 몰라 한 번 새로고침 (12/9)
-export const CLIENT_VERSION = 106;
+export const CLIENT_VERSION = 107;
 /** 실시간 서버가 받는 최소 클라이언트 버전. 따로 올리지 않는다 — 언제나 이 빌드의 CLIENT_VERSION */
 export const MIN_CLIENT_VERSION = CLIENT_VERSION;
 /** v 파라미터가 없는 옛 클라이언트(버전을 보내기 전 빌드)는 1로 본다. 1과 프로토콜이 같다 */
@@ -249,11 +249,13 @@ export const STARTER_BODIES = [
  */
 export const BODY_TIERS = ["common", "fine", "rare", "legend"] as const;
 export type BodyTier = (typeof BODY_TIERS)[number];
+/** 12/18 프리미엄 외형 선택권 값을 5배로 올렸다. 꾸미기 점수·랭킹은 예전 값 그대로 (web lookScore가 이 배수로 나눈다 — 펫 값 올림과 같은 규칙) */
+export const BODY_PRICE_UP = 5;
 export const BODY_TIER_INFO: Readonly<Record<BodyTier, { label: string; price: number }>> = {
-  common: { label: "일반", price: 1200 },
-  fine: { label: "고급", price: 2000 },
-  rare: { label: "희귀", price: 3200 },
-  legend: { label: "전설", price: 5000 },
+  common: { label: "일반", price: 6000 },
+  fine: { label: "고급", price: 10000 },
+  rare: { label: "희귀", price: 16000 },
+  legend: { label: "전설", price: 25000 },
 };
 
 /** 상점 「염색·외형」에서 선택권으로 해금하는 몸. 그림은 처음 6종 중 하나를 바탕(web sprites/avatar BODY_BASE)으로 덧그린다 */

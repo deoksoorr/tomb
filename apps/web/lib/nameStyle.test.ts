@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNameSlot, isShopListed, itemById, ITEMS, PERMANENT_MULTIPLIER, PERMANENT_UNTIL } from "@tomb/protocol";
+import { isNameSlot, isShopListed, itemById, ITEMS, PERMANENT_MULTIPLIER, PERMANENT_UNTIL, tierPriceOf } from "@tomb/protocol";
 import { hasItemIcon } from "@/game/sprites/itemIcons";
 import { nameStyleIcon } from "@/game/sprites/nameStyleIcons";
 import { COSMETIC_DROPS } from "./rpg/catalog";
@@ -37,7 +37,8 @@ import { MemoryLookRank } from "./store/lookRank";
 
 const NOW = 1_800_000_000_000;
 const HOUR = 3_600_000;
-const nameItems = ITEMS.filter((i) => isNameSlot(i.slot));
+// 12/17 반짝 공방 이름표 테마(spark)는 영구 값·그림 표가 따로라 lib/nameTheme.test에서 본다
+const nameItems = ITEMS.filter((i) => isNameSlot(i.slot) && !i.spark);
 
 describe("색 정의", () => {
   it("상점의 닉네임 꾸미기마다 색(또는 판)과 아이콘이 있고, 정의는 그 부위 아이템에만 있다", () => {
@@ -213,8 +214,9 @@ describe("착용 목록 → 닉네임 꾸미기", () => {
 describe("꾸미기 점수 (기존 공식: 영구 소장 기준 가치 ÷ 5)", () => {
   it("닉네임 꾸미기도 이용권 값 × 영구 배수 ÷ 5", () => {
     for (const it of nameItems) {
-      expect(itemLookValue(it.id)).toBe(it.price * PERMANENT_MULTIPLIER);
-      expect(itemLookScore(it.id)).toBe(Math.round((it.price * PERMANENT_MULTIPLIER) / LOOK_SCORE_DIVISOR));
+      // 12/18 값 올리기 전 값(tierPrice) 기준 — 점수는 그대로
+      expect(itemLookValue(it.id)).toBe(tierPriceOf(it) * PERMANENT_MULTIPLIER);
+      expect(itemLookScore(it.id)).toBe(Math.round((tierPriceOf(it) * PERMANENT_MULTIPLIER) / LOOK_SCORE_DIVISOR));
     }
     expect(itemLookScore("nc_sky")).toBe(64); // 80P × 4 ÷ 5
     expect(itemLookScore("ng_aurora")).toBe(160); // 200P × 4 ÷ 5

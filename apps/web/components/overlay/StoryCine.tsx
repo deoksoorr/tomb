@@ -14,6 +14,7 @@ import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import styles from "./StoryCine.module.css";
 import { StoryTodoLines } from "./StoryTodoLines";
+import { reducedMotion } from "@/lib/motion";
 
 /** 장면을 열어 달라는 것 (StoryTalk): 처음 볼 때는 장면 하나, 도감 다시 읽기는 여럿 */
 export type CineReq = {
@@ -104,7 +105,7 @@ export default function StoryCine({ req, onDone, onFail }: { req: CineReq; onDon
     let stage: Stage | null = null;
     let dead = false;
     const concept = currentMapConcept();
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = reducedMotion();
     const me = meStore.getSnapshot().me;
     const now = Date.now();
     Promise.all([import("@/game/story/cineStage"), import("@/game/story/storyFaces")])

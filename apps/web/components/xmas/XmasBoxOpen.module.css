@@ -365,13 +365,12 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .box,
-  .piece,
-  .rays,
-  .sparks i,
-  .prize {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .box,
+:global(html[data-reduce-motion]) .piece,
+:global(html[data-reduce-motion]) .rays,
+:global(html[data-reduce-motion]) .sparks i,
+:global(html[data-reduce-motion]) .prize {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
 }

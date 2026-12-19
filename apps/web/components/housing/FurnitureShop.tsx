@@ -21,6 +21,7 @@ import ui from "../ui/ui.module.css";
 import shop from "../shop/ShopDialog.module.css";
 import styles from "./housing.module.css";
 import { fmt, FurnitureStage, FurnitureThumb } from "./parts";
+import { useReducedMotion } from "@/lib/motion";
 
 /** 12/12 운영자 「바닥이랑 벽지 탭을 분리」: 갈래 "skin"(바닥·벽지)은 가구점에서 [바닥]·[벽지] 두 탭으로 보여 준다 */
 type ShopTab = Exclude<FurnitureCategory, "skin"> | "floor" | "wall";
@@ -96,7 +97,7 @@ export default function FurnitureShop({ my, placed, onMy, onClose, onTry }: Prop
   const [frame, setFrame] = useState(0);
   const phone = useMediaQuery("(max-width: 560px)");
   const coarse = useMediaQuery("(pointer: coarse)");
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = useReducedMotion();
   // 11/16 집 갈래 칭호의 가구 할인 (서버가 같은 규칙으로 깎는다 — lib/titles discountedPrice).
   // 11/17 포인트왕(지난주 1위) 20%와 겹치면 큰 것 하나만 (lib/champPerks)
   const { me } = useMe();

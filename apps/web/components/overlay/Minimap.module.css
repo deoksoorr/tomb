@@ -174,10 +174,9 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .staffPin {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .staffPin {
+  animation: none;
 }
 
 /* 다른 맵으로 가는 정류장: 가는 곳 색 딱지에 어두운 글자 (캠핑장행 초록 · 바닷가행 바다 · 마을행 노랑) */
@@ -224,10 +223,9 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .focusRing {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .focusRing {
+  animation: none;
 }
 
 /* ── 11/25 크게 보기 지도 ── 창(dialog)이 아니라 떠 있는 판: 걸으면서 본다 (게임 키·조이스틱이 그대로).

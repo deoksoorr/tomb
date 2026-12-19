@@ -904,10 +904,9 @@ button.hotSlot:disabled {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .potionNote {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .potionNote {
+  animation: none;
 }
 
 .boss {
@@ -986,11 +985,10 @@ button.hotSlot:disabled {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .statusEnding {
-    animation: none;
-    opacity: 0.7;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .statusEnding {
+  animation: none;
+  opacity: 0.7;
 }
 
 
@@ -1195,10 +1193,9 @@ button.hotSlot:disabled {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .slotEdit {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .slotEdit {
+  animation: none;
 }
 
 /* 11/15 떠다니는 조이스틱 영역: 손가락 기기에서만 */
@@ -1306,10 +1303,9 @@ button.hotSlot:disabled {
   pointer-events: auto;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .autoLive::before {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .autoLive::before {
+  animation: none;
 }
 
 @media (pointer: coarse) and (max-width: 560px) {
@@ -1675,14 +1671,13 @@ button.hotSlot:disabled {
   opacity: 0.85;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .boardBarLow > span {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .boardBarLow > span {
+  animation: none;
+}
 
-  .meadowGlow {
-    transition: none;
-  }
+:global(html[data-reduce-motion]) .meadowGlow {
+  transition: none;
 }
 
 .keysHint {
@@ -3457,10 +3452,9 @@ button.hotSlot:disabled {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .slimToast {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .slimToast {
+  animation: none;
 }
 
 /* 11/21 손가락 [자동]: 전체 스위치 상태 그대로 (켜짐 초록 · 꺼짐 회색) */

@@ -1,6 +1,6 @@
 import { DIR } from "@tomb/protocol";
 import { describe, expect, it } from "vitest";
-import { FURNITURE, furnitureById, PRICE_UP_1212_MUL, SPECIAL_FURNITURE_PRICE_MUL, tierById } from "@/lib/housing/catalog";
+import { FURNITURE, furnitureById, PRICE_UP_1212_MUL, SEASON_FURNITURE_PRICE_UP, SPECIAL_FURNITURE_PRICE_MUL, tierById } from "@/lib/housing/catalog";
 import { buildOccupancy, footprint, nextRotation, SPIN_R0, validateLayout } from "@/lib/housing/layout";
 import { roomPlan } from "@/lib/housing/rooms";
 import { buyFurniture } from "@/lib/housing/service";
@@ -38,13 +38,13 @@ describe("시즌 가구 카탈로그", () => {
     for (const w of ["w1", "w2", "w3", "w4"]) expect(SEASON.filter((f) => f.seasonWeek === w).length, w).toBe(6);
     for (const f of SEASON) {
       // 11/20 시즌 가구는 시안 표 값의 2배 (SPECIAL_FURNITURE_PRICE_MUL), 12/12 다시 ×4 (PRICE_UP_1212_MUL). 점수는 표 값 ÷ 20 그대로
-      const mul = SPECIAL_FURNITURE_PRICE_MUL * PRICE_UP_1212_MUL;
+      const mul = SPECIAL_FURNITURE_PRICE_MUL * PRICE_UP_1212_MUL * SEASON_FURNITURE_PRICE_UP; // 12/18 가구 보따리상 ×1.5
       expect(f.price, f.id).toBeGreaterThanOrEqual(120 * mul);
       expect(f.price, f.id).toBeLessThanOrEqual(420 * mul);
       expect(f.score, f.id).toBe(f.price / mul / 20);
       expect(f.use, f.id).toBeTruthy();
     }
-    expect(furnitureById("stocking_fireplace")).toMatchObject({ w: 2, h: 1, price: 3_360, score: 21 });
+    expect(furnitureById("stocking_fireplace")).toMatchObject({ w: 2, h: 1, price: 5_040, score: 21 });
     expect(furnitureById("knit_rug")).toMatchObject({ w: 3, h: 2, floor: true, turn: true });
   });
 

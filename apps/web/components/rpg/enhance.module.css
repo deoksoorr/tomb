@@ -408,34 +408,33 @@
 }
 
 /* 움직임 줄이기: 흔들림·날아가는 것 없이 천천히 나타나기만 */
-@media (prefers-reduced-motion: reduce) {
-  .stage .item,
-  .stage .stamp,
-  .stage .confetti,
-  .stage .crack {
-    animation: none !important;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .stage .item,
+:global(html[data-reduce-motion]) .stage .stamp,
+:global(html[data-reduce-motion]) .stage .confetti,
+:global(html[data-reduce-motion]) .stage .crack {
+  animation: none !important;
+}
 
-  .stage[data-phase="show"] .stamp {
+:global(html[data-reduce-motion]) .stage[data-phase="show"] .stamp {
+  opacity: 0;
+}
+
+:global(html[data-reduce-motion]) .stage[data-phase="show"] .mark,
+:global(html[data-reduce-motion]) .stage[data-phase="show"] .big,
+:global(html[data-reduce-motion]) .stage .puff,
+:global(html[data-reduce-motion]) .stage .shield,
+:global(html[data-reduce-motion]) .flash {
+  animation-name: fade !important;
+  animation-duration: 0.4s !important;
+}
+
+@keyframes fade {
+  from {
     opacity: 0;
   }
-
-  .stage[data-phase="show"] .mark,
-  .stage[data-phase="show"] .big,
-  .stage .puff,
-  .stage .shield,
-  .flash {
-    animation-name: fade !important;
-    animation-duration: 0.4s !important;
-  }
-
-  @keyframes fade {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 0.9;
-    }
+  to {
+    opacity: 0.9;
   }
 }
 

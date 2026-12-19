@@ -47,7 +47,7 @@ import type {
 import type { BagShopBuyResponse, BagShopStatus } from "./forage/bagShop";
 import type { ReportReason } from "./reports";
 import type { PlayEndResponse, PlayKind, PlayStartResponse } from "./retainPlay";
-import { netQuiet, reportClientError } from "./hooks/errorReporting";
+import { netQuiet, netQuietSince, reportClientError } from "./hooks/errorReporting";
 import { deviceHeaders } from "./deviceMark";
 import { signalMaintenance } from "./maintClient";
 import { firstSource } from "./signupSourceClient";
@@ -88,15 +88,53 @@ export function onApiJson(fn: ApiJsonListener): () => void {
 }
 
 /** JSON 응답을 받고, 실패하면 서버의 `{ error }`를 ApiRequestError로 바꾼다 (관리자 화면도 같이 쓴다) */
+/** 12/17 일시적 연결 실패 다시 시도: 읽기(GET·HEAD)만, 이만큼 쉬고 (최대 2번) */
+export const NET_RETRY_DELAYS_MS = [400, 1200] as const;
+
+/** 다시 시도해도 되는 요청인지 (순수): 멱등인 읽기만 */
+export function isRetryableRequest(init?: RequestInit): boolean {
+  const m = (init?.method ?? "GET").toUpperCase();
+  return m === "GET" || m === "HEAD";
+}
+
+const wait = (ms: number, signal?: AbortSignal | null) =>
+  new Promise<void>((resolve) => {
+    const t = setTimeout(done, ms);
+    function done() {
+      clearTimeout(t);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    }
+    signal?.addEventListener("abort", done, { once: true });
+  });
+
+/** fetch + 일시적 연결 실패면 읽기만 짧게 다시 시도. 끝내 실패하면 마지막 오류를 던진다 */
+async function fetchWithRetry(path: string, init?: RequestInit): Promise<Response> {
+  const tries = isRetryableRequest(init) ? NET_RETRY_DELAYS_MS.length : 0;
+  for (let i = 0; ; i++) {
+    try {
+      return await fetch(path, init);
+    } catch (e) {
+      // 끊어 달라고 한 요청·떠나는 중·숨김·오프라인이면 다시 시도하지 않는다 (돌아오면 화면이 알아서 다시 묻는다)
+      if (isAbortError(e) || init?.signal?.aborted || i >= tries || netQuiet() || navigator.onLine === false) throw e;
+      await wait(NET_RETRY_DELAYS_MS[i], init?.signal);
+      if (init?.signal?.aborted) throw e;
+    }
+  }
+}
+
+/** JSON 응답을 받고, 실패하면 서버의 `{ error }`를 ApiRequestError로 바꾼다 (관리자 화면도 같이 쓴다) */
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
+  const startedAt = Date.now();
   try {
-    res = await fetch(path, init);
+    res = await fetchWithRetry(path, init);
   } catch (e) {
-    if (isAbortError(e)) throw e;
+    if (isAbortError(e) || init?.signal?.aborted) throw e;
     // 11/26 API 실패(연결 실패)도 남긴다 — 같은 경로는 세션당 한 번·분당 5건 (errorReporting이 묶어 보낸다).
     // 11/27 새로고침·닫는 중, 탭이 뒤에 있거나 막 깬 직후, 오프라인이면 남기지 않는다 (서버 탓이 아닌 끊김이 오류로 쌓였다)
-    if (!netQuiet() && navigator.onLine !== false) reportClientError("api", new Error(`${init?.method ?? "GET"} ${path.split("?")[0]} → 연결 실패`));
+    // 12/17 요청을 보낸 뒤 한 번이라도 탭이 뒤로 갔거나 오프라인이었으면 그것도 (폰 앱 전환 중 끊긴 GET /api/me·/api/forage/urgent)
+    if (!netQuietSince(startedAt) && navigator.onLine !== false) reportClientError("api", new Error(`${init?.method ?? "GET"} ${path.split("?")[0]} → 연결 실패`));
     throw new ApiRequestError(0, "NETWORK", FALLBACK_MESSAGE);
   }
   const body: unknown = await res.json().catch(() => null);

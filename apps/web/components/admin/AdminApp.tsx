@@ -43,6 +43,7 @@ import { passkeyErrorText } from "./passkeyError";
 import ReportsPanel from "./ReportsPanel";
 import PointEventPanel from "./PointEventPanel";
 import LotteryPanel from "./LotteryPanel";
+import SignboardPanel from "./SignboardPanel";
 import UrgentResultsPanel from "./UrgentResultsPanel";
 import ResidentsPanel from "./ResidentsPanel";
 import StaffPanel from "./StaffPanel";
@@ -415,6 +416,7 @@ export default function AdminApp() {
           {panel === "graves" && <GravesPanel graves={graves} toast={toast} onError={handleError} onChanged={reload} />}
           {panel === "passed" && <PassedPanel key={version} {...p} onChanged={reload} />}
           {panel === "housing" && <HousingPanel key={version} {...p} />}
+          {panel === "signboard" && <SignboardPanel key={version} {...p} />}
           {panel === "review" && <ReviewPanel key={version} {...p} />}
           {panel === "towerGrant" && <TowerGrantPanel {...p} />}
 

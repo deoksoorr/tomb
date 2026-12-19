@@ -183,7 +183,7 @@ describe("11/22 입은 꾸미기 염색 (아이템마다 색)", () => {
       { slot: "pack", id: "back_wings_butterfly", dyeable: true },
     ]);
     expect(DYE_COLOR_SLOTS_MAX).toBe(3);
-    expect(DYE_COLOR_SLOT_PRICES).toEqual([0, 500, 1500]);
+    expect(DYE_COLOR_SLOT_PRICES).toEqual([0, 2500, 7500]);
   });
 });
 
@@ -196,9 +196,9 @@ describe("46번 염색권·30번 영구 코디 카탈로그", () => {
     const price = (t: number) => dyes.find((d) => d.dye?.mode === "random" && d.dye.tier === t)!.price;
     expect(price(1)).toBeLessThan(price(2));
     expect(price(2)).toBeLessThan(price(3));
-    // 경제 표: 100 ~ 600P 안 (입문 허들 낮춤)
-    expect(Math.min(...dyes.map((d) => d.price))).toBe(100);
-    expect(Math.max(...dyes.map((d) => d.price))).toBeLessThanOrEqual(600);
+    // 경제 표: 500 ~ 3,000P 안 (12/18 ×5)
+    expect(Math.min(...dyes.map((d) => d.price))).toBe(500);
+    expect(Math.max(...dyes.map((d) => d.price))).toBeLessThanOrEqual(3000);
   });
   it("영구 가격은 24시간 이용권의 4배(10 단위 반올림), 상점에서 파는 코디는 모두 영구로 살 수 있다", () => {
     const perm = (id: string) => Math.round((itemById(id)!.price * 4) / 10) * 10;

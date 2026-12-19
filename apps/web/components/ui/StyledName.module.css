@@ -391,11 +391,441 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .text,
-  .wrap::after,
-  .wrap[data-plate="wave"],
-  .wrap[data-plate="newyear"] {
-    animation: none !important;
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .text,
+:global(html[data-reduce-motion]) .wrap::after,
+:global(html[data-reduce-motion]) .wrap[data-plate="wave"],
+:global(html[data-reduce-motion]) .wrap[data-plate="newyear"] {
+  animation: none !important;
+}
+
+/* ── 12/17 반짝 공방 이름표 테마 (이름 글자 칸) — 채팅·랭킹 같은 좁은 줄용으로 줄인 모양: 작은 판(바탕 그라데이션 + 두 겹 테) + 글자 그라데이션·외곽선·광택 ──
+   게임 머리 위는 판·장식째 그린 그림(game/sprites/nameThemeArt). 여기서는 장식·입자를 빼고 줄 높이 안에 들어가게만.
+   12/13 채팅창 검은 테두리 함정: 글자 모양으로 자른 배경 위에 물려받은 text-shadow가 덮이면 까맣게 보인다 → 그림자는 끄고 외곽선·빛은 filter로 */
+.wrap[data-theme] {
+  padding: 0 4px;
+  margin: 0 1px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--nt-light), var(--nt-fill) 55%);
+  box-shadow:
+    inset 0 0 0 1px var(--nt-edge2),
+    0 0 0 1px var(--nt-edge);
+}
+
+.text[data-kind="theme"] {
+  background: var(--ns-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(1px 0 0 var(--nt-out)) drop-shadow(-1px 0 0 var(--nt-out)) drop-shadow(0 1px 0 var(--nt-out)) drop-shadow(0 -1px 0 var(--nt-out));
+}
+
+.text[data-kind="theme"][data-glow] {
+  filter: drop-shadow(1px 0 0 var(--nt-out)) drop-shadow(-1px 0 0 var(--nt-out)) drop-shadow(0 1px 0 var(--nt-out)) drop-shadow(0 -1px 0 var(--nt-out)) drop-shadow(0 0 2px var(--ns-halo));
+}
+
+/* 12/17 빛: 판 바깥 둘레 빛(box-shadow, 판 밖으로만) + 글자 빛(외곽선 뒤 drop-shadow — 외곽선이 먼저 감싸므로 글자 안은 안 덮는다).
+   고급 은은 · 희귀 진하게+숨쉬기 · 전설 가장 크게+테두리를 도는 빛. 움직임 줄이기·절전이면 멈춤 */
+.wrap[data-theme][data-grade] {
+  position: relative;
+  box-shadow:
+    inset 0 0 0 1px var(--nt-edge2),
+    0 0 0 1px var(--nt-edge),
+    0 0 4px 1px color-mix(in srgb, var(--ns-halo) 55%, transparent);
+}
+.wrap[data-theme][data-grade="rare"] {
+  box-shadow:
+    inset 0 0 0 1px var(--nt-edge2),
+    0 0 0 1px var(--nt-edge),
+    0 0 6px 2px color-mix(in srgb, var(--ns-halo) 70%, transparent);
+  animation: ntBreathe 2.4s ease-in-out infinite;
+}
+.wrap[data-theme][data-grade="legend"] {
+  box-shadow:
+    inset 0 0 0 1px var(--nt-edge2),
+    0 0 0 1px var(--nt-edge),
+    0 0 8px 3px color-mix(in srgb, var(--ns-halo) 85%, transparent),
+    0 0 14px 4px color-mix(in srgb, var(--ns-halo) 40%, transparent);
+  animation: ntBreathe 2.4s ease-in-out infinite;
+}
+.wrap[data-theme][data-grade] .text[data-kind="theme"][data-glow] {
+  filter: drop-shadow(1px 0 0 var(--nt-out)) drop-shadow(-1px 0 0 var(--nt-out)) drop-shadow(0 1px 0 var(--nt-out)) drop-shadow(0 -1px 0 var(--nt-out)) drop-shadow(0 0 2px var(--ns-halo)) drop-shadow(0 0 3px color-mix(in srgb, var(--ns-halo) 60%, transparent));
+}
+.wrap[data-theme][data-grade="fine"] .text[data-kind="theme"][data-glow] {
+  filter: drop-shadow(1px 0 0 var(--nt-out)) drop-shadow(-1px 0 0 var(--nt-out)) drop-shadow(0 1px 0 var(--nt-out)) drop-shadow(0 -1px 0 var(--nt-out)) drop-shadow(0 0 2px var(--ns-halo));
+}
+/* 12/17 운영자 「효과가 움직여야 한다」: 모든 등급이 움직인다 (게임 이름표와 같은 2초 한 바퀴)
+   고급 = 판·글자 위 사선 빛줄기 + 테두리 빛 숨쉬기 · 희귀 = + 판 둘레 반짝이 + 테두리를 도는 빛 · 전설 = + 빠른 테두리 빛 + 크게 맥동 */
+.wrap[data-theme][data-grade] {
+  background:
+    linear-gradient(110deg, transparent 40%, rgba(255, 255, 255, 0.5) 50%, transparent 60%) 0 0 / 300% 100% no-repeat,
+    linear-gradient(180deg, var(--nt-light), var(--nt-fill) 55%);
+  animation:
+    ntSweep 2s ease-in-out infinite,
+    ntBreathe 2s ease-in-out infinite;
+}
+.wrap[data-theme][data-grade="rare"],
+.wrap[data-theme][data-grade="legend"] {
+  animation:
+    ntSweep 2s ease-in-out infinite,
+    ntBreathe 2s ease-in-out infinite;
+}
+.wrap[data-theme][data-grade="legend"] {
+  animation:
+    ntSweep 2s ease-in-out infinite,
+    ntPulse 1s ease-in-out infinite;
+}
+/* 희귀·전설: 테두리를 도는 빛 (희귀 2초 한 바퀴, 전설 1초) */
+.wrap[data-theme][data-grade="rare"]::after,
+.wrap[data-theme][data-grade="legend"]::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 4px;
+  padding: 2px;
+  background: conic-gradient(from var(--nt-ang, 0deg), transparent 0 75%, color-mix(in srgb, var(--ns-halo) 50%, #fff) 88%, transparent 96%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  animation: ntOrbit 2s linear infinite;
+}
+.wrap[data-theme][data-grade="legend"]::after {
+  background: conic-gradient(from var(--nt-ang, 0deg), transparent 0 55%, rgba(255, 255, 255, 1) 70%, transparent 78%, transparent 0 80%, color-mix(in srgb, var(--ns-halo) 40%, #fff) 95%, transparent 100%);
+  animation: ntOrbit 1s linear infinite;
+}
+/* 희귀·전설: 판 둘레 반짝이 (모서리를 번갈아 크게 반짝) */
+.wrap[data-theme][data-grade="rare"]::before,
+.wrap[data-theme][data-grade="legend"]::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, #fff 0 1px, rgba(255, 255, 255, 0.6) 1.5px, transparent 3px) 0 0 / 8px 8px no-repeat,
+    radial-gradient(circle, #fff 0 1px, rgba(255, 255, 255, 0.6) 1.5px, transparent 3px) 100% 100% / 8px 8px no-repeat;
+  animation: ntSpark 1s ease-in-out infinite;
+  z-index: 1;
+}
+.wrap[data-theme][data-grade="legend"]::before {
+  animation-duration: 0.66s;
+}
+@property --nt-ang {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes ntOrbit {
+  to {
+    --nt-ang: 360deg;
   }
+}
+@keyframes ntSweep {
+  0% {
+    background-position: 150% 0, 0 0;
+  }
+  60%,
+  100% {
+    background-position: -50% 0, 0 0;
+  }
+}
+@keyframes ntBreathe {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.22) drop-shadow(0 0 3px var(--ns-halo, #fff));
+  }
+}
+@keyframes ntPulse {
+  0%,
+  100% {
+    filter: brightness(1) drop-shadow(0 0 1px var(--ns-halo, #fff));
+  }
+  50% {
+    filter: brightness(1.3) drop-shadow(0 0 6px var(--ns-halo, #fff));
+  }
+}
+@keyframes ntSpark {
+  0%,
+  100% {
+    opacity: 0;
+    background-position: 0 0, 100% 100%;
+  }
+  25% {
+    opacity: 1;
+    background-position: 0 0, 100% 100%;
+  }
+  49% {
+    opacity: 0;
+    background-position: 0 0, 100% 100%;
+  }
+  50% {
+    opacity: 0;
+    background-position: 100% 0, 0 100%;
+  }
+  75% {
+    opacity: 1;
+    background-position: 100% 0, 0 100%;
+  }
+}
+
+/* 글자 위 빛줄기 (외곽선이 감싸서 지나가도 읽힌다) · 오로라·색동은 글자 색이 흐른다 */
+.text[data-kind="theme"][data-move] {
+  background:
+    linear-gradient(110deg, transparent 40%, rgba(255, 255, 255, 0.6) 50%, transparent 60%) 0 0 / 300% 100% no-repeat,
+    var(--ns-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: nsShine 2s ease-in-out infinite;
+}
+.text[data-kind="theme"][data-move][data-flow] {
+  background:
+    linear-gradient(110deg, transparent 40%, rgba(255, 255, 255, 0.6) 50%, transparent 60%) 0 0 / 300% 100% no-repeat,
+    var(--ns-grad) 0 0 / 200% 100% repeat-x;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: ntTextFlow 2s linear infinite;
+}
+@keyframes ntTextFlow {
+  0% {
+    background-position: 150% 0, 0 0;
+  }
+  60% {
+    background-position: -50% 0, 120% 0;
+  }
+  100% {
+    background-position: -50% 0, 200% 0;
+  }
+}
+
+/* 폰 발열 「낮음」(절전)·움직임 줄이기: 멈춘 그림 */
+.wrap[data-theme][data-still],
+.wrap[data-theme][data-still]::before,
+.wrap[data-theme][data-still]::after {
+  animation: none;
+}
+.wrap[data-theme][data-still]::before {
+  display: none;
+}
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .wrap[data-theme][data-grade],
+:global(html[data-reduce-motion]) .wrap[data-theme][data-grade]::before,
+:global(html[data-reduce-motion]) .wrap[data-theme][data-grade]::after {
+  animation: none;
+}
+:global(html[data-reduce-motion]) .wrap[data-theme][data-grade]::before {
+  display: none;
+}
+
+/* 폰 발열 「낮음」(절전): 멈춘 그림 */
+.text[data-kind="theme"][data-still] {
+  animation: none;
+}
+
+/* ── 12/17 2차 운영자 「너무 티가 안 난다 · 투명도 말고 전반적인 움직임」: 글자 한 자씩 물결 + 굵은 빛줄기가 글자마다 늦게 지나감 + 전설은 글자 색 띠가 왼→오로 흐름 ──
+   부모(.text)는 배경을 끄고 글자 span(.ch)마다 같은 그라데이션의 i번째 조각을 칠한다 (자른 배경은 transform된 자식 글자를 못 따라가므로).
+   외곽선·빛 filter는 부모가 그대로 감싼다 */
+@property --nt-sx {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 160%;
+}
+@property --nt-fx {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.text[data-kind="theme"][data-chars] {
+  background: none;
+  animation: none;
+}
+.text[data-kind="theme"][data-chars] .ch {
+  display: inline-block;
+  white-space: pre;
+  color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  background:
+    linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.95) 46% 54%, transparent 62%) var(--nt-sx) 0 / 300% 100% no-repeat,
+    var(--ns-grad) calc(var(--i) * -1ch + var(--nt-fx)) 0 / calc(var(--n) * 1ch) 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  /* 고급: 1px 물결 · 1.2초 빛줄기 (글자마다 0.07초 늦게 = 왼→오로 지나간다) */
+  animation:
+    ntWave1 1s ease-in-out infinite,
+    ntChSweep 1.2s linear infinite;
+  animation-delay: calc(var(--i) * -0.12s), calc(var(--i) * 0.07s);
+}
+.wrap[data-grade="rare"] .text[data-kind="theme"][data-chars] .ch,
+.wrap[data-grade="legend"] .text[data-kind="theme"][data-chars] .ch {
+  animation:
+    ntWave2 1s ease-in-out infinite,
+    ntChSweep 1.2s linear infinite;
+  animation-delay: calc(var(--i) * -0.12s), calc(var(--i) * 0.07s);
+}
+/* 전설·흐르는 테마: 글자 색 띠가 왼→오로 계속 흐른다 */
+.wrap[data-grade="legend"] .text[data-kind="theme"][data-chars] .ch,
+.text[data-kind="theme"][data-chars][data-flow] .ch {
+  background:
+    linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.95) 46% 54%, transparent 62%) var(--nt-sx) 0 / 300% 100% no-repeat,
+    var(--ns-grad) calc(var(--i) * -1ch + var(--nt-fx)) 0 / calc(var(--n) * 1ch) 100% repeat-x;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation:
+    ntWave2 1s ease-in-out infinite,
+    ntChSweep 1.2s linear infinite,
+    ntChFlow 2s linear infinite;
+  animation-delay: calc(var(--i) * -0.12s), calc(var(--i) * 0.07s), 0s;
+}
+@keyframes ntWave1 {
+  0%,
+  100% {
+    transform: translateY(1px);
+  }
+  50% {
+    transform: translateY(-1px);
+  }
+}
+@keyframes ntWave2 {
+  0%,
+  100% {
+    transform: translateY(2px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes ntChSweep {
+  0% {
+    --nt-sx: 160%;
+  }
+  70%,
+  100% {
+    --nt-sx: -60%;
+  }
+}
+@keyframes ntChFlow {
+  to {
+    --nt-fx: calc(var(--n) * 1ch);
+  }
+}
+/* 판: 굵은 빛줄기 (폭을 넓히고 진하게) · 전설 바깥 빛 크게 맥동 · 테두리 빛 굵게 */
+.wrap[data-theme][data-grade] {
+  background:
+    linear-gradient(105deg, transparent 36%, rgba(255, 255, 255, 0.75) 45% 55%, transparent 64%) 0 0 / 300% 100% no-repeat,
+    linear-gradient(180deg, var(--nt-light), var(--nt-fill) 55%);
+  animation:
+    ntSweep 1.2s linear infinite,
+    ntBreathe 2s ease-in-out infinite;
+}
+.wrap[data-theme][data-grade="legend"] {
+  animation:
+    ntSweep 1.2s linear infinite,
+    ntPulse2 1s ease-in-out infinite;
+}
+.wrap[data-theme][data-grade="legend"]::after {
+  inset: -3px;
+  padding: 3px;
+  border-radius: 5px;
+  background: conic-gradient(from var(--nt-ang, 0deg), transparent 0 50%, #fff 68%, transparent 76%, transparent 0 80%, color-mix(in srgb, var(--ns-halo) 30%, #fff) 96%, transparent 100%);
+}
+.wrap[data-theme][data-grade="legend"]::before {
+  inset: -6px;
+  background:
+    radial-gradient(circle, #fff 0 1.5px, rgba(255, 255, 255, 0.7) 2px, transparent 4px) 0 0 / 10px 10px no-repeat,
+    radial-gradient(circle, #fff 0 1.5px, rgba(255, 255, 255, 0.7) 2px, transparent 4px) 100% 100% / 10px 10px no-repeat,
+    radial-gradient(circle, #fff 0 1px, transparent 3px) 50% 0 / 8px 8px no-repeat;
+}
+@keyframes ntPulse2 {
+  0%,
+  100% {
+    filter: brightness(1) drop-shadow(0 0 1px var(--ns-halo, #fff));
+  }
+  50% {
+    filter: brightness(1.35) drop-shadow(0 0 7px var(--ns-halo, #fff)) drop-shadow(0 0 3px var(--ns-halo, #fff));
+  }
+}
+/* 절전·움직임 줄이기: 글자도 멈춤 */
+.text[data-kind="theme"][data-still] .ch,
+.wrap[data-theme][data-still],
+.wrap[data-theme][data-still]::before,
+.wrap[data-theme][data-still]::after {
+  animation: none;
+}
+:global(html[data-reduce-motion]) .text[data-kind="theme"] .ch,
+:global(html[data-reduce-motion]) .wrap[data-theme][data-grade],
+:global(html[data-reduce-motion]) .wrap[data-theme][data-grade]::before,
+:global(html[data-reduce-motion]) .wrap[data-theme][data-grade]::after {
+  animation: none !important;
+}
+
+/* ── 12/18 운영자 「이름 텍스트는 확실히 고정, 배경만 돌아가게」 (게임 이름표 nameThemeArt와 같은 규칙) ──
+   글자: 물결·글자 위 빛줄기·색 흐름·밝기 숨쉬기 없음 — 늘 같은 색·외곽선.
+   움직임은 글자 밖에서만: 판 바탕 빛줄기(배경 = 글자 뒤) · 판 바깥 빛 맥동(box-shadow, filter 아님 — filter는 글자까지 밝힌다) · 테두리 빛(::after) · 모서리 반짝이(::before) */
+.text[data-kind="theme"][data-chars] .ch,
+.wrap[data-grade] .text[data-kind="theme"][data-chars] .ch {
+  animation: none;
+  transform: none;
+  background: var(--ns-grad) calc(var(--i) * -1ch) 0 / calc(var(--n) * 1ch) 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.text[data-kind="theme"][data-move],
+.text[data-kind="theme"][data-move][data-flow] {
+  animation: none;
+}
+.text[data-kind="theme"][data-move][data-chars],
+.text[data-kind="theme"][data-move][data-flow][data-chars] {
+  background: none;
+}
+.wrap[data-theme][data-grade="fine"] {
+  animation:
+    ntSweep 1.2s linear infinite,
+    ntHaloFine 2s ease-in-out infinite;
+}
+.wrap[data-theme][data-grade="rare"] {
+  animation:
+    ntSweep 1.2s linear infinite,
+    ntHaloRare 2s ease-in-out infinite;
+}
+.wrap[data-theme][data-grade="legend"] {
+  animation:
+    ntSweep 1.2s linear infinite,
+    ntHaloLegend 1s ease-in-out infinite;
+}
+@keyframes ntHaloFine {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1px var(--nt-edge2), 0 0 0 1px var(--nt-edge), 0 0 3px 0 color-mix(in srgb, var(--ns-halo) 40%, transparent);
+  }
+  50% {
+    box-shadow: inset 0 0 0 1px var(--nt-edge2), 0 0 0 1px var(--nt-edge), 0 0 6px 2px color-mix(in srgb, var(--ns-halo) 75%, transparent);
+  }
+}
+@keyframes ntHaloRare {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1px var(--nt-edge2), 0 0 0 1px var(--nt-edge), 0 0 4px 1px color-mix(in srgb, var(--ns-halo) 50%, transparent);
+  }
+  50% {
+    box-shadow: inset 0 0 0 1px var(--nt-edge2), 0 0 0 1px var(--nt-edge), 0 0 9px 3px color-mix(in srgb, var(--ns-halo) 90%, transparent);
+  }
+}
+@keyframes ntHaloLegend {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1px var(--nt-edge2), 0 0 0 1px var(--nt-edge), 0 0 6px 2px color-mix(in srgb, var(--ns-halo) 60%, transparent), 0 0 10px 3px color-mix(in srgb, var(--ns-halo) 25%, transparent);
+  }
+  50% {
+    box-shadow: inset 0 0 0 1px var(--nt-edge2), 0 0 0 1px var(--nt-edge), 0 0 12px 4px color-mix(in srgb, var(--ns-halo) 100%, transparent), 0 0 20px 6px color-mix(in srgb, var(--ns-halo) 50%, transparent);
+  }
+}
+.wrap[data-theme][data-still],
+.text[data-kind="theme"][data-still] .ch {
+  animation: none;
+}
+:global(html[data-reduce-motion]) .wrap[data-theme][data-grade] {
+  animation: none !important;
 }

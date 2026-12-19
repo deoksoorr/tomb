@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isShopListed, itemById, PERMANENT_UNTIL } from "@tomb/protocol";
+import { isShopListed, itemById, PERMANENT_UNTIL, tierPriceOf } from "@tomb/protocol";
 import { ATTEND_STAY_MINUTES, ATTEND_STAY_TICKS, attendLeftText, durationText, STAY_TICK_MINUTES } from "./attendStay";
 import { ATTEND_TIERS, attendTierPlan, permOwnedOf, pickTierItem, tierUntil } from "./attendTiers";
 import { buildCalendar } from "./calendar";
@@ -25,8 +25,8 @@ describe("출석 구간 코디 보상", () => {
         expect(it.kind).toBe("cosmetic");
         expect(it.slot && it.slot !== "pet").toBeTruthy();
         expect(isShopListed(it) && !it.staff).toBe(true);
-        expect(it.price).toBeGreaterThanOrEqual(t.minPrice);
-        expect(it.price).toBeLessThanOrEqual(t.maxPrice);
+        expect(tierPriceOf(it)).toBeGreaterThanOrEqual(t.minPrice);
+        expect(tierPriceOf(it)).toBeLessThanOrEqual(t.maxPrice);
       }
   });
 

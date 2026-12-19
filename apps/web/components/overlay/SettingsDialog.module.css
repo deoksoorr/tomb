@@ -75,6 +75,37 @@
   }
 }
 
+/* 12/17 움직임 줄이기: 줄 전체가 단추가 아니라 오른쪽 세 칸 중 하나를 고른다 */
+.choiceRow {
+  cursor: default;
+}
+
+.choices {
+  display: inline-flex;
+  box-shadow: var(--px-border);
+}
+
+.choice {
+  min-width: 40px;
+  min-height: 28px;
+  padding: 0 7px;
+  border: 0;
+  background: var(--bg-deep);
+  color: var(--muted);
+  font-family: var(--font-small);
+  font-size: 10px;
+  touch-action: manipulation;
+}
+
+.choice + .choice {
+  box-shadow: -2px 0 0 0 var(--line);
+}
+
+.choice[aria-checked="true"] {
+  background: var(--moss, var(--surface));
+  color: var(--bone);
+}
+
 .toggleRow:focus-visible {
   outline-offset: -2px;
 }
@@ -183,10 +214,9 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .knob {
-    transition: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .knob {
+  transition: none;
 }
 
 /* 소리 줄: 이름 | 끄기 | 볼륨 (줄 사이 여백 없이 단추 높이만) */

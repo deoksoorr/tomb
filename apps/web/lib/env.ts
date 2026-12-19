@@ -63,6 +63,14 @@ export const env = {
   /** 관리자 화면·API에 들어올 수 있는 IP 목록 (쉼표 구분, CIDR 가능). 규칙은 lib/ipAllow.ts */
   adminAllowedIps: () => read("ADMIN_ALLOWED_IPS"),
   /**
+   * 12/17 관리자 화면 비밀 경로 (앞 / 없이, 영문 소문자·숫자·하이픈 8자 이상). 있으면 그 경로가 관리자 화면이 되고
+   * /admin은 일반 404로 숨긴다 (proxy.ts). 형식이 틀리거나 없으면 null — 예전처럼 /admin. 관리자 API 경로는 그대로
+   */
+  adminPath: (): string | null => {
+    const v = read("ADMIN_PATH")?.trim();
+    return v && /^[a-z0-9-]{8,}$/.test(v) && v !== "admin" ? v : null;
+  },
+  /**
    * 12/15 관리자 IP 검사 방식. require(기본 — 지금처럼 ADMIN_ALLOWED_IPS 필수) / off(패스키만).
    * off여도 패스키가 켜져 있고(ADMIN_PASSKEY=on) 하나 이상 등록돼 있을 때만 IP 검사를 건너뛴다 (lib/adminPasskeyGate)
    */

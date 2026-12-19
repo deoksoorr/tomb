@@ -1,0 +1,14 @@
+/* 12/17 반짝 공방 말풍선 미리 보기 (부티크 입어 보기 무대 자리) */
+.preview {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  padding: 12px;
+  border-radius: 6px;
+  background: repeating-linear-gradient(45deg, #5a564e 0 12px, #4f4b44 12px 24px);
+}
+
+.canvas {
+  max-width: 100%;
+  image-rendering: pixelated;
+}

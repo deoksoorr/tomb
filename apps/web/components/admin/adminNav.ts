@@ -24,6 +24,7 @@ export type PanelId =
   | "towerGrant"
   | "devnotes"
   | "housing"
+  | "signboard"
   | "graves"
   | "passed"
   | "residents"
@@ -88,6 +89,7 @@ export const NAV: NavGroup[] = [
     items: [
       { id: "devnotes", label: "개발자 노트", desc: "개발자 노트와 게임 공지를 쓰고 고치고 고정해요. 올리면 사이트(/news)와 게임 공지 알림에 같이 나와요." },
       { id: "housing", label: "하우징", desc: "집 목록과 신고된 방명록 글을 숨기거나 지워요." },
+      { id: "signboard", label: "전광판", desc: "마을·바닷가·캠핑장 전광판의 지금 문구와 예약을 보고 내려요. 내리면 환불은 없고, 내린 목록에서 [환불]을 따로 눌러요." },
       { id: "graves", label: "묘역 묘비", desc: "묘역에 서 있는 묘비를 찾아 숨기기·신고 초기화·삭제해요." },
       { id: "passed", label: "성불·묘역 규칙", desc: "성불 기간과 채널마다 묘역 정원을 보고 바꿔요. 성불한 묘비(숨김 포함)를 찾아보고 완전히 지워요." },
       { id: "residents", label: "마을 주민", desc: "돌아다니는 마을 주민(NPC)을 켜고 끄고 수를 정해요." },

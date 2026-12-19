@@ -32,10 +32,9 @@
     width 0.18s ease-out;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .dialog[data-cover] {
-    transition: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .dialog[data-cover] {
+  transition: none;
 }
 
 /* 11/22 위에 한 단계 들어간 창(coverBelow)이 열려 있는 동안 감춘 아래 창 (어둡게 깔기는 위 창 하나만) */

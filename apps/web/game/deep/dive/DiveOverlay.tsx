@@ -26,6 +26,7 @@ import DiveResult from "./DiveResult";
 import type { DiveHud } from "./types";
 import s from "./dive.module.css";
 import DeepIntro from "../intro/DeepIntro";
+import { useReducedMotion } from "@/lib/motion";
 
 // 12/5 심해 잠수 오버레이 (DeepHostScene이 잠수 판일 때 document.body에 띄운다 — 유람선 DeepOverlay와 같은 틀).
 // 12/6 운영자 2차 정리: 산소(HP·SP와 같은 막대)·수압·진주(잠수 가방)·주간 레이스·배터리는 왼쪽 위 사냥 판(RunHud) 안 한 칸으로 ·
@@ -217,7 +218,7 @@ export default function DiveOverlay() {
   const [paused, setPaused] = useState(false);
   const [board, setBoard] = useState<DiveRankResponse | null>(null);
   const phone = useMediaQuery("(max-width: 560px), (max-height: 520px)");
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = useReducedMotion();
   const runSeq = useRef(0);
 
   useBridgeEvent("rpg:play", (p) => {

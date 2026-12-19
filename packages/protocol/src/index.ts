@@ -19,6 +19,8 @@ export * from "./raft";
 export * from "./seaFarm";
 export * from "./seaMarina";
 export * from "./boutiqueBooth";
+export * from "./bubbleThemes";
+export * from "./nameThemes";
 export * from "./boutiquePets";
 export * from "./seaGrills";
 export * from "./yachtDeck";

@@ -61,6 +61,8 @@ const LIMITS = {
   lottery: { visitor: 20, ip: 2400, windowSec: MIN, message: "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요." },
   // 12/7 기부 동상: 기부·축복·내 순위 (lib/statue)
   statue: { visitor: 20, ip: 2400, windowSec: MIN, message: "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.", memory: true },
+  // 12/17 맵 전광판: 창 열기·예약·취소 (칸 잡기는 저장소 HSETNX가, 2칸 한도는 한 사람 잠금이 막고, 여기는 연타만)
+  signboard: { visitor: 30, ip: 2400, windowSec: MIN, message: "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요.", memory: true },
   // 10번 출석 달력 받기 · 11번 선물함 받기·지우기
   calendar: { visitor: 10, ip: 1200, windowSec: MIN, message: "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요." },
   gift: { visitor: 30, ip: 2400, windowSec: MIN, message: "요청이 너무 잦아요. 잠시 뒤에 다시 시도해 주세요." },

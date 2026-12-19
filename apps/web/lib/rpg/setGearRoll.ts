@@ -1,4 +1,4 @@
-import { isNameSlot, isShopListed, ITEMS, type ItemDef } from "@tomb/protocol";
+import { isNameSlot, isShopListed, ITEMS, tierPriceOf, type ItemDef } from "@tomb/protocol";
 import type { GearSlot, Stats } from "./catalog";
 import { derive, seeded, type Derived } from "./formulas";
 import {
@@ -174,7 +174,7 @@ export const cosTierOf = (price: number): CosTier => (price <= 100 ? 0 : price <
 
 /** 상자 꾸미기 후보: 상점 캐릭터 꾸미기 (운영자·1위·의뢰 보상·펫·닉네임 꾸미기 제외 — 기존 드롭 규칙과 같다) */
 export const CHEST_COSMETICS: readonly ItemDef[] = ITEMS.filter((i) => i.kind === "cosmetic" && isShopListed(i) && !isNameSlot(i.slot) && !!i.slot);
-export const cosmeticsOfTier = (t: CosTier): readonly ItemDef[] => CHEST_COSMETICS.filter((i) => cosTierOf(i.price) === t);
+export const cosmeticsOfTier = (t: CosTier): readonly ItemDef[] => CHEST_COSMETICS.filter((i) => cosTierOf(tierPriceOf(i)) === t);
 
 /** 층별 등급 비율 [일반, 고급, 희귀, 전설]: 101층 아래는 고급까지, 151층 아래는 희귀까지, 151층부터 전설 3% (11/19 개편 — CHEST_TIER_FLOORS, 11/27 직급 섞기와 상관없이 그대로) */
 export function cosTierWeights(f: number): readonly [number, number, number, number] {

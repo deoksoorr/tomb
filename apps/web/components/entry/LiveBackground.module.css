@@ -26,8 +26,7 @@
     linear-gradient(180deg, rgba(10, 11, 9, 0) 55%, rgba(10, 11, 9, 0.35) 100%);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .live {
-    transition: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .live {
+  transition: none;
 }

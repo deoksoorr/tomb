@@ -1,4 +1,4 @@
-import { isPermanentUntil, itemById, PERMANENT_UNTIL, type ItemDef } from "@tomb/protocol";
+import { isPermanentUntil, itemById, PERMANENT_UNTIL, tierPriceOf, type ItemDef } from "@tomb/protocol";
 import { cosTierOf, rollCosDays } from "../rpg/setGearRoll";
 import { getStaffStore } from "../staff";
 import { getAccounts } from "../store";
@@ -25,7 +25,7 @@ export async function ownedPermanent(acct: string, now = Date.now()): Promise<Se
 }
 
 /** 11/28 물에 빠진 꾸미기 기간(일): 상자 꾸미기와 같은 표 (lib/rpg/setGearRoll COS_DAYS — 1일 45% · 3일 30% · 7일 20% · 30일 5%, 전설 등급은 30일 대신 7일). r = 0~1 난수 하나 */
-export const sunkenDays = (r: number, item: Pick<ItemDef, "price">): number => rollCosDays(() => r, cosTierOf(item.price));
+export const sunkenDays = (r: number, item: Pick<ItemDef, "price" | "tierPrice">): number => rollCosDays(() => r, cosTierOf(tierPriceOf(item)));
 
 /** 11/28 꾸미기 하나를 days일 기간제로 (원자적, 가진 기간에 더한다 — 줄지 않는다). 넣었으면 true, 이미 영구거나 부위가 없으면 false */
 export async function grantSunkenTerm(acct: string, itemId: string, days: number, now: number): Promise<boolean> {

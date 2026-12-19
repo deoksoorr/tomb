@@ -732,17 +732,16 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .chestOn,
-  .boxToast,
-  .order,
-  .over,
-  .rage .hpFill,
-  .otTint,
-  .otBand,
-  .press {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .chestOn,
+:global(html[data-reduce-motion]) .boxToast,
+:global(html[data-reduce-motion]) .order,
+:global(html[data-reduce-motion]) .over,
+:global(html[data-reduce-motion]) .rage .hpFill,
+:global(html[data-reduce-motion]) .otTint,
+:global(html[data-reduce-motion]) .otBand,
+:global(html[data-reduce-motion]) .press {
+  animation: none;
 }
 
 /* ── 12/5 운영자 「모든 사냥터 UI는 기존과 같게」: 일반 사냥 HUD는 그대로, 덧붙이는 칸만 (같은 판 모양 — var(--panel) · var(--px-border) · 12px) ── */
@@ -863,10 +862,9 @@
 .overPh {
   font-size: 30px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .strip {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .strip {
+  animation: none;
 }
 
 /* ── 12/6 운영자 2차: 피해 계기판 (회장님 독대 계기판 .meter 그대로) — 왼쪽 위 사냥 HUD 칸(RunHud panelExtra) 안, HP·SP 막대 바로 밑 (심해 잠수 줄과 같은 자리) ── */

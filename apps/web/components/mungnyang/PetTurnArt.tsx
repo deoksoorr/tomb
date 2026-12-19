@@ -2,9 +2,9 @@
 
 import { useEffect, useRef } from "react";
 import { COSMETIC_FX, type FxArtId } from "@/game/sprites/cosmeticFx";
-import { useMediaQuery } from "@/lib/hooks/useMedia";
 import type { PetView } from "./mungnyangText";
 import { petPreviewSheet } from "./petPreviewSheet";
+import { useReducedMotion } from "@/lib/motion";
 
 // 11/19 분양사 보리 창의 펫 미리보기: 게임과 같은 그림(cosmeticFx FX_ART)을 정수 배율로 키워 걷는 모습을 보여 준다.
 //  - 네 방향 펫(품종 펫 — PetSpec.dirs): 옆(오른쪽) → 앞 → 옆(왼쪽) → 뒤로 돌려 본다. 앞·뒤는 걷기 두 장 → 앉아 쉬기
@@ -58,7 +58,7 @@ function playlist(petId: string, view: PetView, actFirst: boolean): { list: Step
 
 export default function PetTurnArt({ petId, view, actKey = 0, box = 112, className }: { petId: string; view: PetView; actKey?: number; box?: number; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = useReducedMotion();
   const spec = COSMETIC_FX[petId];
   const art = spec?.kind === "pet" ? spec.art : null;
 

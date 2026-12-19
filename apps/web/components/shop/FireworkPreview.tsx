@@ -2,11 +2,11 @@
 
 import { useEffect, useRef } from "react";
 import { itemById } from "@tomb/protocol";
-import { useMediaQuery } from "@/lib/hooks/useMedia";
 import { glow as glowTex, spark as sparkTex } from "@/game/sprites/fx";
 import { cx } from "../ui/cx";
 import { FEET, FireworkStage, STAGE_H, STAGE_W } from "./fireworkStage";
 import styles from "./FireworkPreview.module.css";
+import { useReducedMotion } from "@/lib/motion";
 
 /** 흰 텍스처를 색으로 물들인 사본 (Phaser tint처럼 곱하기). 색마다 한 번 */
 const tintCache = new Map<string, HTMLCanvasElement>();
@@ -97,7 +97,7 @@ export function drawStage(ctx: CanvasRenderingContext2D, st: Pick<FireworkStage,
  */
 export default function FireworkPreview({ itemId, label = "", className }: { itemId: string; label?: string; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = useReducedMotion();
   const name = itemById(itemId)?.name ?? "폭죽";
 
   useEffect(() => {

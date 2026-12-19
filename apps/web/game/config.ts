@@ -1,4 +1,5 @@
 import { ZOOM } from "@tomb/protocol";
+import { reducedMotion } from "@/lib/deviceSettings";
 
 // 게임 전역 상수. 프로토콜(맵·속도)은 @tomb/protocol, 여기는 렌더링/연출 전용 값만 둔다.
 
@@ -47,8 +48,7 @@ export const CAMERA_LERP = 0.12;
 /** 카메라가 캐릭터의 발이 아닌 몸 중앙을 보도록 */
 export const CAMERA_FOLLOW_OFFSET_Y = 10;
 
+/** 움직임 줄이기 — 설정 창 「움직임 줄이기」(기기 설정 따름·끔·켬)까지 본 한곳 판정 (lib/deviceSettings reducedMotion) */
 export function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function"
-    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    : false;
+  return reducedMotion();
 }

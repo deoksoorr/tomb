@@ -15,6 +15,8 @@ import ItemIcon from "../ui/ItemIcon";
 import LookScoreBadge from "../ui/LookScoreBadge";
 import { DollSlot, PaperDoll } from "../ui/PaperDoll";
 import StyledName from "../ui/StyledName";
+import NameThemeCanvas from "../ui/NameThemeCanvas";
+import { nameColorSpec, nameStyleRef } from "@/lib/nameStyle";
 import ui from "../ui/ui.module.css";
 import { applyStyle, takeOff, wearCosmetic, wearStashed } from "./actions";
 import ChampAuraToggle from "./ChampAuraToggle";
@@ -50,7 +52,16 @@ import styles from "./WardrobePanes.module.css";
  * 칸 배치 (낮은 칸 compact): 아바타는 가운데 여섯 줄, 칸 11개 (머리·목 / 옷·등 / 손·오라 / 발·레이스 오라 / 펫 / 이름 글자·이름표).
  * 12/5 레이스 오라는 오라 바로 아래 (둘이 겹쳐 보이는 두 칸). 폰은 아바타를 위에 가득, 아래 2열×6줄 (WardrobePanes.module.css)
  */
-const DOLL_AREAS = `"head fig neck" "back fig pack" "hand fig aura" "feet fig raceAura" "pet fig ." "nameColor fig namePlate"`;
+const DOLL_AREAS = `"head fig neck" "back fig pack" "hand fig aura" "feet fig raceAura" "pet fig bubble" "nameColor fig ."`;
+/** 12/17 운영자: [지금 모습]에 따로 있는 이름표 칸은 빼고 이름 글자 칸 하나로 (namePlate 아이템 칸 자체는 그대로) */
+const LOOK_SLOTS = SLOT_ORDER.filter((s) => s !== "namePlate");
+
+/** 이름 미리보기: 이름 글자 테마(nt_*)면 게임 머리 위와 같은 굽기(NameThemeCanvas, 1배), 아니면 StyledName */
+function NamePreview({ name, look, noPlate }: { name: string; look: readonly string[]; noPlate?: boolean }) {
+  const c = nameColorSpec(nameStyleRef(look).color);
+  if (c?.kind === "theme") return <NameThemeCanvas theme={c.theme} name={name} />;
+  return <StyledName name={name} look={look as string[]} noPlate={noPlate} />;
+}
 
 type Act = (task: () => Promise<void>, done: string) => Promise<void>;
 type Avatar = { color: string; body: string };
@@ -118,7 +129,7 @@ export function LookPane({
   const [peekBack, setPeekBack] = useState(false);
   const worn = wornBySlot(entries);
   const look = wornLook(entries);
-  const wornCount = Object.keys(worn).length;
+  const wornCount = LOOK_SLOTS.filter((s) => worn[s]).length;
   return (
     <div className={styles.look}>
       <PaperDoll
@@ -131,11 +142,11 @@ export function LookPane({
         figure={<OutfitCanvas color={avatar.color} body={avatar.body} look={look} label="지금 내 모습" dir={peekBack ? DIR.up : view.dir} walking={view.walking} onRotate={view.rotate} liveGlow />}
         caption={
           <span className={styles.namePv}>
-            <StyledName name={name || "내 이름"} look={look} />
+            <NamePreview name={name || "내 이름"} look={look} noPlate />
           </span>
         }
       >
-        {SLOT_ORDER.map((slot) => {
+        {LOOK_SLOTS.map((slot) => {
           const e = worn[slot];
           const label = SLOT_NAMES[slot];
           return (
@@ -157,7 +168,7 @@ export function LookPane({
       </PaperDoll>
       <ViewControls dir={view.dir} walking={view.walking} onDir={view.setDir} onWalking={view.setWalking} className={styles.viewControls} />
       <p className={styles.summary}>
-        착용 <b>{wornCount}</b>/{SLOT_ORDER.length} · 내 꾸미기 점수 <b>{score}점</b>
+        착용 <b>{wornCount}</b>/{LOOK_SLOTS.length} · 내 꾸미기 점수 <b>{score}점</b>
         <span className={styles.summaryRank}> · 랭킹 [꾸미기]에 올라가요</span>
       </p>
       <p className={styles.hint}>칸을 누르면 [꾸미기]에서 그 부위 목록이 열려요. 벗어 둔 꾸미기도 남은 시간은 계속 흘러요.</p>
@@ -229,7 +240,7 @@ export function PickPane({
       <div className={styles.pickBody}>
         <section className={styles.fitting} aria-label="입어 보기" aria-live="polite">
           <span className={styles.namePv}>
-            <StyledName name={name || "내 이름"} look={fit.look} />
+            <NamePreview name={name || "내 이름"} look={fit.look} />
           </span>
           <OutfitCanvas className={styles.fitStage} color={avatar.color} body={avatar.body} look={fit.look} label={sel ? `${sel.item.name}을(를) 입어 본 내 모습` : "지금 내 모습"} dir={(sel ? sel.item.slot : filter) === "pack" ? DIR.up : DIR.down} walking={false} />
           <div className={styles.fitInfo}>
@@ -424,7 +435,7 @@ export function BodyPane({ me, entries, pending, act, avatar, name }: { me: Me; 
       <div className={styles.pickBody}>
         <section className={styles.fitting} aria-label="외형 미리 보기" aria-live="polite">
           <span className={styles.namePv}>
-            <StyledName name={name || "내 이름"} look={look} />
+            <NamePreview name={name || "내 이름"} look={look} />
           </span>
           <OutfitCanvas className={styles.fitStage} color={avatar.color} body={sel?.id ?? avatar.body} look={look} label={sel ? `${sel.label}(으)로 바꾼 내 모습` : "지금 내 모습"} dir={DIR.down} walking={false} />
           <div className={styles.fitInfo}>

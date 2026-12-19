@@ -11,6 +11,7 @@ import { bodyIconGrid, isBodyIconId } from "./bodyIcons";
 import { BODY_PART_PREFIX } from "@/lib/lookScore";
 import { DYE_ICON_IDS, dyeIcon } from "./dyeIcons";
 import { NAME_STYLE_ICON_IDS, nameStyleIcon } from "./nameStyleIcons";
+import { BUBBLE_THEME_ICON_IDS, bubbleThemeIcon } from "./bubbleThemeArt";
 import { Grid, type Color } from "./pixel";
 import { SEASON_SHEET_IDS, seasonGearIcon } from "./seasonSetGear";
 
@@ -1251,7 +1252,7 @@ function base(itemId: string): HTMLCanvasElement {
     default: {
       // F8 추가 꾸미기 (시트 그림 → 문자 아이콘, 따로 그리는 연출 → 그 그림으로 만든 아이콘)
       // 11/19 계절 한정 세트 (시트 그림·이름표는 seasonSetGear, 따로 그리는 연출은 fxIconGrid → seasonSetFx)
-      const f8 = fwArt(itemId) ?? seasonGearIcon(itemId) ?? gearIcon(itemId) ?? questUnlockIcon(itemId) ?? fxIconGrid(itemId) ?? megaphoneIcon(itemId) ?? dyeIcon(itemId) ?? nameStyleIcon(itemId) ?? bodyIconGrid(itemId);
+      const f8 = fwArt(itemId) ?? seasonGearIcon(itemId) ?? gearIcon(itemId) ?? questUnlockIcon(itemId) ?? fxIconGrid(itemId) ?? megaphoneIcon(itemId) ?? dyeIcon(itemId) ?? nameStyleIcon(itemId) ?? bubbleThemeIcon(itemId) ?? bodyIconGrid(itemId);
       if (f8) return f8.toCanvas();
       // 낚시·채집물 (4·32번: f_/b_/h_/o_/d_)
       return forageIconCanvas(itemId) ?? unknown().toCanvas();
@@ -1279,6 +1280,8 @@ export const ICON_IDS: readonly string[] = [
   ...DYE_ICON_IDS,
   // 닉네임 꾸미기 (이름 글자·이름표 바탕판)
   ...NAME_STYLE_ICON_IDS,
+  // 12/17 반짝 공방 말풍선 테마
+  ...BUBBLE_THEME_ICON_IDS,
   // 11/15 수집 의뢰 보상 (이모티콘 묶음 · 외형)
   "qe_pack",
   "q_body_collector",

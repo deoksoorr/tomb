@@ -160,10 +160,9 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .action.roll[data-held] .rollIcon {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .action.roll[data-held] .rollIcon {
+  animation: none;
 }
 
 /* 11/18 겨울판 눈싸움 [눈 던지기]. 11/19 [앉기] 위는 왼쪽 채팅 기록에 가려 안 눌렸다 → 오른쪽 끝 [달리기] 바로 위로 (사용자). 눈빛 테두리 */

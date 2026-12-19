@@ -1,4 +1,4 @@
-import { isNameSlot, isPermanentUntil, isShopListed, ITEMS, PERMANENT_UNTIL, type ItemDef } from "@tomb/protocol";
+import { isNameSlot, isPermanentUntil, isShopListed, ITEMS, PERMANENT_UNTIL, tierPriceOf, type ItemDef } from "@tomb/protocol";
 import type { AttendTierView } from "./types";
 
 // 출석 구간 코디 보상 ("이번 달 보상 길"). 그달 출석 도장 수가 구간(3·7·14·21·28일)에 닿으면 꾸미기 1개씩.
@@ -88,7 +88,7 @@ const ORDERS: ReadonlyMap<number, readonly string[]> = new Map(
   ATTEND_TIERS.map((t) => [
     t.days,
     shuffled(
-      ELIGIBLE.filter((it) => it.price >= t.minPrice && it.price <= t.maxPrice).map((it) => it.id),
+      ELIGIBLE.filter((it) => tierPriceOf(it) >= t.minPrice && tierPriceOf(it) <= t.maxPrice).map((it) => it.id),
       hash(`attend-tier:${t.days}`),
     ),
   ]),
@@ -111,7 +111,7 @@ export function pickTierItem(month: string, tier: AttendTierDef, skip: ReadonlyS
   }
   const mid = (tier.minPrice + Math.min(tier.maxPrice, tier.minPrice * 2)) / 2;
   const rest = ELIGIBLE.filter((it) => !skip.has(it.id) && !order.includes(it.id)).sort(
-    (a, b) => Math.abs(a.price - mid) - Math.abs(b.price - mid) || b.price - a.price || a.id.localeCompare(b.id),
+    (a, b) => Math.abs(tierPriceOf(a) - mid) - Math.abs(tierPriceOf(b) - mid) || tierPriceOf(b) - tierPriceOf(a) || a.id.localeCompare(b.id),
   );
   return rest[0]?.id ?? null;
 }

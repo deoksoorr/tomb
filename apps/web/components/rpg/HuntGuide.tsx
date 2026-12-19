@@ -60,7 +60,6 @@ import { enhMul, SG_ENH_MAX, SG_GRADE_MULT, SG_GRADE_NAMES, SHOP_ENH_MAX } from 
 import { floorText, gradeBands, gradeOddsText } from "@/components/odds/oddsData";
 import { MAX_SLOW, MONSTER_STATUS, POTION_CURES, STATUS_DIFF, STATUS_IDS, STATUSES, statusFor, type StatusId } from "@/lib/rpg/status";
 import { CHAIN_GRACE_MS, FINISHER_EVERY, WEAPON_STYLES, weaponStyleOf } from "@/lib/rpg/weapons";
-import { useMediaQuery } from "@/lib/hooks/useMedia";
 import { cx } from "../ui/cx";
 import Dialog from "../ui/Dialog";
 import { watchMoreBelow } from "../ui/moreBelow";
@@ -72,6 +71,7 @@ import { OddsLink } from "../odds/OddsLayer";
 import { cardIconUrl } from "@/game/rpg/cards/cardArt";
 import { BOSS_DEAL_EVERY, BOSS_DEAL_HP_COST, CARD_IDS, FOCUS_ASPD, RETIRED_CARDS, START_PICKS_PER_10 } from "@/lib/rpg/cards";
 import s from "./rpg.module.css";
+import { useReducedMotion } from "@/lib/motion";
 
 /** 11/15 끝없는 회의실 층 (테마 표 두 번째 칸 — 10층마다) */
 
@@ -82,7 +82,7 @@ import s from "./rpg.module.css";
 
 /** 이 쪽의 반복 시연 캔버스 */
 function HuntDemo({ page, title }: { page: number; title: string }) {
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = useReducedMotion();
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");

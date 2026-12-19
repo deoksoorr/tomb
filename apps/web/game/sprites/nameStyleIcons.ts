@@ -6,7 +6,7 @@ import { Grid } from "./pixel";
 // 바탕판은 판 모양 위에 글자 줄 두 개로 그린다. 색은 lib/nameStyle.ts와 같다.
 
 /** 아이콘이 있는 닉네임 꾸미기 id */
-export const NAME_STYLE_ICON_IDS: readonly string[] = ITEMS.filter((i) => (i.slot === "nameColor" && i.id in NAME_COLORS) || (i.slot === "namePlate" && i.id in NAME_PLATES)).map((i) => i.id);
+export const NAME_STYLE_ICON_IDS: readonly string[] = ITEMS.filter((i) => (i.slot === "nameColor" && (i.id in NAME_COLORS || i.id.startsWith("nt_"))) || (i.slot === "namePlate" && i.id in NAME_PLATES)).map((i) => i.id);
 
 // 굵은 "가" (2px 획, 12×12 안): ㄱ + ㅏ
 const GA = [
@@ -38,6 +38,15 @@ function colorIcon(id: string): Grid | null {
   if (!spec) return null;
   if (spec.kind === "solid") return glyph(() => spec.color);
   if (spec.kind === "gradient") return glyph((tx) => gradientAt(spec.stops, tx));
+  // 12/17 이름표 테마: 판 색 네모 위에 글자 그라데이션
+  if (spec.kind === "theme") {
+    const g = glyph((tx, ty) => gradientAt(spec.stops, spec.dir === "h" ? tx : ty));
+    for (let x = 0; x < 16; x++) {
+      g.set(x, 0, spec.plate.edge);
+      g.set(x, 15, spec.plate.edge);
+    }
+    return g;
+  }
   switch (spec.fx) {
     case "rainbow":
       return glyph((tx) => gradientAt(HUE, tx));

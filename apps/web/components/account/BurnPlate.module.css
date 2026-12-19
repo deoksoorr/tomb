@@ -15,10 +15,9 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .plate {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .plate {
+  animation: none;
 }
 
 /* 칭호 카드: 등급 딱지 대신 「소각」 딱지 + 카드 바닥에서 불빛이 은은하게 (높이·여백은 칭호 카드 그대로) */

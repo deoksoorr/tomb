@@ -111,11 +111,10 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .card,
-  .ghost {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .card,
+:global(html[data-reduce-motion]) .ghost {
+  animation: none;
 }
 
 /* 폰: 위 단추 줄(메뉴·음악) 바로 아래 */

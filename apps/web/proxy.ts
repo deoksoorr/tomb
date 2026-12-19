@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { env } from "@/lib/env";
 import { adminPathOpen } from "@/lib/adminPasskeyGate";
 import { maintBypass, maintOpenPath, maintPageHtml, readMaint, retryAfterSec } from "@/lib/maintenance";
 
@@ -11,11 +12,26 @@ import { maintBypass, maintOpenPath, maintPageHtml, readMaint, retryAfterSec } f
 //    관리자 화면·관리자 API·점검 상태 API·서버끼리 경로·정적 파일은 열어 둔다 (안 그러면 점검을 못 끈다).
 //    관리자 쿠키·운영자 계정은 통과. 상태는 실시간 서버 값을 약 15초 기억해 읽는다 (lib/maintenance — Redis 안 씀)
 
+// 3) 12/17 ADMIN_PATH(비밀 경로)가 있으면 그 경로를 /admin 화면으로 rewrite하고, /admin 직접 접근은 일반 404로 숨긴다.
+//    관리자 API(/api/admin)는 경로 그대로. 비밀 경로에도 IP·패스키 게이트는 똑같이 건다
+
 const HIDDEN_PATH = "/404";
+
+const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
 export async function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
-  if (path === "/admin" || path.startsWith("/admin/") || path === "/api/admin" || path.startsWith("/api/admin/")) {
+  const secret = env.adminPath();
+  if (secret && under(path, `/${secret}`)) {
+    if (!(await adminPathOpen(req))) return NextResponse.rewrite(new URL(HIDDEN_PATH, req.url));
+    const url = req.nextUrl.clone();
+    url.pathname = `/admin${path.slice(secret.length + 1)}`;
+    const res = NextResponse.rewrite(url);
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return res;
+  }
+  if (secret && under(path, "/admin")) return NextResponse.rewrite(new URL(HIDDEN_PATH, req.url));
+  if (under(path, "/admin") || under(path, "/api/admin")) {
     if (!(await adminPathOpen(req))) {
       return NextResponse.rewrite(new URL(HIDDEN_PATH, req.url));
     }

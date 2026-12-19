@@ -12,6 +12,7 @@ import { nearStall } from "../seasonStallLayout";
 import { nearMungnyang } from "../mungnyangLayout";
 import { nearOffice } from "../officeStallLayout";
 import { nearManager } from "../managerLayout";
+import { nearSpark } from "../sparkLayout";
 import { npcsOn } from "@/lib/forage/catalog";
 
 // 돌아다니는 마을 주민 — 결정적 시뮬레이션 (순수, Phaser 없음 → residents.test.ts).
@@ -132,7 +133,7 @@ export function residentGrid(): WalkGrid {
       // 11/20 총무팀 문대리 카트 둘레도 (officeStallLayout nearOffice)
       // 12/3 광장 마을 관리인 둘레도 (managerLayout nearManager — 불씨가 관리인 그림에 겹쳐 서지 않게)
       // 12/3 마을 상인·좌판 둘레도 (nearVillageSeller — 솔방울이 수집가 유령 그림 위에 서 있었다)
-      const near = (x: number, y: number) => nearStall(x, y) || nearMungnyang(x, y) || nearOffice(x, y) || nearManager(x, y) || nearVillageSeller(x, y);
+      const near = (x: number, y: number) => nearStall(x, y) || nearMungnyang(x, y) || nearOffice(x, y) || nearManager(x, y) || nearSpark(x, y) || nearVillageSeller(x, y);
       if (near(x0, y0) || near(x0 + g.cell, y0) || near(x0, y0 + g.cell) || near(x0 + g.cell, y0 + g.cell)) extra[cy * g.cols + cx] = 1;
     }
   const inside = (cx: number, cy: number) => cx >= 0 && cy >= 0 && cx < g.cols && cy < g.rows;

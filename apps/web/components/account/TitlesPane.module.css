@@ -658,16 +658,15 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .title[data-loading],
-  .title[data-earned] .plate,
-  .detailHead[data-earned] .plate {
-    animation: none;
-  }
-  .gb,
-  .arr {
-    transition: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .title[data-loading],
+:global(html[data-reduce-motion]) .title[data-earned] .plate,
+:global(html[data-reduce-motion]) .detailHead[data-earned] .plate {
+  animation: none;
+}
+:global(html[data-reduce-motion]) .gb,
+:global(html[data-reduce-motion]) .arr {
+  transition: none;
 }
 
 /* 폰: 작게 — 카드 한 줄에 하나, 희귀 띠는 오른쪽 칸, 세부 종류 줄엔 막대 없음 */
@@ -932,14 +931,13 @@
 .title[data-earned][data-style="vip"] .grade {
   color: #ffe8b0;
 }
-@media (prefers-reduced-motion: reduce) {
-  .title[data-earned][data-style] .name,
-  .detailName[data-earned][data-style],
-  .title[data-earned][data-style],
-  .title[data-earned][data-style]::before,
-  .title[data-earned][data-style]::after {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .title[data-earned][data-style] .name,
+:global(html[data-reduce-motion]) .detailName[data-earned][data-style],
+:global(html[data-reduce-motion]) .title[data-earned][data-style],
+:global(html[data-reduce-motion]) .title[data-earned][data-style]::before,
+:global(html[data-reduce-motion]) .title[data-earned][data-style]::after {
+  animation: none;
 }
 
 /* 가로 폰처럼 낮은 화면: 자세히 칸이 화면 절반을 덮지 않게 위에 붙이지 않는다 (목록과 같이 스크롤) */

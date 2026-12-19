@@ -1,6 +1,6 @@
 import type { Redis } from "@upstash/redis";
 import { redisClient } from "../redisUsage";
-import { DYE_COLOR_SLOTS_MAX, DYE_PARTS, isCharDyePart, premiumBody, PREMIUM_BODIES, type AvatarDye, type CosmeticSlot, type DyePart, type DyeTarget } from "@tomb/protocol";
+import { DYE_COLOR_SLOTS_MAX, DYE_PARTS, isCharDyePart, PERMANENT_UNTIL, premiumBody, PREMIUM_BODIES, type AvatarDye, type CosmeticSlot, type DyePart, type DyeTarget } from "@tomb/protocol";
 import { env } from "../env";
 import { wornItemDyes } from "../dye/itemWorn";
 import type { DyeTier } from "../dye/palette";
@@ -98,6 +98,11 @@ export interface StyleStore {
    * 포인트가 모자라면 "insufficient". 사면 입고 있던 기간제는 그대로 영구가 되고, 아니면 벗어 둔 꾸미기에 영구로 들어간다
    */
   buyPermanent(id: string, itemId: string, slot: CosmeticSlot, price: number, permUntil: number, reason: string, now: number): Promise<"ok" | "insufficient" | "owned" | "ticket">;
+  /**
+   * 12/17 기간제 사기 (반짝 공방 말풍선 테마 7일): 값을 내고 그 꾸미기 만료 시각을 termMs만큼 늘린다 (남은 기간이 있으면 거기서부터 — 다시 사면 연장).
+   * 입고 있으면 그 자리, 아니면 벗어 둔 꾸미기. 이미 영구면 owned. 산 기록(bought)은 남기지 않는다 (되팔기 대상 아님)
+   */
+  buyTerm(id: string, itemId: string, slot: CosmeticSlot, price: number, termMs: number, reason: string, now: number): Promise<"ok" | "insufficient" | "owned">;
   putFixed(def: FixedDyeDef): Promise<void>;
   /** ids가 없으면 전부 */
   fixedDefs(ids?: readonly string[]): Promise<Record<string, FixedDyeDef>>;
@@ -310,6 +315,14 @@ export class MemoryStyle implements StyleStore {
     return "ok" as const;
   }
 
+  async buyTerm(id: string, itemId: string, slot: CosmeticSlot, price: number, termMs: number, reason: string, now: number) {
+    const accts = this.accounts();
+    if (accts.styleTerm(id, itemId, slot, termMs, now, false) === "owned") return "owned" as const;
+    if (!accts.styleCharge(id, price, reason, now)) return "insufficient" as const;
+    accts.styleTerm(id, itemId, slot, termMs, now, true);
+    return "ok" as const;
+  }
+
   async putFixed(def: FixedDyeDef): Promise<void> {
     this.fixed.set(def.id, { ...def });
   }
@@ -497,6 +510,27 @@ redis.call('SADD', KEYS[7], item)
 return 1
 `;
 
+// 12/17 기간제 꾸미기 사기 (반짝 공방 말풍선 테마). KEYS: acct, look, stash, ledger, econ  ARGV: itemId, slot, price, now, termMs, perm, entry, field
+// → -1 이미 영구 | 0 부족 | 1 (입고 있으면 그 자리, 아니면 벗어 둔 꾸미기의 만료를 max(남은 만료, now) + termMs로)
+const TERM_LUA = `${CHARGE_FN}
+local item, slot, now, term, perm = ARGV[1], ARGV[2], tonumber(ARGV[4]), tonumber(ARGV[5]), tonumber(ARGV[6])
+local cur = redis.call('HGET', KEYS[2], slot)
+local curItem, curUntil = nil, 0
+if cur then
+  local i, u = string.match(cur, '^([^|]+)|(.+)$')
+  curItem, curUntil = i, tonumber(u) or 0
+end
+local had = tonumber(redis.call('HGET', KEYS[3], item) or '0')
+if (curItem == item and curUntil >= perm) or had >= perm then return -1 end
+if not charge(KEYS[1], KEYS[4], KEYS[5], tonumber(ARGV[3]), ARGV[7], ARGV[8]) then return 0 end
+if curItem == item and curUntil > now then
+  redis.call('HSET', KEYS[2], slot, item .. '|' .. tostring(math.min(perm, curUntil + term)))
+else
+  redis.call('HSET', KEYS[3], item, tostring(math.min(perm, math.max(had, now) + term)))
+end
+return 1
+`;
+
 export class RedisStyle implements StyleStore {
   private redis: Redis;
 
@@ -599,6 +633,17 @@ export class RedisStyle implements StyleStore {
       ),
     );
     return r === 1 ? ("ok" as const) : r === 0 ? ("insufficient" as const) : r === -2 ? ("ticket" as const) : ("owned" as const);
+  }
+
+  async buyTerm(id: string, itemId: string, slot: CosmeticSlot, price: number, termMs: number, reason: string, now: number) {
+    const r = Number(
+      await this.redis.eval<string[], number>(
+        TERM_LUA,
+        [K.acct(id), K.look(id), K.stash(id), K.ledger(id), await econKeyFor(id, kstDay(now))],
+        [itemId, slot, String(price), String(now), String(termMs), String(PERMANENT_UNTIL), this.entry(price, reason, now), `spend:${spendCategory(reason)}`],
+      ),
+    );
+    return r === 1 ? ("ok" as const) : r === 0 ? ("insufficient" as const) : ("owned" as const);
   }
 
   async putFixed(def: FixedDyeDef): Promise<void> {

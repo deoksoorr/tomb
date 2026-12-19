@@ -75,6 +75,7 @@ import {
   type Rect,
 } from "./layout";
 import { markPetLow } from "./petSolid";
+import { reducedMotion } from "@/lib/motion";
 
 // 맵: 바닥(정사각 덩어리 텍스처, 화면 근처만 생성), 담장, 정문, 소품, 가구, 유령 잡화점·분양 사무소 오두막, 사냥터 동굴, 성황당,
 // 주거 구역의 집(마을 정보를 받으면 setHouses), 구역 이름표, 충돌 박스.
@@ -163,7 +164,7 @@ export class WorldMap {
     this.colliders = scene.physics.add.staticGroup();
     this.gridColliders = scene.physics.add.staticGroup();
     this.furnitureColliders = scene.physics.add.staticGroup();
-    this.reduced = typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    this.reduced = reducedMotion();
     this.decor = new ConceptDecor(scene, this.reduced, (x, y, o) => this.cull(x, y, o));
 
     // 정문 (윗담 가운데)

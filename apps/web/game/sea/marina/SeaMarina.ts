@@ -1052,6 +1052,12 @@ export class SeaMarina {
     return artTopOf(imgs);
   }
 
+  /** 12/17 그 칸 배의 선체(갑판 그림) 층 깊이 — 빈 낚시 매트 빛을 갑판 위·사람 아래에 (움직이는 배는 덩어리 깊이가 매 프레임 바뀐다) */
+  hullDepthOf(berth: number): number | null {
+    const o = this.boats.find((x) => x.cfg.n === berth)?.objs[1] as Phaser.GameObjects.Image | undefined;
+    return o ? o.depth : null;
+  }
+
   bobOf(berth: number): number {
     return this.boats.find((x) => x.cfg.n === berth)?.bob ?? 0;
   }

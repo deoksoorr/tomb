@@ -919,11 +919,10 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .chipReady,
-  .sparkle {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .chipReady,
+:global(html[data-reduce-motion]) .sparkle {
+  animation: none;
 }
 
 /* 12/9 데스크톱 이야기 칩 펼침 (첫 걸음 목록과 같은 자리 — 폭은 할 일·어디서 한 줄이 들어가게) */

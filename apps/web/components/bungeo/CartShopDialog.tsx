@@ -37,6 +37,8 @@ export type CartRow = {
   group: string;
   price: number;
   owned: boolean;
+  /** 12/17 기간제 가게(반짝 공방): 지금 만료 시각 (없으면 null) */
+  until?: number | null;
 };
 export type CartStatus = { open: boolean; items: CartRow[]; points: number };
 export type CartAt = { map: string; x: number; y: number };
@@ -68,6 +70,20 @@ export type CartShopConfig = {
    * 11/29 세트마다 「한 벌 입어 보기」 (셀렉트숍): 누르면 왼쪽 자세히 보기 자리에 render(세트 id)가 그린 무대를 띄운다.
    * all = 목록 맨 위 「네 벌 모두」 같은 덧붙은 입어 보기 [id, 단추 글자, 설명]
    */
+  /**
+   * 12/17 기간제 가게 (반짝 공방 말풍선 테마 7일): 버튼이 [N일 사기]·[N일 연장], 칸에 남은 기간.
+   * owned(영구로 가짐)일 때만 못 산다
+   */
+  term?: { days: number; note: string };
+  /** 12/18 맨 위 안내 한 줄 더 (topHint는 폰에서 숨지만 이것은 폰에서도 한 줄로 보인다) */
+  notice?: string;
+  /** 12/17 물건 하나 자세히 보기의 그림 (없으면 입어 보기 무대) */
+  preview?: (id: string, ctx: { color: string; body: string; wearing: readonly string[]; name: string }) => ReactNode;
+  /**
+   * 12/17 위 탭 (준비 중인 탭은 눌리지 않는다). 처음엔 첫 탭.
+   * group = 이 탭에 보일 묶음 이름 앞머리 (없으면 전부), term = 이 탭만 기간제 여부 (null = 영구 가게, 없으면 config.term)
+   */
+  tabs?: readonly { label: string; ready: boolean; group?: string; term?: { days: number; note: string } | null }[];
   setPreview?: {
     render: (pick: string, ctx: { color: string; body: string; wearing: readonly string[]; name: string }) => ReactNode;
     all?: { id: string; label: string; text: string };
@@ -88,6 +104,7 @@ export default function CartShopDialog({ onClose, at = null, avatar, config }: P
   const [status, setStatus] = useState<CartStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
+  const [tab, setTab] = useState(0);
   /** 11/29 「한 벌 입어 보기」로 고른 세트 (null = 물건 하나 자세히 보기) */
   const [setPick, setSetPick] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -118,8 +135,11 @@ export default function CartShopDialog({ onClose, at = null, avatar, config }: P
     };
   }, [load]);
 
+  // 12/17 탭: 고른 탭의 묶음만 · 탭마다 기간제/영구
+  const tabAt = config.tabs?.[tab];
+  const term = tabAt && tabAt.term !== undefined ? tabAt.term : config.term;
   // 이름은 이 빌드의 카탈로그에서 (서버 이름은 예비)
-  const rows = (status?.items ?? []).map((r) => ({
+  const rows = (status?.items ?? []).filter((r) => !tabAt?.group || r.group.startsWith(tabAt.group)).map((r) => ({
     ...r,
     name: r.kind === "body" ? bodyLabel(r.id) : (itemById(r.id)?.name ?? r.name),
   }));
@@ -133,7 +153,9 @@ export default function CartShopDialog({ onClose, at = null, avatar, config }: P
   const fitting = fittingLook(wearing, shown && shown.kind === "cosmetic" ? shown.id : null);
   const points = me?.points ?? status?.points ?? null;
   const has = (r: CartRow) =>
-    r.owned || (r.kind === "body" ? me?.body === r.id || !!me?.bodies?.includes(r.id) : !!me && [...me.equipped, ...(me.stash ?? [])].some((e) => e.itemId === r.id && isPermanentUntil(e.until)));
+    r.owned ||
+    (term ? false : (r.kind === "body" ? me?.body === r.id || !!me?.bodies?.includes(r.id) : !!me && [...me.equipped, ...(me.stash ?? [])].some((e) => e.itemId === r.id && isPermanentUntil(e.until))));
+  const leftDays = (r: CartRow) => (term && r.until && !isPermanentUntil(r.until) ? Math.max(1, Math.ceil((r.until - openedAt) / 86_400_000)) : 0);
   const groups = [...new Set(rows.map((r) => r.group))].map((g) => ({
     name: g,
     items: rows.filter((r) => r.group === g),
@@ -147,7 +169,9 @@ export default function CartShopDialog({ onClose, at = null, avatar, config }: P
       setStatus(res);
       applyStyle({ me: res.me, lookGrant: res.lookGrant });
       setNotice(
-        config.bought
+        term
+          ? `${res.got}${batchim(res.got) ? "을" : "를"} ${term.days}일 ${leftDays(r) ? "늘렸어요" : "샀어요"}. ${term.note}`
+          : config.bought
           ? config.bought(res.got)
           : r.kind === "body"
             ? `${res.got}${batchim(res.got) ? "을" : "를"} 소장했어요. 바로 그 모습으로 바꿨어요. 꾸미기 창 「외형」에서 언제든 돌아올 수 있어요.`
@@ -170,6 +194,9 @@ export default function CartShopDialog({ onClose, at = null, avatar, config }: P
     const slot = isBody ? null : itemById(r.id)?.slot;
     return (
       <section ref={watchMoreBelow} className={cx(shop.detail, "more-fade")} aria-label="자세히 보기" aria-live="polite">
+        {config.preview && !isBody ? (
+          config.preview(r.id, { color, body, wearing, name: me?.name ?? "" })
+        ) : (
         <OutfitPreview
           className={shop.fitPreview}
           color={color}
@@ -178,13 +205,15 @@ export default function CartShopDialog({ onClose, at = null, avatar, config }: P
           label={isBody ? `내 아바타가 ${r.name}${batchim(r.name) ? "으로" : "로"} 바뀐 모습` : `내 아바타가 ${r.name}${batchim(r.name) ? "을" : "를"} 입어 본 모습`}
           facing={!isBody && itemById(r.id)?.slot === "pack" ? DIR.up : !isBody && itemById(r.id)?.slot === "pet" ? DIR.right : DIR.down}
         />
+        )}
         <div className={shop.info}>
           <p className={shop.name}>
             <span className={shop.slotTag}>{isBody ? "외형" : slot ? SLOT_NAMES[slot] : ""}</span>
             {r.name}
           </p>
           <p className={shop.desc}>{descOf(r)}</p>
-          {!isBody && <LookScoreBadge itemId={r.id} className={shop.lookScore} />}
+          {!isBody && !term && <LookScoreBadge itemId={r.id} className={shop.lookScore} />}
+          {leftDays(r) > 0 && <p className={shop.meta}>남은 기간 {leftDays(r)}일</p>}
           {/* 11/22 수레 한정 판매는 되팔 수 없다 (lib/resell) */}
           {!isBody && <p className={shop.meta}>{resellBuyNote(r.id)}</p>}
           {!isBody && fitting.replaced && !fitting.wearing && (
@@ -198,6 +227,11 @@ export default function CartShopDialog({ onClose, at = null, avatar, config }: P
               "사는 중…"
             ) : owned ? (
               "영구 소유 중"
+            ) : term ? (
+              <span>
+                {term.days}일 {leftDays(r) ? "연장" : "사기"} ({r.price.toLocaleString("ko-KR")}P)
+                {short ? " 모자라요" : ""}
+              </span>
             ) : (
               <span>
                 영구로 사기 ({r.price.toLocaleString("ko-KR")}P)
@@ -218,8 +252,22 @@ export default function CartShopDialog({ onClose, at = null, avatar, config }: P
             내 포인트 <strong>{points === null ? "–" : points.toLocaleString("ko-KR")}</strong>
           </p>
           <p className={shop.topHint}>{config.hello}</p>
+          {config.notice && <p className={cx(shop.topHint, shop.topNotice)}>{config.notice}</p>}
         </div>
         {loadError && !status && <p className={ui.error}>{loadError}</p>}
+        {config.tabs && (
+          <div className={season.tabs} role="tablist" aria-label={config.listLabel}>
+            {config.tabs.map((t, i) => (
+              <button key={t.label} type="button" role="tab" className={cx(ui.button, season.tab)} aria-selected={i === tab} disabled={!t.ready} onClick={() => {
+                setTab(i);
+                setPicked(null);
+              }}>
+                {t.label}
+                {t.ready ? "" : " (준비 중)"}
+              </button>
+            ))}
+          </div>
+        )}
         <div className={shop.panel}>
           {status && !status.open ? (
             <p className={season.empty}>{config.closed}</p>
@@ -277,9 +325,9 @@ export default function CartShopDialog({ onClose, at = null, avatar, config }: P
                             >
                               <span className={shop.thumb}>{r.kind === "body" ? <AvatarSprite color={color} body={r.id} scale={2} /> : <ItemIcon itemId={r.id} size={48} />}</span>
                               <span className={shop.tileName}>{r.name}</span>
-                              {r.kind === "cosmetic" && <LookScoreBadge itemId={r.id} />}
+                              {r.kind === "cosmetic" && !term && <LookScoreBadge itemId={r.id} />}
                               <span className={shop.tilePrice}>
-                                {r.price.toLocaleString("ko-KR")}P{has(r) ? <span className={shop.badge}>영구</span> : null}
+                                {r.price.toLocaleString("ko-KR")}P{has(r) || r.owned ? <span className={shop.badge}>영구</span> : leftDays(r) ? <span className={shop.badge}>{leftDays(r)}일</span> : null}
                               </span>
                             </button>
                           </li>

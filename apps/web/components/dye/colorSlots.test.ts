@@ -6,13 +6,13 @@ import { canWearPick, colorSlots, defaultDyeSlot, firstPick, needsOverwrite, nex
 // 11/22 아이템 색 보관함 칸 계산 (아이템 페이지 · 가방 목록 작은 칸 · 염색 창 칸 고르기)
 
 describe("색 보관함 칸", () => {
-  it("처음 염색 전: 커스텀 1은 빈 칸으로 열려 있고 2·3은 차례로 500P·1,500P", () => {
+  it("처음 염색 전: 커스텀 1은 빈 칸으로 열려 있고 2·3은 차례로 2,500P·7,500P", () => {
     expect(colorSlots(undefined, "hat_beanie")).toEqual([
       { k: 0, state: "empty" },
-      { k: 1, state: "locked", price: 500, next: true },
-      { k: 2, state: "locked", price: 1500, next: false },
+      { k: 1, state: "locked", price: 2500, next: true },
+      { k: 2, state: "locked", price: 7500, next: false },
     ]);
-    expect(nextLockedSlot(undefined, "hat_beanie")).toEqual({ k: 1, price: 500 });
+    expect(nextLockedSlot(undefined, "hat_beanie")).toEqual({ k: 1, price: 2500 });
     expect(wornSlot(undefined, "hat_beanie")).toBe(-1);
   });
 

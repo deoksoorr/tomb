@@ -76,6 +76,8 @@ import { FURN_STALL, SEASON_STALL, seasonStallColliders, seasonStallInteractable
 import { MUNGNYANG_SELLER, mungnyangColliders, mungnyangInteractables } from "./mungnyangLayout";
 import { OFFICE_STALL, officeColliders, officeInteractables } from "./officeStallLayout";
 import { managerColliders, managerInteractables } from "./managerLayout";
+import { sparkColliders, sparkInteractables } from "./sparkLayout";
+import { SIGN_TALK_LABEL, SIGN_TALK_R, signboardColliders, signboardTalkAt } from "./signboardSpots";
 import { OFFICE_STALL_H, OFFICE_STALL_W } from "../sprites/officeSeller";
 import { TOWER_H, TOWER_W } from "../tower/towerArt";
 import { LIGHTHOUSE, lighthouseArtRects, lighthouseColliders, lighthouseInteractables } from "../lighthouse/lighthouseLayout";
@@ -828,6 +830,8 @@ export function staticColliders(): Rect[] {
   out.push(...seasonStallColliders()); // 11/21 계절 보따리상(북쪽 길 위)·가구 보따리상(버스 정류장 마당) 노점과 주인 (seasonStallLayout.ts)
   out.push(...mungnyangColliders()); // 11/19 분양사 보리(동물원 정문 왼쪽 풀밭) 몸통·간식 상자·방석 (mungnyangLayout.ts)
   out.push(...officeColliders()); // 11/20 총무팀 문대리(야근 빌딩 오른쪽 풀밭) 사무실 가구 카트·문대리 몸통 (officeStallLayout.ts)
+  out.push(...sparkColliders()); // 12/17 반짝 공방 반짝 씨 발밑 몸통 (sparkLayout.ts)
+  out.push(...signboardColliders("village")); // 12/17 마을 전광판 다리 받침 둘 (signboardSpots.ts)
   out.push(...managerColliders()); // 12/3 마을 관리인(광장 큰 모닥불 동쪽) 발밑 몸통 (managerLayout.ts)
   out.push(...lighthouseColliders()); // 11/20 판교의 등대 돌 받침·전광판 다리 (lighthouse/lighthouseLayout.ts)
   out.push(...arenaColliders()); // 12/3 눈싸움장 울타리·아치·게시판·눈벽·진지·더미 (arena/arenaLayout.ts)
@@ -1056,7 +1060,7 @@ export function groundKind(tx: number, ty: number): GroundKind {
 
 // ── 상호작용 오브젝트 (E/탭) ── WorldScene이 가장 가까운 것을 골라 안내 문구를 띄우고 상호작용한다.
 export type InteractKind = "tree" | "swing" | "hammock" | "bell" | "well" | "water" | "portal" | "door" | "lot" | "dock" | "wish" | "seesaw" | "trampoline" | "carousel" | "telescope" | "mat" | "forage" | "zoo" | "ferris" | "balloon" | "bus" | "bumper" | "cook";
-export type PortalKind = "hunt" | "housing" | "shrine" | "haunt" | "tower" | "lottery" | "seasonCos" | "seasonFurn" | "mungnyang" | "office" | "lighthouse" | "bungeo" | "selectshop" | "manager" | "statue";
+export type PortalKind = "hunt" | "housing" | "shrine" | "haunt" | "tower" | "lottery" | "seasonCos" | "seasonFurn" | "mungnyang" | "office" | "lighthouse" | "bungeo" | "selectshop" | "manager" | "statue" | "spark" | "signboard";
 export type Interactable = {
   id: string;
   kind: InteractKind;
@@ -1140,6 +1144,8 @@ export function interactables(): Interactable[] {
     out.push(...seasonStallInteractables()); // 11/19 계절 보따리상·가구 보따리상 (seasonStallLayout.ts)
     out.push(...mungnyangInteractables()); // 11/19 분양사 보리 (mungnyangLayout.ts)
     out.push(...officeInteractables()); // 11/20 총무팀 문대리 사무실 가구 카트 (officeStallLayout.ts)
+    out.push(...sparkInteractables()); // 12/17 반짝 공방 말 걸기 (sparkLayout.ts → 꾸밈샵 창)
+    { const t = signboardTalkAt("village"); out.push({ id: "portal:signboard", kind: "portal", portal: "signboard", x: t.x, y: t.y, r: SIGN_TALK_R, ax: t.x, ay: t.y, label: SIGN_TALK_LABEL }); } // 12/17 마을 전광판 (signboardSpots.ts → 전광판 창)
     out.push(...managerInteractables()); // 12/3 마을 관리인 말 걸기 (managerLayout.ts → 이야기 대화 창)
     out.push(...lighthouseInteractables()); // 11/20 판교의 등대 문 (lighthouse/lighthouseLayout.ts — 지금은 안내 한마디)
     fixedItems = out;

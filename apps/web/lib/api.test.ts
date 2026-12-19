@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiRequestError } from "./api";
 
-const rep = vi.hoisted(() => ({ leaving: false, reports: [] as string[] }));
+const rep = vi.hoisted(() => ({ leaving: false, quietSince: false, reports: [] as string[] }));
 vi.mock("./hooks/errorReporting", () => ({
   netQuiet: () => rep.leaving,
+  netQuietSince: () => rep.leaving || rep.quietSince,
   reportClientError: (_kind: string, e: Error) => void rep.reports.push(e.message),
 }));
 
@@ -60,6 +61,7 @@ describe("연결 실패 기록 (11/27)", () => {
   const failFetch = () => vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Load failed"))));
   afterEach(() => {
     rep.leaving = false;
+    rep.quietSince = false;
     rep.reports.length = 0;
   });
   it("평소에는 남긴다", async () => {
@@ -78,5 +80,80 @@ describe("연결 실패 기록 (11/27)", () => {
     vi.stubGlobal("navigator", { onLine: false });
     await expect(api.listGraves(1)).rejects.toBeInstanceOf(ApiRequestError);
     expect(rep.reports).toEqual([]);
+  });
+});
+
+describe("연결 실패 다시 시도 (12/17)", () => {
+  afterEach(() => {
+    rep.leaving = false;
+    rep.quietSince = false;
+    rep.reports.length = 0;
+    vi.useRealTimers();
+  });
+  const flaky = (failures: number) => {
+    let n = 0;
+    const fn = vi.fn(async () => {
+      if (n++ < failures) throw new TypeError("Failed to fetch");
+      return new Response(JSON.stringify({ ok: 1 }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fn);
+    return fn;
+  };
+
+  it("GET은 잠깐 끊겨도 다시 시도해 성공하고 아무것도 남기지 않는다", async () => {
+    vi.useFakeTimers();
+    const fn = flaky(2);
+    const p = api.me();
+    await vi.runAllTimersAsync();
+    await expect(p).resolves.toEqual({ ok: 1 });
+    expect(fn).toHaveBeenCalledTimes(3);
+    expect(rep.reports).toEqual([]);
+  });
+
+  it("다시 시도는 2번까지 — 끝내 실패하면 한 번만 남긴다", async () => {
+    vi.useFakeTimers();
+    const fn = flaky(99);
+    const p = api.me().catch((e: unknown) => e);
+    await vi.runAllTimersAsync();
+    expect(await p).toBeInstanceOf(ApiRequestError);
+    expect(fn).toHaveBeenCalledTimes(3);
+    expect(rep.reports).toEqual(["GET /api/me → 연결 실패"]);
+  });
+
+  it("POST 등 쓰기는 다시 시도하지 않는다", async () => {
+    const fn = flaky(1);
+    await expect(api.buy("fw_small")).rejects.toBeInstanceOf(ApiRequestError);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("요청 뒤에 탭이 뒤로 갔다 왔으면(숨김·오프라인이 끼었으면) 남기지 않는다", async () => {
+    vi.useFakeTimers();
+    flaky(99);
+    rep.quietSince = true;
+    const p = api.me().catch((e: unknown) => e);
+    await vi.runAllTimersAsync();
+    expect(await p).toBeInstanceOf(ApiRequestError);
+    expect(rep.reports).toEqual([]);
+  });
+
+  it("숨김·떠나는 중이면 다시 시도하지 않는다", async () => {
+    const fn = flaky(99);
+    rep.leaving = true;
+    await expect(api.me()).rejects.toBeInstanceOf(ApiRequestError);
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("끊어 달라고 한 요청(AbortError)은 그대로 던지고 남기지 않는다", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new DOMException("aborted", "AbortError"))));
+    await expect(api.listGraves(1, new AbortController().signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(rep.reports).toEqual([]);
+  });
+
+  it("서버 5xx는 다시 시도 없이 지금처럼 남긴다", async () => {
+    const fn = vi.fn(async () => new Response(JSON.stringify({ error: { code: "BOOM", message: "x" } }), { status: 500 }));
+    vi.stubGlobal("fetch", fn);
+    await expect(api.me()).rejects.toBeInstanceOf(ApiRequestError);
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(rep.reports).toEqual(["GET /api/me → 500 BOOM"]);
   });
 });

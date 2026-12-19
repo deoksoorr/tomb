@@ -21,6 +21,8 @@ export function resellKindBlock(itemId: string): string | null {
   if (it.select) return SELECT_RESELL_BLOCK;
   // 12/12 하이엔드 코디(부티크)도 수레처럼 되팔지 않는다 (늘 같은 목록 — 「한정」이라 하지 않는다)
   if (it.boutique) return boutiqueResellBlock(it.boutique);
+  // 12/17 반짝 공방 말풍선 테마도 되팔지 않는다
+  if (it.spark) return SPARK_RESELL_BLOCK;
   if (it.seasonSet || it.alley || it.ghost) return "기간 한정이라 팔 수 없어요.";
   if (it.event || it.quest || it.urgent || it.champ || it.chair || it.deepRace || it.invite || it.stargaze || it.story || it.raft || it.farm || it.staff) return "보상으로 받은 거라 팔 수 없어요.";
   if (it.slot === "pet") return "펫은 팔 수 없어요.";
@@ -47,11 +49,14 @@ export function resellBlock(itemId: string, state: "worn" | "stash" | "new", unt
 /** 살 때 보여 줄 한 줄: 일반 상점 = 나중에 정가의 30%로 팔 수 있다, 한정 판매 = 팔 수 없다 */
 export function resellBuyNote(itemId: string): string {
   if (itemById(itemId)?.select) return "셀렉트숍 물건이라 나중에 팔 수 없어요.";
+  if (itemById(itemId)?.spark) return itemById(itemId)?.slot === "nameColor" ? "영구 소장이에요. 되팔 수 없어요. 옷장 [이름 글자] 칸에 끼워요." : "되팔 수 없어요. 옷장 [말풍선] 칸에 끼워요.";
   const bq = itemById(itemId)?.boutique;
   if (bq) return `${BOUTIQUE_SHOP_NAME[bq]} 물건이라 나중에 팔 수 없어요.`;
   return resellKindBlock(itemId) ? "한정 판매라 나중에 팔 수 없어요." : "영구로 사면 나중에 정가의 30%로 팔 수 있어요.";
 }
 /** 11/29 셀렉트숍 물건 되팔기 막음 문구 */
+/** 12/17 반짝 공방 물건 되팔기 막음 문구 */
+export const SPARK_RESELL_BLOCK = "반짝 공방 물건이라 팔 수 없어요.";
 export const SELECT_RESELL_BLOCK = "셀렉트숍 물건이라 팔 수 없어요.";
 /** 12/12 바닷가·캠핑장 상인 코디 되팔기 막음 문구 (12/12 운영자: 손님 문구에서 「부티크」 뺌 — 가게 이름으로) */
 const BOUTIQUE_SHOP_NAME = { sea: "달물결 서프숍", camp: "산들 아웃도어" } as const;

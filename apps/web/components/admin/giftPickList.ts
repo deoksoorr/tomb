@@ -48,6 +48,7 @@ function sourceOf(i: ItemDef): string {
   if (i.select) return "셀렉트숍";
   if (i.alley) return "붕어빵 수레";
   if (i.boutique) return i.boutique === "sea" ? "달물결 서프숍" : "산들 아웃도어";
+  if (i.spark) return "반짝 공방";
   if (i.ghost) return "유령선";
   if (i.event) return "12월 이벤트";
   if (i.invite) return "친구 초대";
@@ -73,7 +74,7 @@ const termHint = (id: string) => {
 };
 
 const LOOK_SLOTS: readonly CosmeticSlot[] = ["head", "neck", "back", "pack", "hand"];
-const FX_SLOTS: readonly CosmeticSlot[] = ["aura", "raceAura", "feet", "nameColor", "namePlate"];
+const FX_SLOTS: readonly CosmeticSlot[] = ["aura", "raceAura", "feet", "nameColor", "namePlate", "bubble"];
 const PET_SLOTS: readonly CosmeticSlot[] = ["pet", "mate"];
 
 const catalogItems = ITEMS.filter((i) => !i.staff).sort((a, b) => Number(b.id === XMAS_BOX_ID) - Number(a.id === XMAS_BOX_ID));

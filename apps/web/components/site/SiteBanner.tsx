@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import styles from "./site.module.css";
+import { reducedMotion } from "@/lib/motion";
 
 // 11/21 사이트 머리 배너 (개발자 노트·가이드·FAQ·만든 이야기·문의하기): 마을 화면 무음 반복 영상 또는 그림 한 장 위에 제목.
 // 움직임 줄이기·데이터 절약이면 첫 장면 그림만. 첫 그림은 서버와 같게 그림만 → 그린 뒤 영상으로. 화면 밖이면 멈춘다
@@ -15,7 +16,7 @@ export const NEWS_BANNER: BannerVideo = { webm: "/devnote/banner.webm", mp4: "/d
 
 const noSubscribe = () => () => {};
 function canPlay(): boolean {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  if (reducedMotion()) return false;
   const c = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
   return !c?.saveData;
 }

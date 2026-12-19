@@ -1,4 +1,4 @@
-import { BODY_TIER_INFO, bodyLabel, bodyTier, bodyUnlockPrice, DYE_PARTS, dyeSpecialOf, isDyeableCosmetic, isRideablePet, itemById, PERMANENT_MULTIPLIER, PET_PRICE_UP, PET_RIDE_PRICE_UP, petPrice, seasonSetsOfLook, type AvatarDye, type SeasonSetDef, type CosmeticSlot } from "@tomb/protocol";
+import { BODY_PRICE_UP, BODY_TIER_INFO, bodyLabel, bodyTier, bodyUnlockPrice, DYE_PARTS, dyeSpecialOf, isDyeableCosmetic, isRideablePet, itemById, PERMANENT_MULTIPLIER, PET_PRICE_UP, PET_RIDE_PRICE_UP, petPrice, seasonSetsOfLook, tierPriceOf, type AvatarDye, type SeasonSetDef, type CosmeticSlot } from "@tomb/protocol";
 
 // 외형 꾸미기 점수 (서버 랭킹·내 정보·가방이 함께 쓰는 순수 계산. 서버 전용 모듈을 들이지 않는다).
 // 지금 "착용 중이고 만료 전"인 꾸미기만 센다 → 기간제가 끝나면 그 파츠 점수도 바로 사라진다.
@@ -33,14 +33,17 @@ export function itemLookValue(itemId: string): number {
   const pet = petPrice(itemId);
   // 11/19 펫 값을 올렸지만(작은 펫 2배·타는 펫 3배) 꾸미기 점수·랭킹은 예전 값 그대로 (이미 산 사람 점수가 갑자기 뛰지 않게)
   if (pet != null) return Math.round(pet / (isRideablePet(itemId) ? PET_RIDE_PRICE_UP : PET_PRICE_UP));
-  // 11/19 계절 한정 펫: price가 곧 영구 값 → 동물원 펫처럼 값 올림 배수로 나눈다 (꼬마 눈오리 5,000P → 500점)
-  if (it.seasonSet && it.slot === "pet") return Math.round(it.price / PET_PRICE_UP);
+  // 11/19 계절 한정 펫: price가 곧 영구 값 (12/18 보따리상 ×1.5 — 점수는 올리기 전 값 tierPriceOf) → 동물원 펫처럼 값 올림 배수로 나눈다 (꼬마 눈오리 5,000P → 500점)
+  if (it.seasonSet && it.slot === "pet") return Math.round(tierPriceOf(it) / PET_PRICE_UP);
   // 11/19 멍냥 분양소 품종 펫: price가 곧 영구 값 → 동물원 펫과 같은 규칙 (1,700P → 850점)
   if (it.petShop && it.slot === "pet") return Math.round(it.price / PET_PRICE_UP);
   // 11/29 셀렉트숍 펫: 영구 값(price × 영구 배율)을 동물원 펫과 같은 값 올림 배수로 (말티즈 25,000P → 12,500 · 백마 55,000P → 18,333)
   // 12/12 부티크 펫·탈것도 같은 셈 (price = 영구 값 ÷ 4)
   if ((it.select || it.boutique) && it.slot === "pet") return Math.round((it.price * PERMANENT_MULTIPLIER) / (isRideablePet(itemId) ? PET_RIDE_PRICE_UP : PET_PRICE_UP));
-  return it.price * PERMANENT_MULTIPLIER;
+  // 12/17 반짝 공방 말풍선 테마: price가 곧 영구 값. 12/18 이름 글자 테마는 등급별 올리기 전 값(tierPrice — 고급 20,000·희귀 35,000·전설 60,000)
+  if (it.spark) return tierPriceOf(it);
+  // 12/18 잡화점 꾸미기 값 올리기: 점수·랭킹은 올리기 전 값 그대로 (tierPriceOf — 펫 값 올림과 같은 규칙)
+  return tierPriceOf(it) * PERMANENT_MULTIPLIER;
 }
 
 /** 꾸미기 한 점의 점수 (꾸미기가 아니거나 운영자 전용이면 0) */
@@ -52,7 +55,7 @@ export function itemLookScore(itemId: string): number {
 export function bodyLookScore(body: string | null | undefined): number {
   // 11/15 수집 의뢰 외형은 선택권 값이 없어 같은 등급 선택권 값으로 본다
   const tier = bodyTier(body);
-  return valueScore(bodyUnlockPrice(body) ?? (tier ? BODY_TIER_INFO[tier].price : 0));
+  return valueScore((bodyUnlockPrice(body) ?? (tier ? BODY_TIER_INFO[tier].price : 0)) / BODY_PRICE_UP);
 }
 
 /** 점수를 매길 외형: 입은 꾸미기(만료 시각 포함) · 몸 모양 · 염색 */
@@ -97,7 +100,7 @@ export function lookScore(input: LookScoreInput, now: number): number {
 }
 
 /** 랭킹 줄에 착용 파츠를 늘어놓는 부위 순서 (머리 → 목 → 옷(back) → 등(pack) → 손 → 오라 → 레이스 오라 → 발 → 펫 → 이름 글자 → 이름표, 그 뒤에 프리미엄 외형) */
-export const LOOK_SLOT_ORDER: Readonly<Record<CosmeticSlot, number>> = { head: 0, neck: 1, back: 2, pack: 3, hand: 4, aura: 5, raceAura: 5.5, feet: 6, pet: 7, nameColor: 8, namePlate: 9, mate: 7.5 };
+export const LOOK_SLOT_ORDER: Readonly<Record<CosmeticSlot, number>> = { head: 0, neck: 1, back: 2, pack: 3, hand: 4, aura: 5, raceAura: 5.5, feet: 6, pet: 7, nameColor: 8, namePlate: 9, mate: 7.5, bubble: 10 };
 /** 파츠 목록에서 프리미엄 외형을 나타내는 id 접두사 ("body:king") — 아이콘은 game/sprites/itemIcons가 몸 그림으로 그린다 */
 export const BODY_PART_PREFIX = "body:";
 

@@ -141,13 +141,13 @@ describe("11/19 계절 보따리상 — 서버", () => {
     const st = (await (await season.GET(req("/api/season-shop?kind=cos", v))).json()) as SeasonStatus;
     expect(st.on.map((g) => g.set)).toEqual(["sports-day", "year-end"]);
     const row = st.on[1].items.find((r) => r.id === "ye_tiehead") as SeasonCosRow;
-    expect(row.day).toEqual({ base: 350, cost: 350 });
-    expect(row.perm).toEqual({ base: 1400, cost: 1400 });
-    // 펫은 영구만 (6,000P)
+    expect(row.day).toEqual({ base: 530, cost: 530 }); // 12/18 ×1.5 (350 → 530)
+    expect(row.perm).toEqual({ base: 2120, cost: 2120 });
+    // 펫은 영구만 (12/18 6,000 → 9,000P)
     expect((await season.POST(req("/api/season-shop", v, { kind: "cos", id: "ye_raccoon", mode: "day" }))).status).toBe(400);
     const b0 = await pts(v.id);
     expect((await season.POST(req("/api/season-shop", v, { kind: "cos", id: "ye_raccoon", mode: "perm" }))).status).toBe(200);
-    expect(b0 - (await pts(v.id))).toBe(6000);
+    expect(b0 - (await pts(v.id))).toBe(9000);
     at(kstMs(2027, 1, 9, 5));
     expect(await code(await season.POST(req("/api/season-shop", v, { kind: "cos", id: "ye_tiehead", mode: "day" })))).toBe("SEASON_ENDED");
     const jan = (await (await season.GET(req("/api/season-shop?kind=cos", v))).json()) as SeasonStatus;

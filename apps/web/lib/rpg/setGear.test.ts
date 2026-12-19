@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { tierPriceOf } from "@tomb/protocol";
 import { GEAR, gearById, type GearKind, type GearSlot } from "./catalog";
 import { normalize, removePieceForSale, sellValue } from "./character";
 import { ampNeed, disassemble, DISASSEMBLE, enhance, enhanceRate, ENHANCE_TABLE, ENH_AMP_MUL, ENH_AMP_TABLE, ENH_FAIL_MAX, ENH_PITY, equipSg, pityLeft, pityOf, exchange, grantSgDrops, reroll, rerollCost, returnSg, sellSg, SG_SELL_RATE, sgSellValue, sgUnsold, type EnhTarget } from "./enhance";
@@ -388,7 +389,7 @@ describe("상자 꾸미기 (CHEST_COSMETIC_CHANCE, 층별 등급·랜덤 일수)
       }
       return out;
     };
-    const tier = (d: Drop) => cosTierOf(CHEST_COSMETICS.find((i) => i.id === d.id)!.price);
+    const tier = (d: Drop) => cosTierOf(tierPriceOf(CHEST_COSMETICS.find((i) => i.id === d.id)!));
     // 구간마다 (비율이 바뀌는 첫 층) 비율이 0인 등급은 나오지 않는다
     const bands: number[] = [];
     for (let f = TOWER_CHEST_FROM; f <= TOP; f++) if (f === TOWER_CHEST_FROM || cosTierWeights(f).join() !== cosTierWeights(f - 1).join()) bands.push(f);

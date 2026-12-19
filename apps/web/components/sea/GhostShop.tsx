@@ -29,6 +29,7 @@ import ItemIcon from "../ui/ItemIcon";
 import { watchMoreBelow } from "../ui/moreBelow";
 import ui from "../ui/ui.module.css";
 import s from "./GhostShop.module.css";
+import { useReducedMotion } from "@/lib/motion";
 
 // 11/17 유령선 특가 장터 창 (갑판의 유령 상인 앞에서 E). 상점 창과 같은 틀에 녹색 등불 빛.
 // 원래 값에 줄을 긋고 낼 값을 같이 보여 줘요. 값·할인·1인 1개·열린 시간은 모두 서버가 정해요 (lib/sea/ghostService).
@@ -59,7 +60,7 @@ function stateLine(st: GhostStatus): string {
 
 /** 고른 물건 미리보기 (꾸미기 = 내 아바타가 입은 모습 · 가구 = 가구 상점과 같은 그림) */
 function GhostPreview({ row, avatar, wearing, name }: { row: GhostRow; avatar: { color: string; body: string }; wearing: readonly string[]; name: string }) {
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = useReducedMotion();
   const phone = useMediaQuery("(max-width: 560px)");
   const [night, setNight] = useState(true);
   const [frame, setFrame] = useState(0);

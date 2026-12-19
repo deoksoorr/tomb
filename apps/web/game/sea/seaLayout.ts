@@ -51,6 +51,7 @@ import {
   SEA_GRILLS,
 } from "@tomb/protocol";
 import { SEA_BUS_BAY } from "../bus/busBays";
+import { signboardBox, signboardColliders } from "../world/signboardSpots";
 import type { SeaInteractable, SeaLight } from "./seaTypes";
 
 // 11/16 달물결 포구 배치 (순수 데이터 — Phaser 없음, seaLayout.test가 충돌·길을 검사해요).
@@ -250,6 +251,8 @@ function keepClear(x: number, y: number, pad: number): boolean {
   if (Math.hypot(x - SEA_NET_RACK.x, y - SEA_NET_RACK.y) < 34 + pad) return true;
   // 11/20 해녀 할망 좌판 자리 (둘레 나무·덤불은 그대로 두려고 pad 없이)
   if (inRect(SEA_BUYER_CLEAR, x, y)) return true;
+  // 12/17 버스 정류장 앞 전광판 (그림 상자 둘레 — 덤불·꽃이 판을 가리지 않게)
+  if (inRect(signboardBox("sea"), x, y, pad)) return true;
   return false;
 }
 
@@ -396,6 +399,8 @@ export function seaStaticColliders(): Rect[] {
     ...DIVE_STOP_COLLIDERS,
     // 12/5 해변 가운데 수족관 문어 (다리·어항 — game/deep/aquaOctoSpot)
     { ...AQUA_OCTO_COLLIDER },
+    // 12/17 버스 정류장 앞 전광판 다리 받침 둘 (game/world/signboardSpots)
+    ...signboardColliders("sea"),
   ];
 }
 

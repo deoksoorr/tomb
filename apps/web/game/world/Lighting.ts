@@ -79,6 +79,11 @@ export class Lighting {
     this.n = 0;
   }
 
+  /** 12/18 이번 프레임 어둠 세기 (begin에서 받은 값 — 빛 층 밝기를 밤 정도에 맞출 때) */
+  get level(): number {
+    return this.darkness;
+  }
+
   /** 월드 좌표 (x,y)에 반지름 r(월드 px), 세기 a(0..1)의 빛 */
   add(x: number, y: number, r: number, a: number): void {
     if (this.n >= MAX_LIGHTS || a <= 0.01 || r <= 0) return;

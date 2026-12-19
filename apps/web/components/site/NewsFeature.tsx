@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { cx } from "../ui/cx";
 import styles from "./site.module.css";
+import { reducedMotion } from "@/lib/motion";
 
 export type FeatureItem = { id: string; title: string; dateText: string; hero: string; intro: string };
 
@@ -17,7 +18,7 @@ export default function NewsFeature({ items }: { items: readonly FeatureItem[] }
   const show = (i: number) => setCur(((i % n) + n) % n);
 
   useEffect(() => {
-    if (n < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (n < 2 || reducedMotion()) return;
     const t = setInterval(() => {
       if (!hold.current && !document.hidden) setCur((c) => (c + 1) % n);
     }, AUTO_MS);

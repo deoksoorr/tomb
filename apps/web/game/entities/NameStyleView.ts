@@ -1,10 +1,13 @@
 import * as Phaser from "phaser";
+import { NAME_THEMES } from "@tomb/protocol";
 import { fillEdgeColors, flameColor, LEAF_COUNT, leafAt, mixColor, nameColorSpec, namePlateSpec, NY_DUST_COUNT, nyDustAt, waveFlow, type NameColorSpec, type NamePlateSpec } from "@/lib/nameStyle";
 import { addCanvasTexture, TEX } from "../assets/manifest";
 import { BakedShape, type BakeBounds } from "../sprites/bakedShape";
 import { NAME_BELL_H, NAME_BELL_HOOK, NAME_BELL_TILTS, NAME_BELL_W, NAME_LEAF_H, NAME_LEAF_W, nameBellGrid, nameLeafGrid } from "../sprites/nameStyleIcons";
-import { kstHour, parseAmbienceOverride, timePhase } from "@/lib/ambience";
 import { LABEL_ME, LABEL_OTHER } from "../config";
+import { powerSaveOn } from "@/lib/deviceSettings";
+import { reducedMotion } from "@/lib/motion";
+import { bakeNameTheme, NAME_THEME_ART, NAME_THEME_FONT_PX, NAME_THEME_PLATE_H, NAME_THEME_TOP, nameThemeExtents, nameThemeFrameAt, nameThemeNight, nameThemeTopLift } from "../sprites/nameThemeArt";
 
 // 닉네임 꾸미기 (머리 위 이름표): 이름 글자 색(단색·그라데이션·움직이는 이름)과 이름표 바탕판.
 // 이름표는 비트맵 글꼴(GlyphAtlas — 흰 글자 + 어두운 외곽선)이라 색은 tint로 입힌다:
@@ -76,6 +79,12 @@ export class NameStyleView {
   private readonly edges: number[] = [];
   /** 마지막으로 칠한 움직임 단계 (-1 = 다시 칠해야 함) */
   private step = -1;
+  /** 12/17 이름표 테마 (이름 글자 칸): 판·장식·글자를 통째로 구운 그림 한 장 (비트맵 이름 글자는 숨긴다) */
+  private themeImg: Phaser.GameObjects.Image | null = null;
+  private themeKey = "";
+  private themeFrames = 1;
+  /** 구운 판 폭 (화면 px, 장식 빼고) */
+  private themePlateW = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -149,6 +158,11 @@ export class NameStyleView {
     this.paint(0);
   }
 
+  /** 12/17 이름표 테마를 끼웠는지 (AvatarView가 비트맵 이름 글자를 투명하게 둔다) */
+  get hidesLabel(): boolean {
+    return this.color?.kind === "theme";
+  }
+
   /** 바탕판이 보이는지 */
   private get plateOn(): boolean {
     return this.plateSpec !== null;
@@ -156,12 +170,21 @@ export class NameStyleView {
 
   /** 이름표 옆에 붙는 표시(친구 하트·도감 별)가 바탕판 밖으로 비켜설 거리 (월드 단위) */
   sidePad(sc: number): number {
+    const tc = this.color;
+    if (tc?.kind === "theme") {
+      const ex = nameThemeExtents(NAME_THEME_ART[tc.theme]);
+      return Math.max(0, (this.themePlateW / 2 + ex.side) * sc - this.label.width / 2);
+    }
     if (!this.plateOn) return 0;
     return (PAD_X + 1 + (this.plateSpec?.kind === "ribbon" ? 4 : this.plateSpec?.kind === "wave" ? WAVE_PAD : this.plateSpec?.kind === "newyear" ? NY_PAD + 7 : this.plateSpec?.kind === "holly" ? 4 : this.plateSpec?.kind === "planner" ? PLANNER_PAD : 0) + (this.bell ? BELL_PAD : 0)) * sc;
   }
 
   /** 이름표 위에 얹는 것(1위 배지·말풍선)을 올릴 높이 (월드 단위) */
   topLift(sc: number): number {
+    const tc = this.color;
+    if (tc?.kind === "theme") {
+      return nameThemeTopLift(NAME_THEME_ART[tc.theme], this.label.height, sc);
+    }
     return this.plateOn ? (PAD_Y + 1 + (this.plateSpec?.kind === "cloud" || this.plateSpec?.kind === "tomb" || this.plateSpec?.kind === "wave" || this.plateSpec?.kind === "newyear" ? 1 : this.plateSpec?.kind === "card" || this.plateSpec?.kind === "holly" ? 2 : this.plateSpec?.kind === "wrap" ? (this.bell ? 4 : 3) : this.plateSpec?.kind === "planner" ? 2 : 0)) * sc : 0;
   }
 
@@ -259,6 +282,8 @@ export class NameStyleView {
     const h = l.height;
     const cx = l.x;
     const bottom = l.y;
+
+    this.syncTheme(now, sc, on, alpha, cx, bottom - h / 2);
 
     if (this.plate) {
       const show = on && this.plateOn;
@@ -385,8 +410,53 @@ export class NameStyleView {
     }
   }
 
+  /**
+   * 12/17 이름표 테마: 이름 글자마다 한 번 구운 그림(움직이면 프레임 8장)을 프레임만 넘긴다.
+   * 같은 테마·같은 이름·같은 멈춤 여부면 아바타끼리 텍스처를 나눠 쓴다 (참조 수가 0이 되면 지운다). midY = 이름 글자 칸 가운데 (월드)
+   */
+  private syncTheme(now: number, sc: number, on: boolean, alpha: number, cx: number, midY: number): void {
+    const c = this.color;
+    if (c?.kind !== "theme") {
+      if (this.themeImg) this.dropTheme();
+      return;
+    }
+    if (!on) {
+      this.themeImg?.setVisible(false);
+      return;
+    }
+    // 폰 발열 「낮음」(절전)·움직임 줄이기면 멈춘 그림 (입자·흐르는 빛·광택 없음)
+    const still = this.reduced || reducedMotion() || powerSaveOn();
+    // 밤이면 판 둘레 빛·글자 빛을 조금 더 밝게 구운 그림 (금종 밤 빛과 같은 isNight)
+    const night = isNight(now);
+    const key = `nth|${c.theme}|${still ? 1 : 0}|${night ? 1 : 0}|${this.label.text}`;
+    if (key !== this.themeKey) {
+      const old = this.themeKey;
+      const baked = acquireThemeTex(this.scene, key, c.theme, this.label.text, still, night);
+      this.themeKey = key;
+      this.themeFrames = baked.frames;
+      this.themePlateW = baked.plateW;
+      if (!this.themeImg) this.themeImg = this.scene.add.image(0, 0, key, 0).setDepth(this.label.depth + 0.004);
+      else this.themeImg.setTexture(key, 0);
+      this.themeImg.setOrigin(0.5, (NAME_THEME_TOP + NAME_THEME_PLATE_H) / baked.frameH);
+      if (old) releaseThemeTex(this.scene, old);
+    }
+    const img = this.themeImg!;
+    const f = still ? 0 : nameThemeFrameAt(now, this.themeFrames);
+    if (String(img.frame.name) !== String(f)) img.setFrame(f);
+    if (img.scaleX !== sc) img.setScale(sc);
+    img.setPosition(Math.round(cx), Math.round(midY + (NAME_THEME_PLATE_H / 2) * sc)).setAlpha(alpha).setVisible(true);
+  }
+
+  private dropTheme(): void {
+    this.themeImg?.destroy();
+    this.themeImg = null;
+    if (this.themeKey) releaseThemeTex(this.scene, this.themeKey);
+    this.themeKey = "";
+  }
+
   setVisible(v: boolean): void {
     if (v) return; // 다음 sync가 켠다
+    this.themeImg?.setVisible(false);
     this.plate?.setVisible(false);
     this.halo?.setVisible(false);
     this.marker?.setVisible(false);
@@ -424,7 +494,7 @@ export class NameStyleView {
       if (u < 1) tilt = Math.round(2.4 * Math.sin(u * Math.PI * 3) * (1 - u));
     }
     const frame = NAME_BELL_TILTS.indexOf(Math.max(-2, Math.min(2, tilt)) as (typeof NAME_BELL_TILTS)[number]);
-    if (img.frame.name !== String(frame)) img.setFrame(frame);
+    if (String(img.frame.name) !== String(frame)) img.setFrame(frame);
     img.setPosition(x, y).setScale(sc).setAlpha(alpha).setVisible(true);
     // 금종 몸 가운데 (월드)
     const bx = x + (NAME_BELL_HOOK[0] + 0.5) * sc;
@@ -459,6 +529,7 @@ export class NameStyleView {
       if (this.label.text.length) this.label.setCharacterTint(0, -1);
       this.label.setTint(this.isMe ? LABEL_ME : LABEL_OTHER);
     }
+    this.dropTheme();
     this.plate?.destroy();
     this.plate = null;
     this.halo?.destroy();
@@ -478,22 +549,44 @@ export class NameStyleView {
   }
 }
 
+/** 12/17 이름표 테마 텍스처 참조 수 (같은 테마·이름·멈춤 = 한 장) */
+const themeRefs = new Map<string, { n: number; frames: number; frameH: number; plateW: number }>();
+function acquireThemeTex(scene: Phaser.Scene, key: string, theme: keyof typeof NAME_THEME_ART, name: string, still: boolean, night: boolean): { frames: number; frameH: number; plateW: number } {
+  let r = themeRefs.get(key);
+  if (!r || !scene.textures.exists(key)) {
+    const row = THEME_GRADE[theme];
+    const b = bakeNameTheme(name, NAME_THEME_ART[theme], {
+      font: `${NAME_THEME_FONT_PX}px "Galmuri11", "Galmuri9", monospace`,
+      legend: row === "legend",
+      rare: row !== "fine",
+      still,
+      night,
+      make: () => document.createElement("canvas"),
+    });
+    if (scene.textures.exists(key)) scene.textures.remove(key);
+    addCanvasTexture(scene, key, { canvas: b.canvas, frameW: b.frameW, frameH: b.frameH });
+    r = { n: r?.n ?? 0, frames: b.frames, frameH: b.frameH, plateW: b.tw + 14 };
+    themeRefs.set(key, r);
+  }
+  r.n++;
+  return r;
+}
+function releaseThemeTex(scene: Phaser.Scene, key: string): void {
+  const r = themeRefs.get(key);
+  if (!r) return;
+  if (--r.n > 0) return;
+  themeRefs.delete(key);
+  if (scene.textures.exists(key)) scene.textures.remove(key);
+}
+const THEME_GRADE = Object.fromEntries(NAME_THEMES.map((r) => [r.theme, r.grade])) as Record<string, "fine" | "rare" | "legend">;
+
 /** 나뭇잎 이름 글자의 잎 텍스처 (nameStyleIcons nameLeafGrid, 처음 쓸 때 한 번) */
 const LEAF_TEX = "ns-leaf";
 /** 11/19 금종 텍스처 (nameStyleIcons nameBellGrid, 기울기 다섯 칸) */
 const BELL_TEX = "ns-bell";
 
-/** 밤인지 (마을 시간대 — ?time= 덮어쓰기 포함). 1초마다만 다시 본다 */
-let nightAt = -Infinity;
-let nightNow = false;
-function isNight(now: number): boolean {
-  if (Math.abs(now - nightAt) < 1000) return nightNow;
-  nightAt = now;
-  const hour = typeof location !== "undefined" ? parseAmbienceOverride(location.search).hour : undefined;
-  const p = timePhase(hour ?? kstHour(Date.now()));
-  nightNow = p === "night" || p === "dusk";
-  return nightNow;
-}
+/** 밤인지 (상점·가방 미리보기와 같은 판단) */
+const isNight = nameThemeNight;
 
 /** 결정적 [0,1) (반짝이 자리) */
 function hash01(a: number, b: number): number {

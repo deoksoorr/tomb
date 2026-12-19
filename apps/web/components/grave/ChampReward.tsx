@@ -3,10 +3,10 @@
 import { useEffect, useRef } from "react";
 import { CHAMP_BOARDS, CHAMP_HAT, CHAMP_TITLE, champHatOf, DIR, itemName, raceAuraOf, type ChampBoard } from "@tomb/protocol";
 import { CHAMP_BADGE_ONLY, champBoardPerkLines } from "@/lib/champPerks";
-import { useMediaQuery } from "@/lib/hooks/useMedia";
 import { OutfitStage, STAGE_H, STAGE_W } from "../shop/outfitStage";
 import ItemIcon from "../ui/ItemIcon";
 import styles from "./WeeklyRace.module.css";
+import { useReducedMotion } from "@/lib/motion";
 
 // 레이스 창의 1위 보상 그림: 전용 모자(아이템 아이콘) + 전용 오라 미리보기(상점 입어 보기 무대에 그 랭킹 색 오라) + "지난주 ○○왕" 배지 (다음 주 한 주 동안 다는 배지) + 포인트.
 // 오라 미리보기는 은은히 움직이고(초당 약 20장), 움직임 줄이기면 멈춘 그림 한 장.
@@ -22,7 +22,7 @@ const FRAME_MS = 50;
 /** 전용 오라 미리보기 (작은 캔버스). look = 입힐 꾸미기 (12/5 레이스 오라도 아이템이라 look에) */
 export function AuraPreview({ look, label, scale = 1, staff = false }: { look: readonly string[]; label: string; scale?: number; /** 31번 운영자 오라 */ staff?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = useReducedMotion();
   const key = look.join(",");
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");

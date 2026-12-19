@@ -3,9 +3,9 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { DIR, type AvatarDye } from "@tomb/protocol";
 import { avatarColorSpec } from "@/game/sprites/avatar";
-import { useMediaQuery } from "@/lib/hooks/useMedia";
 import { OutfitStage, STAGE_H, STAGE_W } from "../shop/outfitStage";
 import styles from "./AvatarThumb.module.css";
+import { useReducedMotion } from "@/lib/motion";
 
 /** 오라가 움직일 때 한 장 간격 (초당 약 20장 — 레이스 창 오라 미리보기와 같다) */
 const AURA_FRAME_MS = 50;
@@ -17,7 +17,7 @@ const AURA_FRAME_MS = 50;
  */
 export default function AvatarThumb({ color, body, look, dye, label, scale, champ = 0 }: { color: string; body: string; look: readonly string[]; dye?: AvatarDye; label: string; /** 확대 배율 (기본 2 — 시상대는 자리마다 다르게) */ scale?: number; champ?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const reduced = useReducedMotion();
   const spec = avatarColorSpec(color, dye);
   const key = look.join(",");
   useEffect(() => {

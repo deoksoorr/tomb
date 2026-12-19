@@ -75,13 +75,25 @@ export const WAKE_GRACE_MS = 8000;
 const SLEEP_GAP_MS = 10_000;
 let leaving = false;
 let wokeAt = -Infinity;
+/** 12/17 마지막으로 탭이 뒤로 갔거나 오프라인이 된 때 — 그 전에 시작해 그 뒤에 끊긴 요청도 서버 탓이 아니다 */
+let quietAt = -Infinity;
 export function netQuiet(now = Date.now()): boolean {
   if (leaving) return true;
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return true;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
   return now - wokeAt < WAKE_GRACE_MS;
+}
+
+/** 12/17 since(요청 시작) 뒤로 한 번이라도 숨김·오프라인·떠나는 중·깨어남이 있었거나 지금 그런지 (lib/api 연결 실패 보고 거르기) */
+export function netQuietSince(since: number, now = Date.now()): boolean {
+  return netQuiet(now) || quietAt >= since || wokeAt >= since;
 }
 const markLeaving = () => {
   leaving = true;
+  quietAt = Date.now();
+};
+const markOffline = () => {
+  quietAt = Date.now();
 };
 const markBack = () => {
   leaving = false;
@@ -89,6 +101,7 @@ const markBack = () => {
 };
 const onVisibility = () => {
   if (document.visibilityState === "visible") wokeAt = Date.now();
+  else quietAt = Date.now();
 };
 
 export function reportClientError(kind: ErrorReport["kind"], error: unknown): void {
@@ -118,6 +131,7 @@ export function installErrorReporting(): () => void {
   window.addEventListener("pageshow", markBack);
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("online", markBack);
+  window.addEventListener("offline", markOffline);
   // 잠자기 감지: 2초마다 도는 타이머가 크게 늦으면 방금 깬 것
   let tick = Date.now();
   const sleepTimer = window.setInterval(() => {
@@ -128,6 +142,7 @@ export function installErrorReporting(): () => void {
   return () => {
     document.removeEventListener("visibilitychange", onVisibility);
     window.removeEventListener("online", markBack);
+    window.removeEventListener("offline", markOffline);
     window.clearInterval(sleepTimer);
     window.removeEventListener("beforeunload", markLeaving);
     window.removeEventListener("pagehide", markLeaving);

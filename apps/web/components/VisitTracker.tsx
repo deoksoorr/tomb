@@ -42,7 +42,8 @@ function sendStay(sec: number): void {
 
 export default function VisitTracker() {
   useEffect(() => {
-    if (window.location.pathname.startsWith("/admin")) return;
+    // 관리자 화면은 세지 않는다 (12/17 비밀 경로로 열리면 주소로는 모르니 화면 표시로도 본다)
+    if (window.location.pathname.startsWith("/admin") || document.querySelector("[data-admin-root]")) return;
     let first = true;
     try {
       first = !sessionStorage.getItem(HIT_KEY);

@@ -99,6 +99,8 @@ import { SelectShopView } from "../world/SelectShopView";
 import { MungnyangView } from "../world/MungnyangView";
 import { OfficeStallView } from "../world/OfficeStallView";
 import { ManagerView } from "../world/ManagerView";
+import { SparkView } from "../world/SparkView";
+import { SignboardView } from "../world/SignboardView";
 import { StatuePlaza } from "../world/StatuePlaza";
 import { ridesHidden, statuePlan } from "../world/statuePlazaLayout";
 import { Expressions } from "../world/Expressions";
@@ -194,6 +196,10 @@ export class WorldScene extends Phaser.Scene {
   private office!: OfficeStallView;
   /** 12/3 광장 큰 모닥불 옆 「마을 관리인」: 프롤로그 그 관리인·클립보드·이름표, 말 걸면 이야기 대화 창 (world/ManagerView) */
   private manager!: ManagerView;
+  /** 12/17 광장 「반짝 공방」 반짝 씨 (world/SparkView) — 말 걸면 꾸밈샵 창 */
+  private spark!: SparkView;
+  /** 12/17 마을 전광판 (동상 광장 앞 — game/world/SignboardView) */
+  private signboard: SignboardView | null = null;
   /** 12/7 포인트 기부 동상 광장 (world/statuePlazaLayout STATUE_PLAZA_ON) */
   private statues: StatuePlaza | null = null;
   /** 11/20 판교의 등대 (전광판 위 노멀·헬 현재 1위 이름표) */
@@ -540,6 +546,8 @@ export class WorldScene extends Phaser.Scene {
     this.mungnyang = new MungnyangView({ scene: this, atlas: this.atlas, reduced: this.reduced, colliders: this.map.colliders });
     this.office = new OfficeStallView({ scene: this, atlas: this.atlas, reduced: this.reduced, colliders: this.map.colliders });
     this.manager = new ManagerView({ scene: this, atlas: this.atlas, reduced: this.reduced, colliders: this.map.colliders });
+    this.spark = new SparkView({ scene: this, atlas: this.atlas, reduced: this.reduced, colliders: this.map.colliders });
+    this.signboard = new SignboardView({ scene: this, map: "village", reduced: this.reduced });
     if (statuePlan()) this.statues = new StatuePlaza({ scene: this, atlas: this.atlas, reduced: this.reduced, darkness: () => this.atmos?.levels.darkness ?? 0, player: () => this.player ?? null, colliders: this.map.colliders });
     this.riding = new Riding({ player: () => this.player, net: () => this.net, remotes: () => this.remotes, toast: (m) => this.toast(m) });
     this.fight = new SnowFight({
@@ -1602,6 +1610,16 @@ export class WorldScene extends Phaser.Scene {
           pl.faceTo(o.ax, o.ay - 4, now);
           this.manager.faceTo(pl.x, pl.y, now);
           bridge.emit("story:manager");
+        } else if (o.portal === "signboard") {
+          // 12/17 마을 전광판: 문구 걸기·대기 현황 창 (components/signboard)
+          if (pl.sitting) pl.stand(now, this.seatReq);
+          pl.faceTo(o.ax, o.ay - 10, now);
+          bridge.emit("signboard:open", { map: "village" });
+        } else if (o.portal === "spark") {
+          // 12/17 반짝 공방: 꾸밈샵 창 (말 건 자리를 같이 — 서버가 반짝 씨 가까이인지 본다)
+          if (pl.sitting) pl.stand(now, this.seatReq);
+          pl.faceTo(o.ax, o.ay - 4, now);
+          bridge.emit("spark:open", { at: { map: "village", x: Math.round(pl.x), y: Math.round(pl.y) } });
         } else if (o.portal) {
           if (pl.sitting) pl.stand(now, this.seatReq);
           // 11/23 붕어빵 수레: 말을 건 자리를 같이 (서버가 수레 가까이인지 본다)
@@ -2372,6 +2390,9 @@ export class WorldScene extends Phaser.Scene {
     this.manager.setHidden(!!this.prologue);
     this.manager.update(now);
     this.manager.scaleLabels(s);
+    this.spark.update(now);
+    this.signboard?.update();
+    this.spark.scaleLabels(s);
     this.statues?.update(now);
     this.statues?.scaleLabels(s);
     this.lighthouse.scaleLabels(s);
@@ -2457,6 +2478,8 @@ export class WorldScene extends Phaser.Scene {
       this.mungnyang.addLights(lit);
       this.office.addLights(lit);
       this.manager.addLights(lit);
+      this.spark.addLights(lit);
+      this.signboard?.addLights(lit);
       this.statues?.addLights(lit);
       this.arenaView?.addLights(lit); // 12/3 눈싸움장 등불·얼음판 번진 빛
       this.lighthouse.addLights(lit); // 11/20 등대 빛 웅덩이
@@ -2843,6 +2866,8 @@ export class WorldScene extends Phaser.Scene {
     this.office?.destroy();
     this.manager?.destroy();
     this.statues?.destroy();
+    this.signboard?.destroy();
+    this.signboard = null;
     this.trip?.destroy();
     for (const u of this.unsubs) u();
     this.unsubs.length = 0;

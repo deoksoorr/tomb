@@ -334,30 +334,29 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .band,
-  .shine,
-  .icon,
-  .points,
-  .leaving {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .band,
+:global(html[data-reduce-motion]) .shine,
+:global(html[data-reduce-motion]) .icon,
+:global(html[data-reduce-motion]) .points,
+:global(html[data-reduce-motion]) .leaving {
+  animation: none;
+}
 
-  .shine {
-    display: none;
-  }
+:global(html[data-reduce-motion]) .shine {
+  display: none;
+}
 
-  .leaving {
-    opacity: 0;
-  }
+:global(html[data-reduce-motion]) .leaving {
+  opacity: 0;
+}
 
-  .big {
-    animation: bigFade 2s linear both;
-  }
+:global(html[data-reduce-motion]) .big {
+  animation: bigFade 2s linear both;
+}
 
-  .coin {
-    display: none;
-  }
+:global(html[data-reduce-motion]) .coin {
+  display: none;
 }
 
 @keyframes bigFade {

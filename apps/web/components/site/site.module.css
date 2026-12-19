@@ -445,7 +445,8 @@
   .doc table{font-size:14px}
   .ftLinks{width:100%}
 }
-@media (prefers-reduced-motion:reduce){.root *{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .root * {transition:none!important;animation:none!important;scroll-behavior:auto!important}
 
 /* 11/20 개발자 노트 머리 배너 (11/21 SiteBanner.tsx — 가이드·FAQ·만든 이야기·문의하기도): 마을 영상 위에 제목. 영상은 늘 밤 장면이라 글자는 뼈색으로 고정 */
 .banner{position:relative;z-index:1;height:168px;overflow:hidden;background:#1e1f1b;border-bottom:1px solid var(--line-strong)}

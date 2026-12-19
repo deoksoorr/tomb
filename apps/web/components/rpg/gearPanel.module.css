@@ -1195,11 +1195,10 @@ dd .enhPart {
   font-variant-numeric: tabular-nums;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .icon[data-sg="3"]::before,
-  .icon[data-sg="3"]::after {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .icon[data-sg="3"]::before,
+:global(html[data-reduce-motion]) .icon[data-sg="3"]::after {
+  animation: none;
 }
 
 /* 11/26 거르기 칸이 여덟 개라 폰에서는 한 줄 4칸씩 두 줄 (한 개만 떨어지지 않게) */

@@ -737,24 +737,23 @@
   animation: chairFade 1.7s ease forwards;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .phaseBand {
-    background: none;
-    border: 0;
-    box-shadow: none;
-    animation: chairFade 1.7s ease forwards !important;
-  }
-  .confetti i,
-  .caption,
-  .banner,
-  .result,
-  .newBest {
-    animation-duration: 0.01s;
-  }
-  .caption,
-  .banner {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .phaseBand {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  animation: chairFade 1.7s ease forwards !important;
+}
+:global(html[data-reduce-motion]) .confetti i,
+:global(html[data-reduce-motion]) .caption,
+:global(html[data-reduce-motion]) .banner,
+:global(html[data-reduce-motion]) .result,
+:global(html[data-reduce-motion]) .newBest {
+  animation-duration: 0.01s;
+}
+:global(html[data-reduce-motion]) .caption,
+:global(html[data-reduce-motion]) .banner {
+  animation: none;
 }
 
 /* 폰: 사냥 HUD 윗줄(체력·SP) 아래로 계기판을 작게 */
@@ -1007,10 +1006,9 @@
   color: #f2ead3;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .sealDock[data-reveal] .sealClock {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .sealDock[data-reveal] .sealClock {
+  animation: none;
 }
 
 /* 11/22 PC 반려 카드: 맵 가운데 (조금 위 — 카메라가 따라가는 내 캐릭터·이름표는 화면 가운데라서). 3초 예고(3·2·1) → 같은 카드에 도장 → 걷힌다 */
@@ -1182,17 +1180,16 @@
     transform: translate(-2px, 1px);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .center,
-  .centerHead,
-  .centerCount,
-  .centerDone .centerBody,
-  .centerIcon i {
-    animation: none;
-  }
-  .centerDone {
-    animation: chairFade 2.6s ease forwards;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .center,
+:global(html[data-reduce-motion]) .centerHead,
+:global(html[data-reduce-motion]) .centerCount,
+:global(html[data-reduce-motion]) .centerDone .centerBody,
+:global(html[data-reduce-motion]) .centerIcon i {
+  animation: none;
+}
+:global(html[data-reduce-motion]) .centerDone {
+  animation: chairFade 2.6s ease forwards;
 }
 
 /* 폰: 반려함은 칩 → 위로 펼침, 예고는 작게 (스킬 칸·조이스틱 위로 넘지 않게) */
@@ -1653,11 +1650,10 @@
     opacity: 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .cline,
-  .phSealSoon {
-    animation: none;
-  }
+/* 움직임 줄이기 (설정 창 · lib/motion — 예전 prefers-reduced-motion) */
+:global(html[data-reduce-motion]) .cline,
+:global(html[data-reduce-motion]) .phSealSoon {
+  animation: none;
 }
 /* 낮은 가로 화면: 처음 보는 기술은 위 가운데 (왼쪽 단계·오른쪽 피해 사이) */
 @media (min-width: 561px) and (max-height: 520px) {

@@ -12,6 +12,7 @@ import { cx } from "../ui/cx";
 import ui from "../ui/ui.module.css";
 import { drawOffice, officeSize } from "./prologueOffice";
 import styles from "./Prologue.module.css";
+import { reducedMotion } from "@/lib/motion";
 
 /**
  * 12/2 프롤로그 화면 겹 (사무실 캔버스 · 흰 빛 · 검정 · 자막 · [건너뛰기] · 끝 대화 창).
@@ -21,7 +22,7 @@ import styles from "./Prologue.module.css";
  */
 export default function Prologue({ replay, onDone }: { replay: boolean; onDone: () => void }) {
   const [pc] = useState(() => typeof window !== "undefined" && window.innerWidth >= 700);
-  const [reduced] = useState(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [reduced] = useState(() => reducedMotion());
   const [theme] = useState(() => prologueTheme(normalizeConcept(bridge.last("map:concept")?.concept)));
   const [face, setFace] = useState<string | null>(null);
   const [talk, setTalk] = useState(false);
